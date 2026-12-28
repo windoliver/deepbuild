@@ -1,0 +1,18 @@
+claim claim:01MA4G7JDQCX96KGC8FZ94X8D4: PASS
+verdict verdict:01MA4G7QGC7KXAEZ5FDVXVRAF8
+check run run:01MA4G7JKDBGJJSW6EP6ZFAP3K: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: PASS on 1 clean run
+requirement req:session518541727f294fa796bdc8bb8bdb92d60#R1: PASS (1 of 1 clean runs)
+
+The receipt in deep report claim:01MA4G7JDQCX96KGC8FZ94X8D4:
+PASS on b6b4771551615ad4de6e9662ef0bf38bdd86914f
+.deepbuild/checks/relay.json: PASS on 1 clean run
+.deepbuild/checks/relay.json: https://lima-dh5872-b409a1d0.local passed the relay suite from this desktop
+.deepbuild/checks/relay.json: its hello allows 240 frames a second of 65536 bytes
+.deepbuild/checks/relay.json: deep-relay.service on game-box starts at boot
+.deepbuild/checks/relay.json: deep-relay.service on game-box answers after a restart: it runs 5adb56a458d34758aaca8dbe5768d84a, not its first start 5434ed07c90d4701ac1b198eddaef737
+.deepbuild/checks/relay.json: the certificate's key is readable by deep-relay alone on game-box, and none of the 11 files ~/.deepbuild got since holds it
+.deepbuild/checks/relay.json: beyond localhost, game-box listens on 22, 443
+.deepbuild/checks/relay.json: its certificate has 89 days left
+.deepbuild/checks/relay.json: a piece's relay takes https://lima-dh5872-b409a1d0.local
+req:session518541727f294fa796bdc8bb8bdb92d60#R1: PASS by .deepbuild/checks/relay.json (code)

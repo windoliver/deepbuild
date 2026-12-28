@@ -1,0 +1,38 @@
+tests/acceptance/6016-redraft-a at 6a231f2f19 (main before #6028), Spark run i6016b, 2026-12-18: node node_modules/vitest/vitest.mjs run --root tests/acceptance/6016-redraft-a --no-file-parallelism, after npm ci, the workspace build and cargo build --locked -p deep-hook -p deep-js-list -p deep-evidence. Exit 1.
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/6016-redraft-a
+
+ ❯ spool-order.test.ts (1 test | 1 failed) 3783ms
+   × #6016.78b94270 claim-replay writes its spool only once the hooks sent before it are in the record, and passes with its assertions unchanged 3782ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  spool-order.test.ts > #6016.78b94270 claim-replay writes its spool only once the hooks sent before it are in the record, and passes with its assertions unchanged
+AssertionError: the spool is written once, and then the record holds the session's SessionStart, prompt and the edit's PreToolUse, in that order: expected [ { kinds: [] } ] to deeply equal [ Array(1) ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "kinds": [
+-       "session.start",
+-       "user.ask",
+-       "tool.before",
+-     ],
++     "kinds": [],
+    },
+  ]
+
+ ❯ spool-order.test.ts:56:6
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:03:44
+   Duration  3.92s (tests 99%, transform 1%)
+

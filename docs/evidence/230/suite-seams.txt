@@ -1,0 +1,77 @@
+start 2026-12-01T00:53:16Z load { 33.30 34.56 31.26 }
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/230
+
+ ❯ seams.test.ts (10 tests | 4 failed) 984363ms
+   ❯ AC8 #230.a0caa65b linux/amd64: #140's suites for the GPU and headless seams on lavapipe, and the seam the container has no backend for (5)
+     × AC8 #230.a0caa65b linux/amd64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures pass with the feature granted and with it absent, on the fallback its table names 57ms
+     × AC8 #230.a0caa65b linux/amd64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the reference Mac's GPU, of another family, gives 1ms
+     × AC8 #230.a0caa65b linux/amd64: with a compile job held open and the device lost on lavapipe, nothing from the lost device is drawn and the next settled frame equals a clean start's 0ms
+     × AC8 #230.a0caa65b linux/amd64: the headless snapshot suite's three cases draw with no window, the GPU layer on lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer layers 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  seams.test.ts > AC8 #230.a0caa65b linux/amd64: #140's suites for the GPU and headless seams on lavapipe, and the seam the container has no backend for > AC8 #230.a0caa65b linux/amd64: the GPU seam opens lavapipe through Vulkan, and each feature-gated path's fixtures pass with the feature granted and with it absent, on the fallback its table names
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ seams.test.ts:66:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  seams.test.ts > AC8 #230.a0caa65b linux/amd64: #140's suites for the GPU and headless seams on lavapipe, and the seam the container has no backend for > AC8 #230.a0caa65b linux/amd64: the exact-class fixtures give the same bits twice on lavapipe, and the bits the reference Mac's GPU, of another family, gives
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ seams.test.ts:95:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  seams.test.ts > AC8 #230.a0caa65b linux/amd64: #140's suites for the GPU and headless seams on lavapipe, and the seam the container has no backend for > AC8 #230.a0caa65b linux/amd64: with a compile job held open and the device lost on lavapipe, nothing from the lost device is drawn and the next settled frame equals a clean start's
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ seams.test.ts:112:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  seams.test.ts > AC8 #230.a0caa65b linux/amd64: #140's suites for the GPU and headless seams on lavapipe, and the seam the container has no backend for > AC8 #230.a0caa65b linux/amd64: the headless snapshot suite's three cases draw with no window, the GPU layer on lavapipe and not blank, and a second container gives the same evaluated data, item table, GPU layer and writer layers
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ seams.test.ts:133:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 6 passed (10)
+   Start at  16:53:30
+   Duration  984.50s (tests 100%)
+
+exit 1
+end 2026-12-01T01:09:55Z

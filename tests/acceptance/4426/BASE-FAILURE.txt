@@ -1,0 +1,59 @@
+One run of each file at the base e6669b4ff (origin/main), Dec 7, on the reference Mac (18 cores, one-minute load
+10 to 58 during the runs), with the two [[test]] entries the README names in crates/deep-marks-raster/Cargo.toml.
+Every cargo command ran under scripts/lease or node scripts/throttle.mjs test with
+PATH=/opt/homebrew/opt/rustup/bin:$PATH, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0 and this tree's own
+CARGO_TARGET_DIR. Home folders are written as ~ and temp folders as <tmp>.
+
+== cost.rs and parity.rs  #4426.4a61bf8e, #4426.9c846860
+cargo test --locked --no-fail-fast -p deep-marks-raster --test acceptance_4426_cost --test acceptance_4426_parity
+exit 101. Neither binary compiles: the base has no Kept, no Dirty::stamp and no Dirty::visited.
+
+error[E0432]: unresolved import `deep_canvas_marks::layout::Kept` at tests/acceptance/4426/parity.rs:4:46
+error[E0432]: unresolved import `deep_canvas_marks::layout::Kept` at tests/acceptance/4426/cost.rs:9:46
+error[E0599]: no method named `stamp` found for mutable reference `&mut Dirty` in the current scope at tests/acceptance/4426/parity.rs:170:11
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:188:41
+error[E0599]: no method named `stamp` found for mutable reference `&mut Dirty` in the current scope at tests/acceptance/4426/parity.rs:226:19
+error[E0599]: no method named `stamp` found for mutable reference `&mut Dirty` in the current scope at tests/acceptance/4426/parity.rs:231:19
+error[E0599]: no method named `stamp` found for mutable reference `&mut Dirty` in the current scope at tests/acceptance/4426/cost.rs:197:15
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:205:34
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:296:35
+error[E0599]: no method named `stamp` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:297:21
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:303:34
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:324:45
+error[E0599]: no method named `stamp` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:326:25
+error[E0599]: no method named `visited` found for struct `Dirty` in the current scope at tests/acceptance/4426/cost.rs:333:34
+error: could not compile `deep-marks-raster` (test "acceptance_4426_parity") due to 4 previous errors
+error: could not compile `deep-marks-raster` (test "acceptance_4426_cost") due to 10 previous errors
+
+Checked on a throwaway stub of the missing names (never committed, reverted after) that the rest of both files
+compiles and judges as intended. Its Kept re-solves the whole document whenever anything was stamped since its last
+solve, and its stamp walks the item and its ancestors:
+  cost.rs: the counts test fails on its first sampled edit ("a free rect moved on the 10000-item board: stamping
+  read 1 items (at most 4) and the layout built or restyled 2000 Taffy nodes (at most 8)"; 921,019 to 921,218
+  heap allocations per 100 edits); both planted twins fail the node-count check, so their tests pass; the timing
+  test reads 4,580,041 ns p95 against 80,753,834 ns for the base's diff and fresh solve (17.6x), one-minute load
+  10.69 on 18 cores, and fails INCONCLUSIVE.
+  parity.rs: 1,000 sequences pass bit for bit (13,992 solves, 0 refusals); the missed-update twin is caught on
+  each of its 100 seeds, so that test passes.
+
+== tla.test.mjs  #4426.1d3f6a73
+node --test tests/acceptance/4426/tla.test.mjs, with tla2tools.jar and the JRE under /private/tmp/tla/
+
+✖ #4426.1d3f6a73 DirtyAndLayoutCost.tla and its cfg check DirtyDiffIsODirty <= 4, LayoutIsRetained <= 8 and ZeroFullMapClones == 0
+  'DirtyAndLayoutCost.tla and DirtyAndLayoutCost.cfg are not both in formal/tla-perf'
+✖ #4426.1d3f6a73 TLC checks DirtyAndLayoutCost.tla with its cfg and finds 0 violations over more than one state
+  'DirtyAndLayoutCost.tla and DirtyAndLayoutCost.cfg are not both in formal/tla-perf'
+✖ #4426.1d3f6a73 each of the three invariants is violated by a planted wrong-program cfg beside the model
+  formal/tla-perf/DirtyAndLayoutCost.tla exists: actual false
+✔ #4426.1d3f6a73 planted model of the base's ledger, 10,000 items diffed, 1 map clone and 10,000 Taffy nodes built for a 1-item edit, fails the TLC check (961 ms)
+  Right at the base: TLC finds the base's ledger violated.
+
+== ac4-suites.test.mjs  #4426.074f61a7
+node --test --test-name-pattern="planted base|every #1478" tests/acceptance/4426/ac4-suites.test.mjs
+
+✖ #4426.074f61a7 every #1478 acceptance folder at the merge base is unchanged and every test the lanes run from it passes
+  INCONCLUSIVE: #4426.074f61a7: #1478 has no tests/acceptance/1478* folder at the merge base e6669b4ff96b, so none of its tests ran; this is not a pass
+✔ #4426.074f61a7 planted base before the last edit of tests/acceptance/375 fails the unchanged check
+The #375 and #2660 cases were not run here: they run those suites whole (375's vitest files; 2660's wired cargo
+tests in deep-marks-render and deep-replica, heavy GPUI builds), they hold at the base by definition, and they did
+not fit this job's time.

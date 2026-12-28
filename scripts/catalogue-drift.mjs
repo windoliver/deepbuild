@@ -1,32 +1,13 @@
 // The catalogue drift lane (#605): every event kind the design docs or an open issue name in backticks
-// is in the event catalogue (canvas-primitives.md, The event catalogue). The open issues are fetched once
-// per preflight: this run keeps them in target/open-issues.json, and perf hands that file to its copies
-// through DEEP_OPEN_ISSUES, so they read the same issues without fetching again. Without the issues the
-// lane is INCONCLUSIVE, never PASS.
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// is in the event catalogue (canvas-primitives.md, The event catalogue). It reads the open issues once a
+// run (scripts/open-issues.mjs); without them the lane is INCONCLUSIVE, never PASS. A name that is no event kind,
+// such as a planned check, passes while scripts/not-event-kinds.txt holds it beside an open issue that names it (#2063).
+import { existsSync, readFileSync } from 'node:fs';
 import { catalogueDrift } from '../packages/contracts/dist/index.js';
+import { openIssues } from './open-issues.mjs';
 
 const DOCS = ['docs/technical-design.md', 'docs/canvas-primitives.md'];
-// Far above the open issue count; a list this long may have been cut, so it isn't read as all of them.
-const LIMIT = 5000;
-
-function openIssues() {
-  if (process.env.DEEP_OPEN_ISSUES) {
-    try {
-      return { issues: JSON.parse(readFileSync(process.env.DEEP_OPEN_ISSUES, 'utf8')) };
-    } catch (error) {
-      return { missing: `could not read the cached open issues: ${error.message}` };
-    }
-  }
-  const gh = spawnSync('gh', ['issue', 'list', '--state', 'open', '--limit', String(LIMIT), '--json', 'number,body'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (gh.status !== 0) return { missing: `could not fetch the open issues: ${(gh.error?.message ?? gh.stderr).trim().replaceAll('\n', ' ')}` };
-  const issues = JSON.parse(gh.stdout);
-  if (issues.length >= LIMIT) return { missing: `gh listed ${issues.length} open issues, the most it was asked for, so some may be unread` };
-  mkdirSync('target', { recursive: true });
-  writeFileSync('target/open-issues.json', JSON.stringify(issues));
-  return { issues };
-}
+const LIST = 'scripts/not-event-kinds.txt';
 
 const { issues, missing } = openIssues();
 if (missing) {
@@ -34,7 +15,23 @@ if (missing) {
   process.exit(1);
 }
 const docs = DOCS.map((where) => ({ where, text: readFileSync(where, 'utf8') }));
-const drift = catalogueDrift([...docs, ...issues.map(({ number, body }) => ({ where: `#${number}`, text: body ?? '' }))]);
+const named = catalogueDrift([...docs, ...issues.map(({ number, body }) => ({ where: `#${number}`, text: body ?? '' }))]);
+// The listed names (`<name> #<issue>` a line); an entry counts only while its issue is open and names it in backticks,
+// the name is one the lane would fail, and no line above holds it.
+const listed = new Set();
+const stale = [];
+// A missing list holds no entries, as a missing scripts/planned-names.txt holds none (scripts/design-links.mjs).
+for (const [i, raw] of (existsSync(LIST) ? readFileSync(LIST, 'utf8').split(/\r?\n/) : []).entries()) {
+  const line = raw.trim();
+  if (!line || line.startsWith('#')) continue;
+  const [, name, issue] = line.match(/^(\S+)\s+#(\d+)$/) ?? [];
+  if (!name) stale.push(`line ${i + 1} isn't \`<name> #<issue>\``);
+  else if (!issues.some(({ number, body }) => number === Number(issue) && body?.includes(`\`${name}\``))) stale.push(`${name} (#${issue} is not an open issue that names it: remove the entry)`);
+  else if (!named.some(({ kind }) => kind === name)) stale.push(`${name} (the lane reads it as no uncatalogued event kind: remove the entry)`);
+  else if (listed.has(name)) stale.push(`${name} (listed twice: remove one entry)`);
+  else listed.add(name);
+}
+const drift = named.filter(({ kind }) => !listed.has(kind));
 // A doc's drift names the lines that hold the kind; an issue's names the issue.
 const where = ({ kind, where }) => {
   const doc = docs.find((d) => d.where === where);
@@ -42,8 +39,12 @@ const where = ({ kind, where }) => {
   const lines = doc.text.split('\n').flatMap((line, i) => (line.includes(`\`${kind}\``) ? [i + 1] : []));
   return `${where}:${lines.join(',')}`;
 };
-if (drift.length) {
-  console.log(`FAIL ${drift.length} event kinds named in backticks are not in the catalogue: ${drift.map((d) => `${d.kind} (${where(d)})`).join(', ')}`);
+if (drift.length || stale.length) {
+  const problems = [
+    drift.length && `${drift.length} event kinds named in backticks are not in the catalogue, nor in ${LIST}: ${drift.map((d) => `${d.kind} (${where(d)})`).join(', ')}`,
+    stale.length && `${LIST} has ${stale.length} stale or useless entries: ${stale.join(', ')}`,
+  ];
+  console.log(`FAIL ${problems.filter(Boolean).join('; ')}`);
   process.exit(1);
 }
-console.log(`catalogue drift: ${DOCS.length} docs and ${issues.length} open issues name only catalogued event kinds`);
+console.log(`catalogue drift: ${DOCS.length} docs and ${issues.length} open issues name only catalogued event kinds, or names ${LIST} holds (${listed.size} listed)`);

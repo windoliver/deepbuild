@@ -1,0 +1,24 @@
+#1464's acceptance tests at the base, 8be041a6ef (Merge pull request #4866): NOT RUN. No test grant came within the
+10-minute wait, so no test ran and nothing here passed or failed. This is not a base failure record yet; the next run
+with a grant replaces it.
+
+Node 24, after `npm ci --ignore-scripts`; cargo first on PATH; CARGO_TARGET_DIR unset, so this worktree's own target/.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 10 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1464 --no-file-parallelism --testTimeout=1800000
+
+  INCONCLUSIVE no grant: no test grant came within 10 min
+  exit 3
+
+`tsc -p tests/acceptance/1464/tsconfig.json` reports no error.
+
+Expected at the base when it runs, read from the code, not observed:
+- The clean run fails: the base's scripts/quiet-check.mjs parses its flags strictly and rejects `--base` and `--out`,
+  so it exits non-zero and writes no report.json. AC7's timing test and AC11 fail on it.
+- Every twin (AC1, AC2, AC3, AC4, AC5, AC6, AC8, AC9, AC10) fails at its first step, "the clean check passes first",
+  so no planted build is made.
+- AC3's table test fails: crates/deep-app/safety.json holds only #1583's row, not the card.evidence and
+  arming.hold_still rows.
+- AC4 and AC9's replica test fail: crates/deep-replica/fixtures/quiet-busy.events.jsonl doesn't exist, so there is no
+  untitled session 01MCBH57.
+- AC7's lane test fails: the lint lane in scripts/lanes.mjs doesn't list scripts/quiet-check.mjs.

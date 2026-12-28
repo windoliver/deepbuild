@@ -1,0 +1,10 @@
+{
+  "packages/supervisor/src/egress.ts": [
+    {
+      "find": [
+        "      for (let i = 0; i < headers.length; i += 2) if (/^host$/i.test(headers[i]!) && hostPort(headers[i + 1]!) !== target) return mismatch();"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+Base run, Fri Dec  4 00:04:56 PST 2026, worktree at 3a263e36f (detached, from origin/main a5b319ce2).
+
+BLOCKED: this worktree has no node_modules, so vitest cannot load (output below). And the machine is macOS: requireWindows() in both files stops them BLOCKED off Windows, as the old tests/proof/1355 files do. Neither file has run anywhere yet. Run them on the reference Windows machine after #4375 (README: How to run).
+
+$ npx vitest run --root . tests/proof/1355/redraft-4375
+vitest.config.ts (3:29) [UNRESOLVED_IMPORT] Could not resolve 'vitest/config' in vitest.config.ts
+   ╭─[ vitest.config.ts:3:30 ]
+   │
+ 3 │ import { defineConfig } from 'vitest/config';
+   │                              ───────┬───────  

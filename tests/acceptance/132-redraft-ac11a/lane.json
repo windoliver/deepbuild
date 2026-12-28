@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: builds deep-physics and deep-gpu from target/, fractures a 300-piece wall through the fracture job, bakes it and draws 65 frames on the Metal device", "slow": ["source-mesh-until-first-break.test.ts"] }

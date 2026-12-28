@@ -1,0 +1,40 @@
+ASK fin4 2026-11-30T03:59:12Z
+GRANT-HELD fin4 2026-11-30T05:32:09Z free=545G load=11.09
+BASE origin/main=4743e9592f5f93a3251d1d1da969ab3a07908028 merge-base=7f6646cc9a085d6908b490b9646038e393bdc13b head=4ff8d01d59ac70b0fea4004c6ceafac8c12a5d88 base-tree=7f6646cc9a085d6908b490b9646038e393bdc13b 2026-11-30T05:32:09Z free=545G load=11.09
+STEP head-npm-ci 2026-11-30T05:32:09Z free=545G load=11.09
+DONE head-npm-ci exit 0 2026-11-30T05:32:13Z free=544G load=11.09
+STEP head-npm-build 2026-11-30T05:32:13Z free=544G load=11.09
+DONE head-npm-build exit 0 2026-11-30T05:33:25Z free=543G load=17.27
+STEP head-deep-hook 2026-11-30T05:33:25Z free=543G load=17.27
+DONE head-deep-hook exit 0 2026-11-30T05:33:47Z free=542G load=17.19
+STEP head-bin 2026-11-30T05:33:47Z free=542G load=17.19
+DONE head-bin exit 0 2026-11-30T05:42:06Z free=533G load=21.93
+STEP head-no-run 2026-11-30T05:42:06Z free=533G load=21.93
+DONE head-no-run exit 0 2026-11-30T05:57:32Z free=453G load=20.15
+STEP head-clippy 2026-11-30T05:57:32Z free=453G load=20.15
+DONE head-clippy exit 0 2026-11-30T05:59:34Z free=447G load=19.36
+STEP head-clippy-workspace 2026-11-30T05:59:34Z free=447G load=19.36
+DONE head-clippy-workspace exit 0 2026-11-30T06:02:40Z free=442G load=14.19
+STEP base-no-run 2026-11-30T06:02:40Z free=442G load=14.19
+DONE base-no-run exit 0 2026-11-30T06:08:34Z free=420G load=19.63
+STEP head-bin2 2026-11-30T06:08:34Z free=420G load=19.63
+DONE head-bin2 exit 0 2026-11-30T06:09:23Z free=419G load=19.18
+BINARIES built; test hour starts, bounds 8+20+5+5+15 min 2026-11-30T06:09:23Z free=419G load=19.18
+STEP base-tests 2026-11-30T06:09:23Z free=419G load=19.18
+DONE base-tests exit 101 2026-11-30T06:10:36Z free=416G load=22.07
+STEP head-cargo-test 2026-11-30T06:10:36Z free=416G load=22.07
+DONE head-cargo-test exit 101 2026-11-30T06:21:48Z free=382G load=14.42
+STEP head-acc-2958 2026-11-30T06:21:48Z free=382G load=14.42
+DONE head-acc-2958 exit 0 2026-11-30T06:21:54Z free=382G load=15.18
+STEP head-acc-3481-redraft 2026-11-30T06:21:54Z free=382G load=15.18
+DONE head-acc-3481-redraft exit 0 2026-11-30T06:22:48Z free=380G load=14.88
+STEP head-lanes 2026-11-30T06:22:48Z free=380G load=14.88
+STRUCK tests/preflight.test.mjs pid 1042195 (+ children: 1042195 1042203 1042247 ) 2026-11-30T06:23:09Z (RULING preflight-test-timed; NOT RUN)
+DONE head-lanes exit 1 2026-11-30T06:24:24Z free=378G load=15.09
+TESTS-END 2026-11-30T06:24:24Z free=378G load=15.09
+STEP head-lint 2026-11-30T06:24:24Z free=378G load=15.09
+DONE head-lint exit 1 2026-11-30T06:38:47Z free=417G load=9.48
+FIN-END 2026-11-30T06:38:47Z free=417G load=9.48
+RESULT fin4 head=4ff8d01d59ac70b0fea4004c6ceafac8c12a5d88 origin/main=4743e9592f5f93a3251d1d1da969ab3a07908028 merge-base=7f6646cc9a085d6908b490b9646038e393bdc13b 2026-11-30T06:38:47Z free=417G load=9.48
+FIN4-END 2026-11-30T06:38:47Z free=417G load=9.48
+FIN4-EXIT 0 2026-11-30T06:38:47Z

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds release deep-replica and deep-app (panel-check, env-plants) with cargo and runs them as their own processes, panel-check --serve sessions, a TCP listener and --png captures of the full window", "slow": ["faults.test.mjs", "cards.test.mjs"] }

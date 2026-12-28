@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/shared-runs.ts": [
+    {
+      "find": [
+        "  return { ...r, failures, attempts, evidence: [], read: [], output: { stdout: '', stderr: '', sha256: { stdout: EMPTY, stderr: EMPTY } } };"
+      ],
+      "wrong": [
+        "  return { ...r, failures, attempts, evidence: [], read: [] };"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/query.rs": [
+    {
+      "find": ["    let mut arrays = vec![\"core.fields\", \"core.transform\", \"motion.program\"];"],
+      "wrong": ["    let mut arrays = vec![\"core.lowered\", \"motion.program\"];"]
+    },
+    {
+      "find": ["                    Some(FRAME_SKIPS_NEEDED_OP) => Some(vec![\"core.lowered\", \"motion.program\"]),"],
+      "wrong": ["                    Some(FRAME_SKIPS_NEEDED_OP) => None,"]
+    }
+  ]
+}

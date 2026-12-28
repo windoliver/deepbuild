@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the container runtime; poison.test.ts builds the headless Linux image through scripts/headless-image.mjs, as the #230 suite does, and runs the GPU seam's suite, the headless snapshots and two exports in its containers", "slow": ["poison.test.ts"] }

@@ -1,0 +1,18 @@
+{
+  "id": "canvas-battlefield",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "battlefield"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "battlefield_gpu_ms": 10,
+    "battlefield_cpu_ms": 4
+  },
+  "initialReason": "Issue #960 first measurement (#960.d85790c1): the merge base has no icon band or 3D bar, so it draws no battlefield. Plays the 2,000-unit field from 3,000 m up at 1920 x 1080 with every unit's icon and a health bar on each of its 1,333 damaged units, 120 frames in release deep-gpu, one warm-up run and five fresh runs, judging each run's p95 gpu_ms against 10 ms and p95 cpu_ms against 4 ms, the limits the owner chose for this criterion, on a reference Mac in the scheduled budget window. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#960.d85790c1"
+  ]
+}

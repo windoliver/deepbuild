@@ -11,6 +11,7 @@ import {
   alive, assertBudgetStatus, assertLaneExit, assertReadOnlyLaunch, assertRunShape, BASE, continuedWith, entry, fakeAgents, gone, harness, hookFiles,
   mergeBase, onlyLane, onlyRun, PAIRS, readFacts, repoPath, root, safeEnv, scaledBudgets, scratch, SESSION_MS, HARNESS_MS, show, startHarness, stillRunning, totalTokens, waitFor,
 } from './helpers.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const OCT4 = '#48.d82aa825';
 const COST = '#48.a0c92350';
@@ -271,7 +272,7 @@ function preflightCopy(t, { exit, sleepMs, limitMs }) {
     await new Promise((done) => setTimeout(done, ${sleepMs}));
     process.exitCode = ${exit};
   `);
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   writeFileSync(join(cwd, 'benchmarks/budgets.json'), JSON.stringify({ ...budgets, preflight: { margin: 0.5, limits: { elapsedMs: limitMs }, initialReason: 'Fixture.' }, tasks: [] }));
   writeFileSync(join(cwd, 'package.json'), '{ "private": true }');
   const { env, assertNoRealAgent } = safeEnv(cwd);
@@ -311,7 +312,7 @@ test(`${BUDGETS} under its budgets the lane passes, and the first measurement sa
   t.diagnostic(JSON.stringify(lane));
   assertBudgetStatus(lane, 'INITIAL');
   assertLaneExit(result, lane);
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   assert.deepEqual(budgets.harness?.limits, { sessionMs: SESSION_MS, wholeMs: HARNESS_MS }, 'the repo\'s harness budget holds the issue\'s 60 s and 10 minutes');
   assert.match(String(budgets.harness.initialReason), /#48/, 'the first measurement names its issue');
   assert.match(budgets.harness.initialReason, /first measurement/i);

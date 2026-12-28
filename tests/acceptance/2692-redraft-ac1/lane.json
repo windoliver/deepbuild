@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: the GPU; mirror.test.ts builds release deep-gpu with cargo at this checkout and at the merge base and reads the bytes this Mac's Metal device holds for a full-screen live view, so a suite beside it would share the device whose bytes it reads", "slow": ["mirror.test.ts"] }

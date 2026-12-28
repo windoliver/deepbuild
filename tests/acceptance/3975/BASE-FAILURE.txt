@@ -1,0 +1,51 @@
+ac1-verdict-rule.test.ts, the one file of this folder that runs no binary, run once at the base, 247c11e945932419ee6471360f5cfbec09cf1ede, from a clean export of that commit with these three folders copied in:
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3975 ac1-verdict-rule.test.ts --testTimeout=600000 --hookTimeout=600000
+
+Both tests fail: the base has no benchmarks/step-blocks.mjs. The checkout is written <checkout>.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3975
+
+ ❯ ac1-verdict-rule.test.ts (2 tests | 2 failed) 8ms
+   ❯ AC1 #3975.8bce6a80 benchmarks/step-blocks.mjs's verdict(record) on planted records (2)
+     × AC1 #3975.8bce6a80 worker_buffers only at most 0.5x one_instance at p50 and p95 with sync under 0.2 ms at p95 on a reference Mac at rest; anything else, missing or malformed is one_instance, and the stored verdict is never read 6ms
+     × AC1 #3975.8bce6a80 verdict(record) leaves the record it reads as it was 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-verdict-rule.test.ts > AC1 #3975.8bce6a80 benchmarks/step-blocks.mjs's verdict(record) on planted records > AC1 #3975.8bce6a80 worker_buffers only at most 0.5x one_instance at p50 and p95 with sync under 0.2 ms at p95 on a reference Mac at rest; anything else, missing or malformed is one_instance, and the stored verdict is never read
+Error: BLOCKED: there is no benchmarks/step-blocks.mjs, the benchmark whose exported verdict(record) decides the form; this is not a pass
+ ❯ blocked ../212/helpers.ts:20:56
+     18| export const titlePrefix = (n: keyof typeof CRITERIA): string => `AC${…
+     19|
+     20| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+ ❯ loadRule helpers.ts:34:26
+ ❯ ac1-verdict-rule.test.ts:81:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-verdict-rule.test.ts > AC1 #3975.8bce6a80 benchmarks/step-blocks.mjs's verdict(record) on planted records > AC1 #3975.8bce6a80 verdict(record) leaves the record it reads as it was
+Error: BLOCKED: there is no benchmarks/step-blocks.mjs, the benchmark whose exported verdict(record) decides the form; this is not a pass
+ ❯ blocked ../212/helpers.ts:20:56
+     18| export const titlePrefix = (n: keyof typeof CRITERIA): string => `AC${…
+     19|
+     20| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+ ❯ loadRule helpers.ts:34:26
+ ❯ ac1-verdict-rule.test.ts:87:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:04:19
+   Duration  244ms (transform 64%, import 26%, tests 7%, worker 3%)
+
+exit 1

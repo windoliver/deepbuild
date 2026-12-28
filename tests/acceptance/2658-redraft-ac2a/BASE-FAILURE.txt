@@ -1,0 +1,108 @@
+Base runs of tests/acceptance/2658-redraft-ac2a/motion_per_size.rs, criterion #2658.939846fe.
+
+Tree: 87549f1152 (the merge base 8e14a71eb6 plus the two commits that add tests/acceptance/2658/), this folder's
+files as committed. Machine: this job's shared Mac (not a reference-Mac reading; nothing here is timed).
+How it ran: an untracked one-line file, crates/deep-show/tests/acceptance_2658_redraft_ac2a_probe.rs, that include!s
+this folder's motion_per_size.rs, built with
+  node scripts/throttle.mjs build --wait 120 -- cargo test -p deep-show --test acceptance_2658_redraft_ac2a_probe --no-run
+and run with
+  node scripts/throttle.mjs test --wait 120 -- cargo test -p deep-show --test acceptance_2658_redraft_ac2a_probe
+both with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, in this worktree's own target/. The one-line file is deleted.
+
+
+1. The pure merge base
+
+2026-12-16T00:59:47Z to 01:00:49Z; load (1, 5, 15 min) 23.54 13.58 15.30 before, 22.00 14.91 15.68 after.
+
+test ten_render_backs_at_one_size_compile_the_motion_program_once_and_one_at_another_size_compiles_it_again_framing_as_that_size_drawn_first ... FAILED
+test a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot_whose_framing_changed ... FAILED
+
+---- ten_render_backs_at_one_size_compile_the_motion_program_once_and_one_at_another_size_compiles_it_again_framing_as_that_size_drawn_first stdout ----
+panicked at crates/deep-show/tests/../../../tests/acceptance/2658-redraft-ac2a/../2658/run.rs:23:17:
+#2658.939846fe: deep-show run answered no replies: {"ok":false,"code":"bad_input"}
+---- a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot_whose_framing_changed stdout ----
+panicked at crates/deep-show/tests/../../../tests/acceptance/2658-redraft-ac2a/../2658/run.rs:23:17:
+#2658.939846fe: deep-show run answered no replies: {"ok":false,"code":"bad_input"}
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.28s
+
+Why: the base's call parser (crates/deep-show/src/main.rs, `call`) knows no `motion_compiles` call and its `planted`
+parser no `keeps_first_size_program`, and either makes `deep-show run` answer the whole scenario `bad_input`
+(main.rs's header: "names an unknown `planted` value answers {"ok":false,"code":"bad_input"}"). These are the harness's
+count call and planted host (../2658/README.md, "The surface under test"), which the change adds. The file built and
+loaded, and both tests reached deep-show.
+
+
+2. The merge base with this job's probe laid over it
+
+Uncommitted, reverted since (git diff is empty again). The smallest probe that reads the base's compile counts, plus a
+stand-in of the planted host so the twin's check could be seen to fail for the expected reason:
+
+  crates/deep-show/src/main.rs     "piece_checks" | "compiles" | "motion_compiles" => Call::Count (was without it);
+                                   "keeps_first_size_program" => Planted::KeepsFirstSizeProgram
+  crates/deep-show/src/hub/call.rs "motion_compiles" => deep_canvas_motion::program::compiled()
+  crates/deep-show/src/hub.rs      a Planted variant, KeepsFirstSizeProgram
+  crates/deep-show/src/over3d.rs   in Hub::painted3d, before `film::posed(doc, t)`: remember the first render size the
+                                   process draws; under KeepsFirstSizeProgram pose the camera from the document with
+                                   that first size written into a copy's `size`, else as the base does (the
+                                   document's own `size`)
+
+So under the stand-in the second size is posed from the first size's fit, and when the second size is the process's
+first it is posed from its own; without it, everything is the base's. It is a stand-in for the planted host, not the
+host: the base keeps no program, so a host that keeps one exists only in the change.
+
+The run held a third test beside the two, a probe of this job's (removed, not in this folder) that prints the readings
+below for both hosts, through this file's own helpers.
+
+2026-12-16T00:35:52Z (the grant came at about 00:58Z) to 00:58:54Z; load 20.10 28.61 29.40 before, 7.62 10.08 14.27
+after.
+
+test ten_render_backs_at_one_size_compile_the_motion_program_once_and_one_at_another_size_compiles_it_again_framing_as_that_size_drawn_first ... FAILED
+test a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot_whose_framing_changed ... ok
+
+---- ten_render_backs_at_one_size_compile_the_motion_program_once_and_one_at_another_size_compiles_it_again_framing_as_that_size_drawn_first stdout ----
+panicked at tests/acceptance/2658-redraft-ac2a/motion_per_size.rs:148:5:
+assertion `left == right` failed: #2658.939846fe: ten render-backs of revision 1 at [640, 360] compile its motion program once; they compiled 22 motion programs
+  left: 22
+ right: 1
+
+The base's readings (no planted host):
+
+  motion_compiles   23 after presenting the scene, 45 after the ten render-backs at 640 x 360 (22 for the ten),
+                    48 after one render-back at 360 x 360 (3 for the one). The criterion asks 1 and 1.
+  block's visible row at 640 x 360:
+    held   t=0.2s  box [138.750, 130.046, 362.500, 103.563] px 37111 at [191, 181]
+    framed t=0.7s  box [254.210, 160.753, 131.580, 39.013]  px 5261  at [273, 179]
+  block's visible row at 360 x 360, after the ten / when 360 x 360 is drawn first:
+    framed t=0.75s box [142.993, 169.174, 74.013, 21.945]   px 1625  at [153, 179]   the same in both processes
+    held   t=0.25s box [78.047, 151.901, 203.907, 58.254]   px 11869 at [108, 181]   the same in both processes
+  snapshot sha256 at 360 x 360: framed 330a0789…, held ccdb2072…, the same in both processes.
+  The framing check passes on the base: Ok(()). The base poses every render-back from the document's own 320 x 180,
+  so its 360 x 360 framing doesn't depend on what came first.
+
+The stand-in's readings (planted keeps_first_size_program):
+
+  motion_compiles   23, 45, 48, as the base (the stand-in keeps no program).
+  block's visible row at 360 x 360:
+    framed after the ten at 640 x 360  box [136.210, 167.271, 87.580, 25.864]  px 2366 at [149, 180]
+    framed drawn first                 box [101.654, 157.943, 156.693, 45.362] px 7142 at [124, 180]
+    held   after the ten / drawn first box [78.047, 151.901, 203.907, 58.254]  px 11869 at [108, 181], the same
+  The block drawn from the 640 x 360 fit is 87.6 px wide where the 360 x 360 fit draws it 156.7 px wide (0.56; the
+  README's arithmetic of `fit` gives 13.23 m against 23.19 m, 0.57).
+  The framing check fails, and the twin passes on it:
+  Err("#2658.939846fe: the framing of a shot changed at the second size: `framed` frames block as
+  {"id":"block","box":[136.2098543785475,167.27089250041308,87.58029124290499,25.86390658210982],"px":2366,"at":[149,180]}
+  at [360, 360] after [640, 360], as
+  {"id":"block","box":[101.65356920280846,157.9427485397798,156.6928615943831,45.361790265946325],"px":7142,"at":[124,180]}
+  when [360, 360] is drawn first")
+  It names `framed` and not `held`.
+
+What this shows: the first test fails on the base at its own count assertion, naming 22 compiles for the ten where
+the criterion asks 1, after every render-back drew a snapshot; its framing check passes on the base. The twin's check
+fails on a host that poses the second size from the first size's fit, naming the framed shot alone. What it does not
+show: the change's own planted host, which only the change can add; that is the twin's run on the change.
+
+An earlier pair of runs, on the same tree but with the scene's own size 640 x 360 (the first render-back size), gave
+the same outcomes: bad_input on the pure base; 23, 45 and 48 compiles, Ok on the base and the same Err naming
+`framed` alone on the stand-in. The scene's own size moved to 320 x 180 so that presenting it draws at neither
+render-back size.

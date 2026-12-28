@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/efficiency.rs": [
+    {
+      "find": [
+        "            let patched = process_cpu_ns();"
+      ],
+      "wrong": [
+        "            let patched = process_cpu_ns();",
+        "            let spun_items = self.shared[&s.doc].doc[\"items\"].as_object().map_or(0, |m| m.len() as u64);",
+        "            while process_cpu_ns() - patched < spun_items * 1_000 {}"
+      ]
+    }
+  ]
+}

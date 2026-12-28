@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu and deep-show with cargo and draws on the Metal GPU through deep-gpu run and deep-show run, so they share the target folder and the GPU with any other GPU suite" }

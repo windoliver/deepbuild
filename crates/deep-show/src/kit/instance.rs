@@ -8,8 +8,10 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use deep_canvas::registry::Sealed;
+pub use deep_canvas::schedule::default_view as view;
 use deep_canvas::schedule::{
-    default_view, NodeReport, OpIssue, Options, Planted, Scheduler, Session, Target, Tokens,
+    is_check_phase, NodeReport, OpIssue, Options, Planted, Run, Scheduler, Session, Target, Tokens,
+    Val,
 };
 use serde_json::Value;
 
@@ -50,6 +52,8 @@ pub struct Evaluated {
     pub issues: Vec<OpIssue>,
     /// An operator panicked.
     pub panicked: bool,
+    pub values: BTreeMap<String, Vec<Val>>,
+    pub runs: BTreeMap<String, (Run, bool)>,
 }
 
 impl Evaluated {
@@ -57,16 +61,21 @@ impl Evaluated {
         let issues = session.report.issues.clone();
         let panicked =
             issues.iter().any(|i| i.code == "operator_panic") || session.frozen().is_some();
-        Evaluated {
-            nodes: session
-                .nodes(s)
-                .into_iter()
-                .map(Node::of)
-                .map(|n| (n.place(), n))
-                .collect(),
+        let mut out = Evaluated {
             issues,
             panicked,
+            ..Evaluated::default()
+        };
+        for mut report in session.nodes(s) {
+            let values = std::mem::take(&mut report.values);
+            let run = (report.run, is_check_phase(&report.phase));
+            let n = Node::of(report);
+            let place = n.place();
+            out.values.insert(place.clone(), values);
+            out.runs.insert(place.clone(), run);
+            out.nodes.insert(place, n);
         }
+        out
     }
 }
 
@@ -84,6 +93,9 @@ impl How {
             shuffle: self.shuffle,
             planted: self.planted.clone(),
             timing: None,
+            pool: None,
+            threads: None,
+            hash: Default::default(),
         }
     }
 }
@@ -111,11 +123,6 @@ pub fn session(
     session.set_readings(readings.clone());
     session.load(s, doc);
     session
-}
-
-/// The document's own view, at `t`.
-pub fn view(doc: &Value) -> [Value; 6] {
-    default_view(doc)
 }
 
 /// A clean evaluation of `doc` at each of `times` on a new instance, perturbed as `perturb`

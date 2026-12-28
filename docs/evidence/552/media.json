@@ -1,0 +1,20 @@
+[
+  {
+    "name": "copy-1-fog.png",
+    "bytes": 37925,
+    "sha256": "0696c635dfd92b3a88987c06f27c85392b0a4539413ede92d0b2a92daa509630",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "copy-2-fog.png",
+    "bytes": 37925,
+    "sha256": "aa4d7d17dc907a0ea383b816784c91dd7c7d185e0e42b3fbe10d5bc54d867202",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "join-prompt.png",
+    "bytes": 64179,
+    "sha256": "1a6e28daae226e2c7bb1a9a192cbb62110ee4e2905cd86df45ea53fcc87cd9f7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

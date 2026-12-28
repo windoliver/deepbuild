@@ -1,0 +1,6 @@
+{
+  "packages/runner/test/eval-job.test.ts": 1,
+  "packages/runner/test/eval-process.test.ts": 1,
+  "packages/runner/test/eval-safety-2077.test.ts": 3,
+  "packages/runner/test/runner.test.ts": 5
+}

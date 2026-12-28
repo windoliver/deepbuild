@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's power assertions; every file reads `pmset -g assertions`, the machine-wide list, and counts the idle-sleep assertions its own hub holds, and every file starts real hubs under /tmp/dh1332-* with played agents", "slow": ["idle.test.ts", "gap.test.ts"] }

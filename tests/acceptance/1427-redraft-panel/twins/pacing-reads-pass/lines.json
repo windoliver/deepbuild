@@ -1,0 +1,13 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "const PACING: &str =",
+        "    \"pacing not measured: virtual time proves the shape of motion, not native pacing\";"
+      ],
+      "wrong": [
+        "const PACING: &str = \"PASS\";"
+      ]
+    }
+  ]
+}

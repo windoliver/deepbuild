@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: opening a save, logic.layout, a migration and a re-derivation are each timed over five runs after a warm-up and judged by judgeLimit on the cores each run left idle, so another suite running beside them would move what they read", "timed": ["budgets.test.ts"] }

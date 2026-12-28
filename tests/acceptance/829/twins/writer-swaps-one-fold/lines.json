@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-popup/src/dieline.rs": [
+    {
+      "find": [
+        "            let (class, look) = if crease.valley {"
+      ],
+      "wrong": [
+        "            let swapped = piece.card.flat.id == layout.pieces[0].card.flat.id",
+        "                && crease.line == card.flat.creases[0].line;",
+        "            let (class, look) = if crease.valley != swapped {"
+      ]
+    }
+  ]
+}

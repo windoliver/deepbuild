@@ -1,0 +1,21 @@
+// A planted suite for #1830 AC1 under #4609: judgeLimit called by name. Each line marked `no idle` gives loads and no idle.
+import { loadavg } from 'node:os';
+import { expect, test } from 'vitest';
+import { fingerprint, judgeLimit } from '../../../scripts/benchmark.mjs';
+
+const machine = fingerprint();
+const runs = [11, 12, 11, 13, 12];
+const loads = runs.map(() => ({ start: loadavg()[0], end: loadavg()[0] }));
+const idle = runs.map(() => 2000);
+
+test('a budget judged on the load alone', () => {
+  expect(judgeLimit({ limit: 20, runs, fingerprint: machine, loads }).status).toBe('PASS'); // no idle
+  const wide = judgeLimit({ // no idle
+    limit: 20,
+    runs,
+    fingerprint: machine,
+    loads: loads,
+  });
+  expect(wide.status).toBe('PASS');
+  expect(judgeLimit({ limit: 20, runs, fingerprint: machine, loads, idle }).status).toBe('PASS');
+});

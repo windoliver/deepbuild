@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-marks/src/scene.rs": [
+    {
+      "find": [
+        "    Some(row.get(field).and_then(Value::as_f64).map(|v| (v, None)))"
+      ],
+      "wrong": [
+        "    Some(row.get(field).and_then(Value::as_f64).map(|_| (0.0, None)))"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "crates/deep-scene3d-render/src/lib.rs": [
+    {
+      "find": [
+        "pub mod ao;"
+      ],
+      "wrong": [
+        "pub mod ao;",
+        "pub fn plant_3673() -> u8 { return 1; }"
+      ]
+    }
+  ]
+}

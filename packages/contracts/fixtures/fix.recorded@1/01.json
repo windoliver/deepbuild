@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6Y",
+  "kind": "fix.recorded",
+  "subject": "session:01K74G1Z3X5V7T9R1P3N5M7K9H#msg2",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451124,
+  "data": {
+    "task_ref": "session:01K74G1Z3X5V7T9R1P3N5M7K9H#msg2",
+    "repo": "shop",
+    "problem": { "text": "R1 \"An expired token is rejected with 401\" failed its check .deepbuild/checks/expired-token.sh", "cites": ["verdict:01K74FKZVK8Q2X5R7M3N9P4T6A", "run:01K74FKZVK8Q2X5R7M3N9P4T6B"] },
+    "failure_class": { "text": "an expired token is rejected with 401", "cites": ["verdict:01K74FKZVK8Q2X5R7M3N9P4T6A"] },
+    "class_new": true,
+    "definition_gap": { "text": "The definition held R1 with its check, and nothing ran it before the claim", "cites": ["definition:01K74FKZVK8Q2X5R7M3N9P4T6C", "claim:01K74FKZVK8Q2X5R7M3N9P4T6D"] },
+    "mechanism": { "text": "Commit 1111111 failed R1 and commit 2222222 passed it", "cites": ["claim:01K74FKZVK8Q2X5R7M3N9P4T6D", "claim:01K74FKZVK8Q2X5R7M3N9P4T6E"] },
+    "proving_check": { "text": ".deepbuild/checks/expired-token.sh passed R1", "cites": ["run:01K74FKZVK8Q2X5R7M3N9P4T6F", "verdict:01K74FKZVK8Q2X5R7M3N9P4T6G"] }
+  }
+}

@@ -1,0 +1,18 @@
+Base f982cff48a, Dec 9 2026, on this Mac, under a test grant (about 30 minutes in the throttle's line first).
+
+node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1583-redraft-1582b
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/1583-redraft-1582b
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  16:04:24
+   Duration  9.09s (tests 72%, transform 22%, import 6%)
+
+PASS  #1583.69ea36be AC5: the paseo relay's summary shows each escape, none raw
+PASS  #1583.69ea36be AC5: a signature over the stored text is refused naming card_hash; one over the card as shown counts
+PASS  #1583.f0f56109 AC1: an option's three characters show as escapes on the channel's card, under their IDs
+PASS  #1583.f0f56109 AC1: a link's target shows its escapes in the channel's summary
+PASS  #1583.f0f56109 AC1: deep inbox prints each escape, none raw
+PASS  #1583.e10b90b9 AC4: plain Chinese, Arabic and emoji unchanged on the card and in deep inbox
+PASS  #1583.89af5457 AC3: each stored ask byte-equal to what was raised

@@ -5,13 +5,13 @@
 // folds to `other` before it names a reading. Nothing here reads a clock for an event: every time comes from
 // the export, so a retried export appends nothing new.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
+import { readFacts } from '@deepbuild/adapters';
 import type { Connection, EventInput, RecordStore } from '@deepbuild/record';
 import { readLogs, readSpans, WireError, type Encoding, type Log, type Scalar, type Span } from './wire.js';
 
-export { doctor } from './doctor.js';
+export { doctor, exportsToReceiver } from './doctor.js';
 
 /** OTLP/HTTP's own port; 4317 is gRPC, which this receiver doesn't speak. */
 const DEFAULT_PORT = 4318;
@@ -21,7 +21,7 @@ const MAX_BODY = 16 * 1024 * 1024;
 /** Tool-call waits held for a tool span still to come, oldest dropped first. */
 const MAX_WAITS = 10_000;
 
-export interface ReceiverOptions {
+interface ReceiverOptions {
   record: RecordStore;
   /** What the hub proved for the extension's writer; each append adds the export's session and agent. */
   connection: Connection;
@@ -36,10 +36,10 @@ export interface Receiver {
 }
 
 // ---- Claude Code's facts: the names a reading may carry -----------------------------------------------------
-const facts = JSON.parse(readFileSync(new URL('../../../adapters/claude-code.facts.json', import.meta.url), 'utf8')) as {
+const facts = readFacts<{
   modelFamily: { families: Record<string, string> };
   toolKinds: { tools: Record<string, string> };
-};
+}>('claude-code.facts.json');
 const title = (name: string): string => (/^[0-9A-Za-z]+$/.test(name) ? name[0]!.toUpperCase() + name.slice(1) : 'Other');
 const toolReading = (tool: string): string => `reading:otlpBlocked${Object.hasOwn(facts.toolKinds.tools, tool) ? title(tool) : 'Other'}`;
 const costReading = (model: string): string => {
@@ -199,7 +199,7 @@ export function startReceiver(options: ReceiverOptions): Promise<Receiver> {
 
   // Exports being handled: close() answers each before it drops a connection, so none is cut mid-commit.
   const inFlight = new Set<Promise<void>>();
-  const server = createServer((req, res) => {
+  const server = (process.getBuiltinModule('node:http') as typeof import('node:http')).createServer((req, res) => {
     const handled = handle(req, res).catch((error: unknown) => {
       const status = error instanceof HttpError ? error.status : 500;
       if (!res.headersSent) res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' });
@@ -215,6 +215,7 @@ export function startReceiver(options: ReceiverOptions): Promise<Receiver> {
     server.once('error', reject);
     server.listen(options.port ?? DEFAULT_PORT, HOST, () => {
       server.off('error', reject);
+      server.on('error', (error) => { process.stderr.write(`deep otlp: the receiver on ${HOST}: ${error.message}\n`); });
       const address = server.address();
       const port = typeof address === 'object' && address ? address.port : 0;
       resolve({
@@ -236,7 +237,7 @@ export function startReceiver(options: ReceiverOptions): Promise<Receiver> {
 
 // ---- Reading cost back --------------------------------------------------------------------------------------
 /** A session's or a task's request cost, as its row and its task show it. */
-export type Cost = { captured: true; usd: number } | { captured: false; text: 'not captured' };
+type Cost = { captured: true; usd: number } | { captured: false; text: 'not captured' };
 const NOT_CAPTURED: Cost = { captured: false, text: 'not captured' };
 
 /** The reported cost of the session, or of every session with an attempt at the task; none at all is not captured, never $0. */

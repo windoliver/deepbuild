@@ -1,0 +1,18 @@
+{
+  "id": "canvas-occlusion",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "occlusion"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "gpu_fall": 0.7,
+    "pyramid_declared_error": 0.25
+  },
+  "initialReason": "Issue #1637 first measurement: the merge base culls by the frustum alone and has no such task. A release deep-gpu walks the city of tests/acceptance/1637 (20,000 building items, 100,000 instanced street items, the camera 1.7 m above the street for 10 s) at 1920 x 1080, 301 frames at 30 fps, twice a run, the shipped occlusion cull and occlusion: off, their order alternating, five runs after a warm-up one, each a fresh process: p95 GPU time shipped over frustum-only, and the depth pyramid's declared cost against its measured time, medians over the shipped frames. canvas.mjs judge holds both on a reference Mac; tests/acceptance/1637/budgets.test.ts holds the issue's numbers. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#1637.5eb3096a"
+  ]
+}

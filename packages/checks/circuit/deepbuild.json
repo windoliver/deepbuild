@@ -1,0 +1,18 @@
+{
+  "id": "deepbuild/circuit",
+  "version": "1.0.0",
+  "digest": "d1:fc62956379deba2aa5cad0875256c9ca66a6f7e18cbc2f1e8f95e92c504c1025",
+  "checks": [
+    "circuit.drawn"
+  ],
+  "access": {
+    "words": [
+      "canvas"
+    ]
+  },
+  "requires": {
+    "preview": [
+      "deep.canvas.read"
+    ]
+  }
+}

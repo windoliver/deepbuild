@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file but control-frames.test.ts builds deep-canvas-render with cargo, as the 228 suite's files do" }

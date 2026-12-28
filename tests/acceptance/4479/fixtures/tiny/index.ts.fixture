@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { crashes: boolean }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerView('tiny.board', 'panel', 'home', { binds: [] });
+  await deep.registerCheck('ext.tiny.probe', async () => ({ outcome: 'passed', testsRun: 1, evidence: [], read: [], mask: null, failures: [] }));
+  if (probe.crashes) {
+    const mounted = await deep.record.query({ kinds: ['session.start'] }).then(() => true, (e: any) => !String(e?.message ?? e).includes('nothing reaches'));
+    if (mounted) setTimeout(() => process.exit(70), 50);
+  }
+}

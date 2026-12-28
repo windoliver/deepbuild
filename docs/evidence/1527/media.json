@@ -1,0 +1,50 @@
+[
+  {
+    "name": "1-refused-no-wake.jpg",
+    "bytes": 32333,
+    "sha256": "8e8bce402f1f83f040b57819979d4ab46e9d9a42112ec8f0bb546c078fcd5017",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-refused-quiet-wake.jpg",
+    "bytes": 62077,
+    "sha256": "621d7a42e9a59f6a6c2b2c5ed27797491a0cd0d3b35fc45c24e07caa8f4bbf61",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-card-wake-test.jpg",
+    "bytes": 53378,
+    "sha256": "0f8125eaef96fd2d2626e7ccfd9614c0d15969ad2dcf436ad624e91d3eea64de",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "4-approved-first-run.jpg",
+    "bytes": 63131,
+    "sha256": "181addea498fc3caa9bdde63c3172d719be2ead2cc9d84fe2ac39a8f5122969a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "5-noops.jpg",
+    "bytes": 68635,
+    "sha256": "f8ea633b76e1693b4b9e998a329ab25d04fed476f2b16dce0c05d9b39b8bacb5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "6-woke-on-new.jpg",
+    "bytes": 76402,
+    "sha256": "ef3876929f10bc0fb9e02da77c69a1de6e68d86631bf8eb7c8d79839185f408c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "7-wake-test-fail.jpg",
+    "bytes": 70051,
+    "sha256": "9fdf6f3af28aaf98ea4ad15774e27fee1a7e8265dd660722d5d2c8ac27810fdf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "8-blocked-digest.jpg",
+    "bytes": 71238,
+    "sha256": "82c657b623565230b6dc77d3a3700e0952f5d4ac76afce6deb2984d5baa5da53",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

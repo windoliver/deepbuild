@@ -1,0 +1,6 @@
+{
+  "packages/pi/src/index.ts": 80,
+  "packages/pi/test/guards.test.ts": 6,
+  "packages/pi/test/lifecycle.test.ts": 7,
+  "packages/pi/tools.mjs": 3
+}

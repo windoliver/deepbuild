@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "    'tests/acceptance/1881-redraft-2047/', 'tests/acceptance/96-redraft-1412/',"
+      ],
+      "wrong": [
+        "    'tests/acceptance/96-redraft-1412/',"
+      ]
+    }
+  ]
+}

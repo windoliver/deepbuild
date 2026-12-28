@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: packages/jobs/typeset/tool/typeset.wasm, which check.test.mjs swaps for a planted stale module and puts back after, while #220's suite loads it; each file also runs ~6-minute wasm builds with cargo", "slow": ["reproducible.test.mjs", "check.test.mjs"] }

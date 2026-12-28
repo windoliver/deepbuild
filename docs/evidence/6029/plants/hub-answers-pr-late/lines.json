@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": ["  private hook(conn: Conn, parsed: Extract<Parsed, { kind: 'hook' }>): void {"],
+      "wrong": [
+        "  private hook(conn: Conn, parsed: Extract<Parsed, { kind: 'hook' }>, answerNow = false): void {",
+        "    if (!answerNow && parsed.meta.event === 'PreToolUse' && parsed.meta.matched.includes('pr-needs-ask')) return void setTimeout(() => this.hook(conn, parsed, true), 400);"
+      ]
+    }
+  ]
+}

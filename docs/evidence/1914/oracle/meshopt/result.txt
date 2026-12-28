@@ -1,0 +1,32 @@
+exports present: _meshopt_simplify=true _meshopt_simplifyWithAttributes=true _malloc=true _free=true HEAPU8=true
+simplifySeam
+  ok   meshopt_simplify(res, ib, 36, vb, 16, 16, 12, 1.f, 0, &error) == 12: actual 12, expected 12
+  ok   memcmp(res, expected) == 0: actual [0,1,13,2,3,14,0,13,12,14,3,15], expected [0,1,13,2,3,14,0,13,12,14,3,15]
+  ok   fabsf(error - 0.1f) < 0.01f: error 0.10930692404508591, expected |error - 0.1f| < 0.01f, |diff| = 0.009306922554969788
+  ok   meshopt_simplifyWithAttributes(res, ib, 36, vb, 16, 16, vb + 3, 16, &aw, 1, NULL, 12, 2.f, 0, &error) == 12: actual 12, expected 12
+  ok   memcmp(res, expected) == 0: actual [0,1,13,2,3,14,0,13,12,14,3,15], expected [0,1,13,2,3,14,0,13,12,14,3,15]
+  ok   fabsf(error - 0.1f) < 0.01f: error 0.10930692404508591, expected |error - 0.1f| < 0.01f, |diff| = 0.009306922554969788
+PASS simplifySeam
+
+simplifySeamAttr
+  ok   meshopt_simplifyWithAttributes(res, ib, 24, vb, 12, 16, vb + 3, 16, &aw, 1, NULL, 12, 2.f, meshopt_SimplifyLockBorder, &error) == 18: actual 18, expected 18
+  ok   memcmp(res, expected) == 0: actual [0,1,4,2,3,7,4,1,8,8,1,9,2,7,10,10,7,11], expected [0,1,4,2,3,7,4,1,8,8,1,9,2,7,10,10,7,11]
+  ok   fabsf(error - 0.35f) < 0.01f: error 0.3535533547401428, expected |error - 0.35f| < 0.01f, |diff| = 0.0035533607006073
+PASS simplifySeamAttr
+
+simplifySeamFake
+  ok   meshopt_simplify(ib, ib, 6, vb, 4, 16, 0, 1.f, 0, NULL) == 6: actual 6, expected 6
+PASS simplifySeamFake
+
+simplifyAttr(skip_g=false)
+  ok   meshopt_simplifyWithAttributes(ib, ib, 84, vb, 24, 24, vb + 3, 24, attr_weights{0.5,0.5,0.5}, 3, NULL, 18, 1e-2f) == 18: actual 18, expected 18
+  ok   memcmp(ib, expected) == 0: actual [0,2,11,0,11,9,9,11,12,12,11,14,12,14,23,12,23,21], expected [0,2,11,0,11,9,9,11,12,12,11,14,12,14,23,12,23,21]
+PASS simplifyAttr(skip_g=false)
+
+simplifyAttr(skip_g=true)
+  ok   meshopt_simplifyWithAttributes(ib, ib, 84, vb, 24, 24, vb + 3, 24, attr_weights{0.5,0,0.5}, 3, NULL, 18, 1e-2f) == 18: actual 18, expected 18
+  ok   memcmp(ib, expected) == 0: actual [0,2,11,0,11,9,9,11,12,12,11,14,12,14,23,12,23,21], expected [0,2,11,0,11,9,9,11,12,12,11,14,12,14,23,12,23,21]
+PASS simplifyAttr(skip_g=true)
+
+5/5 passed
+exit 0

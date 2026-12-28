@@ -1,0 +1,13 @@
+{
+  "crates/deep-hook/src/actions.rs": [
+    {
+      "find": [
+        "    let _ballast =",
+        "        (deep && hub_plant().as_deref() == Some(\"mcp-loads-hub\")).then(|| vec![1u8; 48 << 20]);"
+      ],
+      "wrong": [
+        "    let _ballast = (!deep || hub_plant().as_deref() == Some(\"mcp-loads-hub\")).then(|| vec![1u8; 24 << 20]);"
+      ]
+    }
+  ]
+}

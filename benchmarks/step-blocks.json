@@ -1,0 +1,48 @@
+{
+ "issue": 3975,
+ "date": "2026-12-14T20:58:26.658Z",
+ "base_commit": "71dc7cd7df3aca4faf0b05745fe8c6cc74983465",
+ "host": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "os": "macOS",
+  "os_build": "26B8119",
+  "power": "ac",
+  "low_power_mode": false,
+  "thermal": "nominal",
+  "cores": 18
+ },
+ "load_1m": {
+  "start": 4.810546875,
+  "end": 4.50537109375
+ },
+ "fixture": {
+  "path": "tests/acceptance/212/fixtures/steer.wat",
+  "sha256": "05721e0bb16cf5641d4f3f9e28a7d5eecdf86281158d9f42f33c752071de10e5",
+  "agents": 8000,
+  "blocks": 8
+ },
+ "forms": {
+  "one_instance": {
+   "threads": 1,
+   "steps": 600,
+   "wall_ms": {
+    "p50": 0.62825,
+    "p95": 0.660333
+   }
+  },
+  "worker_buffers": {
+   "threads": 4,
+   "steps": 600,
+   "wall_ms": {
+    "p50": 0.26475,
+    "p95": 0.271958
+   },
+   "sync_ms": {
+    "p50": 0.05425,
+    "p95": 0.056459
+   }
+  }
+ },
+ "verdict": "worker_buffers"
+}

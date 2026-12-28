@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-change.png",
+    "bytes": 15117,
+    "sha256": "c97ecc78339b9726b9b93661d409ad36ad9320a350f8114c9364ccb6769e206f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-first-frame.png",
+    "bytes": 15113,
+    "sha256": "910e3a9690a543f88bddcb53f05a641b1310ce569e19734cdd5292c6b2343a86",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-change.png",
+    "bytes": 15117,
+    "sha256": "c97ecc78339b9726b9b93661d409ad36ad9320a350f8114c9364ccb6769e206f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-first-frame.png",
+    "bytes": 15113,
+    "sha256": "910e3a9690a543f88bddcb53f05a641b1310ce569e19734cdd5292c6b2343a86",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hold-before-after.mp4",
+    "bytes": 206543,
+    "sha256": "5f84ccb9a6a88d996fadcd6d99d724c61fa11be412ba3e1a059cc27eae7168c6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "hold-before-after.png",
+    "bytes": 76677,
+    "sha256": "dd93ff562ee2a9bfbd08755224b357621b792b0ec95acfc9d60e4b97098b8a76",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

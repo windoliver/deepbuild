@@ -1,0 +1,22 @@
+Not run at the base a98f272d5d6e012480139cb519aba0a00769452d. INCONCLUSIVE: the base run of ac2-visemes.test.ts and ac3-stack.test.ts.
+
+The suite needs deep-gpu. Its build went through scripts/lease into the target folder the three #528 blind parts share, with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0. It waited 39 minutes for a build grant on a loaded machine, got one, and was still compiling the dependencies (cranelift and wasm crates) 31 minutes later, when the hour for testing was spent. The build was stopped by its own PID (cargo exited 143). No binary means the tests were never started, under the throttle or bare.
+
+What scripts/lease printed:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+   Compiling proc-macro2 v1.0.107
+   ...
+   Compiling cranelift-assembler-x64 v0.136.5
+   Compiling num-integer v0.1.47
+   Compiling leb128fmt v0.1.0
+exit 143
+
+What did run, without the binary:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The Khronos glTF Validator 2.0.0-dev.3.10 (the pinned release in ~/.cache/deepbuild-acceptance) on the fixtures built by face.ts: the face has 0 errors, 0 warnings and 0 infos (14 BUFFER_VIEW_TARGET_MISSING hints); the face with lower_face has exactly 2 errors, MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT at /meshes/1/primitives/1/targets and /meshes/1/primitives/2/targets.
+- The fixtures' f64 references, read by a scratch probe that imports face.ts: the idle clip reads blink 1 at 2 s; every one of AC3's 50 sampled times (frames 1 to 50 at 16 fps) is at least 61.5 ms after an A to H occurrence and before the next, so its viseme part is determined; the largest weight the stack expects is 1 (the blink at 2 s); mouth_A's idle value at the first sample is 0.0825, which the mask must remove and except_mouth_ignored keeps; an unscaled viseme part reads 0.25 high wherever a part is 1.
+- scripts/repo-rules.mjs: secrets PASS. scripts/alone-lint.mjs: PASS.
+
+Expected at the base once a binary is built (not observed): every test fails on the base's missing surfaces. The view3d documents carry params.visemes on a mesh.asset@1 item, an occurrences table, a channel on items/face/params/weights/smile and a placement with except: ["mouth"], which the base refuses at check or ignores, so either the reply is refused with a code (printed as "was refused <code> at <reason>") or no frame reads items/face/weights. The probe of the face with lower_face is expected to be admitted at the base, which has no rule on unequal target counts ("the mesh lower_face ... was admitted"). The planted runs cannot pass: the base knows no planted program named viseme_others_held, unequal_targets_admitted, weights_second_writer, visemes_ignore_influence or except_mouth_ignored, and each test's clean check fails before its planted run starts.

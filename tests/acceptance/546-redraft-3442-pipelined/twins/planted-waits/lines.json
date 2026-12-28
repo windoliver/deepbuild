@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/live.rs": [
+    {
+      "find": [
+        "                || (!planted.pipeline_draws_before_step_ends && !ended.contains_key(&due));"
+      ],
+      "wrong": [
+        "                || !ended.contains_key(&due);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+✔ AC1 #2359.74e0b9bf: every rsa in the root lock is at least 0.10.0, and none locked passes (47.555711ms)
+ℹ Cargo.lock: no rsa locked
+✔ AC1 #2359.74e0b9bf: a planted rsa 0.10.0-rc.18 fails naming rsa and RUSTSEC-2023-0071 (42.560064ms)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: quick-xml on every locked deep-typeset -> citationberg -> quick-xml path is at least 0.41.0, and a path the lock no longer holds passes (0.42608ms)
+ℹ crates/deep-typeset/Cargo.lock: no deep-typeset -> citationberg -> quick-xml locked
+✔ AC1 #2359.74e0b9bf: a planted deep-typeset -> citationberg -> quick-xml 0.38.4 path fails naming quick-xml and RUSTSEC-2026-0194, RUSTSEC-2026-0195 (0.431536ms)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: rkyv on every locked deep-typeset -> mitex-spec -> rkyv path is at least 0.8.17, and a path the lock no longer holds passes (0.183088ms)
+ℹ crates/deep-typeset/Cargo.lock: no deep-typeset -> mitex-spec -> rkyv locked
+✔ AC1 #2359.74e0b9bf: a planted deep-typeset -> mitex-spec -> rkyv 0.7.46 path fails naming rkyv and RUSTSEC-2026-0235 (0.227488ms)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✔ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions wherever the crates are on a resolved path (474.627945ms)
+ℹ . rsa: not on a resolved path
+ℹ crates/deep-typeset quick-xml: not on a resolved path
+ℹ crates/deep-typeset rkyv: not on a resolved path
+✔ AC3 #2359.4f887837: no audit or deny config ignores RUSTSEC-2026-0194, RUSTSEC-2026-0195, RUSTSEC-2026-0235 or the RSA advisory (0.224864ms)
+ℹ configs read: none present; #2298's advisory check is not read here
+✔ AC3 #2359.4f887837: a planted ignore of each advisory fails, and a commented one passes (0.272ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 623.559143
+EXIT 0

@@ -7,11 +7,11 @@
 // one JSON line last, and stops the hub it started by PID.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import net from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shipped } from '../packages/adapters/dist/index.js';
 import { parseLine } from '../packages/hub/dist/hookmap.js';
+import { asApp } from './hub-socket.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -26,35 +26,6 @@ const version = Object.keys(registry.get('claude').facts.events.versions).at(-1)
 const corpus = join(REPO, 'adapters/corpus/claude-code', version);
 const p95 = (samples) => samples.sort((a, b) => a - b)[Math.floor(samples.length * 0.95)];
 
-/** A connection as the app, with the hub's control token: `call` resolves with the reply's result, or throws its error. */
-function asApp(home, socket) {
-  return new Promise((resolve, reject) => {
-    const sock = net.connect(socket);
-    const waiting = new Map();
-    let buffer = '';
-    let n = 0;
-    const app = {
-      call: (method, params) => new Promise((done, fail) => {
-        const id = `b${++n}`;
-        waiting.set(id, (line) => (line.error ? fail(Error(`${method}: ${JSON.stringify(line.error)}`)) : done(line.result)));
-        sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-      }),
-      close: () => sock.destroy(),
-    };
-    sock.setEncoding('utf8');
-    sock.on('error', reject);
-    sock.on('data', (chunk) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = JSON.parse(buffer.slice(0, i));
-        buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
-        else if (line.role) resolve(app);
-        else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
-      }
-    });
-  });
-}
 /** The hub on `home` under the test VFS, which serves test.load: resolves once its socket answers as the app. */
 async function start(home) {
   const socket = join(home, '.deepbuild', 'hub.sock');
@@ -84,9 +55,9 @@ async function count(app, after) {
 }
 
 const modes = {
-  // Every recorded payload, cycled until 1,000 are timed, each a request line as deep-hook sends it, through the parser.
   async map() {
-    const payloads = readdirSync(corpus).flatMap((scenario) => readFileSync(join(corpus, scenario, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).payload));
+    const scenarios = readdirSync(corpus, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    const payloads = scenarios.flatMap((scenario) => readFileSync(join(corpus, scenario, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).payload));
     const request = (payload, i) => ({ v: 1, agent: 'claude-code', event: payload.hook_event_name, seq: `${1_760_013_451_000_000_000n + BigInt(i)}`, id: `01K74FKZVK8Q2X5R7M${String(i).padStart(8, '0')}`, pid: process.pid, ppid: process.ppid, matched: [], payload });
     const parse = (line) => parseLine(Buffer.from(JSON.stringify(line)), true, []);
     for (let i = 0; i < payloads.length * 3; i++) parse(request(payloads[i % payloads.length], i));

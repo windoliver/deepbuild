@@ -1,0 +1,56 @@
+Not run at the base a98f272d5d6e012480139cb519aba0a00769452d.
+
+deep-gpu was built at the base through scripts/lease, into the shared blind-528 target folder under the scratchpad
+(<tmp>/…/blind-528-target): the lease waited for its build grant, then cargo finished. The suite then went to the
+throttle for a test grant and waited its full 60 minutes without one. No grant means not run, so the suite was never
+started, under the throttle or bare, and the hour for testing was spent.
+
+What scripts/lease printed for the build:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+    Finished `dev` profile [unoptimized] target(s) in 80m 12s
+exit 0
+
+What the throttle printed for the run
+(node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/528/import --testTimeout=7200000 --hookTimeout=7200000 --no-file-parallelism):
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What did run, without the suite:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The pinned Khronos glTF Validator 2.0.0-dev.3.10 on the three AC4 fixtures fixtures.ts builds. On all three it reports
+  MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT at /meshes/0/primitives/1/targets and /meshes/0/primitives/2/targets and
+  MESH_INVALID_WEIGHTS_COUNT at /meshes/0/weights, all from counting the targetless primitive 0; on
+  normal-target-without-normals also MESH_PRIMITIVE_MORPH_TARGET_NO_BASE_ACCESSOR at
+  /meshes/0/primitives/2/targets/0/NORMAL. On the validator's own morph_unequal_targets_count.gltf it gives its
+  report's four errors, and on that file cut to its second mesh exactly MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT at
+  /meshes/0/primitives/1/targets and /meshes/0/primitives/2/targets.
+- The 14 pinned validator files were fetched at 602c54043b and each matches its git blob at that commit.
+- AC5's reading of the 7 reports, by a scratch copy of judgedByGltfText: morph_attribute_invalid_count,
+  morph_attribute_no_base, morph_bufferview_target_override, morph_position_accessor_no_bounds,
+  morph_weights_wrong_count and unresolved_morph_positions keep their one error each; morph_unequal_targets_count keeps
+  only MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT at /meshes/0/primitives/1/targets, and its other three messages
+  (/meshes/0/primitives/2, /meshes/1/primitives/1/targets, /meshes/1/primitives/2/targets) are the ones glTF's text
+  now allows.
+- The f64 reference, read by a scratch probe that imports reference.ts and fixtures.ts, on the cached samples:
+  AnimatedMorphCube Square at 5 fps (24 vertices, up to 0.31 m of morph, up to 0.68 m between two sampled frames);
+  MorphPrimitivesTest at its default weight 0.5 at 12 fps (21 and 9 vertices); MorphStressTest Individuals at 3 fps,
+  TheWave at 12 fps and Pulse at 4 fps (24 and 1,504 vertices, up to 0.81 m between two sampled frames). So a program
+  that lags one drawn frame is off by far more than 1e-5. glTF's example at weights (0.5, 1.75) puts primitive 1's
+  vertices at (-0.15, 0, 0.125), (0.5, 0.525, -0.0625), (0.05, 1.1, 0.85) and primitive 2's at (2, 0.25, 0),
+  (3, 0, 0.25), (1.875, 1, 0); primitive 0 stays at its base.
+
+Expected at the base once grants come: every test fails because the base has none of #528's surfaces.
+- AC1: the three samples are cached by hash, not committed and admitted, so the first `none` passes; then
+  items/model/skinned for these unskinned morphed meshes is not the CPU-evaluated morph (absent, empty or bind-pose
+  rows), so the vertices miss the f64 reference wherever a weight is nonzero. The planted run cannot pass: the base knows
+  no program named morph_weights_kept_between_frames.
+- AC4, first test: the probe has no probe.mesh.targets row and no targets/1/COLOR_0 in dropped, `params.weights` is
+  unknown to the base document, and items/model/skinned is not the morphed primitives, so the failures name those.
+- AC4, second test: the base probe holds no morph rule, so both twins are admitted where they must be refused.
+- AC5, first test: the base probe holds none of the validator's morph rules, so the morph files it can read are
+  admitted where they must be refused with their codes and pointers.
+- AC5, second test: the cut file is admitted but its entry has no warnings list.

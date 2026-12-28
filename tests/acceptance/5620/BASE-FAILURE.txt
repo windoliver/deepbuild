@@ -1,0 +1,24 @@
+Not run at the base: a reading from source.
+
+The one try, under the throttle, got no grant:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 5 -- \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/5620 --testTimeout=600000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 5 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+What the base gives, read from its tree at 2f4303fcdd: packs/circuit-3.0.0 does not exist, so in both tests of
+labels.test.ts the first assertion, expectCircuit3OnDisk, reads the pack's name, circuit@3's layout, the reference
+library's implements and the version as [null, null, null, null] where it expects ['circuit', 'circuit.state@3', ['circuit@3'], '3.0.0'], and fails with an
+AssertionError before anything is built:
+
+  AC1 #5620.c43b2324 on the lamp circuit at 100 steps a second, the switch's v label reads 230 V while it is open and 0 V once it is closed, and the source's reads 230 V throughout
+    AssertionError: packs/circuit-3.0.0 holds the pack circuit 3.0.0, declaring circuit@3 with the layout circuit.state@3 and circuit_ref@3.0.0 implementing it
+  AC2 #5620.6a3d37d9 the switch's v label rebound as i_rms × r of its part fails the first criterion's assertion, reading 0 V across the open switch
+    AssertionError: packs/circuit-3.0.0 holds the pack circuit 3.0.0, declaring circuit@3 with the layout circuit.state@3 and circuit_ref@3.0.0 implementing it
+
+Past that assertion the base would fail too: deep-logic's first_party lists no pack declaring circuit@3, and
+circuit.diagram@1 binds v as i_rms × r (crates/deep-logic/src/wiring.rs), which reads 0 V across the open switch
+(ADR 0098; known-failures/acceptance-3607.json's 3607-redraft-a entry).

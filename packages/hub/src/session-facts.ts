@@ -1,15 +1,17 @@
 // What the core reads about a Claude Code session beside its hooks (#18): what it loads at its start, each with a
 // digest; the short briefing it gets then; and the commits made in its worktree, read from git's own files.
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { parseYaml } from './yaml.js';
+import { run } from './children.js';
+import { agentOf, loadedAtStart } from './rule-load.js';
+import { isRecord as isObj } from '@deepbuild/contracts';
+import type { SessionRoute } from '@deepbuild/adapters';
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-export interface Load { kind: 'instructions' | 'skill' | 'hooks' | 'mcp'; name: string; source: string; digest: string }
+interface Load { kind: 'instructions' | 'skill' | 'hooks' | 'mcp'; name: string; source: string; digest: string }
 
 const sha = (parts: (string | Buffer)[]): string => {
   const hash = createHash('sha256');
@@ -40,11 +42,16 @@ const upFrom = (cwd: string): string[] => {
   }
 };
 
-/** What a Claude Code session in `cwd` loads: instruction files, skills, hook settings and MCP servers, each digested. */
-export async function loadsOf(cwd: string): Promise<Load[]> {
+/**
+ * What a session in `cwd` loads: instruction files, skills, hook settings and MCP servers, each digested. The instruction
+ * files are the ones its agent's facts' rule-load entry says it loads at its start (#1514), AGENTS.md and path-scoped
+ * rules included; for an agent with no entry, the CLAUDE.md files from `cwd` up.
+ */
+export async function loadsOf(cwd: string, agent?: string): Promise<Load[]> {
   const claude = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
   const out: Load[] = [];
-  const instructions = [join(claude, 'CLAUDE.md'), ...upFrom(cwd).flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'CLAUDE.local.md'), join(d, '.claude', 'CLAUDE.md')])];
+  const instructions = (agent === undefined ? undefined : loadedAtStart(agentOf(agent), cwd))
+    ?? [join(claude, 'CLAUDE.md'), ...upFrom(cwd).flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'CLAUDE.local.md'), join(d, '.claude', 'CLAUDE.md')])];
   for (const file of instructions) {
     const body = await text(file);
     if (body !== undefined) out.push({ kind: 'instructions', name: file.slice(file.lastIndexOf('/') + 1), source: file, digest: sha([body]) });
@@ -80,6 +87,7 @@ export async function loadsOf(cwd: string): Promise<Load[]> {
  */
 export async function briefing(cwd: string): Promise<string> {
   let checks: string[] = [];
+  let environment = false;
   for (const dir of upFrom(cwd)) {
     const raw = await text(join(dir, '.deepbuild', 'done.yaml'));
     if (raw === undefined) continue;
@@ -88,24 +96,29 @@ export async function briefing(cwd: string): Promise<string> {
     const claims = isObj(spec) && isObj(spec.claims) ? Object.values(spec.claims) : [];
     checks = [...new Set(claims.flatMap((c) => (isObj(c) && Array.isArray(c.checks) ? c.checks.map(String) : [])))];
     if (!checks.length && isObj(spec) && isObj(spec.checks)) checks = Object.keys(spec.checks);
+    environment = isObj(spec) && isObj(spec.environment);
     break;
   }
   const active = checks.length ? `Active checks in this repo: ${checks.join(', ')}.` : 'No checks are active in this repo yet.';
-  return `DeepBuild is watching this session. ${active} When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.`;
+  // The repo's stack, as its environment block sets it up (#332): started for you, its keys loaded by reference.
+  const stack = environment
+    ? ' Start this repo\'s stack with `deep env up` and stop it with `deep env down`; DeepBuild leases its ports, accounts and screens to this session and loads its credentials into the stack itself, so don\'t read, print or copy keys or the files that hold them.'
+    : '';
+  return `DeepBuild is watching this session. ${active}${stack} When you finish a piece of work, declare it with the deep_claim tool (say what you claim is done); the checks' results decide its verdict, never your own words about it.`;
 }
 
-/** The git folder of the repo `cwd` is in, and the common folder its refs live in (a worktree's differs). */
-async function gitDirs(cwd: string): Promise<{ git: string; common: string } | undefined> {
+/** The git folder of the repo `cwd` is in, the common folder its refs live in (a worktree's differs), and its top folder. */
+export async function gitDirs(cwd: string): Promise<{ git: string; common: string; top: string } | undefined> {
   for (const dir of upFrom(cwd)) {
     const dotgit = join(dir, '.git');
     const info = await stat(dotgit).catch(() => undefined);
     if (!info) continue;
-    if (info.isDirectory()) return { git: dotgit, common: dotgit };
+    if (info.isDirectory()) return { git: dotgit, common: dotgit, top: dir };
     const pointer = /^gitdir: (.+)$/m.exec((await text(dotgit)) ?? '');
     if (!pointer) return undefined;
     const git = resolve(dir, pointer[1]!.trim());
     const common = await text(join(git, 'commondir'));
-    return { git, common: common ? resolve(git, common.trim()) : git };
+    return { git, common: common ? resolve(git, common.trim()) : git, top: dir };
   }
   return undefined;
 }
@@ -121,11 +134,48 @@ export async function headOf(cwd: string): Promise<{ sha: string; branch: string
   const packed = loose || (((await text(join(dirs.common, 'packed-refs'))) ?? '').split('\n').find((l) => l.endsWith(` ${ref}`))?.slice(0, 40) ?? '');
   return /^[0-9a-f]{40}$/.test(packed) ? { sha: packed, branch: ref.replace(/^refs\/heads\//, '') } : undefined;
 }
+const git = (cwd: string, ...args: string[]) => run('git', ['-C', cwd, ...args], { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), timeout: 10_000 });
+export async function uncommittedIn(cwd: string): Promise<number> {
+  const r = await git(cwd, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all');
+  return r.error ? 0 : r.stdout.split('\n').filter(Boolean).length;
+}
 /** The commits from `from` (exclusive) to `to`, oldest first; just `to` when `from` isn't one of its ancestors. */
-export function commitsBetween(cwd: string, from: string, to: string): Promise<string[]> {
+export async function commitsBetween(cwd: string, from: string, to: string): Promise<string[]> {
+  const r = await git(cwd, 'rev-list', '--reverse', '--max-count=100', `${from}..${to}`);
+  const list = r.error ? [] : r.stdout.split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
+  return list.length ? list : [to];
+}
+const MADE = /^(?:commit|revert|am)\b|^(?!.*: fast-forward$)(?:cherry-pick: |(?:merge|pull)\b.*: (?:Merge made by|In-index merge)|(?:rebase|pull)\b.* \((?:pick|reword|edit|squash|fixup|merge|continue)\): )/i;
+export const madeBy = (headLog: string, shas: readonly string[]): string[] => {
+  const made = new Set(headLog.split('\n').filter((l) => MADE.test(l.slice(41))).map((l) => l.slice(0, 40)));
+  return shas.filter((s) => made.has(s));
+};
+export async function madeIn(cwd: string, shas: readonly string[]): Promise<string[]> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
-  return new Promise((done) => execFile('git', ['-C', cwd, 'rev-list', '--reverse', '--max-count=100', `${from}..${to}`], { env, timeout: 10_000 }, (error, stdout) => {
-    const list = error ? [] : String(stdout).split('\n').filter((l) => /^[0-9a-f]{40}$/.test(l));
-    done(list.length ? list : [to]);
-  }));
+  const r = await run('git', ['-C', cwd, 'log', '-g', '--no-show-signature', '--max-count=1000', '--format=%H %gs', 'HEAD'], { env, timeout: 10_000 });
+  return r.error ? [] : madeBy(r.stdout, shas);
+}
+/**
+ * Of `shas`, those no remote-tracking branch of `cwd`'s repo holds (#2019), in one walk from them that stops at every
+ * remote ref; a commit the repo no longer has counts as none. Undefined when git can't read the repo.
+ */
+export async function unpushedOf(cwd: string, shas: readonly string[]): Promise<string[] | undefined> {
+  if (!shas.length) return [];
+  const r = await git(cwd, 'rev-list', '--ignore-missing', '--max-count=1000', ...shas, '--not', '--remotes');
+  if (r.error) return undefined;
+  const out = new Set(r.stdout.split('\n'));
+  return shas.filter((s) => out.has(s));
+}
+
+export async function routeOf(record: { raw(query: string, params?: readonly (string | number | null)[]): Promise<unknown[]> }, session: string | null): Promise<SessionRoute | null> {
+  if (!session) return null;
+  const rows = (await record.raw(`SELECT json_extract(data, '$.route') AS route FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos`, [session])) as { route: string | null }[];
+  if (!rows.length) return null;
+  const route: SessionRoute = {};
+  for (const row of rows) {
+    const read: unknown = row.route ? JSON.parse(row.route) : undefined;
+    if (typeof read !== 'object' || read === null) return null;
+    for (const [key, set] of Object.entries(read)) if (typeof set === 'boolean') route[key] = route[key] === true || set;
+  }
+  return route;
 }

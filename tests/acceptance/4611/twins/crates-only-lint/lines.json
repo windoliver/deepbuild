@@ -1,0 +1,12 @@
+{
+  "scripts/adr-paths.mjs": [
+    {
+      "find": [
+        "    if (topFolders.has(first) || EXTENSION.test(text.replace(/\\/$/, ''))) found.push(text);"
+      ],
+      "wrong": [
+        "    if (first === 'crates') found.push(text);"
+      ]
+    }
+  ]
+}

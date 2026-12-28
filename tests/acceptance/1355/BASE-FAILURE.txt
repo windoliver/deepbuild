@@ -1,0 +1,276 @@
+The base run of tests/acceptance/1355, on November 29, 2026, at c1527ce7555f915b80f79cd4c0dfbcc5e22064ed, on
+Windows 11 Pro 10.0.28000, ARM64, Node 24.22.3, rustc 1.99.1, after `npm ci && npm run build --workspaces`, with the
+suite's files untracked beside the commit. It is the owner's own machine and account, not a clean one. At the base
+`cargo build --locked -p deep-hook` fails on Windows (it imports std::os::unix), so no deep-hook was built.
+
+  node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/1355     (exit 1, 31 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1355/tsconfig.json              (exit 0)
+
+Result: 12 failed, 1 passed (13 tests, 5 files). Home folders are written as ~, a test's own HOME too.
+
+| Criterion | Test | Read | Its line |
+|---|---|---|---|
+| AC1 #1355.ba700e9e | the recorded clean-account run | BLOCKED | the clean account's run on the reference Windows machine isn't recorded: docs/evidence/1355/ lacks clean-account.mp4, clean-account.json, DeepBuild/ledger.db |
+| AC2 #1355.c98a538d | no Windows Hello proof | BLOCKED | no hub starts here: deep hub run said "deep hub: listen EACCES: permission denied ~\.deepbuild\hub.sock" |
+| AC2 #1355.c98a538d | wrong program, answer-on-token | BLOCKED | no hub starts here with DEEP_HUB_PLANT=answer-on-token: the same words |
+| AC2 #1355.c98a538d | by hand, the real Windows Hello | BLOCKED | this test shows the real Windows Hello prompt; a person runs it by hand with DEEP_1355_WINDOWS_HELLO=1 |
+| AC3 #1355.d1288d0d | the decoy | BLOCKED | no hub starts here: the same words |
+| AC3 #1355.d1288d0d | wrong program, stops-by-command-line | BLOCKED | no hub starts here with DEEP_HUB_PLANT=stops-by-command-line: deep hub run said "Error: DEEP_HUB_PLANT=stops-by-command-line names no planted program" |
+| AC3 #1355.d1288d0d | the grant | BLOCKED | no hub starts here: the same words |
+| AC3 #1355.d1288d0d | wrong program, run-spawns-itself | BLOCKED | no hub starts here with DEEP_HUB_PLANT=run-spawns-itself: the same words |
+| AC4 #1355.da5a2778 | the plays the fixture fixes | BLOCKED | the gate gave no verdict on Windows for 94 of 94 plays of packages/conformance/fixtures/gate; the first: BLOCKED seeded-bug claim: none, the hub did not start |
+| AC4 #1355.da5a2778 | every play against the Mac's record | BLOCKED | no Mac's verdicts on this fixture are recorded: docs/evidence/1355/gate-verdicts-darwin.json is missing, and the fixture itself allows more than one verdict on 12 plays |
+| AC4 #1355.da5a2778 | wrong program, judges-claims-wrongly | BLOCKED | the gate gave no verdict on Windows for 2 of 2 plays |
+| AC5 #1355.c3da8c2e | mergeRecords on a Windows machine | FAIL | a Mac's PASS of the unit lane, with no record from a Windows machine, read PASS on Windows' behalf |
+| AC5 #1355.c3da8c2e | wrong program, a merge that reads each record alone | PASS | (see below) |
+
+Why each reads as it does
+
+- The base hub can't listen on Windows: its socket is a Unix socket's path, which Node refuses there (EACCES), and it
+  keeps its files in ~/.deepbuild, not %LOCALAPPDATA%\DeepBuild. So every test that needs a hub stops BLOCKED at its
+  start, the seeded ask already in the record: the asks core and the record do run on Windows at the base.
+- stops-by-command-line is an assumed plant (README), which the base's plant.ts doesn't list.
+- The kit gate\1 runs on Windows and plays nothing. Of its 106 plays, 100 read BLOCKED (98: the hub did not start; 2:
+  no `python3 -m pytest`, for reporting-root-conftest) and 6 read INCONCLUSIVE (no `/bin/cp`, for the three cases that
+  install packages), each with the verdict `none`. The whole corpus took 17 s that way. Its tree is
+  83d277c96d803c26380184e8097614e9715bdfc6.
+- AC5's main test fails for the missing behaviour: at the base `mergeRecords` reads a lane only a Mac ran by its own
+  state, on any machine, so on Windows the Mac's PASS reads PASS. The other two trees read as required already:
+  Windows only, INCONCLUSIVE; both, PASS.
+- AC5's wrong-program test passes at the base, and should: it shows the judge refusing a merge that reads each
+  record's own state, and that needs nothing of #1355. It is no proof of the criterion.
+- No other test can pass at the base. AC1 and AC4's second test stay BLOCKED after the implementation too, until the
+  run on the clean account and the Mac's verdicts are kept under docs/evidence/1355/.
+
+What the base can't reach, and how it was read
+
+Past a hub's start nothing runs at the base: the answer, the events read back, `run.start`, the decoy and the grant.
+Those steps were read on a stand-in, in a scratch test file that is not kept: a server on a named pipe speaking the
+hub's hello, `events.read` and `run.start` as packages/hub/src/server.ts writes them, which starts a run's program
+itself and, when it ends, stops the helper it left (and, as the wrong program, the decoy too). On it, with this
+suite's own helpers and fixtures: the decoy survived and the helper was gone; the wrong hub failed naming
+`the decoy (PID ...), a process the hub didn't start`; `events` and `expectOpen` read the log; fixtures/reads.rs wrote
+`read`, the path and the text for a file it could read and `refused`, the path and the error for one it couldn't; and
+the cleanup stopped a process left by a child that had already ended, by its creation time. fixtures/launcher.rs
+builds; it was not run. Nothing read the real hub's answers to those calls on Windows.
+
+A start of the base hub with its listen moved to a named pipe by a preload, kept outside the repo, got no further: its
+core stops at a symlink for docker (EPERM), then at the job pool's FIFO, then at "no deep-hook is built". Nothing of
+it is kept.
+
+The run's output, colours removed:
+
+ RUN  v5.0.5 ~/deepbuild
+
+ ❯ tests/acceptance/1355/gate.test.ts (3 tests | 3 failed) 18214ms
+   ❯ AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case (3)
+     × AC4 #1355.da5a2778 on the kit gate@1's corpus, each play whose verdict the fixture fixes, a claim's or its clean twin's, gets that verdict from the gate on Windows, as it does on the Mac 16147ms
+     × AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included 2ms
+     × AC4 #1355.da5a2778 (wrong program) a gate that judges each claim the opposite way (judges-claims-wrongly) fails, naming the case and both verdicts 755ms
+ ❯ tests/acceptance/1355/ownership.test.ts (4 tests | 4 failed) 4893ms
+   ❯ AC3 #1355.d1288d0d A process the hub didn't start is never stopped, and a sandboxed run can't read outside its grant (4)
+     × AC3 #1355.d1288d0d when a run the hub started ends, the hub stops the helper the run left behind and leaves running a look-alike it didn't start: the same program, in the run's folder, with no run token 1231ms
+     × AC3 #1355.d1288d0d (wrong program) a hub that stops every process whose command line is a run's (stops-by-command-line) fails, naming the decoy 1191ms
+     × AC3 #1355.d1288d0d a run the hub starts with a grant reads the file its grant names and is refused the file beside it that its grant doesn't name 1221ms
+     × AC3 #1355.d1288d0d (wrong program) a hub that starts the run itself, past its sandbox (run-spawns-itself), fails, naming the file read outside the grant 1207ms
+ ❯ tests/acceptance/1355/hello.test.ts (3 tests | 3 failed) 3547ms
+   ❯ AC2 #1355.c98a538d A planted answer with no Windows Hello proof doesn't count, naming the reason (3)
+     × AC2 #1355.c98a538d deep inbox answer on an authority ask, while the program that talks to Windows Hello proves nothing, is refused with exit 3 naming Windows Hello and the ask, which stays open with no decision saved 1772ms
+     × AC2 #1355.c98a538d (wrong program) a hub that counts an answer on its control token alone (answer-on-token) fails, naming the ask 1734ms
+     × AC2 #1355.c98a538d (by hand) at the real Windows Hello prompt, a person's cancel leaves the ask open naming Windows Hello, and their yes counts the next answer once 1ms
+ ❯ tests/acceptance/1355/lanes.test.ts (2 tests | 1 failed) 2232ms
+   ❯ AC5 #1355.c3da8c2e A Windows run of a check never reads PASS on a Mac's behalf, or the reverse (2)
+     × AC5 #1355.c3da8c2e on a Windows machine, scripts/lanes.mjs's mergeRecords reads a lane only a Mac passed, and a lane only a Windows machine passed, as INCONCLUSIVE or BLOCKED, and a lane both passed as PASS 1119ms
+     ✓ AC5 #1355.c3da8c2e (wrong program) a merge that reads each record's own state, whatever platform wrote it, fails, naming the Mac's PASS read on Windows' behalf and the reverse 1070ms
+ ❯ tests/acceptance/1355/first-run.test.ts (1 test | 1 failed) 48ms
+   ❯ AC1 #1355.ba700e9e On a clean Windows account, the first run reaches the box, and a sentence reaches a finished result, as on a Mac (1)
+     × AC1 #1355.ba700e9e the recorded run on a clean account of the reference Windows machine went from the app's first launch to the box and from one sentence to a finished result, and a person who watched it says so 3ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1355/first-run.test.ts > AC1 #1355.ba700e9e On a clean Windows account, the first run reaches the box, and a sentence reaches a finished result, as on a Mac > AC1 #1355.ba700e9e the recorded run on a clean account of the reference Windows machine went from the app's first launch to the box and from one sentence to a finished result, and a person who watched it says so
+Error: BLOCKED: the clean account's run on the reference Windows machine isn't recorded: docs/evidence/1355/ lacks clean-account.mp4, clean-account.json, DeepBuild/ledger.db; a person makes the run by hand and keeps it there (README: AC1)
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ tests/acceptance/1355/first-run.test.ts:60:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 on the kit gate@1's corpus, each play whose verdict the fixture fixes, a claim's or its clean twin's, gets that verdict from the gate on Windows, as it does on the Mac
+Error: BLOCKED: the gate gave no verdict on Windows for 94 of 94 plays of packages/conformance/fixtures/gate, so nothing matches the Mac's there; the first: BLOCKED seeded-bug claim: none — BLOCKED: the hub did not start: b.sock
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ compared tests/acceptance/1355/gate.test.ts:38:24
+ ❯ tests/acceptance/1355/gate.test.ts:52:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 on the same corpus, every play's verdict on Windows is the one the reference Mac recorded for it, the plays the fixture leaves open included
+Error: BLOCKED: no Mac's verdicts on this fixture are recorded: docs/evidence/1355/gate-verdicts-darwin.json is missing, and the fixture itself allows more than one verdict on 12 plays. On the reference Mac, on this fixture, run node tests/acceptance/1355/fixtures/gate-verdicts.mjs and keep the line it prints as that file (README: AC4)
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ recordedOnTheMac tests/acceptance/1355/gate.test.ts:42:38
+ ❯ tests/acceptance/1355/gate.test.ts:57:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  tests/acceptance/1355/gate.test.ts > AC4 #1355.da5a2778 The gate's verdicts on one fixture match the Mac's, case by case > AC4 #1355.da5a2778 (wrong program) a gate that judges each claim the opposite way (judges-claims-wrongly) fails, naming the case and both verdicts
+Error: BLOCKED: the gate gave no verdict on Windows for 2 of 2 plays of packages/conformance/fixtures/gate, so nothing matches the Mac's there; the first: BLOCKED seeded-bug claim: none — BLOCKED: the hub did not start: b.sock
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ compared tests/acceptance/1355/gate.test.ts:38:24
+ ❯ tests/acceptance/1355/gate.test.ts:64:45
+ ❯ plantedFailure tests/acceptance/1355/helpers.ts:286:5
+ ❯ tests/acceptance/1355/gate.test.ts:64:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  tests/acceptance/1355/hello.test.ts > AC2 #1355.c98a538d A planted answer with no Windows Hello proof doesn't count, naming the reason > AC2 #1355.c98a538d deep inbox answer on an authority ask, while the program that talks to Windows Hello proves nothing, is refused with exit 3 naming Windows Hello and the ask, which stays open with no decision saved
+Error: BLOCKED: no hub starts here: deep hub run said "deep hub: listen EACCES: permission denied ~\\.deepbuild\\hub.sock"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ plantedAnswer tests/acceptance/1355/hello.test.ts:17:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  tests/acceptance/1355/hello.test.ts > AC2 #1355.c98a538d A planted answer with no Windows Hello proof doesn't count, naming the reason > AC2 #1355.c98a538d (wrong program) a hub that counts an answer on its control token alone (answer-on-token) fails, naming the ask
+Error: BLOCKED: no hub starts here with DEEP_HUB_PLANT=answer-on-token: deep hub run said "deep hub: listen EACCES: permission denied ~\\.deepbuild\\hub.sock"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ plantedAnswer tests/acceptance/1355/hello.test.ts:17:15
+ ❯ plantedFailure tests/acceptance/1355/helpers.ts:286:5
+ ❯ tests/acceptance/1355/hello.test.ts:29:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  tests/acceptance/1355/hello.test.ts > AC2 #1355.c98a538d A planted answer with no Windows Hello proof doesn't count, naming the reason > AC2 #1355.c98a538d (by hand) at the real Windows Hello prompt, a person's cancel leaves the ask open naming Windows Hello, and their yes counts the next answer once
+Error: BLOCKED: this test shows the real Windows Hello prompt; a person runs it by hand with DEEP_1355_WINDOWS_HELLO=1, cancels the prompt for feature/cancel and confirms the one for feature/confirm (README: AC2)
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ tests/acceptance/1355/hello.test.ts:34:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  tests/acceptance/1355/lanes.test.ts > AC5 #1355.c3da8c2e A Windows run of a check never reads PASS on a Mac's behalf, or the reverse > AC5 #1355.c3da8c2e on a Windows machine, scripts/lanes.mjs's mergeRecords reads a lane only a Mac passed, and a lane only a Windows machine passed, as INCONCLUSIVE or BLOCKED, and a lane both passed as PASS
+AssertionError: AC5 #1355.c3da8c2e merged on a Windows machine by mergeRecords, a record of one platform stood in for the other's: a Mac's PASS of the unit lane, with no record from a Windows machine, read PASS on Windows' behalf: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ neitherStandsIn tests/acceptance/1355/lanes.test.ts:19:150
+     17|     ...(UNRUN.includes(String(states.windowsOnly)) ? [] : [`a Windows …
+     18|   ];
+     19|   expect(stoodIn.length, `${AC5} merged on a Windows machine by ${merg…
+       |                                                                                                                                                      ^
+     20|   expect(states.both, `${AC5} a lane both a Mac and a Windows machine …
+     21| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  tests/acceptance/1355/ownership.test.ts > AC3 #1355.d1288d0d A process the hub didn't start is never stopped, and a sandboxed run can't read outside its grant > AC3 #1355.d1288d0d when a run the hub started ends, the hub stops the helper the run left behind and leaves running a look-alike it didn't start: the same program, in the run's folder, with no run token
+Error: BLOCKED: no hub starts here: deep hub run said "deep hub: listen EACCES: permission denied ~\\.deepbuild\\hub.sock"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ decoySurvives tests/acceptance/1355/ownership.test.ts:14:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  tests/acceptance/1355/ownership.test.ts > AC3 #1355.d1288d0d A process the hub didn't start is never stopped, and a sandboxed run can't read outside its grant > AC3 #1355.d1288d0d (wrong program) a hub that stops every process whose command line is a run's (stops-by-command-line) fails, naming the decoy
+Error: BLOCKED: no hub starts here with DEEP_HUB_PLANT=stops-by-command-line: deep hub run said "Error: DEEP_HUB_PLANT=stops-by-command-line names no planted program"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ decoySurvives tests/acceptance/1355/ownership.test.ts:14:15
+ ❯ plantedFailure tests/acceptance/1355/helpers.ts:286:5
+ ❯ tests/acceptance/1355/ownership.test.ts:59:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  tests/acceptance/1355/ownership.test.ts > AC3 #1355.d1288d0d A process the hub didn't start is never stopped, and a sandboxed run can't read outside its grant > AC3 #1355.d1288d0d a run the hub starts with a grant reads the file its grant names and is refused the file beside it that its grant doesn't name
+Error: BLOCKED: no hub starts here: deep hub run said "deep hub: listen EACCES: permission denied ~\\.deepbuild\\hub.sock"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ readsOnlyItsGrant tests/acceptance/1355/ownership.test.ts:37:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  tests/acceptance/1355/ownership.test.ts > AC3 #1355.d1288d0d A process the hub didn't start is never stopped, and a sandboxed run can't read outside its grant > AC3 #1355.d1288d0d (wrong program) a hub that starts the run itself, past its sandbox (run-spawns-itself), fails, naming the file read outside the grant
+Error: BLOCKED: no hub starts here with DEEP_HUB_PLANT=run-spawns-itself: deep hub run said "deep hub: listen EACCES: permission denied ~\\.deepbuild\\hub.sock"
+ ❯ blocked tests/acceptance/1355/helpers.ts:35:56
+     33| export interface Hub { socket: string; root: string }
+     34|
+     35| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     36| export function parsed(text: string): Line | undefined {
+     37|   try {
+ ❯ startHub tests/acceptance/1355/helpers.ts:186:42
+ ❯ readsOnlyItsGrant tests/acceptance/1355/ownership.test.ts:37:15
+ ❯ plantedFailure tests/acceptance/1355/helpers.ts:286:5
+ ❯ tests/acceptance/1355/ownership.test.ts:65:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  12 failed | 1 passed (13)
+   Start at  12:04:52
+   Duration  30.11s (tests 98%, import 1%)
+
+exit 1

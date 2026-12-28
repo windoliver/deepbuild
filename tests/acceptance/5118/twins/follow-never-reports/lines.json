@@ -1,0 +1,52 @@
+{
+  "packs/navlib-1.0.0/pack.json": [
+    {
+      "find": [
+        "        \"cdc83a0be39b06e1a8f6c4f605a72ee4711605118ea4b6b21e4d2073b0180fc3\","
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "      \"digest\": \"998ad5d2988f5c32a6fd31933b369a43e839a10251beadb7942c4e3969878e2d\""
+      ],
+      "wrong": [
+        "      \"digest\": \"31695e1927c386ec3dc62ad0334776dccf1d568cb206ca571ae70006e082e705\""
+      ]
+    },
+    {
+      "find": [
+        "      \"asset\": \"aa7f64bd2a7e3ba1ba053c5a5abc101864f044354f6490f58ac597db4f94e02d\","
+      ],
+      "wrong": [
+        "      \"asset\": \"9a08ed4fd1b12fd2c7f0d90a6773b4987adc6f8fff4987cc6a08c21cc2b52f20\","
+      ]
+    },
+    {
+      "find": [
+        "        \"dd21f37828cde47c6e2593d1e2c8612629a08415f78219699a4de69ce4314938\""
+      ],
+      "wrong": [
+        "        \"c88b838918b0501601fea018f541c8119b984b21fb7f6b3cec0a26b6c7aa2284\""
+      ]
+    },
+    {
+      "find": [
+        "      \"sha256\": \"dd21f37828cde47c6e2593d1e2c8612629a08415f78219699a4de69ce4314938\","
+      ],
+      "wrong": [
+        "      \"sha256\": \"c88b838918b0501601fea018f541c8119b984b21fb7f6b3cec0a26b6c7aa2284\","
+      ]
+    }
+  ],
+  "packs/navlib-1.0.0/fixtures/clamp_own.json": [
+    {
+      "find": [
+        "          \"asset\": \"aa7f64bd2a7e3ba1ba053c5a5abc101864f044354f6490f58ac597db4f94e02d\""
+      ],
+      "wrong": [
+        "          \"asset\": \"9a08ed4fd1b12fd2c7f0d90a6773b4987adc6f8fff4987cc6a08c21cc2b52f20\""
+      ]
+    }
+  ]
+}

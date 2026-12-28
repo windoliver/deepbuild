@@ -1,0 +1,17 @@
+Base 3a263e36f, Thu Dec 3 2026, 23:14–23:44 PST.
+
+Command:
+  scripts/lease node --test --test-concurrency=1 tests/acceptance/358-redraft-4375/{render,scope,cost,keys,stale}/
+
+Result: BLOCKED. No build grant came within 30 minutes, so the tests never started:
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node --test --test-concurrency=1 tests/acceptance/358-redraft-4375/render/ tests/acceptance/358-redraft-4375/scope/ tests/acceptance/358-redraft-4375/cost/ tests/acceptance/358-redraft-4375/keys/ tests/acceptance/358-redraft-4375/stale/` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Why they would fail at the base even with a grant: cargo metadata --no-deps --locked lists no deep-panel-runtime package
+(deep-panel-runtime in workspace: false; deep-app: true). So the build in runtime.mjs,
+cargo build --release --locked -p deep-panel-runtime ..., stops with 'package ID specification did not match any
+packages', and each live test fails 'BLOCKED: cargo build ... failed'. At the base, panel-check also still runs a panel
+host (ready.hostPid set), which the tests refuse.

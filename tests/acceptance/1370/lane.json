@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-canvas-render with cargo and copies it out of target/debug, so a sibling file's build can't change it under a running file; taste.test.ts writes docs/evidence/1370/", "timed": [], "slow": [] }

@@ -1,0 +1,59 @@
+#1437's suite at the base, 86b30fc9c ("Merge pull request #4091 …"), on this Mac at a load of about 33, November 30, 2026.
+
+Built first (each test's own build was then a no-op):
+
+  $ cargo build --locked -p deep-replica --bin deep-replica --features chrome-fixture      # builds
+  $ cargo build --locked -p deep-marks-render --bin deep-canvas-render                      # builds
+  $ cargo build --locked --bin deep-gpu                                                      # builds
+  (deep-app's release build wasn't made: the live files build only with DEEP_1437_LIVE=1)
+
+One run, every file, no DEEP_1437_LIVE:
+
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/1437 --no-file-parallelism --testTimeout=600000
+   Test Files  10 failed (10)
+        Tests  17 failed (17)
+
+ac1-shadow.test.ts
+  × AC1 the card's shadow … within one code value of its analytic reference
+    The reference's own checks pass (it darkens the ground by 24+ codes, 16+ distinct values); the base ignores the
+    fixture's `look`, `height` and `material` and draws a flat card with no shadow:
+    AssertionError: ground pixels more than one code value off the analytic shadow: expected [ …(20) ] to deeply equal []
+    +   "pixel (359, 136): got [200,200,200], want [199,199,199] ± 1", …
+    (report line: 136748 ground pixels judged, 20+ off by more than one code value)
+  × AC1 a planted blurred-bitmap shadow (DEEP_CHROME_PLANT=blurred_bitmap_shadow) fails …
+    AssertionError: chrome.json names the plant the run applied (DEEP_CHROME_PLANT=blurred_bitmap_shadow):
+    expected undefined to be 'blurred_bitmap_shadow'
+
+ac2-lamp.test.ts (both tests)
+    AssertionError: deep-replica --chrome <tmp>/fixture.json --out <tmp> --pointer 100,60 --pointer 400,280 exits 0:
+    exit 2 (no signal): deep-replica --chrome: unknown argument --pointer
+
+ac3-slot.test.ts
+  × AC3 the knob in a chrome slot … equal to the headless scene's
+    view3d draws the knob at the base (not blank; agx and none differ by 8+ codes); the base ignores the node's `scene`:
+    AssertionError: slot pixels that differ from the headless scene (the GPU layer's parity bound: bit for bit)
+    +   "pixel (232, 120): slot [255,255,255], headless scene [65,66,71]", …
+    (report line: 56600 slot pixels against the headless scene)
+
+ac5-contrast.test.ts (all three tests)
+    AssertionError: deep-replica --chrome <tmp>/fixture.json --out <tmp> --appearance light|dark --pointer 32,40 … exits 0:
+    exit 2 (no signal): deep-replica --chrome: unknown argument --pointer
+
+ac6-refusals.test.ts
+  × AC6 the look check refuses a look that lights a status mark or the question card …
+    The base's look check ignores `lit` and takes the look:
+    AssertionError: the look that lights the status mark is refused, naming the role:
+    expected { ok: true, look: { …(30) }, …(3) } to match object { ok: false, …(2) }
+
+ac8-taste.test.ts
+    AssertionError: INCONCLUSIVE: the check run's stills and recording are not in docs/evidence/1437/: lit-recording.mp4,
+    lit-still-0.png, lit-still-1.png, lit-still-2.png (run ac8-recording.live.test.ts with DEEP_1437_LIVE=1)
+
+ac2-leave.live.test.ts (1), ac4-xdr.live.test.ts (2), ac7-budgets.live.test.ts (3), ac8-recording.live.test.ts (1)
+    AssertionError: INCONCLUSIVE: the … run opens the app's window on this Mac's screen; run with DEEP_1437_LIVE=1 on
+    the reference Mac (README: Run them)
+
+Not run with DEEP_1437_LIVE=1: by reading the base, deep-app --chrome takes only --snapshot, --idle, --frames and
+--after-first (crates/deep-app/src/probes/chrome.rs) and panics with its usage on --pointer-leaves, --color-check,
+--record and --pointer-sweep; its reports print {"chrome": 1434 …}-shaped lines with no `rebuilds`, `ladder`,
+`pointer_light` or `planted`.

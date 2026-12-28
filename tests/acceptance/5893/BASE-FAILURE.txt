@@ -1,0 +1,74 @@
+Base run of tests/acceptance/5893/popup-kit.test.mjs at 2845276cd0 (main before #5913), Spark run k5893f, 2026-12-17, node v24.22.0:
+`node --test tests/acceptance/5893/popup-kit.test.mjs`
+
+✖ #5893.2d1acba5 popup passes patch_fuzz in the kit at seed 138, and the replays of patch seeds 6757756991705043 and 2222552297067757 hold law 5 (69923.569465ms)
+✖ #5893.66a85955 the committed kit ledger's popup record is the one popup's whole kit run at seed 138 writes (2.019081ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 70018.669573
+
+✖ failing tests:
+
+test at tests/acceptance/5893/popup-kit.test.mjs:74:1
+✖ #5893.2d1acba5 popup passes patch_fuzz in the kit at seed 138, and the replays of patch seeds 6757756991705043 and 2222552297067757 hold law 5 (69923.569465ms)
+  AssertionError [ERR_ASSERTION]: popup's patch_fuzz at seed 138: [{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":6757756991705043},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":2222552297067757},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":6526051525488179},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":4609632372643560},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":3560532086773369},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":2849652261729058},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":1897222786097006},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":8217212589112854},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":2684108553570837},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":5186717770915665},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":8212017532838832},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":5716110005625837},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":4538643317849334},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":1773641276530528},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":1698234598353530},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":3138091015858},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":6155426984471778},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":4156419623273125},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":8171133356699668},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":3211194581856695},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":6232069066312286},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":3422140919071087},{"code":"law","module":"popup","part":"patch_fuzz","law":5,"seed":7553810114053542},{"code":"law","module":"popup","part":"patch_fuzz","law":3,"seed":8527 laws {"1":{"checked":20061,"failed":0},"2":{"checked":20061,"failed":0},"3":{"checked":5378,"failed":108},"4":{"checked":932,"failed":0},"5":{"checked":5378,"failed":1040}}
+  
+  'FAIL' !== 'PASS'
+  
+      at TestContext.<anonymous> (file://~/runs/k5893f/repo/tests/acceptance/5893/popup-kit.test.mjs:78:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5893/popup-kit.test.mjs:92:1
+✖ #5893.66a85955 the committed kit ledger's popup record is the one popup's whole kit run at seed 138 writes (2.019081ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      digest: '31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612',
+      parts: {
+        catalog: 'PASS',
+        clean_rebuild: 'PASS',
+        fixtures: 'PASS',
+        order: 'PASS',
+  +     patch_fuzz: 'PASS',
+  -     patch_fuzz: 'FAIL',
+        read_set: 'PASS',
+        references: 'PASS',
+        repair_loop: 'PASS',
+        schedule: 'PASS',
+        time_order: 'PASS'
+      },
+  +   verdict: 'PASS',
+  -   verdict: 'FAIL',
+      version: '1.0.0'
+    }
+  
+      at TestContext.<anonymous> (file://~/runs/k5893f/repo/tests/acceptance/5893/popup-kit.test.mjs:99:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { version: '1.0.0', digest: '31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612', verdict: 'PASS', parts: { fixtures: 'PASS', clean_rebuild: 'PASS', patch_fuzz: 'PASS', read_set: 'PASS', order: 'PASS', schedule: 'PASS', repair_loop: 'PASS', time_order: 'PASS', catalog: 'PASS', references: 'PASS' } },
+    expected: { version: '1.0.0', digest: '31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612', verdict: 'FAIL', parts: { fixtures: 'PASS', clean_rebuild: 'PASS', patch_fuzz: 'FAIL', read_set: 'PASS', order: 'PASS', schedule: 'PASS', repair_loop: 'PASS', time_order: 'PASS', catalog: 'PASS', references: 'PASS' } },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

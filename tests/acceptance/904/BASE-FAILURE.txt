@@ -1,0 +1,64 @@
+#904: why every test fails at the base 513165b9d ("Merge pull request #4208"). A note, not a run.
+
+None of the legs below was run, at the base or anywhere else. The suite builds deep-show and exports through the GPU on
+a shared machine, and the surface plainly doesn't exist at the base, so no Rust was built. What each test meets first
+was read from the base's code, not observed. What was run:
+- `node node_modules/typescript/bin/tsc -p tests/acceptance/904/tsconfig.json`: exit 0.
+- `node node_modules/vitest/vitest.mjs list --root tests/acceptance/904`: 15 tests in 8 files.
+- One hand check of html.ts's `cardFailures` and `madeByOf` against a written head, a relative og:image, an unescaped
+  title and a head with no url. Each named its tag. Not kept.
+
+What the base has, from its code:
+- crates/deep-show/src/export.rs `parse` reads `doc`, `range`, `size`, `video`, `audio`, `timecode`, `shards`, `page`
+  and `web`, and never `share`, so a `share` block is ignored.
+- crates/deep-show/src/export/web.rs `index_html` writes this head: charset, viewport, CSP, referrer, an optional
+  `exported` stamp, then `<title>` holding the document's title, escaped. After that come a `<style>`, the import map
+  and the module script. It writes no description, Open Graph or twitter tag. Nothing writes share.png, the receipt has
+  no `share` block, and there is no data-deep-made-by list.
+- There is no redaction scan of export text. page.rs's `redaction` reads only the assets' `redaction`.
+- In crates/deep-show/src/main.rs, an unknown scenario `planted` name falls through `export_planted` and the other
+  tables, and the scenario answers `{"ok": false, "code": "bad_input"}`. `share_relative_image`, `share_unescaped`,
+  `share_empty_still_allowed` and `share_reads_ai_field` are all unknown there.
+- What the tests lean on, which the base has: `deep show`, `video.codec: web` (#172), `video.codec: page` (#169), the
+  png_seq still export with `range: {still: {t} | {marker}}` (#501), `mesh.asset@1`, `material@1.1` maps (#1729), and
+  `data` in the envelope.
+- If the base's document check refused a fixture, the test would fail earlier, at "… shown … is presented". None of
+  the fixtures uses a field the base is known to refuse. Not verified: whether the base's asset check takes `made_by`'s
+  `model`, `prompt` and `synthetic` (no asset field check was found in deep-canvas).
+
+Per test (build `full` in every file):
+
+- card.test.ts
+  - AC1 "the first 8 KB of index.html hold every tag …": `shareReceiptOf` fails "the lamp shared with a url: receipt.share is an
+    object, got undefined" (the web export exports, with no share block).
+  - AC1 "a planted writer that writes a relative image address …": `runShow` fails "deep-show run takes the scenario
+    (planted share_relative_image)" (bad_input). If the binary exits non-zero on bad_input, it fails one assertion
+    earlier, at "deep-show run exits 0".
+  - AC7 "the share block without url …": `shareReceiptOf` fails "receipt.share is an object, got undefined".
+- crawler.test.ts
+  - AC2: `sharePng` fails "the export wrote share.png beside index.html". The server isn't started.
+- still.test.ts
+  - AC3: `sharePng` fails "the lamp shared at the marker turn: the export wrote share.png beside index.html".
+  - AC4 "the lamp's still at 3 s …": the export is `exported`, so `emptyStillRefusal` returns "the export is exported,
+    not refused", and `toEqual([])` fails on it.
+  - AC4 "a planted export …": `runShow` fails "takes the scenario (planted share_empty_still_allowed)" (bad_input).
+- escape.test.ts
+  - AC5 "the hostile title is written escaped …": the page's one title is the document's "The lamp", so it fails
+    "the title reads \"The lamp\", not …", then the card's missing tags (description, og:*, twitter:card).
+  - AC5 "a planted writer that skips escaping …": `runShow` fails "takes the scenario (planted share_unescaped)"
+    (bad_input).
+  - AC6: `refusedUnwritten` fails "the description with an email address is refused: expected 'exported' to be
+    'refused'".
+- page.test.ts
+  - AC8: the web and page receipts read as exported. `shareReceiptOf` on the page fails "the page export:
+    receipt.share is an object, got undefined".
+- reproducible.test.ts
+  - AC9: both runs' receipts read as exported, and both index.html files exist. `sharePng` fails "run 1: web: the
+    export wrote share.png beside index.html".
+- made-by.test.ts
+  - AC10 "the shop lists the texture …": `shareReceiptOf` fails "the shop: receipt.share is an object, got
+    undefined".
+  - AC10 "a planted card that reads data.ai …": `runShow` fails "takes the scenario (planted share_reads_ai_field)"
+    (bad_input).
+- taste.test.ts
+  - AC11: INCONCLUSIVE, "the check run's pictures are not in docs/evidence/904/: share-still.png, share-card.png".

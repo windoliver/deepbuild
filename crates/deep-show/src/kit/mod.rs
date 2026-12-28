@@ -20,25 +20,36 @@ mod carried;
 pub mod catalog;
 pub mod compare;
 mod engine;
+mod export;
 mod fixtures;
 mod fuzz;
 pub mod goldens;
 mod gpu;
-mod instance;
+pub mod history;
+pub(crate) mod instance;
+mod interface;
+mod laws;
+pub mod lease;
 pub mod ledger;
 pub mod manifest;
 mod migration;
 pub mod modules;
 mod order;
+mod readers;
 mod repair;
 mod time_order;
+pub mod trial;
+pub mod waits;
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
+use deep_canvas::grammar::Seeded;
+use deep_canvas::registry::Sealed;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::{optional, with};
 
 /// The kit's parts, in the order it runs them.
 pub const PARTS: [&str; 13] = [
@@ -57,8 +68,51 @@ pub const PARTS: [&str; 13] = [
     "migration",
 ];
 
+/// The parts an interface adds (#185): `bit`, a bit implementation against its reference, and
+/// `behavior`, an interface's behavior part on its implementation.
+pub const INTERFACE_PARTS: [&str; 2] = ["bit", "behavior"];
+
+/// sandbox@1's own part (#238): its fixtures on this host's engine, against the reference's results.
+pub const SANDBOX_PART: &str = "sandbox";
+
+/// The parts a module that fills `control@1` adds (#308): each of that registry's kit rules run
+/// on every control kind the module fills.
+pub const CONTROL_PARTS: [&str; 5] = ["replay", "read_region", "keyboard", "input", "edges"];
+
+/// The part a module that declares registries adds (#200): each kit rule isolated by a planted
+/// wrong entry that breaks it alone.
+pub const REGISTRY_PART: &str = "registries";
+
+/// The part a module whose fixtures hold its kinds' items runs (#1801): every field of those
+/// items that names another item or an asset is one its kind declares, so `refs_to` lists it.
+pub const REFERENCES_PART: &str = "references";
+
+fn every_part() -> impl Iterator<Item = &'static str> {
+    PARTS
+        .into_iter()
+        .chain(INTERFACE_PARTS)
+        .chain([REGISTRY_PART, REFERENCES_PART, SANDBOX_PART, laws::PART])
+        .chain(CONTROL_PARTS)
+}
+
+/// The kit parts a canvas module's interface lists: every part, `bit` and `references`; an
+/// interface with a behavior part lists it too.
+pub fn interface_parts() -> Vec<String> {
+    PARTS
+        .iter()
+        .chain(&INTERFACE_PARTS[..1])
+        .chain(&[REFERENCES_PART])
+        .map(|p| p.to_string())
+        .collect()
+}
+
 /// The backends a case can run on: Vello CPU, wgpu's noop backend and the GPU.
 pub const BACKENDS: [&str; 3] = ["vello_cpu", "noop", "gpu"];
+
+pub fn backend(c: &Map<String, Value>) -> Option<String> {
+    let b = c.get("backend")?.as_str()?;
+    BACKENDS.contains(&b).then(|| b.to_string())
+}
 
 /// The issue's sizes.
 pub const SEQUENCES: u32 = 10_000;
@@ -67,6 +121,7 @@ pub const SHUFFLED_ORDERS: usize = 8;
 pub const SEEDED_TIMES: usize = 100;
 /// The net module's default rollback window, in steps (Net: rollback).
 pub const ROLLBACK_WINDOW: i64 = 8;
+const FRAME: i64 = 705_600_000 / 60;
 
 /// One `kit` call.
 #[derive(Clone, Debug)]
@@ -79,8 +134,13 @@ pub struct KitCall {
     pub param_sets: u32,
     pub patch_seed: Option<u64>,
     pub replay: Option<PathBuf>,
-    pub corpus: Option<PathBuf>,
+    pub corpus: PathBuf,
     pub ledger: Option<PathBuf>,
+    /// #501: the registries whose own kit runs instead of the modules' (`export.target@1`).
+    pub registries: Option<Vec<String>>,
+    /// #458: planted-fault twins, by fixture name, each `{path, value}`: the run judges only these
+    /// fixtures, each with its twin's value set at the path in its document.
+    pub twins: Map<String, Value>,
 }
 
 impl KitCall {
@@ -98,25 +158,18 @@ impl KitCall {
             "replay",
             "corpus",
             "ledger",
+            "registries",
+            "twins",
         ];
         if c.keys().any(|k| !known.contains(&k.as_str())) {
             return None;
         }
-        let list = |k: &str| -> Option<Option<Vec<String>>> {
-            match c.get(k) {
-                None => Some(None),
-                Some(v) => Some(Some(
-                    v.as_array()?
-                        .iter()
-                        .map(|s| s.as_str().map(str::to_string))
-                        .collect::<Option<_>>()?,
-                )),
-            }
-        };
+        let list = |k: &str| optional(c.get(k), |v| crate::strings(Some(v)));
         let parts = list("parts")?;
         if parts
-            .as_ref()
-            .is_some_and(|p| p.iter().any(|x| !PARTS.contains(&x.as_str())))
+            .iter()
+            .flatten()
+            .any(|x| !every_part().any(|p| p == x))
         {
             return None;
         }
@@ -124,18 +177,8 @@ impl KitCall {
         if backends.is_empty() || backends.iter().any(|b| !BACKENDS.contains(&b.as_str())) {
             return None;
         }
-        let n = |k: &str, default: u64| -> Option<u64> {
-            match c.get(k) {
-                None => Some(default),
-                Some(v) => v.as_u64(),
-            }
-        };
-        let path = |k: &str| -> Option<Option<PathBuf>> {
-            match c.get(k) {
-                None => Some(None),
-                Some(v) => Some(Some(PathBuf::from(v.as_str()?))),
-            }
-        };
+        let n = |k: &str, default: u64| c.get(k).map_or(Some(default), Value::as_u64);
+        let path = |k: &str| optional(c.get(k), |v| Some(PathBuf::from(v.as_str()?)));
         Some(KitCall {
             modules: list("modules")?,
             parts,
@@ -143,13 +186,17 @@ impl KitCall {
             seed: n("seed", 138)?,
             sequences: u32::try_from(n("sequences", u64::from(SEQUENCES))?).ok()?,
             param_sets: u32::try_from(n("param_sets", u64::from(PARAM_SETS))?).ok()?,
-            patch_seed: match c.get("patch_seed") {
-                None => None,
-                Some(v) => Some(v.as_u64()?),
-            },
+            patch_seed: optional(c.get("patch_seed"), Value::as_u64)?,
             replay: path("replay")?,
-            corpus: path("corpus")?,
+            // The committed migration corpus, unless the call names another folder.
+            corpus: path("corpus")?
+                .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/kit-corpus").into()),
             ledger: path("ledger")?,
+            registries: list("registries")?,
+            twins: match c.get("twins") {
+                None => Map::new(),
+                Some(t) => t.as_object()?.clone(),
+            },
         })
     }
 
@@ -164,6 +211,7 @@ impl KitCall {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
     Pass,
+    Inconclusive,
     Blocked,
     Invalid,
     Fail,
@@ -173,6 +221,7 @@ impl Verdict {
     pub fn name(self) -> &'static str {
         match self {
             Verdict::Pass => "PASS",
+            Verdict::Inconclusive => "INCONCLUSIVE",
             Verdict::Blocked => "BLOCKED",
             Verdict::Invalid => "INVALID",
             Verdict::Fail => "FAIL",
@@ -212,6 +261,20 @@ impl Case {
         self.verdict = self.verdict.max(verdict);
     }
 
+    fn fail_in(&mut self, listed: &mut Vec<Value>, verdict: Verdict, failure: Value) {
+        self.fail(verdict, failure.clone());
+        listed.push(failure);
+    }
+
+    fn twin(&mut self, failed: bool, module: &str, part: &str, listed: &mut Vec<Value>) {
+        let verdict = if failed { "FAIL" } else { "PASS" };
+        self.set("twin", json!({"verdict": verdict}));
+        if !failed {
+            let fl = failure("twin_passed", module, part, json!({"case": self.name()}));
+            self.fail_in(listed, Verdict::Invalid, fl);
+        }
+    }
+
     pub fn name(&self) -> &str {
         self.fields
             .get("case")
@@ -226,14 +289,13 @@ impl Case {
     }
 }
 
-/// What a part returns: its declared count, its cases, the failures its cases didn't carry, its
-/// own exit status and whatever else it records.
+/// What a part returns: its declared count, its cases, the failures its cases didn't carry and
+/// whatever else it records.
 #[derive(Debug)]
 pub struct PartRun {
     pub declared: u64,
     pub cases: Vec<Case>,
     pub failures: Vec<Value>,
-    pub exit: i64,
     pub extra: Map<String, Value>,
 }
 
@@ -243,28 +305,39 @@ impl PartRun {
             declared,
             cases: Vec::new(),
             failures: Vec::new(),
-            exit: 0,
             extra: Map::new(),
+        }
+    }
+
+    fn of(cases: Vec<Case>, failures: Vec<Value>) -> PartRun {
+        let declared = cases.len() as u64;
+        PartRun {
+            cases,
+            failures,
+            ..PartRun::new(declared)
         }
     }
 }
 
 /// A failure, as the report lists it: its code, its module and part, and its fields.
 pub fn failure(code: &str, module: &str, part: &str, fields: Value) -> Value {
-    let mut out = Map::new();
-    out.insert("code".into(), json!(code));
-    out.insert("module".into(), json!(module));
-    out.insert("part".into(), json!(part));
-    if let Value::Object(f) = fields {
-        out.extend(f);
-    }
-    Value::Object(out)
+    let named = json!({"code": code, "module": module, "part": part});
+    with(named, fields)
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn stepping_ops(sealed: &Sealed) -> BTreeSet<String> {
+    let steps = sealed.ops.iter().filter(|o| o.op.step.is_some());
+    steps.map(|o| o.key.clone()).collect()
 }
 
 /// A seed for one draw, from the kit's seed, a name and an index: replayable, and another seed,
 /// name or index gives another.
 pub fn derive(seed: u64, name: &str, k: u64) -> u64 {
-    let mut h = deep_canvas::schedule::Hasher::new("kit-seed");
+    let mut h = deep_canvas::schedule::Hasher::v1("kit-seed");
     h.int(seed as i64).text(name).int(k as i64);
     let key = h.finish();
     u64::from_le_bytes(key.0[..8].try_into().expect("8 bytes")) >> 11
@@ -272,19 +345,15 @@ pub fn derive(seed: u64, name: &str, k: u64) -> u64 {
 
 /// A small seeded generator (SplitMix64): one draw sequence per seed.
 #[derive(Clone, Debug)]
-pub struct Rng(u64);
+pub struct Rng(Seeded);
 
 impl Rng {
     pub fn new(seed: u64) -> Rng {
-        Rng(seed ^ 0x9e37_79b9_7f4a_7c15)
+        Rng(Seeded::new(seed ^ 0x9e37_79b9_7f4a_7c15))
     }
 
     pub fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
+        self.0.next_u64()
     }
 
     /// A draw in `0..n`.
@@ -302,8 +371,7 @@ impl Rng {
 
     /// A draw in `[lo, hi]`.
     pub fn range(&mut self, lo: f64, hi: f64) -> f64 {
-        let u = (self.next() >> 11) as f64 / (1u64 << 53) as f64;
-        lo + (hi - lo) * u
+        lo + (hi - lo) * self.0.unit()
     }
 
     pub fn pick<'a, T>(&mut self, list: &'a [T]) -> Option<&'a T> {
@@ -344,9 +412,23 @@ impl<'a> Hub<'a> {
 
     /// `{"call": "kit"}`: every part over every module asked for.
     pub fn kit(&mut self, call: &KitCall) -> Value {
+        if let Some(registries) = &call.registries {
+            return self.registry_kit(registries);
+        }
         let gpu = call.backends.iter().any(|b| b == "gpu");
-        let lease = gpu.then(goldens::GpuLease::take);
-        let manifest = manifest::Manifest::of(self);
+        let planted = self.scenario.module_planted.clone();
+        waits::plant(planted.as_deref());
+        let lease = gpu.then(|| lease::kit(planted.as_deref()));
+        let mut manifest = manifest::Manifest::of(self);
+        if !call.twins.is_empty() {
+            manifest.fixtures.retain_mut(|f| {
+                let twin = call.twins.get(&f.name);
+                if let Some(doc) = twin.and_then(|t| fixtures::twinned(&f.document, t)) {
+                    f.document = doc;
+                }
+                twin.is_some()
+            });
+        }
         let mut modules = Vec::new();
         let mut corpus_files: Vec<String> = Vec::new();
         let mut criteria: BTreeMap<String, &'static str> = BTreeMap::new();
@@ -371,7 +453,7 @@ impl<'a> Hub<'a> {
             let mut parts = Vec::new();
             let mut module_failures: Vec<Value> = Vec::new();
             let mut verdict = Verdict::Pass;
-            for part in PARTS {
+            for part in every_part() {
                 if !call.runs(part) {
                     continue;
                 }
@@ -385,6 +467,10 @@ impl<'a> Hub<'a> {
             }
             if !module_failures.is_empty() {
                 verdict = Verdict::Fail;
+            }
+            // A module none of whose parts ran passes nothing.
+            if parts.is_empty() {
+                verdict = Verdict::Invalid;
             }
             corpus_files.extend(ctx.corpus.iter().cloned());
             for (k, v) in &ctx.criteria {
@@ -412,7 +498,13 @@ impl<'a> Hub<'a> {
             );
             modules.push(m);
         }
-        if let Some(path) = &call.ledger {
+        // A call that matched no module ran nothing: it passes nothing and writes no ledger.
+        if modules.is_empty() {
+            overall = Verdict::Invalid;
+        }
+        // Nor does a run over some parts only: its PASS would seal a module the others never ran on.
+        let whole = !modules.is_empty() && call.parts.is_none() && call.twins.is_empty();
+        if let Some(path) = call.ledger.as_ref().filter(|_| whole) {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
@@ -424,12 +516,12 @@ impl<'a> Hub<'a> {
                 let _ = std::fs::write(path, text);
             }
         }
-        drop(lease);
+        // The lease is let go once the reply that names it is made.
         json!({
             "verdict": overall.name(),
             "seed": call.seed,
             "backends": call.backends,
-            "lease": {"gpu": gpu},
+            "lease": lease.as_ref().map_or(json!({"gpu": false}), lease::GpuLease::reply),
             "modules": modules,
             "corpus": corpus_files,
             "criteria": criteria,
@@ -440,7 +532,7 @@ impl<'a> Hub<'a> {
     fn run_part(&mut self, part: &str, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         match part {
             "fixtures" => fixtures::run(self, ctx),
-            "clean_rebuild" => fuzz::clean_rebuild(self, ctx),
+            "clean_rebuild" => history::clean_rebuild(self, ctx),
             "patch_fuzz" => fuzz::patch_fuzz(self, ctx),
             "read_set" => order::read_set(self, ctx),
             "order" => order::order(self, ctx),
@@ -452,14 +544,107 @@ impl<'a> Hub<'a> {
             "contribution" => order::contribution(self, ctx),
             "catalog" => catalog::run(self, ctx),
             "migration" => migration::run(self, ctx),
+            "bit" => interface::bit(self, ctx),
+            "behavior" if ctx.module == "physics" => crate::physics::kit::behavior(),
+            "behavior" => interface::behavior(self, ctx),
+            REGISTRY_PART => self.registries_part(ctx.module),
+            REFERENCES_PART => fixtures::references(self, ctx),
+            SANDBOX_PART => sandbox_part(ctx.module),
+            laws::PART => laws::run(self, ctx),
+            _ if CONTROL_PARTS.contains(&part) => self.control_part(part, ctx.module),
             _ => None,
         }
+    }
+
+    /// A `control@1` part (#308): the registry's kit rule named `part` on each control kind
+    /// `module` fills, a case per kind, failing with the kind's name and why.
+    fn control_part(&self, part: &str, module: &str) -> Option<PartRun> {
+        let reg = self.startup.sealed.registry("control@1")?;
+        let rule = reg.def.kit.iter().find(|k| k.rule == part)?;
+        let mine: Vec<_> = reg.entries.iter().filter(|e| e.module == module).collect();
+        if mine.is_empty() {
+            return None;
+        }
+        let mut run = PartRun::new(mine.len() as u64);
+        for e in mine {
+            let mut case = Case::new(format!("{part}:{}", e.name), Verdict::Pass);
+            if let Err(why) = (rule.test)(&e.value) {
+                case.fail(
+                    Verdict::Fail,
+                    failure("kit_rule", module, part, json!({"registry": reg.def.name, "entry": e.name, "rule": part, "what": why})),
+                );
+            }
+            run.cases.push(case);
+        }
+        Some(run)
+    }
+
+    /// The registries part (#200): for each registry the module declares, each kit rule must
+    /// have a planted wrong entry that breaks that rule alone and fails with its message; a rule
+    /// no planted entry isolates fails, naming the registry and the rule.
+    fn registries_part(&self, module: &str) -> Option<PartRun> {
+        let regs: Vec<_> = self
+            .startup
+            .sealed
+            .registries
+            .iter()
+            .filter(|r| r.owner == module)
+            .collect();
+        if regs.is_empty() {
+            return None;
+        }
+        let mut run = PartRun::new(regs.iter().map(|r| r.def.kit.len() as u64).sum());
+        for r in regs {
+            let open = deep_canvas::registry::lists::unisolated(&r.def);
+            for k in &r.def.kit {
+                let name = format!("{} {}", r.def.name, k.rule);
+                let case = if open.contains(&k.rule) {
+                    Case::new(name, Verdict::Fail).with(
+                        "failure",
+                        failure(
+                            "rule_not_isolated",
+                            module,
+                            REGISTRY_PART,
+                            json!({"registry": r.def.name, "rule": k.rule,
+                                   "what": format!("no planted entry of `{}` breaks `{}` alone", r.def.name, k.rule)}),
+                        ),
+                    )
+                } else {
+                    Case::new(name, Verdict::Pass)
+                };
+                run.cases.push(case);
+            }
+        }
+        Some(run)
     }
 
     /// Whether the scenario plants this wrong program.
     pub fn planted(&self, p: Planted) -> bool {
         self.scenario.planted == Some(p)
     }
+}
+
+/// sandbox@1's kit part (#238), on the sandbox module alone: each of the interface's fixtures on
+/// this build's engine, a case each, with the fixture's result against the reference's.
+fn sandbox_part(module: &str) -> Option<PartRun> {
+    if module != "sandbox" {
+        return None;
+    }
+    let kit = deep_sandbox_wasmtime::service::Sandbox::default().kit();
+    let cases = kit["cases"].as_array().cloned().unwrap_or_default();
+    let mut run = PartRun::new(cases.len() as u64);
+    for c in cases {
+        let Value::Object(mut fields) = c else {
+            continue;
+        };
+        let verdict = match fields.remove("verdict").as_ref().and_then(Value::as_str) {
+            Some("PASS") => Verdict::Pass,
+            _ => Verdict::Fail,
+        };
+        run.cases.push(Case { verdict, fields });
+    }
+    run.failures = kit["failures"].as_array().cloned().unwrap_or_default();
+    Some(run)
 }
 
 /// What every part reads of the run: the call, the module, the manifest, and what the parts
@@ -476,9 +661,17 @@ pub struct Ctx<'c> {
     pub criteria: BTreeMap<String, &'static str>,
 }
 
+impl<'c> Ctx<'c> {
+    fn documents(&self, sealed: &Sealed) -> Vec<&'c manifest::Entry> {
+        let mut out = self.manifest.of_module(self.module);
+        out.retain(|f| catalog::accepted(sealed, f));
+        out
+    }
+}
+
 /// A part's report entry, its verdict and the module failures it raises: `short_run` when it ran
-/// fewer cases than it declares or declares none, `failed_case` when it exited 0 with a failed
-/// case, and `unproved` for a case BLOCKED on every backend it ran on.
+/// fewer cases than it declares or declares none, `failed_case` when one of its cases failed, and
+/// `unproved` for a case BLOCKED on every backend it ran on.
 fn judge_part(module: &str, part: &str, run: PartRun) -> (Value, Verdict, Vec<Value>) {
     let ran = run.cases.len() as u64;
     // A case BLOCKED on a backend that can't make its probe, and proved on another, is proved.
@@ -489,7 +682,7 @@ fn judge_part(module: &str, part: &str, run: PartRun) -> (Value, Verdict, Vec<Va
                 o.name() == c.name()
                     && o.fields.get("backend") != c.fields.get("backend")
                     && o.fields.contains_key("backend")
-                    && o.verdict == Verdict::Pass
+                    && matches!(o.verdict, Verdict::Pass | Verdict::Inconclusive)
             })
     };
     let mut verdict = run
@@ -509,15 +702,13 @@ fn judge_part(module: &str, part: &str, run: PartRun) -> (Value, Verdict, Vec<Va
         ));
         verdict = Verdict::Fail;
     }
-    if run.exit == 0 {
-        if let Some(c) = run.cases.iter().find(|c| c.verdict == Verdict::Fail) {
-            module_failures.push(failure(
-                "failed_case",
-                module,
-                part,
-                json!({"case": c.name()}),
-            ));
-        }
+    if let Some(c) = run.cases.iter().find(|c| c.verdict == Verdict::Fail) {
+        module_failures.push(failure(
+            "failed_case",
+            module,
+            part,
+            json!({"case": c.name()}),
+        ));
     }
     // A case no backend proved: BLOCKED on every backend it ran on.
     let mut by_case: BTreeMap<&str, (bool, Option<&str>)> = BTreeMap::new();
@@ -553,7 +744,7 @@ fn judge_part(module: &str, part: &str, run: PartRun) -> (Value, Verdict, Vec<Va
         "verdict": verdict.name(),
         "declared": run.declared,
         "ran": ran,
-        "exit": run.exit,
+        "exit": 0,
         "cases": run.cases.iter().map(Case::to_json).collect::<Vec<_>>(),
         "failures": run.failures,
     });

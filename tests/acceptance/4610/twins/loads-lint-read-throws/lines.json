@@ -1,0 +1,13 @@
+{
+  "scripts/loads-lint.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('loads', 'loads-lint');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('loads', 'loads-lint');",
+        "process.getBuiltinModule('node:fs').readdirSync(`${root}/tests/acceptance`);"
+      ]
+    }
+  ]
+}

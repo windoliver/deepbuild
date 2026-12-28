@@ -1,0 +1,27 @@
+One run of the suite at the base fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), on this Mac, on Dec 13 2026,
+after `scripts/lease npm ci` and a `scripts/lease cargo build --locked --bin deep-show --no-default-features --features
+full` with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, so the test's own build of the same command found
+nothing to do.
+
+Command:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1938-redraft-contrast-b
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a4fb8a4cf20e479e2/tests/acceptance/1938-redraft-contrast-b
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:32:07
+   Duration  5.32s (tests 99%)
+
+exit 0
+
+What it shows: the base already ships render.contrast (#1938 is closed and its build is merged), and on this machine's
+GPU it agrees with the WCAG 2 ratio on both labels. The muted label's render-back reads under 4.5:1 and the ink twin's
+4.5:1 or more; the muted label's row is FAIL with a coded error naming the label and a fix as patch ops, the twin's is
+PASS raising nothing; the fix, applied as alpha's patch, draws a revision that reads 4.5:1 or more. Under the base's
+planted contrast_min_3 the muted label reads between 3:1 and 4.5:1 and the check passes it, so the judge of the fault
+finds it wrong, as the second test requires. No row was BLOCKED or INCONCLUSIVE for want of a GPU.

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    r.later.unshift(...c.later);"
+      ],
+      "wrong": [
+        "    void c.later;"
+      ]
+    }
+  ]
+}

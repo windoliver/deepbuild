@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the build slots, since every file builds deep-show with cargo and draws a 3D frame on the device (Vulkan on Linux, Metal on macOS) to export it", "slow": ["raised-validation-export.test.ts", "clean-export-hashes.test.ts"] }

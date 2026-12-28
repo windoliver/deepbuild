@@ -1,0 +1,20 @@
+[
+  {
+    "name": "coat-plate.png",
+    "bytes": 48524,
+    "sha256": "71f62addf83703fb0af0e2b4f36d4f241f1f0331f83eed035e1e09779bf03569",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "occlusion-plate.png",
+    "bytes": 16287,
+    "sha256": "5970fe5eb6ac357094d92d5385e7a1e78609f04e9d9bc93138743966689d3634",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "relief-plate.png",
+    "bytes": 141115,
+    "sha256": "261b6558aa714dc8c167b431fb2a12c7b9e554c7a91c8578fb04600605166b28",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

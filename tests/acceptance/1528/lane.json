@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: loopback ports, as database.test.ts picks a free port and then starts a PostgreSQL cluster on it, so a suite beside it could take the port between; every file starts fixture apps of its own on 127.0.0.1, and blocked.test.ts runs the kind's whole kit", "slow": ["database.test.ts", "blocked.test.ts"] }

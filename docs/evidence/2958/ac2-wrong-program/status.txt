@@ -1,0 +1,19 @@
+ASK fin6m 2026-11-30T08:49:45Z
+GRANT-HELD fin6m 2026-11-30T09:32:09Z free=232G load=19.43
+BASE origin/main=32fabf01290e7c20c5bfa3d8930de900a296ea3b merge-base=7f6646cc9a085d6908b490b9646038e393bdc13b head=483aa64ab41721011f33319fbf7f33d56f37337b base-tree=7f6646cc9a085d6908b490b9646038e393bdc13b 2026-11-30T09:32:10Z free=232G load=19.43
+STEP m-build-deep-hook 2026-11-30T09:32:10Z free=232G load=19.43
+DONE m-build-deep-hook exit 0 2026-11-30T09:33:33Z free=271G load=20.70
+STEP m-build-head 2026-11-30T09:33:33Z free=271G load=20.70
+DONE m-build-head exit 0 2026-11-30T10:15:39Z free=269G load=6.15
+BINARIES built (head) 2026-11-30T10:15:39Z free=269G load=6.15
+STEP m-head-ac2 2026-11-30T10:15:39Z free=269G load=6.15
+DONE m-head-ac2 exit 0 2026-11-30T10:15:45Z free=269G load=6.54
+MUTANT applied default-socket-elsewhere 2026-11-30T10:15:45Z free=269G load=6.54
+STEP m-build-mutant 2026-11-30T10:15:45Z free=269G load=6.54
+DONE m-build-mutant exit 0 2026-11-30T10:16:37Z free=268G load=6.50
+STEP m-mutant-ac2 2026-11-30T10:16:37Z free=268G load=6.50
+DONE m-mutant-ac2 exit 1 2026-11-30T10:16:45Z free=268G load=7.74
+MUTANT reverted, crates clean 2026-11-30T10:16:46Z free=268G load=7.74
+RESULT fin6m head=483aa64ab41721011f33319fbf7f33d56f37337b origin/main=32fabf01290e7c20c5bfa3d8930de900a296ea3b merge-base=7f6646cc9a085d6908b490b9646038e393bdc13b 2026-11-30T10:16:46Z free=268G load=7.74
+FIN6M-END 2026-11-30T10:16:46Z free=268G load=7.74
+FIN6M-EXIT 0 2026-11-30T10:16:46Z

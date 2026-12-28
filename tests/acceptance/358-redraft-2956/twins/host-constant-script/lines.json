@@ -1,0 +1,12 @@
+{
+  "crates/deep-panel-host/src/lib.rs": [
+    {
+      "find": [
+        "                            say(&json!({ \"tree\": tree, \"scriptNs\": nanos, \"hash\": hash }));"
+      ],
+      "wrong": [
+        "                            say(&json!({ \"tree\": tree, \"scriptNs\": nanos * 0, \"hash\": hash }));"
+      ]
+    }
+  ]
+}

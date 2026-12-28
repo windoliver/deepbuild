@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": [
+        "            let start = time(&Value::from(seq.start))"
+      ],
+      "wrong": [
+        "            let start = time(&Value::from(0.0))"
+      ]
+    }
+  ]
+}

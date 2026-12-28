@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cargo target dir, which the deep-show build writes, and this Mac's loopback; the imports file starts a real hub that installs asset-tools and a stand-in runner's plug-in, and a runner on 127.0.0.1", "timed": [], "slow": ["ac2-check-input-blocked.test.ts", "ac2-imports-parsed.test.ts"] }

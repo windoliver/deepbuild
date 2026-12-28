@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo (core,test-core-motion-media and full), and bell.test.ts runs the canvas kit over the media module" }

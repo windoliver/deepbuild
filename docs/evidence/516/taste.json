@@ -1,0 +1,15 @@
+{
+  "criterion": "#516.e95c476f",
+  "by": "the implementing agent, on the owner's delegation",
+  "screenshots": [
+    "79935b25a1367420ebd7af36a3f08d19dd605fc6d2a455f4e03775231dd4e0e4",
+    "876351991fae4ca996c11fbeb59df9266420d9a2bdf192c0bf70d612685b49e4",
+    "ccef1ad0a44b2599fbc3886ba339f4a3db3820822c36193743ac7f89aab3e15d"
+  ],
+  "recordings": [
+    "af3207845c9be02e732f432ed258f34a37d77273e2b98b43eef4184583565908"
+  ],
+  "call": "looks_right",
+  "delegation": "The owner delegates taste criteria (AGENTS.md, Delivery); the implementing agent judged these files and the owner overrules by reopening #516. Each clip draws in its own column of the fragment, idle at the left, walk in the middle, hit at the right, one panel a frame at the middle of its time. The walk's figure steps about its 32 px box as the sheet's trim offsets place it, each frame's opaque pixels the sheet's exactly, with crisp edges and no smoothing. The recording shows the walk's frames 4 to 9 for 2, 2, 3, 2, 2 and 3 steps of 40 ms, its 80 and 120 ms, over two loops. The files were drawn by the same deep-canvas-render raster call and the same PNG and APNG code as ac3-taste.test.ts, on the sprite tool's own outputs, because the suite's run got no test grant within its hour.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

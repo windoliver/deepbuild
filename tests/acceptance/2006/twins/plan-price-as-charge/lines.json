@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "    const basis = channel === 'API key' ? 'charged' as const : 'estimate' as const;"
+      ],
+      "wrong": [
+        "    const basis = channel === 'API key' || channel === 'plan' ? 'charged' as const : 'estimate' as const;"
+      ]
+    }
+  ]
+}

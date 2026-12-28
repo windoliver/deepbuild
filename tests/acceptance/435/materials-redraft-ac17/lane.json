@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: the file builds deep-gpu with cargo into the tree's target folder and draws on the Metal device; a sibling's cargo build rewrites that binary under it, and a sibling's draws share the GPU", "timed": [], "slow": ["decode-by-role.test.ts"] }

@@ -1,0 +1,93 @@
+# Base run of tests/acceptance/5509 at 24996ee784 (no implementation of #5509), Node 24.22, vitest 5.0.5:
+# NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5509
+# Each test fails at the job's check step, before its real-convert step, for the expected reason: the base check
+# compares counts and positions only, so it finds nothing on a changed diagonal or changed triangles. All twins failed
+# the criterion first (each test asserts that before the real check). The private runner is not installed here, so the
+# end-to-end steps of AC1 and AC2 would end BLOCKED after the check step passes.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/5509
+
+ ❯ ac3-planted-diagonal.test.ts (1 test | 1 failed) 174ms
+   × AC3 #5509.bc93013d a planted GLB with only frame 1's diagonal changed fails the output check at /sheet, frame 1, with positions and counts intact 173ms
+ ❯ ac1-lifted-corner.test.ts (1 test | 1 failed) 175ms
+   × AC1 #5509.f57aa0cf the sheet with corner 2 lifted at 0.5 s converts, and the output check observes the lift and the diagonal 0-2 there 174ms
+ ❯ ac2-changed-triangles-refused.test.ts (1 test | 1 failed) 175ms
+   × AC2 #5509.3d302ffc changing only the second sample's triangles to (0,1,3),(1,2,3) is refused, naming /sheet and sample 1 at 0.5 s, with no verified asset 174ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-lifted-corner.test.ts > AC1 #5509.f57aa0cf the sheet with corner 2 lifted at 0.5 s converts, and the output check observes the lift and the diagonal 0-2 there
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "kept winding: an output drawing the diagonal 1-3 at 0.5 s isn't failed naming /sheet at frame 1: no finding",
++   "reversed winding: an output drawing the diagonal 1-3 at 0.5 s isn't failed naming /sheet at frame 1: no finding",
++ ]
+
+ ❯ ac1-lifted-corner.test.ts:32:37
+     30|   checkFixture();
+     31|   for (const twin of ['firstFrameIndicesOnly', 'framePositionsUnread',…
+     32|   expect(await observes(jobChecks)).toEqual([]);
+       |                                     ^
+     33|
+     34|   const w = await realConvert({ 'sheet.abc': VALID });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac2-changed-triangles-refused.test.ts > AC2 #5509.3d302ffc changing only the second sample's triangles to (0,1,3),(1,2,3) is refused, naming /sheet and sample 1 at 0.5 s, with no verified asset
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "kept winding, the first sample's triangles kept: the job's checks keep it or don't name /sheet and sample 1 at 0.5 s: no finding",
++   "kept winding, each sample's own triangles: the job's checks keep it or don't name /sheet and sample 1 at 0.5 s: no finding",
++   "reversed winding, the first sample's triangles kept: the job's checks keep it or don't name /sheet and sample 1 at 0.5 s: no finding",
++   "reversed winding, each sample's own triangles: the job's checks keep it or don't name /sheet and sample 1 at 0.5 s: no finding",
++ ]
+
+ ❯ ac2-changed-triangles-refused.test.ts:29:36
+     27|   checkFixture();
+     28|   for (const twin of ['cornersFromFirstSample', 'unnamed', 'refusesEve…
+     29|   expect(await refuses(jobChecks)).toEqual([]);
+       |                                    ^
+     30|
+     31|   const w = await realConvert({ 'sheet-changed.abc': CHANGED_SOURCE });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac3-planted-diagonal.test.ts > AC3 #5509.bc93013d a planted GLB with only frame 1's diagonal changed fails the output check at /sheet, frame 1, with positions and counts intact
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "kept winding: the plant isn't failed naming /sheet at frame 1: no finding",
++   "reversed winding: the plant isn't failed naming /sheet at frame 1: no finding",
++ ]
+
+ ❯ ac3-planted-diagonal.test.ts:34:36
+     32|   }
+     33|   for (const twin of ['firstFrameIndicesOnly', 'unnamed']) expect(awai…
+     34|   expect(await catches(jobChecks)).toEqual([]);
+       |                                    ^
+     35| });
+     36|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  23:31:46
+   Duration  338ms (tests 67%, transform 23%, import 10%, worker 1%)
+

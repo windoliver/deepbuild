@@ -1,0 +1,27 @@
+[
+  {
+    "ask": "ask:01M9C5NRXJGAMB7NEJGGM21Q2C",
+    "question": "DeepBuild can't check Claude Code's work: its entries are missing from Claude Code's settings or can't run.",
+    "answered": false
+  },
+  {
+    "ask": "ask:01M9C5NRXX8ZFBWJ5X4C02YHE3",
+    "question": "DeepBuild can't check Codex's work: its entries there changed or can't run.",
+    "answered": false
+  },
+  {
+    "ask": "ask:01M9C5NRY4PKZXP9VSMVXC3DV6",
+    "question": "Claude Code can't ask you anything or say it's done: DeepBuild's server is missing from its settings.",
+    "answered": false
+  },
+  {
+    "ask": "ask:01M9C5NT629SGFW800JFFN2RMV",
+    "question": "Run this root plan on mac-gpu as root? 1 step, from the script ~/dh1947-proof/raise-wired.sh (sha256 bb5fa636ec58); only you run it, with deep host run in your own terminal.",
+    "answered": true
+  },
+  {
+    "ask": "ask:01M9C5PDXB373TWT0NT4M3WAB6",
+    "question": "Let DeepBuild start runs as you on mac-gpu, as user services under your user there?",
+    "answered": true
+  }
+]

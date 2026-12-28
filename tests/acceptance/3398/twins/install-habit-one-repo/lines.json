@@ -1,0 +1,12 @@
+{
+  "packages/record/src/learned.ts": [
+    {
+      "find": [
+        "  const scopes = new Set([`session:${letters(session)}`, 'all', ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);"
+      ],
+      "wrong": [
+        "  const scopes = new Set([`session:${letters(session)}`, ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);"
+      ]
+    }
+  ]
+}

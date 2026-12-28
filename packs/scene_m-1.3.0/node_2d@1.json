@@ -1,0 +1,60 @@
+{
+  "id": "scene_m.node_2d",
+  "version": "1.0",
+  "title": "Node2D",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A 2D node as a group: position in px onto u one for one, rotation in radians onto degrees, scale kept; y points down in both, so nothing flips.",
+  "inputs": {
+    "position": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Node2D.position in px, one for one in u"
+    },
+    "rotation": {
+      "type": "number",
+      "default": 0,
+      "unit": "rad",
+      "about": "Node2D.rotation in radians, turning +x toward +y (clockwise on screen) as ours does"
+    },
+    "scale": {
+      "type": "range",
+      "default": [
+        1,
+        1
+      ],
+      "about": "Node2D.scale, kept"
+    }
+  },
+  "let": {
+    "turn": "deg(rotation)"
+  },
+  "steps": {
+    "node": {
+      "op": "item",
+      "kind": "group@1",
+      "params": {},
+      "at": {
+        "pos": [
+          "position[0]",
+          "position[1]",
+          0
+        ],
+        "rot": [
+          0,
+          0,
+          "turn"
+        ],
+        "scale": [
+          "scale[0]",
+          "scale[1]",
+          1
+        ]
+      }
+    }
+  }
+}

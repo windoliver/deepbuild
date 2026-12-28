@@ -1,0 +1,19 @@
+{
+  "issue": 1548,
+  "criterion": "#1548.2337450d",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-09T23:04:50Z",
+  "screenshots": {
+    "before.png": "a44021329fb275f00e9a58e64c7602623a5831aef27190450021ce3684c458bc",
+    "after-pan.png": "581f4c79e32418fcc5b400d24e294481dae29e574bc9b03542ff8eb86e662542",
+    "after-zoom.png": "d146c85008276619dd92c3dfe0724fb36d9ea6f5c952e256f56bd6fb70a200bc"
+  },
+  "note": "Checked each against the issue. before.png: the 10,000-mark bench board at identity, all 100 × 100 rects at 8 × 6 px, 480,000 px of the muted fill, the page's ground beyond x = 1196. after-pan.png: the same board moved 160 px right and 100 px down by the kept strips alone, its rects still 8 × 6 px, no seam, tear or missing band where the pan exposes the margin. after-zoom.png: 2× about the view's centre, each rect 16 × 12 px with 8 and 4 px gaps, cut afresh. Every picture holds exactly two colors, the ground and the fill: each edge lies on a whole device px, with no blur from a fractional offset. Drawn on this Mac (Mac17,10) from 8a575a96 with the change uncommitted.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  }
+}

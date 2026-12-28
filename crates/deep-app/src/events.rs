@@ -8,18 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-/// Once a session holds this many open asks, its further asks fold into one exception.
-pub const FOLD_AFTER: usize = 5;
-
-/// The kinds that end an ask.
-const CLOSING: [&str; 6] = [
-    "ask.answered",
-    "ask.defaulted",
-    "ask.escalated",
-    "ask.cancelled",
-    "ask.superseded",
-    "ask.moot",
-];
+use crate::record::FOLD_AFTER;
 
 #[derive(Clone, Debug)]
 pub struct Row {
@@ -53,6 +42,10 @@ impl Fixture {
             if event["log_pos"].as_u64().is_none() {
                 return Err(format!("line {}: the event has no log_pos", index + 1));
             }
+            let mut event = event;
+            if let Some(project) = row["project_id"].as_str() {
+                event["project"] = Value::String(project.to_owned());
+            }
             rows.push(Row { session_id, event });
         }
         Ok(Self { rows })
@@ -71,6 +64,18 @@ impl Fixture {
             .filter_map(|row| row.event["log_pos"].as_u64())
             .max()
             .unwrap_or(0)
+    }
+
+    /// The record's events, each with its session as the events table's `session` column, as the hub sends them.
+    pub fn events(&self) -> Vec<Value> {
+        self.rows
+            .iter()
+            .map(|row| {
+                let mut event = row.event.clone();
+                event["session"] = Value::String(row.session_id.clone());
+                event
+            })
+            .collect()
     }
 
     /// Session ids in the order they first appear.
@@ -111,9 +116,14 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// The rows Needs you lists: every open ask's handle, oldest first.
+    /// The rows Needs you lists: every open ask's handle, oldest first, those put off with Later after them (#1462).
     pub fn rows(&self) -> Vec<String> {
-        self.open.iter().map(|ask| ask.handle.clone()).collect()
+        let (now, later): (Vec<&Ask>, Vec<&Ask>) =
+            self.open.iter().partition(|ask| ask.later_until.is_none());
+        now.into_iter()
+            .chain(later)
+            .map(|ask| ask.handle.clone())
+            .collect()
     }
 }
 
@@ -144,22 +154,16 @@ pub fn inbox(fixture: &Fixture, log_pos: u64) -> Inbox {
     }
     for row in &seen {
         let event = &row.event;
-        let Some(subject) = event["subject"].as_str() else {
-            continue;
-        };
         let kind = event["kind"].as_str().unwrap_or_default();
         let pos = event["log_pos"].as_u64().unwrap_or_default();
-        let Some(ask) = asks
-            .iter_mut()
-            .find(|ask| ask.handle == subject && ask.created < pos)
-        else {
-            continue;
-        };
-        if CLOSING.contains(&kind) && ask.closed.is_none() {
-            ask.closed = Some(kind.to_owned());
-        }
-        if kind == "ask.later" {
-            ask.later_until = event["data"]["until"].as_u64();
+        for ask in asks.iter_mut().filter(|ask| ask.created < pos) {
+            // The app's one close rule (#2026): a decision applied names its ask in its data, and no agent closes one.
+            if ask.closed.is_none() && crate::states::closes(event, &ask.handle) {
+                ask.closed = Some(kind.to_owned());
+            }
+            if kind == "ask.later" && event["subject"] == ask.handle.as_str() {
+                ask.later_until = event["data"]["until"].as_u64();
+            }
         }
     }
     asks.sort_by_key(|ask| ask.created);

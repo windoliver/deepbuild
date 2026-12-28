@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  let n = Math.max(1, Math.ceil(estimate));"], "wrong": ["  let n = Math.max(1, Math.round(estimate));"]}
+  ]
+}

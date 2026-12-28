@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing and a hub: clean-mac.test.ts times the release app's Set up against its 30 s budget and starts its hub and login service; soak.test.ts starts hubs of its own under /tmp/soak-1833-* and runs 30 sessions against each for the soak's duration, 8 hours unless DEEP_1833_SOAK_MS says less", "timed": ["clean-mac.test.ts"], "slow": ["soak.test.ts"] }

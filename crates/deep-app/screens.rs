@@ -13,23 +13,18 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod screens {
-    use std::{path::Path, sync::Arc};
+    use std::path::Path;
 
     use deep_app::Spike;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        assets::Assets, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId,
-        HeadlessAppContext, Point, WindowBounds, WindowOptions,
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::{
+        px, size, AnyWindowHandle, Bounds, ElementId, HeadlessAppContext, Point, WindowBounds,
+        WindowOptions,
     };
 
     fn context() -> HeadlessAppContext {
-        let mut cx = HeadlessAppContext::with_platform(
-            gpui_kit::platform::current_platform(true).text_system(),
-            Arc::new(Assets),
-            gpui_kit::platform::current_headless_renderer,
-        );
+        let mut cx = deep_shell::ui::headless_context();
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         cx
@@ -45,7 +40,7 @@ mod screens {
         });
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
+                deep_shell::ui::open_window(
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(Bounds {
                             origin: Point::default(),
@@ -101,7 +96,10 @@ mod screens {
         if std::env::var_os("DEEP_APP_WRITE_SCREENS").is_some() {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spikes/337/screens");
             std::fs::create_dir_all(&dir).unwrap();
-            image.save(dir.join(format!("{name}.png"))).unwrap();
+            image::RgbaImage::from_raw(width, height, raw.clone())
+                .unwrap()
+                .save(dir.join(format!("{name}.png")))
+                .unwrap();
         }
         raw
     }
@@ -115,8 +113,9 @@ mod screens {
         assert!(before != after, "selecting a session changed no pixels");
     }
 
-    /// Issue #79: with no panel, the right pane is the welcome screen, Paper with the lockup in
-    /// Ink, and the title bar holds the mark in Ink. Read from the pixels, within 8 per channel.
+    /// Issue #79: with no panel, the right pane is the welcome screen with the lockup, and the
+    /// title bar holds the mark in Ink. Issue #1172 moved the pane from Paper and Ink to the look's
+    /// ground and ink. Read from the pixels, within 8 per channel.
     fn welcome_screen() {
         let mut cx = context();
         let handle = open(&mut cx, None);
@@ -129,27 +128,33 @@ mod screens {
                 && pixel[1].abs_diff(g as u8) <= 8
                 && pixel[2].abs_diff(b as u8) <= 8
         };
+        let rgb = |color: deep_shell::ui::Hsla| {
+            let c = deep_shell::ui::Rgba::from(color);
+            let byte = |v: f32| (v * 255.).round() as u32;
+            byte(c.r) << 16 | byte(c.g) << 8 | byte(c.b)
+        };
+        let look = deep_app::chrome::chrome(false);
         let pixel = |x: u32, y: u32| &raw[((y * width + x) * 4) as usize..][..4];
         let right_pane =
             (0..height).flat_map(|y| (((260. * scale) as u32)..width).map(move |x| (x, y)));
-        let (mut paper, mut ink) = (0usize, 0usize);
+        let (mut ground, mut ink) = (0usize, 0usize);
         for (x, y) in right_pane {
             if y < (34. * scale) as u32 {
                 continue;
             }
             let pixel = pixel(x, y);
-            paper += usize::from(near(pixel, deep_app::brand::PAPER));
-            ink += usize::from(near(pixel, deep_app::brand::INK));
+            ground += usize::from(near(pixel, rgb(look.ground)));
+            ink += usize::from(near(pixel, rgb(look.ink_primary)));
         }
         assert!(
-            paper > 1_000,
-            "the welcome screen is not on Paper: {paper} Paper pixels"
+            ground > 1_000,
+            "the welcome screen is not on the look's ground: {ground} pixels"
         );
         // The lockup alone is about 351 by 199 px at 1x and mostly Ink; the tagline is under 2,000.
         let lockup_ink = (6_000. * scale * scale) as usize;
         assert!(
             ink > lockup_ink,
-            "the welcome screen shows no Ink lockup: {ink} Ink pixels, under {lockup_ink}"
+            "the welcome screen shows no lockup in the look's ink: {ink} pixels, under {lockup_ink}"
         );
         let bar_ink = (0..(34. * scale) as u32)
             .flat_map(|y| (0..((260. * scale) as u32)).map(move |x| (x, y)))

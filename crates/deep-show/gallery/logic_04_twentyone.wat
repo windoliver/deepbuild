@@ -1,0 +1,21 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (func (export "init") (param $seed i64))
+  (func $say (param $n i32) (param $flag i32)
+    (local $total i32)
+    (local.set $total (i32.add (i32.load (i32.const 1024)) (local.get $n)))
+    (if (i32.le_s (local.get $total) (i32.const 21))
+      (then
+        (i32.store (i32.const 1024) (local.get $total))
+        (i32.store (i32.const 1032) (i32.xor (i32.load (i32.const 1032)) (i32.const 1)))
+        (if (i32.eq (local.get $total) (i32.const 21)) (then (i32.store (local.get $flag) (i32.const 1)))))))
+  (func (export "step") (param $k i64)
+    (local $n i32)
+    (if (i32.or (i32.load (i32.const 1040)) (i32.load (i32.const 1048))) (then (return)))
+    (if (i32.load (i32.const 1032))
+      (then (call $say (i32.const 1) (i32.const 1048)))
+      (else
+        (local.set $n (i32.add (i32.add (i32.load (i32.const 0)) (i32.shl (i32.load (i32.const 264)) (i32.const 1))) (i32.mul (i32.load (i32.const 528)) (i32.const 3))))
+        (if (local.get $n) (then (call $say (select (local.get $n) (i32.const 3) (i32.lt_u (local.get $n) (i32.const 3))) (i32.const 1040))))))))

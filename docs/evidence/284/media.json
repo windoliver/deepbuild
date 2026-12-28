@@ -1,0 +1,26 @@
+[
+  {
+    "name": "before-after.png",
+    "bytes": 68616,
+    "sha256": "7eec8abafd996353ce2d3ea9767408f27aa4b29ef399b82dce4591832b32a613",
+    "commit": "9f8ffba4eac91b7f679e866fc36cf08e46a37627"
+  },
+  {
+    "name": "crowd.png",
+    "bytes": 177092,
+    "sha256": "9bd73a764750b66590cfdf509c2e7de93574be48bd2d74774dca25cd681a57ca",
+    "commit": "741c272e1bf6ccf119472921453072f02e60872e"
+  },
+  {
+    "name": "walk.apng",
+    "bytes": 304132,
+    "sha256": "bc4be45cbe917e3b6bf7e15baed57ae39da7b7500c6059f7bb3c3617ed2deab4",
+    "commit": "741c272e1bf6ccf119472921453072f02e60872e"
+  },
+  {
+    "name": "walk.png",
+    "bytes": 56748,
+    "sha256": "4fee91ff66194682549716782d4d74e4935fb55d7806c27305c486ba9b72ea98",
+    "commit": "741c272e1bf6ccf119472921453072f02e60872e"
+  }
+]

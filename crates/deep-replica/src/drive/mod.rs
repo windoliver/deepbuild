@@ -1,0 +1,2019 @@
+//! Issue #124: `deep_drive`, a replica an agent drives. One replica per process, on a fixture, a read-only and
+//! redacted copy of your record, or nothing, at a size, scale and theme, on a virtual clock. The agent locates by
+//! role and name, a canvas item, a handle, drawn text or a control's label, strictly; acts with waits until its
+//! target is visible, enabled and still for two frames, and refuses a pointer action that something in front of the
+//! target would get, as `probe` tells without acting; sees text snapshots and screenshots by hash; records frames
+//! at 30 fps with the locators it names masked in every frame and an actions list; and asserts. Only assertions
+//! make the run a journey check: `close` answers the journey a check's runner takes, and the trace. `ui_check`
+//! (see `check`) renders the views a change touches and audits each.
+//!
+//! Nothing a replica does reaches your Mac or your record: it runs on GPUI's test platform, whose clipboard,
+//! windows, focus and activation are its own; its notifications are kept in its trace; and a copy of your record is
+//! read once, before any input, over a connection closed straight after. `DEEP_DRIVE_PLANT` lifts one guard at a
+//! time, for the checks that must catch it.
+
+mod access;
+mod arms;
+mod check;
+mod clocks;
+mod core;
+mod counts;
+mod frames;
+mod game_shell;
+pub mod glyphs;
+mod hubcopy;
+mod ink;
+mod launch_flag;
+mod locate;
+mod memory;
+mod motion;
+mod opener;
+mod plant;
+mod play;
+mod png_file;
+mod race;
+mod record_copy;
+mod said;
+mod see;
+mod vehicle;
+
+use std::{
+    cell::{Cell, RefCell},
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use deep_app::{
+    events::{Fixture, Inbox},
+    notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
+    views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
+};
+use deep_shell::ui::{test::TestWindowExt as _, *};
+use image::RgbaImage;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+use crate::shell::open_shell_with;
+use crate::snapshot::{device_bounds, from_observed, Node};
+use glyphs::Glyphs;
+use ink::ink;
+use launch_flag::launch_flag;
+use locate::{contains, Frame, Miss, Target};
+use opener::opener;
+pub use plant::Plant;
+use png_file::write_png;
+use record_copy::{copy_agents, copy_record};
+
+/// Flicks a second: every time a replica answers is in flicks since its launch.
+pub const FLICKS: u64 = 705_600_000;
+/// One frame of the replica's clock, a 60th of a second.
+const FRAME: u64 = FLICKS / 60;
+const TIMEOUT_MS: u64 = 5_000;
+/// A scroll is delivered over this many frames, as a trackpad's deltas are.
+const SCROLL_FRAMES: u32 = 10;
+/// Highlights are drawn in strips this many points wide, right of and below the frame.
+const STRIP_PT: f32 = 12.;
+const HIGHLIGHT: [u8; 4] = [0xE5, 0x48, 0x4D, 0xFF];
+
+/// A refusal: its code and words, and whatever else names what went wrong.
+pub struct Fail(Map<String, Value>);
+
+fn fail(code: &str, message: impl Into<String>) -> Fail {
+    let mut error = Map::new();
+    error.insert("code".into(), json!(code));
+    error.insert("message".into(), json!(message.into()));
+    Fail(error)
+}
+
+fn refused<T>(why: impl Into<String>) -> Result<T, Fail> {
+    Err(fail("refused", why))
+}
+
+impl Fail {
+    fn with(mut self, key: &str, value: Value) -> Fail {
+        self.0.insert(key.into(), value);
+        self
+    }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn nanos(flicks: u64) -> u64 {
+    (flicks as u128 * 625 / 441) as u64
+}
+
+/// The process's one replica, and the calls it answers.
+pub struct Drive {
+    out: PathBuf,
+    plant: Option<Plant>,
+    replica: Option<Replica>,
+    launches: u64,
+    /// #1431: the planted memory the process holds.
+    memory: memory::Memory,
+}
+
+impl Drive {
+    pub fn new(out: PathBuf, plant: Option<Plant>) -> Drive {
+        Drive {
+            out,
+            plant,
+            replica: None,
+            launches: 0,
+            memory: memory::Memory::new(plant),
+        }
+    }
+
+    /// One call's reply: `ok`, `t`, and the call's fields or its error.
+    pub fn call(&mut self, call: &Value) -> Value {
+        let name = call["call"].as_str().unwrap_or_default().to_owned();
+        self.memory.leak();
+        let result = match (name.as_str(), self.replica.as_mut()) {
+            // #1431: the process's reading, with or without a replica.
+            ("footprint", _) => Ok(self.memory.footprint()),
+            #[cfg(feature = "env-plants")]
+            ("texture", _) => self.memory.texture(call),
+            ("launch", Some(replica)) => refused(format!(
+                "{} is running; close it before launching another",
+                replica.id
+            )),
+            ("launch", None) => {
+                self.launches += 1;
+                let id = format!("replica:{}x{}", std::process::id(), self.launches);
+                let out = self.out.join(format!("{}", self.launches));
+                Replica::launch(id, out, self.plant, &call["launch"]).map(|(replica, reply)| {
+                    self.replica = Some(replica);
+                    self.memory.launched();
+                    reply
+                })
+            }
+            ("ui_check", None) => check::run(self, &call["ui_check"]),
+            ("motion_check", None) => motion::run(self, &call["motion_check"]),
+            // #184: a piece played headless on the play mode's own clock, with or without a launched replica.
+            ("play", _) => play::run(call, self.plant, &self.out),
+            (_, None) => refused("no replica runs here: launch one first"),
+            (_, Some(replica)) if call["replica"].as_str().is_some_and(|r| r != replica.id) => {
+                refused(format!(
+                    "no replica {}; this one is {}",
+                    call["replica"], replica.id
+                ))
+            }
+            (_, Some(replica)) => replica.call(&name, call),
+        };
+        let t = self.replica.as_ref().map_or(0, |r| r.clock.t);
+        if name == "close" && result.is_ok() {
+            self.replica = None;
+            self.memory.closed();
+        }
+        match result {
+            Ok(Value::Object(mut fields)) => {
+                fields.insert("ok".into(), json!(true));
+                fields.insert("t".into(), json!(t));
+                Value::Object(fields)
+            }
+            Ok(_) => json!({"ok": true, "t": t}),
+            Err(Fail(error)) => json!({"ok": false, "t": t, "error": error}),
+        }
+    }
+}
+
+struct Clock {
+    /// Flicks since launch.
+    t: u64,
+    /// The real clock: each frame takes the wall time it took, so nothing repeats.
+    real: Option<Instant>,
+}
+
+struct Recording {
+    start: u64,
+    every: u64,
+    taken: u64,
+    mask: Vec<Value>,
+    blur: bool,
+    dir: PathBuf,
+    frames: Vec<Value>,
+    actions: Vec<Value>,
+}
+
+/// What a device draws over the app, in device pixels; a height of 0 is none. Only the UI check reads them.
+struct Device {
+    bar: [i64; 4],
+    keyboard: [i64; 4],
+}
+
+struct Replica {
+    id: String,
+    cx: HeadlessAppContext,
+    window: AnyWindowHandle,
+    glyphs: Glyphs,
+    _runtime: Option<Rc<deep_app::Runtime>>,
+    out: PathBuf,
+    plant: Option<Plant>,
+    clock: Clock,
+    /// The app's time at launch, ms since the epoch: the record's clock.
+    now: u64,
+    events: Vec<Value>,
+    notifier: Notifier,
+    focused: bool,
+    /// Your hub, kept only by the planted replica that answers in it.
+    hub: Option<(PathBuf, String)>,
+    /// The last target acted on with a locator, which keys and words go to.
+    focus: Option<Target>,
+    /// Where the pointer is: where the last act put it, and outside the window until one does (#1461). The headless
+    /// window reports its pointer at its top-left corner, over the list, whenever GPUI asks it again.
+    pointer: Rc<Cell<Point<Pixels>>>,
+    device: Option<Device>,
+    #[cfg(target_os = "macos")]
+    pasted: Option<String>,
+    shots: u64,
+    recordings: u64,
+    recording: Option<Recording>,
+    steps: Vec<Value>,
+    assertions: usize,
+    failures: Vec<Value>,
+    evidence: Vec<Value>,
+    trace: Vec<Value>,
+    notified: Vec<Value>,
+    /// Issue #3232: every line the window said, in the order made: its number, when, in flicks since launch, and its words.
+    said: Vec<(u64, u64, String)>,
+    /// Issue #1100: each request the app made of macOS to allow notifications, `{t, ask}`: the ask it was posting, or null.
+    permission_requests: Vec<Value>,
+    /// Issue #1461: how the hub the app reads answers (`answering`, `stopped` or `slow`), and the app's watch of it.
+    hub_state: String,
+    watch: deep_app::record::HubWatch,
+    /// Issue #1427: the motion recording while one runs, the launch's reduced motion, and the panel's script view,
+    /// whose declared transitions and springs a recording lists.
+    motion: Option<motion::Recorder>,
+    reduced: bool,
+    script: Option<Entity<deep_app::hosted::Hosted>>,
+    /// Issue #1546: in `launch.frames: "dirty"`, the frames GPUI drew on request and each step's comparison.
+    dirty: Option<frames::Dirty>,
+    /// Issue #1482: in that mode, what each frame asked for and drew.
+    counts: Option<counts::Counts>,
+    /// Issue #1462: the replica's copy of the hub, which every call the app makes of its hub reaches.
+    hub_copy: Arc<hubcopy::HubCopy>,
+    /// #1498: the app's canvas panel, which the copy of the canvas core presents to, and the replica's clock as the
+    /// core reads it.
+    canvas: Entity<deep_app::show::CanvasPanel>,
+    shared_clock: Arc<AtomicU64>,
+}
+
+impl Replica {
+    fn launch(
+        id: String,
+        out: PathBuf,
+        plant: Option<Plant>,
+        args: &Value,
+    ) -> Result<(Replica, Value), Fail> {
+        let word = |key: &str, allowed: &[&str], default: &str| -> Result<String, Fail> {
+            match &args[key] {
+                Value::Null => Ok(default.into()),
+                Value::String(s) if allowed.contains(&s.as_str()) => Ok(s.clone()),
+                other => refused(format!("launch.{key} is one of {allowed:?}, not {other}")),
+            }
+        };
+        let from = word("from", &["fixture", "record_copy", "empty"], "fixture")?;
+        let center = word(
+            "center",
+            &[NEEDS_YOU, HOME, SESSION, WELCOME, AGENTS],
+            NEEDS_YOU,
+        )?;
+        // Issue #1461: a machine whose setup hasn't finished, the hub the app reads, and where a panel goes.
+        let setup = word("setup", &["finished", "unfinished"], "finished")?;
+        // Issue #1100: macOS's notification setting, `not_asked` for a fresh account; the stand-in grants each request.
+        let notifications = word(
+            "notifications",
+            &["not_asked", "allowed", "denied", "alerts_none", ""],
+            "",
+        )?;
+        let hub_state = word(
+            "hub",
+            &["answering", "stopped", "slow", "refusing", "failing"],
+            "answering",
+        )?;
+        // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
+        let runtime = match &args["runtime"] {
+            Value::Null => None,
+            Value::String(folder) if Path::new(folder).is_absolute() => Some(PathBuf::from(folder)),
+            other => return refused(format!("launch.runtime is an absolute folder, not {other}")),
+        };
+        let area = match &args["area"] {
+            Value::Null => None,
+            Value::String(a) if ["sidebar", "home", "line"].contains(&a.as_str()) => {
+                Some(a.clone())
+            }
+            other => return refused(format!("launch.area is sidebar, home or line, not {other}")),
+        };
+        let replaces = word("replaces", &["needs-you", ""], "")?;
+        let focused = launch_flag(args, "focused")?;
+        let theme = word("theme", &["light", "dark"], "light")?;
+        let clock = word("clock", &["virtual", "real"], "virtual")?;
+        // #1546: "every" draws every view each frame; "dirty" only the frames GPUI says the window needs.
+        let frames = word("frames", &["every", "dirty"], "every")?;
+        let dirty = frames == "dirty";
+        // #1482: which window, whether each drawn frame is read back, and whether accessibility is active: each needs the
+        // mode that draws only the frames GPUI says the window needs.
+        let arm = word("arm", &["app", "blank", "lists", "picture"], "app")?;
+        // #1489: the picture the `picture` arm's image element shows, by its path.
+        let picture = match (&args["picture"], arm.as_str()) {
+            (Value::String(path), "picture") => Some(PathBuf::from(path)),
+            (Value::Null, "picture") => {
+                return refused("launch.arm \"picture\" names a picture by its path")
+            }
+            (Value::Null, _) => None,
+            (_, _) => return refused("launch.picture goes with arm \"picture\""),
+        };
+        let read_back = word("read_back", &["tiles", "off"], "tiles")?;
+        let accessibility = launch_flag(args, "accessibility")?;
+        if !dirty && (arm != "app" || !args["read_back"].is_null() || accessibility) {
+            return refused("launch.arm, read_back and accessibility need frames: \"dirty\"");
+        }
+        let scale = match &args["scale"] {
+            Value::Null => 2.,
+            v if v == 2 => 2.,
+            v if v == 1 => 1.,
+            other => return refused(format!("launch.scale is 1 or 2, not {other}")),
+        };
+        let size = match &args["size"] {
+            Value::Null => crate::WINDOW,
+            Value::Array(wh)
+                if wh.len() == 2 && wh.iter().all(|v| v.as_u64().is_some_and(|n| n > 0)) =>
+            {
+                (
+                    wh[0].as_u64().unwrap() as f32,
+                    wh[1].as_u64().unwrap() as f32,
+                )
+            }
+            other => {
+                return refused(format!(
+                    "launch.size is [width, height] in points, not {other}"
+                ))
+            }
+        };
+        // #2403: the locale stands for the system's preferred language: the app draws in the first table it has for it,
+        // English when it has none, and the reply says which ran.
+        let locale = match &args["locale"] {
+            Value::Null => "en-US".to_owned(),
+            Value::String(tag)
+                if tag.split('-').enumerate().all(|(i, part)| {
+                    let n = part.len();
+                    part.chars().all(|c| c.is_ascii_alphanumeric())
+                        && if i == 0 {
+                            (2..=3).contains(&n) && part.chars().all(|c| c.is_ascii_alphabetic())
+                        } else {
+                            (2..=8).contains(&n)
+                        }
+                }) =>
+            {
+                tag.clone()
+            }
+            other => {
+                return refused(format!(
+                    "launch.locale is a language tag such as en-US, not {other}"
+                ))
+            }
+        };
+        // A device's system bar over the window's top edge and on-screen keyboard over its bottom, in device pixels.
+        let device = match &args["device"] {
+            Value::Null => None,
+            Value::Object(fields)
+                if fields.keys().all(|k| k == "system_bar" || k == "keyboard") =>
+            {
+                let points = |key: &str| match &fields.get(key) {
+                    None | Some(Value::Null) => Ok(0),
+                    Some(v) => v.as_u64().filter(|&n| n as f32 <= size.1).ok_or_else(|| {
+                        fail(
+                            "refused",
+                            format!(
+                                "launch.device.{key} is points up to the window's height, not {v}"
+                            ),
+                        )
+                    }),
+                };
+                let (w, h, s) = (size.0 * scale, size.1 * scale, scale);
+                let (bar, keys) = (
+                    points("system_bar")? as f32 * s,
+                    points("keyboard")? as f32 * s,
+                );
+                Some(Device {
+                    bar: [0., 0., w, bar].map(|v| v.round() as i64),
+                    keyboard: [0., h - keys, w, keys].map(|v| v.round() as i64),
+                })
+            }
+            other => {
+                return refused(format!(
+                    "launch.device is {{system_bar, keyboard}} in points, not {other}"
+                ))
+            }
+        };
+        if let Some(packs) = args["packs"].as_array().filter(|p| !p.is_empty()) {
+            return refused(format!(
+                "no pack is installed in a replica; asked for {}",
+                Value::Array(packs.clone())
+            ));
+        }
+        let panel = match &args["panel"] {
+            Value::Null => None,
+            Value::String(dir) if Path::new(dir).is_absolute() && Path::new(dir).is_dir() => {
+                Some(PathBuf::from(dir))
+            }
+            other => {
+                return refused(format!(
+                    "launch.panel is a panel package's absolute folder, not {other}"
+                ))
+            }
+        };
+        // The view the panel registers, as `deep.registerView` gives it: its pages and ⌘K commands (#366).
+        let view = match (&args["view"], &panel) {
+            (Value::Null, _) => None,
+            (view, Some(dir)) => Some(
+                deep_app::commands::View::from_json(dir.clone(), view)
+                    .map_err(|e| fail("refused", format!("launch.view: {e}")))?,
+            ),
+            (_, None) => {
+                return refused("launch.view registers the panel in launch.panel, so it needs one")
+            }
+        };
+        std::fs::create_dir_all(&out)
+            .map_err(|e| fail("refused", format!("{}: {e}", out.display())))?;
+        deep_app::copy::show(deep_app::copy::choose([locale.as_str()]));
+
+        // Your record is read once, before the replica exists; the connection closes when the reader drops.
+        let mut hub = None;
+        let mut agents = None;
+        let (events, now, held) = match from.as_str() {
+            "fixture" => {
+                let (path, held) = match &args["fixture"] {
+                    Value::Null => (crate::fixture_path(), Some(crate::HELD.to_owned())),
+                    Value::String(path) if Path::new(path).is_absolute() => (path.into(), None),
+                    other => {
+                        return refused(format!(
+                            "launch.fixture is an events file's absolute path, not {other}"
+                        ))
+                    }
+                };
+                let fixture = Fixture::load(&path).map_err(|e| fail("refused", e))?;
+                (fixture.events(), crate::NOW, held)
+            }
+            "empty" => (Vec::new(), crate::NOW, None),
+            _ => {
+                let socket = deep_app::hub::address();
+                let token = deep_app::hub::token(&socket);
+                let unread = |e: String| {
+                    fail(
+                        "blocked",
+                        format!("your record can't be read for a copy: {e}"),
+                    )
+                };
+                let token = std::fs::read_to_string(&token)
+                    .map_err(|e| unread(e.to_string()))?
+                    .trim()
+                    .to_owned();
+                let events = copy_record(&socket, &token).map_err(unread)?;
+                agents = copy_agents(&socket, &token);
+                if plant == Some(Plant::AnswersYourRecord) {
+                    hub = Some((socket.clone(), deep_app::hub::control_token(&socket)));
+                }
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as u64);
+                (events, now, None)
+            }
+        };
+        deep_app::record::install_local(events.clone());
+        deep_app::views::set_state(AppState {
+            inbox: Inbox::default(),
+            now,
+            sessions: Vec::new(),
+            held,
+        });
+        if setup == "unfinished" {
+            deep_app::setup::assume_unfinished();
+        }
+        if let Some(runtime) = runtime {
+            deep_app::setup::assume_runtime(runtime);
+        }
+        deep_app::record::set_local_hub(match hub_state.as_str() {
+            "stopped" => deep_app::record::LocalHub::Stops,
+            "slow" => deep_app::record::LocalHub::Slow,
+            _ => deep_app::record::LocalHub::Answers,
+        });
+        // Its window is the front one on an awake, unlocked screen; its acts are your input (#1461).
+        deep_app::shown::force_seen(Some(deep_app::shown::Seen {
+            visible: true,
+            minimized: false,
+            display_awake: true,
+            session_locked: false,
+        }));
+
+        let glyphs = Glyphs::watch();
+        let mut cx = deep_shell::ui::headless_context();
+        type Mounted = Option<(Rc<deep_app::Runtime>, Entity<deep_app::hosted::Hosted>)>;
+        let mounted: Rc<RefCell<Result<Mounted, String>>> = Rc::new(RefCell::new(Ok(None)));
+        // Issue #1462: a registered view whose panel doesn't load launches anyway, as the app does, naming it in a notice.
+        let failing = view.as_ref().map(|view| view.name.clone());
+        // Every call the app makes of its hub reaches the replica's copy of it.
+        let kept_pointer = Rc::new(Cell::new(point(px(-1.), px(-1.))));
+        // #1498: the copy of the hub's canvas core, drawing into the replica's own evidence folder.
+        let shared_clock = Arc::new(AtomicU64::new(0));
+        let evidence = out.join("evidence");
+        let core = core::Core::new(evidence.clone(), plant, shared_clock.clone());
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
+        hub_copy.answers_as(&hub_state);
+        if from == "record_copy" {
+            hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
+        }
+        let taker = hub_copy.clone();
+        deep_app::hub::set_local(Some(Arc::new(move |method, params| {
+            taker.take(method, params)
+        })));
+        // #1498: the app's canvas panel on a session's page, as the app makes it at launch, set before the window's first
+        // frame reads it: a replica launched after another in one process (ui_check's renders) would read the last one's.
+        let canvas = cx.update(|cx| {
+            let panel = cx.new(|_| deep_app::show::CanvasPanel::new(evidence));
+            deep_app::views::set_canvas(panel.clone());
+            panel
+        });
+        let reduced = args["reduced_motion"].as_bool().unwrap_or(false);
+        let window = cx.update(|cx| {
+            deep_app::init(cx);
+            cx.set_reduce_motion(reduced);
+            // A panel gets the clipboard its manifest declares, as its install card would grant it; nothing else. What
+            // it writes lands in the replica's own clipboard, which never reaches your Mac.
+            deep_app::hosted::grant_declared_clipboard();
+            // gpui's headless window always reports light, so the chrome is told the theme instead.
+            deep_app::chrome::force_dark(Some(theme == "dark"));
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: Point::default(),
+                    size: deep_shell::ui::size(px(size.0), px(size.1)),
+                })),
+                // The dirty mode's frames are paced by the replica's clock alone, never by the wall clock's throttle.
+                inactive_frame_interval: if dirty {
+                    None
+                } else {
+                    crate::shell::window_options().inactive_frame_interval
+                },
+                ..crate::shell::window_options()
+            };
+            if arm != "app" {
+                return arms::open(
+                    &arm,
+                    options,
+                    (
+                        plant == Some(Plant::WheelNotifiesEveryEvent),
+                        plant == Some(Plant::PictureFrameEachVsync),
+                    ),
+                    picture.clone(),
+                    cx,
+                );
+            }
+            // The window opens where the app opens, unless the launch names a page (#1461). A panel with no area goes in
+            // the list's slot, as before, but in a window too narrow for the list and the page together, where the list
+            // hides (#1461) and the window shows the page (#1808), it is the first page, as the app mounts one; one
+            // registered to an area goes there; one replacing Needs you fills the list's first section.
+            let narrow = deep_app::chrome::list_width(px(0.), px(size.0)).is_none();
+            let base = Layout::shipped("needs-you");
+            let mut layout = if center == NEEDS_YOU {
+                base
+            } else {
+                Layout {
+                    center: vec![center],
+                    active: 0,
+                    ..base
+                }
+            };
+            if setup == "unfinished" {
+                layout.center.insert(0, WELCOME.into());
+                layout.active = 0;
+            }
+            if panel.is_some() && area.is_none() && replaces.is_empty() {
+                if narrow {
+                    layout.center.insert(0, deep_app::views::EXTENSION.into());
+                    layout.active = 0;
+                } else {
+                    layout.sidebar = deep_app::views::EXTENSION.into();
+                }
+            }
+            if !replaces.is_empty() {
+                layout.needs_you = format!("shell:deepbuild-panel/{replaces}");
+            }
+            let placed_as = view.as_ref().map(|v| v.name.clone());
+            // #124's wrong rows exist in an env-plants build only (#1662), as the plant that selects them does.
+            #[cfg(feature = "env-plants")]
+            deep_app::views::plant_row(match plant {
+                Some(Plant::RowLabelPastFrame) => Some(deep_app::views::RowPlant::PastFrame),
+                Some(Plant::RowBranchCutOff) => Some(deep_app::views::RowPlant::CutOff),
+                _ => None,
+            });
+            // #1470's planted menu is served by the panel module, which reads the plant from its environment.
+            if plant == Some(Plant::MenuReleaseAlways) {
+                std::env::set_var("DEEP_HUB_PLANT", "menu-release-always");
+            }
+            let into = mounted.clone();
+            let replacing = !replaces.is_empty();
+            let failing = failing.clone();
+            let resting = kept_pointer.get();
+            let (window, shell) = open_shell_with(options, &layout, cx, move |window, cx| {
+                window.set_appearance(
+                    deep_app::chrome::appearance(deep_app::chrome::is_dark(window)),
+                    cx,
+                );
+                // The pointer starts where the replica has it, before the window's first frame.
+                let at = MouseMoveEvent {
+                    position: resting,
+                    pressed_button: None,
+                    modifiers: Modifiers::default(),
+                };
+                window.dispatch_event(at.into(), cx);
+                match panel {
+                    Some(dir) => {
+                        let runtime = deep_app::new_runtime();
+                        let loaded = runtime.map_err(|e| e.to_string()).and_then(|runtime| {
+                            let view = deep_app::mount_panel_unheld(&runtime, &dir, window, cx)
+                                .map_err(|e| format!("{e:#}"))?;
+                            match (&area, replacing) {
+                                (Some(area), _) => deep_app::views::place(
+                                    area,
+                                    placed_as.as_deref().unwrap_or("panel"),
+                                    view.clone().into(),
+                                ),
+                                (None, true) => {}
+                                (None, false) => {
+                                    deep_app::open::place_extension(view.clone().into(), cx)
+                                }
+                            }
+                            Ok(Some((runtime, view)))
+                        });
+                        *into.borrow_mut() = match (loaded, failing) {
+                            (Err(why), Some(name)) => {
+                                // Its slot shows the shipped list, as before; in a narrow window that slot is a page,
+                                // and the list's own slot already holds the list.
+                                if !narrow {
+                                    deep_app::open::place_extension(
+                                        deep_app::views::shipped(Kind::Sidebar, cx),
+                                        cx,
+                                    );
+                                }
+                                deep_app::installed::failed(&name, &why, cx);
+                                Ok(None)
+                            }
+                            (loaded, _) => loaded,
+                        };
+                    }
+                    None => deep_app::open::place_extension(
+                        deep_app::views::shipped(Kind::Sidebar, cx),
+                        cx,
+                    ),
+                }
+            });
+            // ⌘K lists what the app's lists: the shipped pages and the preferences, which open the box (#1998), then a
+            // registered view's entries (#1462).
+            let _ = window.update(cx, |_, window, cx| {
+                let views: Vec<_> = view.into_iter().collect();
+                let palette = cx.new(|cx| {
+                    let mut palette = deep_app::commands::Palette::new(
+                        &[],
+                        recency(plant),
+                        opener(plant),
+                        window,
+                        cx,
+                    );
+                    let mut entries = deep_app::installed::shipped_pages();
+                    entries.extend(deep_app::commands::entries(&views));
+                    palette.set_entries(entries, cx);
+                    palette
+                });
+                let words = cx.new(|cx| {
+                    deep_app::words::WordsBox::new(deep_app::words::hub_say(), window, cx)
+                });
+                shell.update(cx, |shell, cx| {
+                    shell.set_commands(palette, window, cx);
+                    shell.set_box(words, cx);
+                    // GPUI asks the window where the pointer is when it activates or moves, and the headless one
+                    // answers its top-left corner: the replica's pointer goes back once the shell's update ends (#1546).
+                    let pointer = kept_pointer.clone();
+                    cx.observe_window_bounds(window, move |_, window, cx| {
+                        let at = pointer.get();
+                        if window.mouse_position() != at {
+                            let input = MouseMoveEvent {
+                                position: at,
+                                ..Default::default()
+                            }
+                            .into();
+                            window.defer(cx, move |w, cx| _ = w.dispatch_event(input, cx));
+                        }
+                    })
+                    .detach();
+                });
+            });
+            window
+        });
+        let (runtime, script) = mounted
+            .borrow_mut()
+            .clone()
+            .map_err(|e| fail("refused", format!("the panel didn't load: {e}")))?
+            .unzip();
+        // GPUI's test window reports 2x; the window itself lays out and paints at the scale it's set to, and the
+        // renderer sizes its images to match.
+        glyphs.draw_at(scale);
+        let _ = cx.update_window(window, |_, window, _| window.set_scale_factor(scale));
+
+        let mut notifier = Notifier::new(NOTIFY_AFTER);
+        for event in &events {
+            notifier.saw(event, now);
+        }
+        if let Some(setting) = NotificationSetting::parse(&notifications) {
+            notifier.set_setting(setting, now);
+        }
+        let mut replica = Replica {
+            id,
+            cx,
+            window,
+            glyphs,
+            _runtime: runtime,
+            out,
+            plant,
+            clock: Clock {
+                t: 0,
+                real: (clock == "real").then(Instant::now),
+            },
+            now,
+            events,
+            notifier,
+            focused,
+            hub,
+            focus: None,
+            device,
+            #[cfg(target_os = "macos")]
+            pasted: None,
+            shots: 0,
+            recordings: 0,
+            recording: None,
+            steps: Vec::new(),
+            assertions: 0,
+            failures: Vec::new(),
+            evidence: Vec::new(),
+            trace: Vec::new(),
+            notified: Vec::new(),
+            said: Vec::new(),
+            permission_requests: Vec::new(),
+            hub_state,
+            watch: deep_app::record::HubWatch::default(),
+            motion: None,
+            reduced,
+            script,
+            dirty: None,
+            counts: None,
+            hub_copy,
+            pointer: kept_pointer,
+            canvas,
+            shared_clock,
+        };
+        // #1482: an assistive client connects before the window draws, so its first frame builds the tree.
+        if accessibility {
+            deep_shell::ui::activate_accessibility();
+        }
+        #[cfg(feature = "env-plants")]
+        deep_shell::ui::frame_counts::reuse_plainly(plant == Some(Plant::ReuseDropsAccessibility));
+        replica.draw();
+        replica.second_frame(dirty);
+        if dirty {
+            replica.dirty = Some(frames::Dirty::new(replica.live_tree()));
+            let read = if read_back == "off" { "off" } else { "tiles" };
+            replica.start_counts(arm.clone(), read, accessibility);
+        }
+        let mut reply = json!({
+            "replica": replica.id,
+            "window": {"size": [size.0 as u32, size.1 as u32], "scale": scale as u32},
+            "locale": locale,
+            "frames": frames,
+        });
+        if dirty {
+            reply["arm"] = json!(arm);
+            reply["read_back"] = json!(read_back);
+            reply["accessibility"] = json!(accessibility);
+        }
+        replica
+            .trace
+            .push(json!({"call": "launch", "launch": args, "reply": reply}));
+        Ok((replica, reply))
+    }
+
+    fn call(&mut self, name: &str, call: &Value) -> Result<Value, Fail> {
+        let wall = Instant::now();
+        let index = self.steps.len() + 1;
+        let acts = name == "act";
+        let before = acts.then(|| self.snapshot_file());
+        self.begin_step(index);
+        let result = match name {
+            "refresh" => self.refresh(),
+            "accessibility" => self.accessibility(),
+            "act" => self.act(call),
+            "hub" => self.hub(call),
+            "feed" => self.feed(call),
+            "open" => self.open(call),
+            "notification" => self.notification(call),
+            "resize" | "window" => self.window_changes(name, call),
+            "wait_for" => self.wait_for(call),
+            "see" => self.see(call),
+            "probe" => self.probe(call),
+            "screenshot" => self.screenshot(&call["screenshot"]),
+            "record" => self.record(&call["record"]),
+            "motion" => self.motion(&call["motion"]),
+            "expect" => self.expect(call, index),
+            "menus" => Ok(self.menus()),
+            // #1498: the replica's copy of the hub's canvas core and its own clipboard, for checks.
+            "show" => self.show(call),
+            "terminal" => self.terminal(call),
+            "clipboard" => Ok(self.clipboard(call)),
+            "stored" => Ok(self.stored()),
+            "close" => return Ok(self.close()),
+            other => refused(format!("{other:?} is no call; the calls are launch, act, open, notification, wait_for, see, probe, screenshot, record, motion, expect, feed, resize, window, menus, show, terminal, clipboard, stored, close, ui_check and motion_check")),
+        };
+        let mut digested = call.clone();
+        if let Some(fields) = digested.as_object_mut() {
+            fields.remove("replica");
+        }
+        self.end_step(index, name);
+        let id = format!("step {index}: {name}");
+        self.steps
+            .push(json!({"id": id, "digest": sha256(digested.to_string().as_bytes())}));
+        if let Err(Fail(error)) = &result {
+            let message = error["message"].as_str().unwrap_or_default().to_owned();
+            self.failures.push(json!({
+                "test": id, "message": message, "cause": id, "frames": [], "covers": [], "case": null,
+            }));
+        }
+        let after = acts.then(|| self.snapshot_file());
+        self.trace.push(json!({
+            "step": index, "call": call, "t": self.clock.t, "ms": wall.elapsed().as_secs_f64() * 1000.,
+            "ok": result.is_ok(), "error": result.as_ref().err().map(|Fail(e)| Value::Object(e.clone())),
+            "before": before, "after": after,
+        }));
+        result
+    }
+
+    // ---- The clock and frames.
+
+    fn draw(&mut self) {
+        let glyphs = self.glyphs.clone();
+        let recording = self.motion.is_some();
+        let pointer = self.pointer.get();
+        let _ = self.cx.update_window(self.window, |_, window, cx| {
+            // The pointer stays where the last act put it, though the window asked its platform again.
+            if window.mouse_position() != pointer {
+                let at = MouseMoveEvent {
+                    position: pointer,
+                    pressed_button: None,
+                    modifiers: Modifiers::default(),
+                };
+                window.dispatch_event(at.into(), cx);
+            }
+            // A frame redraws every view, so the canvas items it lists are this frame's alone.
+            deep_app::canvas::clear_items();
+            // While motion is recorded every view paints each step, cached or not, so each is sampled.
+            if recording {
+                window.refresh();
+            }
+            window.render_frame(cx);
+            glyphs.keep_scene(window);
+        });
+    }
+
+    fn keep_scene(&mut self) {
+        let glyphs = self.glyphs.clone();
+        let _ = self
+            .cx
+            .update_window(self.window, |_, window, _| glyphs.keep_scene(window));
+    }
+
+    /// One frame of the replica's clock: timers due run, the window draws, notifications come due and, while
+    /// recording, a frame is taken at each 30th of a second.
+    fn tick(&mut self) {
+        self.tick_by(None);
+    }
+
+    /// One frame, as `tick`, standing for `step` flicks of the virtual clock in place of a 60th of a second
+    /// (`wait_for`'s `step_ms`, #2028).
+    fn tick_by(&mut self, step: Option<u64>) {
+        let step = match &mut self.clock.real {
+            Some(wall) => {
+                let took = (wall.elapsed().as_nanos() as u64 * 441 / 625).max(1);
+                *wall = Instant::now();
+                took
+            }
+            None if self.motion.is_some() => motion::STEP,
+            None => step.unwrap_or(FRAME),
+        };
+        let before = nanos(self.clock.t);
+        self.clock.t += step;
+        self.shared_clock.store(self.clock.t, Ordering::Relaxed);
+        // The views' clock follows the replica's in every mode, so an age a row writes ticks as the clock runs (#1458).
+        self.move_views_clock();
+        self.cx
+            .advance_clock(Duration::from_nanos(nanos(self.clock.t) - before));
+        self.cx.run_until_parked();
+        // Time passes for the question card as the app's tick passes it, so it arms once its interval ran (#1459).
+        let now = self.now + self.clock.t * 1000 / FLICKS;
+        self.watch_hub(now);
+        // What the replica's copy of the hub recorded reaches the app's reader as the hub's stream would (#1462).
+        for mut event in self.hub_copy.take_pending(now) {
+            let log_pos = self.next_log_pos();
+            event["log_pos"] = json!(log_pos);
+            event["ts"] = json!(now);
+            if event["id"].is_null() {
+                event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            }
+            self.notifier.saw(&event, now);
+            self.events.push(event.clone());
+            self.cx.update(|cx| deep_app::record::deliver(event, cx));
+        }
+        self.cx.update(|cx| deep_app::views::tick(now, cx));
+        if self.motion.is_some() {
+            self.sample();
+        } else if self.dirty.is_some() {
+            self.request();
+        } else {
+            self.draw();
+        }
+        self.notify();
+        self.take_frames();
+    }
+
+    fn frame(&mut self) -> Frame {
+        if let Some(dirty) = &self.dirty {
+            return dirty.drawn().1;
+        }
+        let glyphs = self.glyphs.clone();
+        let mut frame = self
+            .cx
+            .update_window(self.window, |_, window, _| Frame::read(window, &glyphs))
+            .expect("the replica's window is open");
+        // #1498: the carets of the text a session's page draws, where its panel was drawn last.
+        if let Some(placed) = deep_app::show::placed() {
+            let (rect, at, scale) = (placed.rect, placed.at, frame.scale);
+            let k = f32::from(at.size.width) / rect[2].max(1.);
+            let device = |v: f32| (v * scale).round() as i64;
+            frame.carets = self
+                .hub_copy
+                .core(|core| core.carets(&placed.session))
+                .into_iter()
+                .map(|(item, carets)| {
+                    let boxes = carets
+                        .into_iter()
+                        .map(|[x, top, h]| {
+                            let x = f32::from(at.origin.x) + (x as f32 - rect[0]) * k;
+                            let top = f32::from(at.origin.y) + (top as f32 - rect[1]) * k;
+                            [device(x), device(top), 1, device(h as f32 * k)]
+                        })
+                        .collect();
+                    (item, boxes)
+                })
+                .collect();
+        }
+        frame
+    }
+
+    fn scale(&mut self) -> f32 {
+        self.cx
+            .update_window(self.window, |_, window, _| window.scale_factor())
+            .unwrap_or(2.)
+    }
+
+    fn timeout(call: &Value) -> u64 {
+        call["timeout"].as_u64().unwrap_or(TIMEOUT_MS)
+    }
+
+    // ---- Acting.
+
+    /// Waits until the locator names one target that is visible, enabled and in the same place two frames running.
+    fn actionable(&mut self, locator: &Value, timeout_ms: u64) -> Result<(Target, u64), Fail> {
+        let start = self.clock.t;
+        let deadline = start + timeout_ms * FLICKS / 1000;
+        let mut last: Option<[i64; 4]> = None;
+        let mut seen: Option<Target> = None;
+        loop {
+            match self.frame().one(locator) {
+                Ok(target) if target.visible && target.enabled => {
+                    if last == Some(target.bounds) {
+                        return Ok((target, self.clock.t - start));
+                    }
+                    last = Some(target.bounds);
+                    seen = Some(target);
+                }
+                Ok(target) => {
+                    last = None;
+                    seen = Some(target);
+                }
+                Err(Miss::None) => last = None,
+                Err(miss) => return Err(missed(locator, miss)),
+            }
+            if self.clock.t >= deadline {
+                return Err(match seen {
+                    None => fail("locate.none", format!("nothing matches {locator} within {timeout_ms} ms")),
+                    Some(target) => fail(
+                        "timeout",
+                        format!(
+                            "{} wasn't visible, enabled and still within {timeout_ms} ms (visible {}, enabled {})",
+                            locator, target.visible, target.enabled
+                        ),
+                    )
+                    .with("timeout_ms", json!(timeout_ms)),
+                });
+            }
+            self.tick();
+        }
+    }
+
+    fn input(&mut self, event: PlatformInput) {
+        match &event {
+            PlatformInput::MouseMove(e) => self.pointer.set(e.position),
+            PlatformInput::MouseDown(e) => self.pointer.set(e.position),
+            PlatformInput::MouseUp(e) => self.pointer.set(e.position),
+            _ => {}
+        }
+        // In the dirty mode the window draws what the input changed at its next frame, as a real one does (#1546).
+        let forced = self.dirty.is_none();
+        // #1482's planted replica notifies the window's root with each pointer move it delivers.
+        if self.plant == Some(Plant::NotifiesRootPerMove)
+            && matches!(event, PlatformInput::MouseMove(_))
+        {
+            let _ = self
+                .cx
+                .update_window(self.window, |root, _, cx| cx.notify(root.entity_id()));
+        }
+        let mark = clocks::Mark::now();
+        let _ = self.cx.update_window(self.window, |_, window, cx| {
+            window.dispatch_event(event, cx);
+            if forced {
+                window.render_frame(cx);
+            }
+        });
+        if let Some(counts) = &mut self.counts {
+            counts.input_cost(mark.since());
+        }
+    }
+
+    fn act(&mut self, call: &Value) -> Result<Value, Fail> {
+        let act = &call["act"];
+        let kind = act["kind"].as_str().unwrap_or_default().to_owned();
+        let locator = &call["locator"];
+        // A drop target on any other action is a target put in the wrong field: say where it goes, rather than act
+        // on the focused element.
+        let given = |v: &Value| {
+            v.as_object()
+                .map_or(!v.is_null(), |o| o.values().any(|x| !x.is_null()))
+        };
+        if kind != "drag" && (given(&act["to"]) || given(&act["to_point"])) {
+            return refused(format!(
+                "act {kind} takes its target in locator; to and to_point are where a drag drops"
+            ));
+        }
+        let timeout_ms = Self::timeout(call);
+        let scale = self.scale();
+        let at = |p: [i64; 2]| point(px(p[0] as f32 / scale), px(p[1] as f32 / scale));
+        // #1498: `source: "hid"` stands for your hardware input, which the app's router gives a gesture serial; with
+        // none the act is the replica's synthetic input, as before. Modifiers are held through a pointer action.
+        let _hid = match act["source"].as_str() {
+            None | Some("synthetic") => None,
+            Some("hid") => Some(Hid::on()),
+            Some(other) => {
+                return refused(format!("act.source is hid or synthetic, not {other:?}"))
+            }
+        };
+        let modifiers = modifiers(&act["mods"])?;
+        let xy = |p: &Value| {
+            let p = p.as_array().filter(|p| p.len() == 2)?;
+            Some([p[0].as_i64().unwrap_or(0), p[1].as_i64().unwrap_or(0)])
+        };
+        // A pointer action at a point in device pixels: no locator, no wait for stillness and no hit test (#1461, #1482,
+        // #1498).
+        if locator.is_null() && matches!(kind.as_str(), "click" | "double_click" | "drag" | "hover")
+        {
+            if let Some(p) = xy(&act["point"]) {
+                self.input_at(self.clock.t);
+                match kind.as_str() {
+                    "click" => self.click(at(p), 1, modifiers),
+                    "double_click" => self.click(at(p), 2, modifiers),
+                    "hover" => self.point_to(at(p), modifiers),
+                    _ => {
+                        let Some(to) = xy(&act["to_point"]) else {
+                            return refused(
+                                "act drag from a point needs to_point ([x, y] in device pixels)",
+                            );
+                        };
+                        self.drag_points(at(p), at(to), modifiers);
+                    }
+                }
+                self.tick();
+                self.tick();
+                return Ok(json!({"point": p, "result": "delivered"}));
+            }
+        }
+        // A menu bar item, picked as a click on it would (#1461).
+        if kind == "menu" {
+            let path: Vec<&str> = act["path"]
+                .as_array()
+                .map(|p| p.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            // The item's action, as the menu bar the app set holds it.
+            let action = self.cx.update(|cx| {
+                let [menu, item] = path.as_slice() else {
+                    return None;
+                };
+                cx.get_menus()?
+                    .iter()
+                    .find(|m| m.name.as_ref() == *menu)?
+                    .items
+                    .iter()
+                    .find_map(|entry| match entry {
+                        MenuItem::Action { name, action, .. } if name.as_ref() == *item => {
+                            Some(action.boxed_clone())
+                        }
+                        _ => None,
+                    })
+            });
+            let Some(action) = action else {
+                return Err(fail(
+                    "locate.none",
+                    format!("the menu bar has no item {path:?}"),
+                ));
+            };
+            self.input_at(self.clock.t);
+            let _ = self.cx.update_window(self.window, |_, window, cx| {
+                window.dispatch_action(action, cx)
+            });
+            self.tick();
+            self.tick();
+            return Ok(json!({"menu": path, "result": "delivered"}));
+        }
+        let (target, waited) = match (&kind[..], locator.is_null()) {
+            ("type" | "press", true) => match self.focus.clone() {
+                Some(focus) => (focus, 0),
+                None => (self.whole_window(scale), 0),
+            },
+            (_, true) => return refused(format!("act {kind} needs a locator")),
+            _ => self.actionable(locator, timeout_ms)?,
+        };
+        let center = target.center();
+        // `events` wheel events of `dy` points each at the target's centre, one a frame (#1482): the list under the
+        // centre takes them, whichever of its rows is there.
+        if kind == "wheel" {
+            let (dy, events) = (
+                act["dy"].as_f64().unwrap_or(0.) as f32,
+                act["events"].as_u64().unwrap_or(1),
+            );
+            let position = at(center);
+            self.input_at(self.clock.t);
+            if self.pointer.get() != position {
+                self.point_to(position, Modifiers::default());
+            }
+            for _ in 0..events {
+                let delta = ScrollDelta::Pixels(point(px(0.), px(-dy)));
+                self.input(
+                    ScrollEvent {
+                        position,
+                        delta,
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+                self.tick();
+            }
+            self.focus = Some(target.clone());
+            self.tick();
+            self.tick();
+            return Ok(
+                json!({"point": center, "box": target.bounds, "waited_ms": waited * 1000 / FLICKS, "result": "delivered"}),
+            );
+        }
+        // A pointer action asks the frame what the event would reach before anything is sent.
+        let pointer = kind != "press" && !locator.is_null();
+        if pointer && self.plant != Some(Plant::NoHitTest) {
+            let receiver = self.receiver(&target, center);
+            if receiver.path != target.path || receiver.text != target.text {
+                return Err(fail(
+                    "refused",
+                    format!(
+                        "{kind} on {locator} would reach {} {} in front of it; nothing was sent",
+                        receiver.role,
+                        receiver.name.as_deref().unwrap_or("with no name"),
+                    ),
+                )
+                .with("covered_by", receiver.summary())
+                .with("point", json!(center))
+                .with("box", json!(target.bounds)));
+            }
+        }
+        let when = self.clock.t;
+        self.input_at(when);
+        match kind.as_str() {
+            "click" | "double_click" => {
+                let count = if kind == "click" { 1 } else { 2 };
+                self.click(at(center), count, modifiers);
+            }
+            "hover" => self.point_to(at(center), Modifiers::default()),
+            // A secondary click (#1462): the right button down and up where the locator is.
+            "context_click" => {
+                let (position, modifiers, button) = (at(center), Modifiers::default(), MouseButton::Right);
+                self.point_to(position, modifiers);
+                self.input(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }.into());
+                self.input(MouseUpEvent { button, position, modifiers, click_count: 1 }.into());
+            }
+            "type" => {
+                let Some(text) = act["text"].as_str() else {
+                    return refused("act type needs its text");
+                };
+                if !locator.is_null() && self.focus.as_ref() != Some(&target) {
+                    self.click(at(center), 1, Modifiers::default());
+                }
+                let text = text.to_owned();
+                let _ = self.cx.update_window(self.window, |_, window, cx| window.input(&text, cx));
+            }
+            "press" => {
+                let keys: Vec<String> = act["keys"].as_str().unwrap_or_default().split_whitespace().map(str::to_owned).collect();
+                if keys.is_empty() {
+                    return refused("act press needs its keys, as space-separated keystrokes");
+                }
+                if let Some(bad) = keys.iter().find(|k| Keystroke::parse_with_os(k, deep_app::actions::host()).is_err()) {
+                    return refused(format!("{bad:?} is no keystroke"));
+                }
+                for key in keys {
+                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
+                    for _ in 0..times {
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    }
+                }
+            }
+            "scroll" => {
+                let (dx, dy) = (act["dx"].as_f64().unwrap_or(0.) as f32, act["dy"].as_f64().unwrap_or(0.) as f32);
+                let position = at(center);
+                self.point_to(position, Modifiers::default());
+                for _ in 0..SCROLL_FRAMES {
+                    let delta = ScrollDelta::Pixels(point(px(-dx / SCROLL_FRAMES as f32), px(-dy / SCROLL_FRAMES as f32)));
+                    self.input(ScrollEvent { position, delta, ..Default::default() }.into());
+                    self.tick();
+                }
+            }
+            "drag" => {
+                let to = match (&act["to"], act["to_point"].as_array()) {
+                    (Value::Null, Some(p)) if p.len() == 2 => [p[0].as_i64().unwrap_or(0), p[1].as_i64().unwrap_or(0)],
+                    (Value::Null, _) => return refused("act drag needs to (a locator) or to_point ([x, y] in device pixels)"),
+                    (to, _) => self.actionable(to, timeout_ms)?.0.center(),
+                };
+                self.drag_points(at(center), at(to), modifiers);
+            }
+            "set" => {
+                let value = act["value"].as_str().unwrap_or_default().to_owned();
+                match target.role.as_str() {
+                    "check_box" | "switch" | "radio_button" => {
+                        if target.checked != Some(value == "true") {
+                            self.click(at(center), 1, Modifiers::default());
+                        }
+                    }
+                    role if role.ends_with("input") => {
+                        self.click(at(center), 1, Modifiers::default());
+                        let _ = self.cx.update_window(self.window, |_, window, cx| {
+                            window.press("cmd-a", cx);
+                            window.input(&value, cx);
+                        });
+                    }
+                    role => return refused(format!("act set takes a text input, a check box, a switch or a radio button, not a {role}")),
+                }
+            }
+            other => {
+                return refused(format!("{other:?} is no action; they are click, double_click, context_click, type, press, drag, scroll, hover and set"))
+            }
+        }
+        if !locator.is_null() {
+            self.focus = Some(target.clone());
+        }
+        if matches!(kind.as_str(), "type" | "press" | "drag" | "set") {
+            self.input_drew();
+        }
+        self.tick();
+        self.tick();
+        self.after_input(&kind, &target);
+        if let Some(recording) = &mut self.recording {
+            recording.actions.push(json!({
+                "t": when - recording.start, "kind": kind, "point": center, "box": target.bounds,
+                "locator": if locator.is_null() { json!({"focused": target.summary()}) } else { locator.clone() },
+            }));
+        }
+        // Delivered is all an action can say: what the target did with it is for an assertion.
+        Ok(
+            json!({"point": center, "box": target.bounds, "waited_ms": waited * 1000 / FLICKS, "result": "delivered"}),
+        )
+    }
+
+    /// What a pointer event at `at` would reach: `target`, or what's in front of it.
+    fn receiver(&mut self, target: &Target, at: [i64; 2]) -> Target {
+        let frame = self.frame();
+        self.cx
+            .update_window(self.window, |_, window, _| {
+                frame.receiver(window, target, at)
+            })
+            .expect("the replica's window is open")
+    }
+
+    /// The system bar, and the keyboard while a text input has focus: each `(audit, role, box)` over the app now.
+    fn insets(&self) -> Vec<(&'static str, &'static str, [i64; 4])> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        let typing = self
+            .focus
+            .as_ref()
+            .is_some_and(|t| t.role.ends_with("input"));
+        let mut over = vec![("under_system_bar", "system_bar", device.bar)];
+        if typing {
+            over.push(("under_keyboard", "keyboard", device.keyboard));
+        }
+        over.retain(|(_, _, b)| b[3] > 0);
+        over
+    }
+
+    /// An action's hit test with no action: the point a click would use and what would get it. Nothing is sent and
+    /// no frame passes.
+    fn probe(&mut self, call: &Value) -> Result<Value, Fail> {
+        let locator = &call["locator"];
+        let found = self.frame().one(locator);
+        let target = found.map_err(|miss| missed(locator, miss))?;
+        let center = target.center();
+        let receiver = self.receiver(&target, center);
+        let clear = receiver.path == target.path && receiver.text == target.text;
+        Ok(
+            json!({"point": center, "box": target.bounds, "receiver": receiver.summary(), "clear": clear}),
+        )
+    }
+
+    fn point_to(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
+        self.input(
+            MouseMoveEvent {
+                position,
+                pressed_button: None,
+                modifiers,
+            }
+            .into(),
+        );
+    }
+
+    fn click(&mut self, position: Point<Pixels>, count: usize, modifiers: Modifiers) {
+        self.point_to(position, modifiers);
+        for click_count in 1..=count {
+            let button = MouseButton::Left;
+            self.input(
+                MouseDownEvent {
+                    button,
+                    position,
+                    modifiers,
+                    click_count,
+                    first_mouse: false,
+                }
+                .into(),
+            );
+            self.input(
+                MouseUpEvent {
+                    button,
+                    position,
+                    modifiers,
+                    click_count,
+                }
+                .into(),
+            );
+        }
+    }
+
+    /// #1498: a drag from `from` to `to` with `modifiers` held through it, as the platform reports keys held: they go
+    /// down before the press and up after the release, which ends eight moves along the way.
+    fn drag_points(&mut self, from: Point<Pixels>, to: Point<Pixels>, modifiers: Modifiers) {
+        const STEPS: u16 = 8;
+        let held = |modifiers| {
+            ModifiersChangedEvent {
+                modifiers,
+                capslock: Capslock::default(),
+            }
+            .into()
+        };
+        let button = MouseButton::Left;
+        if modifiers != Modifiers::default() {
+            self.input(held(modifiers));
+        }
+        self.point_to(from, modifiers);
+        self.input(
+            MouseDownEvent {
+                button,
+                position: from,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            }
+            .into(),
+        );
+        for step in 1..=STEPS {
+            let k = f32::from(step) / f32::from(STEPS);
+            let position = point(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
+            self.input(
+                MouseMoveEvent {
+                    position,
+                    pressed_button: Some(button),
+                    modifiers,
+                }
+                .into(),
+            );
+        }
+        self.input(
+            MouseUpEvent {
+                button,
+                position: to,
+                modifiers,
+                click_count: 1,
+            }
+            .into(),
+        );
+        if modifiers != Modifiers::default() {
+            self.input(held(Modifiers::default()));
+        }
+    }
+
+    /// #1498 `show`: a document as a session's `deep_show`, through the copy of the hub's canvas core, presented on the
+    /// session's page; then one frame.
+    fn show(&mut self, call: &Value) -> Result<Value, Fail> {
+        let args = &call["show"];
+        let Some(session) = args["session"].as_str() else {
+            return refused("show needs its session");
+        };
+        if !args["document"].is_object() {
+            return refused("show needs its document, an object");
+        }
+        let shown = self
+            .hub_copy
+            .core(|core| core.show(session, args["document"].clone()));
+        let (reply, presented) = shown.map_err(|e| {
+            fail(e["code"].as_str().unwrap_or("refused"), e.to_string()).with("issues", e)
+        })?;
+        if let Some(p) = deep_app::show::Presented::from_json(&presented) {
+            let canvas = self.canvas.clone();
+            self.cx
+                .update(|cx| canvas.update(cx, |panel, cx| panel.present(p, cx)));
+        }
+        self.tick();
+        Ok(reply)
+    }
+
+    /// #1498 `terminal`: the terminal the copy of the hub hosts for a session, opened at `size` on the first call and
+    /// fed `output`; what it has sent its program. Then one frame.
+    fn terminal(&mut self, call: &Value) -> Result<Value, Fail> {
+        let args = &call["terminal"];
+        let Some(session) = args["session"].as_str() else {
+            return refused("terminal needs its session");
+        };
+        let size = args["size"].as_array().and_then(|s| {
+            let n = |i: usize| u16::try_from(s.get(i)?.as_u64()?).ok();
+            Some([n(0)?, n(1)?])
+        });
+        let output = args["output"].as_str().unwrap_or_default();
+        let reply = self
+            .hub_copy
+            .core(|core| core.terminal(session, size, output))
+            .map_err(|e| fail(e["code"].as_str().unwrap_or("refused"), e.to_string()))?;
+        self.tick();
+        Ok(reply)
+    }
+
+    /// #1498 `clipboard`: what the replica's own clipboard holds, after `write` put text there as another app's copy
+    /// would. No input, no frame.
+    fn clipboard(&mut self, call: &Value) -> Value {
+        if let Some(text) = call["clipboard"]["write"].as_str() {
+            let item = ClipboardItem::new_string(text.to_owned());
+            self.cx.update(|cx| cx.write_to_clipboard(item));
+        }
+        let text = self
+            .cx
+            .update(|cx| cx.read_from_clipboard())
+            .and_then(|item| item.text());
+        json!({"clipboard": {"text": text}})
+    }
+
+    /// #1498 `stored`: the replica's record, every event in log order, and each document the copy of the hub presents.
+    fn stored(&mut self) -> Value {
+        json!({"events": self.events, "documents": self.hub_copy.core(|core| core.stored())})
+    }
+
+    fn whole_window(&mut self, scale: f32) -> Target {
+        let size = self
+            .cx
+            .update_window(self.window, |_, window, _| window.viewport_size())
+            .unwrap_or_default();
+        let [w, h] = [size.width, size.height].map(|v| (f32::from(v) * scale) as i64);
+        Target::shown("window", None, [0, 0, w, h])
+    }
+
+    /// Where a planted replica lets an input through; a replica that isn't planted does nothing here.
+    fn after_input(&mut self, kind: &str, target: &Target) {
+        match self.plant {
+            Some(Plant::AnswersYourRecord) if kind == "click" => {
+                // A row reads as its question (#1172), so the ask is the one whose question it shows.
+                let name = target.name.as_deref().unwrap_or_default();
+                let asked = self.events.iter().find(|e| {
+                    e["kind"] == "ask.created"
+                        && e["data"]["question"]
+                            .as_str()
+                            .is_some_and(|question| name.starts_with(question))
+                });
+                let ask = asked.map(|e| format!("ask:{}", e["id"].as_str().unwrap_or_default()));
+                let option =
+                    asked.and_then(|e| e["data"]["options"][0]["id"].as_str().map(str::to_owned));
+                if let (Some((socket, token)), Some(ask), Some(option)) = (&self.hub, ask, option) {
+                    let answered = plant::answer(socket, token, &ask, &option);
+                    self.trace.push(json!({"planted": "answers-your-record", "ask": ask, "reply": answered.unwrap_or_else(|e| json!(e))}));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Some(Plant::WritesClipboard) => {
+                let text = self
+                    .cx
+                    .update(|cx| cx.read_from_clipboard())
+                    .and_then(|item| item.text());
+                plant::write_pasteboard_once(text, &mut self.pasted);
+            }
+            #[cfg(target_os = "macos")]
+            Some(Plant::MovesFocus) => {
+                let asked = self
+                    .cx
+                    .update_window(self.window, |_, window, _| window.is_window_active())
+                    .unwrap_or(false);
+                if asked {
+                    plant::take_front();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `hub`: how the hub the app reads answers from now on, one of the copy's states.
+    fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
+        let state = call["hub"]["state"].as_str().unwrap_or_default();
+        if !hubcopy::STATES.contains(&state) {
+            let states = hubcopy::STATES.join(", ");
+            return refused(format!("hub.state is one of {states}, not {state:?}"));
+        }
+        self.hub_state = state.to_owned();
+        self.hub_copy.answers_as(state);
+        self.tick();
+        Ok(json!({"hub": state}))
+    }
+
+    /// The app's watch of the hub at `now`, as its tick reads it: a slow hub's reads neither answer nor fail.
+    fn watch_hub(&mut self, now: u64) {
+        if self.hub_state == "slow" {
+            return;
+        }
+        let answering = self.hub_state != "stopped";
+        self.watch.tick(now, || answering);
+        let reach = deep_app::notify::Reach {
+            hub_down: self.watch.down(),
+            since: self.watch.since(),
+            ..deep_app::notify::reach()
+        };
+        if reach != deep_app::notify::reach() {
+            deep_app::notify::publish(reach);
+        }
+    }
+
+    /// The window's snapshot, written once under `trace/` by its hash: an action's before and after.
+    fn snapshot_file(&mut self) -> Value {
+        let (snapshot, _) = self.tree();
+        let bytes = snapshot.to_string();
+        let hash = sha256(bytes.as_bytes());
+        let path = self.out.join("trace").join(format!("{hash}.json"));
+        if !path.exists() {
+            let _ = std::fs::create_dir_all(self.out.join("trace"));
+            let _ = std::fs::write(&path, bytes);
+        }
+        json!(hash)
+    }
+
+    // ---- Pixels.
+
+    /// The window's pixels now, with every match of the mask locators filled with the look's ink, or blurred.
+    fn pixels(&mut self, mask: &[Value], blur: bool) -> Result<(RgbaImage, Vec<[i64; 4]>), Fail> {
+        self.draw();
+        let mut image = self
+            .cx
+            .capture_screenshot(self.window)
+            .map(crate::picture)
+            .map_err(|e| {
+                fail(
+                    "blocked",
+                    format!("offscreen rendering isn't available: {e}"),
+                )
+            })?;
+        let boxes = bounds_of_all(&self.frame(), mask)?;
+        for b in &boxes {
+            if blur {
+                blur_box(&mut image, *b);
+            } else {
+                fill(&mut image, *b, ink());
+            }
+        }
+        Ok((image, boxes))
+    }
+
+    fn screenshot(&mut self, args: &Value) -> Result<Value, Fail> {
+        let mask: Vec<Value> = args["mask"].as_array().cloned().unwrap_or_default();
+        let (image, _) = self.pixels(&mask, false)?;
+        let frame = self.frame();
+        let crop = match args["target"].as_str().unwrap_or("window") {
+            "window" => [0, 0, image.width() as i64, image.height() as i64],
+            "panel" => panel_bounds(frame.scale)?,
+            "locator" => match frame.one(&args["locator"]) {
+                Ok(t) => t.bounds,
+                Err(Miss::None) => {
+                    return Err(fail(
+                        "locate.none",
+                        "the screenshot's locator matches nothing",
+                    ))
+                }
+                Err(miss) => return Err(missed(&args["locator"], miss)),
+            },
+            other => {
+                return refused(format!(
+                    "screenshot.target is window, panel or locator, not {other:?}"
+                ))
+            }
+        };
+        let highlight = args["highlight"].as_array().cloned().unwrap_or_default();
+        let highlights = bounds_of_all(&frame, &highlight)?;
+        let shot = with_strips(&image, crop, &highlights, (STRIP_PT * frame.scale) as u32);
+        self.shots += 1;
+        let path = self
+            .out
+            .join("screens")
+            .join(format!("{:04}.png", self.shots));
+        let hash = write_png(&path, &shot)?;
+        self.evidence.push(json!({"slot": format!("screenshot {}", self.shots), "state": "captured", "sha256": hash}));
+        Ok(json!({"sha256": hash, "path": path, "w": shot.width(), "h": shot.height()}))
+    }
+
+    fn record(&mut self, args: &Value) -> Result<Value, Fail> {
+        match (args["action"].as_str(), self.recording.is_some()) {
+            (Some("start"), true) => refused("this replica is already recording"),
+            (Some("start"), false) => {
+                let fps = args["fps"].as_u64().unwrap_or(30);
+                if !(1..=60).contains(&fps) || 60 % fps != 0 {
+                    return refused(format!(
+                        "record.fps divides 60, the replica's frame rate; not {fps}"
+                    ));
+                }
+                let blur = match args["mask_kind"].as_str() {
+                    None | Some("fill") => false,
+                    Some("blur") => true,
+                    Some(other) => {
+                        return refused(format!("record.mask_kind is fill or blur, not {other:?}"))
+                    }
+                };
+                self.recordings += 1;
+                self.recording = Some(Recording {
+                    start: self.clock.t,
+                    every: FLICKS / fps,
+                    taken: 0,
+                    mask: args["mask"].as_array().cloned().unwrap_or_default(),
+                    blur,
+                    dir: self.out.join(format!("recording-{}", self.recordings)),
+                    frames: Vec::new(),
+                    actions: Vec::new(),
+                });
+                self.take_frames();
+                Ok(json!({}))
+            }
+            (Some("stop"), false) => refused("this replica isn't recording"),
+            (Some("stop"), true) => {
+                let recording = self.recording.take().expect("recording");
+                // The video plays the frames at the recording's rate, as an animated PNG built from the frames'
+                // own compressed pixels; the actions list stays beside it.
+                let paths: Vec<PathBuf> = recording
+                    .frames
+                    .iter()
+                    .filter_map(|f| f["path"].as_str().map(PathBuf::from))
+                    .collect();
+                let fps = (FLICKS / recording.every) as u16;
+                let path = recording.dir.join("video.png");
+                let bytes = animated_png(&paths, fps)
+                    .map_err(|e| fail("blocked", format!("the recording's video: {e}")))?;
+                std::fs::write(&path, &bytes)
+                    .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
+                let hash = sha256(&bytes);
+                self.evidence.push(json!({"slot": format!("recording {}", self.recordings), "state": "captured", "sha256": hash}));
+                Ok(
+                    json!({"sha256": hash, "path": path, "fill": ink(), "frames": recording.frames, "actions": recording.actions}),
+                )
+            }
+            (other, _) => refused(format!("record.action is start or stop, not {other:?}")),
+        }
+    }
+
+    /// While recording, the frames due by now: one at each `every` flicks since the start, masked as it is taken.
+    fn take_frames(&mut self) {
+        let Some(r) = &self.recording else {
+            return;
+        };
+        let due = (self.clock.t - r.start) / r.every + 1;
+        let (mask, blur, taken) = (r.mask.clone(), r.blur, r.taken);
+        if taken >= due {
+            return;
+        }
+        let Ok((image, boxes)) = self.pixels(&mask, blur) else {
+            return;
+        };
+        let recording = self.recording.as_mut().expect("recording");
+        for index in recording.taken..due {
+            let path = recording.dir.join(format!("frame-{index:05}.png"));
+            let Ok(hash) = write_png(&path, &image) else {
+                return;
+            };
+            recording.frames.push(
+                json!({"t": index * recording.every, "sha256": hash, "path": path, "masks": boxes}),
+            );
+        }
+        recording.taken = due;
+    }
+
+    fn close(&mut self) -> Value {
+        deep_app::hub::set_local(None);
+        if self.recording.is_some() {
+            let _ = self.record(&json!({"action": "stop"}));
+        }
+        // A failed assertion or a call that errored fails the journey; one with no assertion ran nothing.
+        let outcome = if !self.failures.is_empty() {
+            "failed"
+        } else if self.assertions == 0 {
+            "ran_nothing"
+        } else {
+            "passed"
+        };
+        let trace = json!({
+            "format": "deep_drive.trace@1", "replica": self.id, "calls": self.trace, "notifications": self.notified,
+            "hub": self.hub_copy.calls(), "permission_requests": self.permission_requests,
+        });
+        let path = self.out.join("trace.json");
+        let bytes = trace.to_string();
+        let hash = sha256(bytes.as_bytes());
+        let _ = std::fs::write(&path, bytes);
+        let mut evidence = self.evidence.clone();
+        evidence.push(json!({"slot": "trace", "state": "captured", "sha256": hash}));
+        let mut closed = json!({
+            "journey": {
+                "outcome": outcome, "tests_run": self.assertions, "failures": self.failures, "steps": self.steps,
+                "evidence": evidence,
+            },
+            "trace": {"sha256": hash, "path": path},
+        });
+        if self.dirty.is_some() {
+            closed["frames"] = self.frames_report();
+        }
+        closed
+    }
+}
+
+/// ⌘K's recency list in a replica (#366): it starts empty, and never reads the live app's; only the planted ranker does.
+/// #1498: while an act with `source: "hid"` is delivered, the app takes its input as your hardware's.
+struct Hid;
+
+impl Hid {
+    fn on() -> Hid {
+        deep_app::trusted_input::replica_hid(true);
+        Hid
+    }
+}
+
+impl Drop for Hid {
+    fn drop(&mut self) {
+        deep_app::trusted_input::replica_hid(false);
+    }
+}
+
+/// #1498: `act.mods`, the modifier keys held through a pointer action.
+fn modifiers(mods: &Value) -> Result<Modifiers, Fail> {
+    let mut held = Modifiers::default();
+    for key in mods.as_array().into_iter().flatten() {
+        match key.as_str() {
+            Some("alt") => held.alt = true,
+            Some("shift") => held.shift = true,
+            Some("cmd") => held.platform = true,
+            Some("ctrl") => held.control = true,
+            _ => return refused(format!("act.mods holds alt, shift, cmd or ctrl, not {key}")),
+        }
+    }
+    Ok(held)
+}
+
+fn recency(plant: Option<Plant>) -> Vec<String> {
+    if plant == Some(Plant::RanksByLiveRecency) {
+        deep_app::commands::read_recency(&deep_app::commands::recency_file())
+    } else {
+        Vec::new()
+    }
+}
+
+/// The panel's bounds in the window, in device pixels at `scale`.
+fn panel_bounds(scale: f32) -> Result<[i64; 4], Fail> {
+    let slot = deep_app::views::slot_bounds()
+        .ok_or_else(|| fail("refused", "this replica has no panel"))?;
+    Ok(device_bounds(slot, scale))
+}
+
+/// The bounds of every match of each locator, in order.
+fn bounds_of_all(frame: &Frame, locators: &[Value]) -> Result<Vec<[i64; 4]>, Fail> {
+    let mut boxes = Vec::new();
+    for locator in locators {
+        let found = frame.all(locator).map_err(|why| fail("refused", why))?;
+        boxes.extend(found.into_iter().map(|t| t.bounds));
+    }
+    Ok(boxes)
+}
+
+fn missed(locator: &Value, miss: Miss) -> Fail {
+    match miss {
+        Miss::Bad(why) => fail("refused", why),
+        Miss::None => fail("locate.none", format!("nothing matches {locator}")),
+        Miss::Ambiguous(all) => ambiguous(locator, all),
+    }
+}
+
+fn ambiguous(locator: &Value, all: Vec<Target>) -> Fail {
+    fail(
+        "locate.ambiguous",
+        format!(
+            "{locator} matches {} things; a locator names exactly one",
+            all.len()
+        ),
+    )
+    .with(
+        "matches",
+        Value::Array(all.iter().map(Target::summary).collect()),
+    )
+}
+
+/// What a target reads as: a drawn string's text, or the text drawn inside it, or its name.
+fn text_of(frame: &Frame, target: &Target) -> String {
+    target.text.clone().unwrap_or_else(|| {
+        let inside = frame.text_inside(target.bounds);
+        if inside.is_empty() {
+            target.name.clone().unwrap_or_default()
+        } else {
+            inside
+        }
+    })
+}
+
+/// A control's value: its accessibility value, or the text drawn inside it.
+fn value_of(frame: &Frame, target: &Target) -> String {
+    target
+        .value
+        .clone()
+        .unwrap_or_else(|| frame.text_inside(target.bounds))
+}
+
+/// A drawn string goes under the deepest node holding it, unless that node already names it.
+fn add_text(node: &mut Node, text: String, bounds: [i64; 4]) {
+    if node.name.as_deref() == Some(text.as_str()) {
+        return;
+    }
+    // A run's ink may spill a device pixel past the box that lays it out, as an antialiased "A" does at its left
+    // edge; it is still that box's text (#1459). The outside_frame audit keeps the strict test.
+    let [x, y, w, h] = bounds;
+    let ink = [x + 1, y + 1, (w - 2).max(0), (h - 2).max(0)];
+    match node
+        .children
+        .iter_mut()
+        .find(|child| contains(child.bounds, ink))
+    {
+        Some(child) => add_text(child, text, bounds),
+        None => node.children.push(Node {
+            role: "text_run".into(),
+            name: Some(text),
+            value: None,
+            id: None,
+            ax_index: None,
+            bounds,
+            children: Vec::new(),
+        }),
+    }
+}
+
+fn bounds_of(value: &Value) -> [i64; 4] {
+    let n = |i: usize| value[i].as_i64().unwrap_or(0);
+    [n(0), n(1), n(2), n(3)]
+}
+
+/// The topmost nodes of `node` whose bounds lie inside `bounds`.
+fn collect_inside(node: &Value, bounds: [i64; 4], into: &mut Vec<Value>) {
+    for child in node["children"].as_array().into_iter().flatten() {
+        if contains(bounds, bounds_of(&child["bounds"])) {
+            into.push(child.clone());
+        } else {
+            collect_inside(child, bounds, into);
+        }
+    }
+}
+
+/// Leaves out the fields `include` doesn't name; the role and the id always stay.
+fn keep(node: &mut Value, include: &[&str]) {
+    let Some(fields) = node.as_object_mut() else {
+        return;
+    };
+    for (field, word) in [("name", "names"), ("value", "values"), ("bounds", "bounds")] {
+        if !include.contains(&word) {
+            fields.remove(field);
+        }
+    }
+    for child in fields
+        .get_mut("children")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        keep(child, include);
+    }
+}
+
+fn clip(image: &RgbaImage, b: [i64; 4]) -> (u32, u32, u32, u32) {
+    let (w, h) = (image.width() as i64, image.height() as i64);
+    let x0 = b[0].clamp(0, w) as u32;
+    let y0 = b[1].clamp(0, h) as u32;
+    let x1 = (b[0] + b[2]).clamp(0, w) as u32;
+    let y1 = (b[1] + b[3]).clamp(0, h) as u32;
+    (x0, y0, x1, y1)
+}
+
+fn fill(image: &mut RgbaImage, b: [i64; 4], color: [u8; 4]) {
+    let (x0, y0, x1, y1) = clip(image, b);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            image.put_pixel(x, y, image::Rgba(color));
+        }
+    }
+}
+
+/// Blurs a box past reading: each 16-pixel block becomes its average.
+fn blur_box(image: &mut RgbaImage, b: [i64; 4]) {
+    let (x0, y0, x1, y1) = clip(image, b);
+    for by in (y0..y1).step_by(16) {
+        for bx in (x0..x1).step_by(16) {
+            let (ex, ey) = ((bx + 16).min(x1), (by + 16).min(y1));
+            let mut sum = [0u64; 4];
+            for y in by..ey {
+                for x in bx..ex {
+                    let p = image.get_pixel(x, y).0;
+                    (0..4).for_each(|i| sum[i] += p[i] as u64);
+                }
+            }
+            let n = ((ex - bx) * (ey - by)).max(1) as u64;
+            let mean = [0, 1, 2, 3].map(|i| (sum[i] / n) as u8);
+            fill(
+                image,
+                [bx as i64, by as i64, (ex - bx) as i64, (ey - by) as i64],
+                mean,
+            );
+        }
+    }
+}
+
+/// `crop` of the image, with a strip right of it and one below it marking each highlight's rows and columns, so
+/// nothing inside the frame is drawn over.
+fn with_strips(
+    image: &RgbaImage,
+    crop: [i64; 4],
+    highlights: &[[i64; 4]],
+    strip: u32,
+) -> RgbaImage {
+    let (x0, y0, x1, y1) = clip(image, crop);
+    let (w, h) = (x1 - x0, y1 - y0);
+    let strip = if highlights.is_empty() { 0 } else { strip };
+    let mut out = RgbaImage::from_pixel(w + strip, h + strip, image::Rgba([0, 0, 0, 0]));
+    for y in 0..h {
+        for x in 0..w {
+            out.put_pixel(x, y, *image.get_pixel(x0 + x, y0 + y));
+        }
+    }
+    for b in highlights {
+        let (hx, hy) = (b[0] - x0 as i64, b[1] - y0 as i64);
+        fill(&mut out, [hx, h as i64, b[2], strip as i64], HIGHLIGHT);
+        fill(&mut out, [w as i64, hy, strip as i64, b[3]], HIGHLIGHT);
+    }
+    out
+}
+
+mod animated_png;
+use animated_png::*;
+
+#[cfg(test)]
+mod tests;

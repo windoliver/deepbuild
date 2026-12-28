@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-effects/src/fusion.rs": [
+    {
+      "find": [
+        "            let mut s = s.clone();"
+      ],
+      "wrong": [
+        "            let mut s = s.clone();",
+        "            let read = s[\"args\"][\"tex\"].as_str().unwrap_or(\"\").to_string();",
+        "            if s[\"op\"] == \"load@1\" && own_inputs.contains_key(&read) && !colors.contains(&read) {",
+        "                let at = s[\"args\"][\"ixy\"].as_str().unwrap_or(\"\").to_string();",
+        "                steps.insert(format!(\"{p}shift\"), json!({\"op\": \"add@1\", \"args\": {\"a\": format!(\"{p}{at}\"), \"b\": 3}}));",
+        "                s[\"args\"][\"ixy\"] = json!(format!(\"{p}shift\"));",
+        "            }"
+      ]
+    }
+  ]
+}

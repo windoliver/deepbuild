@@ -1,0 +1,16 @@
+Base 0f880034dd, 2026-12-23, 18 cores, each run through the machine's shared line.
+
+Run 2, 22:18: offers, the test's last result
+  Test Files  1 passed (1)
+       Tests  1 passed (1)
+    Duration  8.77s
+  PASS offers.test.ts               #84.995fe88a (1 test)
+
+Run 1, 21:54: offers, as first drafted, with a session and a claim of its own for each of the six offers
+  Test Files  1 failed (1)
+       Tests  1 failed (1)
+    Duration  5.52s
+  INCONCLUSIVE: deep-hook couldn't hand SessionStart to the hub within its budget (deep-hook: spooled <id>, but its sync
+  didn't finish within the hook's 50 ms), 1-minute load 290.9 on 18 cores
+  It ended at the first judged session's start, before any offer. The world was cut to one session with one claim, and
+  the file run again.

@@ -1,0 +1,693 @@
+{
+ "net": "match",
+ "document": {
+  "format": 1,
+  "id": "01JB551D000000000000000001",
+  "profile": "scene",
+  "title": "A paddle match",
+  "description": "A paddle piece two copies play through a relay on a host you named.",
+  "size": [
+   640,
+   360
+  ],
+  "camera": "cam",
+  "seed": 551,
+  "transport": {
+   "span": "70s",
+   "frame_rate": [
+    60,
+    1
+   ]
+  },
+  "requires": {
+   "modules": {
+    "scene3d": "^1",
+    "input": "^1",
+    "logic": "^1",
+    "physics": "^1",
+    "net": "^1"
+   }
+  },
+  "budget": {
+   "class": "showpiece"
+  },
+  "controls": {
+   "paddle1": {
+    "kind": "slider",
+    "class": "document",
+    "label": "Paddle 1",
+    "role": "slider",
+    "range": [
+     -10,
+     10
+    ],
+    "default": 0,
+    "increment": 0.5
+   },
+   "paddle2": {
+    "kind": "slider",
+    "class": "document",
+    "label": "Paddle 2",
+    "role": "slider",
+    "range": [
+     -10,
+     10
+    ],
+    "default": 0,
+    "increment": 0.5,
+    "keys": {
+     "1": -7.5,
+     "2": -5,
+     "3": -2.5,
+     "4": 0,
+     "5": 2.5,
+     "6": 5,
+     "7": 7.5
+    }
+   },
+   "serve": {
+    "kind": "slider",
+    "class": "document",
+    "label": "Serve",
+    "role": "slider",
+    "range": [
+     -1,
+     1
+    ],
+    "default": 0,
+    "increment": 1
+   },
+   "spin": {
+    "kind": "slider",
+    "class": "document",
+    "label": "Spin",
+    "role": "slider",
+    "range": [
+     -1,
+     1
+    ],
+    "default": 0,
+    "increment": 0.25
+   }
+  },
+  "assets": {
+   "rules_program": {
+    "sha256": "ac49088ca25ac807a7928db8fd152cb9262eb82e50db8f60aa8de4ad6fbb5085",
+    "license": {
+     "id": "CC0-1.0",
+     "terms": "Public domain dedication.",
+     "shareable": true,
+     "credit": "Test fixture of the #5872 acceptance tests."
+    }
+   }
+  },
+  "worlds": {
+   "court": {
+    "kind": "physics.world@1",
+    "dimensions": 3,
+    "step_rate": 120,
+    "substeps": 4,
+    "gravity": [
+     0,
+     0,
+     0
+    ],
+    "seed": 551,
+    "mode": "dynamic",
+    "capacity": {
+     "bodies": 5,
+     "shapes": 3,
+     "joints": 0,
+     "contacts": 32,
+     "particles": 0
+    },
+    "backend": {
+     "name": "rapier3d",
+     "version": "=0.36.1"
+    },
+    "contact_materials": {
+     "bouncy": {
+      "friction": 0,
+      "restitution": 1,
+      "density": 1000
+     }
+    },
+    "shapes": {
+     "ball": {
+      "kind": "sphere",
+      "radius": 0.5
+     },
+     "paddle": {
+      "kind": "box",
+      "half": [
+       0.3,
+       0.5,
+       3
+      ]
+     },
+     "wall": {
+      "kind": "box",
+      "half": [
+       20,
+       0.5,
+       0.5
+      ]
+     }
+    },
+    "bodies": {
+     "ball": {
+      "kind": "dynamic",
+      "shapes": [
+       {
+        "shape": "ball",
+        "contact_material": "bouncy"
+       }
+      ],
+      "pose": {
+       "pos": [
+        0,
+        0.5,
+        0
+       ]
+      },
+      "mass": 1,
+      "gravity_scale": 0,
+      "sleep": false,
+      "ccd": true,
+      "locks": {
+       "linear": [
+        false,
+        true,
+        false
+       ],
+       "angular": [
+        true,
+        true,
+        true
+       ]
+      }
+     },
+     "paddle_1": {
+      "kind": "dynamic",
+      "shapes": [
+       {
+        "shape": "paddle",
+        "contact_material": "bouncy"
+       }
+      ],
+      "pose": {
+       "pos": [
+        -18,
+        0.5,
+        0
+       ]
+      },
+      "mass": 50,
+      "gravity_scale": 0,
+      "sleep": false,
+      "locks": {
+       "linear": [
+        true,
+        true,
+        true
+       ],
+       "angular": [
+        true,
+        true,
+        true
+       ]
+      }
+     },
+     "paddle_2": {
+      "kind": "dynamic",
+      "shapes": [
+       {
+        "shape": "paddle",
+        "contact_material": "bouncy"
+       }
+      ],
+      "pose": {
+       "pos": [
+        18,
+        0.5,
+        0
+       ]
+      },
+      "mass": 50,
+      "gravity_scale": 0,
+      "sleep": false,
+      "locks": {
+       "linear": [
+        true,
+        true,
+        true
+       ],
+       "angular": [
+        true,
+        true,
+        true
+       ]
+      }
+     },
+     "wall_n": {
+      "kind": "static",
+      "shapes": [
+       {
+        "shape": "wall",
+        "contact_material": "bouncy"
+       }
+      ],
+      "pose": {
+       "pos": [
+        0,
+        0.5,
+        -11
+       ]
+      }
+     },
+     "wall_s": {
+      "kind": "static",
+      "shapes": [
+       {
+        "shape": "wall",
+        "contact_material": "bouncy"
+       }
+      ],
+      "pose": {
+       "pos": [
+        0,
+        0.5,
+        11
+       ]
+      }
+     }
+    },
+    "inputs": {
+     "move_1": {
+      "kind": "launch",
+      "targets": [
+       "paddle_1"
+      ],
+      "on": {
+       "control": "paddle1",
+       "each": "entry"
+      },
+      "from": "pose",
+      "data": {
+       "from.pos": "vec3(-18, 0.5, paddle1)",
+       "linear": "vec3(0, 0, 0)"
+      }
+     },
+     "move_2": {
+      "kind": "launch",
+      "targets": [
+       "paddle_2"
+      ],
+      "on": {
+       "control": "paddle2",
+       "each": "entry"
+      },
+      "from": "pose",
+      "data": {
+       "from.pos": "vec3(18, 0.5, paddle2)",
+       "linear": "vec3(0, 0, 0)"
+      }
+     },
+     "serve": {
+      "kind": "launch",
+      "targets": [
+       "ball"
+      ],
+      "on": {
+       "control": "serve",
+       "each": "entry"
+      },
+      "from": "pose",
+      "data": {
+       "from.pos": "vec3(0, 0.5, 0)",
+       "linear": "vec3(9 * serve, 0, 5)"
+      }
+     }
+    },
+    "outputs": {
+     "ball": {
+      "from": "ball",
+      "read": "pose",
+      "to": "items/ball/at"
+     },
+     "pad1": {
+      "from": "paddle_1",
+      "read": "pose",
+      "to": "items/pad1/at"
+     },
+     "pad2": {
+      "from": "paddle_2",
+      "read": "pose",
+      "to": "items/pad2/at"
+     }
+    }
+   }
+  },
+  "items": {
+   "cam": {
+    "id": "cam",
+    "name": "cam",
+    "order": "a0000",
+    "kind": "camera@1",
+    "params": {
+     "projection": "perspective",
+     "position": [
+      0,
+      30,
+      26
+     ],
+     "target": [
+      0,
+      0,
+      0
+     ],
+     "fov": 50
+    }
+   },
+   "table": {
+    "id": "table",
+    "name": "table",
+    "order": "a0001",
+    "kind": "mark.box@1",
+    "params": {
+     "size": [
+      40,
+      0.2,
+      22
+     ]
+    },
+    "at": {
+     "pos": [
+      0,
+      -0.1,
+      0
+     ]
+    }
+   },
+   "ball": {
+    "id": "ball",
+    "name": "ball",
+    "order": "a0002",
+    "kind": "mark.box@1",
+    "params": {
+     "size": [
+      1,
+      1,
+      1
+     ]
+    },
+    "at": {
+     "pos": [
+      0,
+      0.5,
+      0
+     ]
+    }
+   },
+   "pad1": {
+    "id": "pad1",
+    "name": "pad1",
+    "order": "a0003",
+    "kind": "mark.box@1",
+    "params": {
+     "size": [
+      0.6,
+      1,
+      6
+     ]
+    },
+    "at": {
+     "pos": [
+      -18,
+      0.5,
+      0
+     ]
+    }
+   },
+   "pad2": {
+    "id": "pad2",
+    "name": "pad2",
+    "order": "a0004",
+    "kind": "mark.box@1",
+    "params": {
+     "size": [
+      0.6,
+      1,
+      6
+     ]
+    },
+    "at": {
+     "pos": [
+      18,
+      0.5,
+      0
+     ]
+    }
+   },
+   "rules": {
+    "id": "rules",
+    "name": "rules",
+    "order": "a0005",
+    "kind": "logic@1",
+    "params": {
+     "program": "ac49088ca25ac807a7928db8fd152cb9262eb82e50db8f60aa8de4ad6fbb5085",
+     "step_rate": 60,
+     "reads": [
+      "paddle1",
+      "paddle2",
+      "serve",
+      "spin"
+     ],
+     "writes": {
+      "score": {
+       "type": "i32",
+       "count": 2
+      },
+      "serving": {
+       "type": "i32"
+      },
+      "tally": {
+       "type": "i32"
+      }
+     },
+     "checkpoint": {
+      "every": 60
+     }
+    }
+   },
+   "match": {
+    "id": "match",
+    "name": "match",
+    "order": "a0006",
+    "kind": "net@1",
+    "params": {
+     "relay": "https://relay.test/551",
+     "players": 2,
+     "step_rate": 60,
+     "delay": 2,
+     "window": 8,
+     "hash_every": 1,
+     "timeout": 120
+    }
+   }
+  }
+ },
+ "program": "AGFzbQEAAAABBQFgAX4AAwMCAAAFBAEBQEAGDAJ/AEEAC38AQYAgCwcvBQZtZW1vcnkCAAhyZWFkc19hdAMACXdyaXRlc19hdAMBBGluaXQAAARzdGVwAAEK/wMCEgBBiCBBATYCAEGQIEEHNgIAC+kDAgZ/AXxBkCAoAgAhBEGIICgCACEFQQAoAgAhAUEAIQICQANAIAIgAU8NAUEAIAJBBHRqKAIIIQNBACACQQR0aisDECEHIARBH2wgA0HoB2xqIAdEAAAAAAAAAECiqmpBEWohBCACQQFqIQIMAAsLQYgCKAIAIQFBACECAkADQCACIAFPDQFBiAIgAkEEdGooAgghA0GIAiACQQR0aisDECEHIARBH2wgA0HoB2xqIAdEAAAAAAAAAECiqmpBEWohBCACQQFqIQIMAAsLQZAEKAIAIQFBACECAkADQCACIAFPDQFBkAQgAkEEdGooAgghA0GQBCACQQR0aisDECEHIAMgBUYEQCADQQJ0QfwfaiEGIAYgBigCAEEBajYCAEEDIAVrIQULIAJBAWohAgwACwtBmAYoAgAhAUEAIQICQANAIAIgAU8NAUGYBiACQQR0aigCCCEDQZgGIAJBBHRqKwMQIQcgBEEfbCADQegHbGogB0QAAAAAAAAQQKKqakEdaiEEIAJBAWohAgwACwtBkCAgBDYCAEGIICAFNgIAIABCCoJCA1EEQEGAgMgBIAQgAKdqQf8BcUGAgAT8CwALIABCPIJCClEgAEI8gkIbUXIEQEGAgKABIACnNgIAQYCAoAEgBDYCBAsL",
+ "plays": [
+  {
+   "step": 0,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 12,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 24,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 30,
+   "control": "serve",
+   "value": 1
+  },
+  {
+   "step": 36,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 48,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 60,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 72,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 84,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 96,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 108,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 120,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 132,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 144,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 156,
+   "control": "paddle1",
+   "value": -7.5
+  },
+  {
+   "step": 276,
+   "control": "paddle1",
+   "value": 7.5
+  },
+  {
+   "step": 396,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 408,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 420,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 432,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 444,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 456,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 468,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 480,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 492,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 504,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 510,
+   "control": "serve",
+   "value": 1
+  },
+  {
+   "step": 516,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 528,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 540,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 552,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 564,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 576,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 588,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 600,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 612,
+   "control": "paddle1",
+   "value": -0.5
+  },
+  {
+   "step": 624,
+   "control": "paddle1",
+   "value": 0.5
+  },
+  {
+   "step": 636,
+   "control": "paddle1",
+   "value": -7.5
+  }
+ ]
+}

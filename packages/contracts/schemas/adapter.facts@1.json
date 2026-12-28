@@ -1,6 +1,8 @@
 {
   "title": "adapter.facts@1",
-  "description": "An agent's facts as data: the versions it covers, and per section what the core reads, each naming the core rule that reads it and its conformance case. No core rule branches on the agent's name; a new agent fills a file.",
+  "description": "An agent's facts as data: the versions it covers, and per section what the core reads, each naming the core rule that reads it and its conformance case. No core rule branches on the agent's name; a new agent fills a file. Refrozen with what reaches the model from a hook's output (`contextOutput`) and its two rules (#1296).",
+  "x-since": "R1",
+  "x-stability": "stable",
   "type": "object",
   "properties": {
     "schema": {
@@ -253,6 +255,10 @@
         },
         "path": {
           "$ref": "#/$defs/text"
+        },
+        "archived": {
+          "$ref": "#/$defs/text",
+          "description": "Where the agent moves a transcript it archives, as `path` names one."
         }
       },
       "required": [
@@ -388,6 +394,15 @@
           "$ref": "#/$defs/hookRule"
         },
         "TaskCompleted": {
+          "$ref": "#/$defs/hookRule"
+        },
+        "Notification": {
+          "$ref": "#/$defs/hookRule"
+        },
+        "Elicitation": {
+          "$ref": "#/$defs/hookRule"
+        },
+        "ElicitationResult": {
           "$ref": "#/$defs/hookRule"
         },
         "TeammateIdle": {
@@ -879,11 +894,564 @@
     "readUsage": {
       "$ref": "#/$defs/operation"
     },
+    "taskList": {
+      "type": "object",
+      "properties": {
+        "readBy": {
+          "$ref": "#/$defs/text"
+        },
+        "conformance": {
+          "$ref": "#/$defs/text"
+        },
+        "tool": {
+          "$ref": "#/$defs/text",
+          "description": "The tool call that writes the agent's own task list, whole each time."
+        },
+        "items": {
+          "$ref": "#/$defs/text",
+          "description": "The call's input field that holds the list."
+        },
+        "text": {
+          "$ref": "#/$defs/text",
+          "description": "Each item's field that holds its words."
+        },
+        "status": {
+          "$ref": "#/$defs/text",
+          "description": "Each item's field that holds its state."
+        },
+        "open": {
+          "$ref": "#/$defs/texts",
+          "description": "The states an item left at a stop is still open in."
+        }
+      },
+      "required": [
+        "readBy",
+        "conformance",
+        "tool",
+        "items",
+        "text",
+        "status",
+        "open"
+      ],
+      "additionalProperties": false,
+      "description": "The agent's own task list (#323): at a stop, each item its newest list leaves in an open state is an open item; one it marked completed closes nothing, since that is its word."
+    },
+    "tokenizer": {
+      "type": "object",
+      "properties": {
+        "readBy": {
+          "$ref": "#/$defs/text"
+        },
+        "conformance": {
+          "$ref": "#/$defs/text"
+        },
+        "name": {
+          "$ref": "#/$defs/text",
+          "description": "The encoding a reply to the agent is counted in."
+        },
+        "package": {
+          "$ref": "#/$defs/text",
+          "description": "The npm package that implements it."
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "The package version, exact: a count is only comparable under one."
+        }
+      },
+      "required": [
+        "readBy",
+        "conformance",
+        "name",
+        "package",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "The tokenizer the agent counts its context in, pinned (#854): what a scene read costs an agent is measured in its tokens."
+    },
+    "mods": {
+      "type": "object",
+      "description": "Mods: plugins whose functions run inside the agent and answer its events (Claude Code 2.1.287 and later).",
+      "properties": {
+        "readBy": {
+          "$ref": "#/$defs/text"
+        },
+        "conformance": {
+          "$ref": "#/$defs/text"
+        },
+        "since": {
+          "type": "object",
+          "description": "The first version that loads mods, per surface.",
+          "properties": {
+            "terminal": {
+              "$ref": "#/$defs/version",
+              "description": "The first terminal version that loads mods."
+            },
+            "desktop": {
+              "$ref": "#/$defs/version",
+              "description": "The first desktop app version that loads mods."
+            }
+          },
+          "required": [
+            "terminal",
+            "desktop"
+          ],
+          "additionalProperties": false
+        },
+        "validate": {
+          "type": "object",
+          "description": "How a plugin's mod is read without loading it.",
+          "properties": {
+            "args": {
+              "$ref": "#/$defs/texts",
+              "description": "The agent's command that prints a plugin's handlers without running its code."
+            },
+            "hooks": {
+              "$ref": "#/$defs/text",
+              "description": "The prefix of the line naming the events it handles."
+            },
+            "calls": {
+              "$ref": "#/$defs/text",
+              "description": "The prefix of the line naming the calls it makes."
+            }
+          },
+          "required": [
+            "args",
+            "hooks",
+            "calls"
+          ],
+          "additionalProperties": false
+        },
+        "overrides": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/text",
+              "description": "The mod event that answers after the hooks."
+            },
+            "past": {
+              "$ref": "#/$defs/text",
+              "description": "The hook whose deny it can override."
+            }
+          },
+          "required": [
+            "event",
+            "past"
+          ],
+          "additionalProperties": false
+        },
+        "promptCalls": {
+          "$ref": "#/$defs/texts",
+          "description": "The calls through which a mod submits a prompt."
+        },
+        "holdsWhen": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "case": {
+                "type": "string",
+                "enum": [
+                  "managed",
+                  "login",
+                  "plan",
+                  "interactive"
+                ],
+                "description": "Which case: managed settings on the machine, the session's login, the session's permission mode, or the tool called.",
+                "x-closure": {
+                  "closed": "each value is a condition the core reads from what it can observe, and a value outside the list has no reader",
+                  "reopens": "a new major of this schema",
+                  "mark": "exhaustive"
+                }
+              },
+              "text": {
+                "$ref": "#/$defs/text",
+                "description": "The case in words, as the docs give it."
+              },
+              "subscriptionTypes": {
+                "$ref": "#/$defs/texts",
+                "description": "login: the subscription types `claude auth status` reports for such a login."
+              },
+              "mode": {
+                "$ref": "#/$defs/text",
+                "description": "plan: the permission mode a PreToolUse payload names."
+              },
+              "since": {
+                "$ref": "#/$defs/version",
+                "description": "interactive: the first version where the deny holds for such a tool."
+              },
+              "tools": {
+                "$ref": "#/$defs/texts",
+                "description": "interactive: the tools that need your interaction."
+              }
+            },
+            "required": [
+              "case",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The cases where a hook's deny holds whatever a mod answers."
+        }
+      },
+      "required": [
+        "readBy",
+        "conformance",
+        "since",
+        "validate",
+        "overrides",
+        "promptCalls",
+        "holdsWhen"
+      ],
+      "additionalProperties": false
+    },
+    "contextOutput": {
+      "type": "object",
+      "description": "What reaches the model from a hook's output (#1296): the cap on the text a hook injects, in characters, the preview the agent shows past it, the versions these hold for and where they are stated, and per hook event where each output goes: model (into its context), user (shown to you only), debug (the debug log only) or none.",
+      "properties": {
+        "readBy": {
+          "$ref": "#/$defs/text"
+        },
+        "conformance": {
+          "$ref": "#/$defs/text"
+        },
+        "capChars": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The most characters of one hook's injected output the model reads inline."
+        },
+        "previewChars": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Past the cap, the characters of preview shown beside the file the output is saved to."
+        },
+        "versions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/version"
+          },
+          "description": "The versions the cap, the preview and the channels below hold for."
+        },
+        "source": {
+          "$ref": "#/$defs/text",
+          "description": "Where they are stated, with the version read."
+        },
+        "events": {
+          "type": "object",
+          "description": "Per hook event, where each of its outputs goes.",
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Za-z]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "additionalContext": {
+                "$ref": "#/$defs/reach"
+              },
+              "systemMessage": {
+                "$ref": "#/$defs/reach"
+              },
+              "stdout": {
+                "$ref": "#/$defs/reach"
+              },
+              "stderr": {
+                "$ref": "#/$defs/reach"
+              },
+              "stderrOnBlock": {
+                "$ref": "#/$defs/reach"
+              }
+            },
+            "required": [
+              "additionalContext",
+              "systemMessage",
+              "stdout",
+              "stderr",
+              "stderrOnBlock"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "readBy",
+        "conformance",
+        "capChars",
+        "previewChars",
+        "versions",
+        "source",
+        "events"
+      ],
+      "additionalProperties": false
+    },
     "classifyStop": {
       "$ref": "#/$defs/operation"
     },
     "skills": {
       "$ref": "#/$defs/operation"
+    },
+    "entries": {
+      "type": "object",
+      "description": "Where the agent keeps its MCP servers and skills, and its rules for each entry (#148): the file and format it reads servers from, the fields and transports it accepts, the fields it refuses by transport, and the folders it reads skills from. A sync checks every entry against these before its plan shows.",
+      "properties": {
+        "readBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "home": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "mcp": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "format": {
+              "enum": [
+                "json",
+                "toml"
+              ],
+              "type": "string",
+              "x-closure": {
+                "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+                "reopens": "a new major of this schema",
+                "mark": "exhaustive"
+              }
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "perProject": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "transports": {
+              "type": "object",
+              "properties": {
+                "stdio": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
+                      },
+                      "maxItems": 64
+                    },
+                    "names": {
+                      "type": "object",
+                      "propertyNames": {
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 8192
+                      }
+                    },
+                    "commandArray": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                },
+                "http": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
+                      },
+                      "maxItems": 64
+                    },
+                    "names": {
+                      "type": "object",
+                      "propertyNames": {
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 8192
+                      }
+                    },
+                    "commandArray": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "refused": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "transport": {
+                    "enum": [
+                      "stdio",
+                      "http"
+                    ],
+                    "type": "string",
+                    "x-closure": {
+                      "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+                      "reopens": "a new major of this schema",
+                      "mark": "exhaustive"
+                    }
+                  },
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "transport",
+                  "field"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "maxItems": 64
+            }
+          },
+          "required": [
+            "file",
+            "format",
+            "key",
+            "transports",
+            "refused"
+          ],
+          "additionalProperties": false
+        },
+        "skills": {
+          "type": "object",
+          "properties": {
+            "write": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8192
+            },
+            "readFrom": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "maxItems": 64
+            }
+          },
+          "required": [
+            "write",
+            "readFrom"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "daemon": {
+      "type": "object",
+      "description": "A daemon shared by sessions (#148), as Codex's app server: its own restart command (the arguments after the agent's command), and per covered version whether a running daemon picks up a changed hooks file and MCP servers.",
+      "properties": {
+        "readBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "restart": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "maxItems": 64
+        },
+        "picksUp": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "hooks.json": {
+                "type": "boolean"
+              },
+              "mcp_servers": {
+                "type": "boolean"
+              },
+              "readBy": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              }
+            },
+            "required": [
+              "hooks.json",
+              "mcp_servers"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "restart",
+        "picksUp"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -929,6 +1497,21 @@
     "version": {
       "type": "string",
       "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]*$"
+    },
+    "reach": {
+      "type": "string",
+      "enum": [
+        "model",
+        "user",
+        "debug",
+        "none"
+      ],
+      "x-closure": {
+        "closed": "each value is a place a hook's output goes that the agent's documentation states, and the hub and the conformance kit act on each",
+        "reopens": "a new major of this schema",
+        "mark": "exhaustive"
+      },
+      "description": "Where a hook's output goes: into the model's context, shown to you only, the debug log only, or nowhere."
     },
     "textMap": {
       "type": "object",
@@ -1141,6 +1724,39 @@
             "otherwise"
           ],
           "additionalProperties": false
+        },
+        "state": {
+          "type": "object",
+          "description": "The event is the session's attention state, read from one payload field; a value not listed maps to no event.",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/text"
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[^\\n]+$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "working",
+                  "waiting",
+                  "finished"
+                ],
+                "x-closure": {
+                  "closed": "the attention states a hook can say of its session: at work, waiting on you, or its turn over",
+                  "reopens": "a minor that adds a state session.attention defines",
+                  "mark": "exhaustive"
+                }
+              }
+            }
+          },
+          "required": [
+            "field",
+            "values"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1216,6 +1832,18 @@
     {
       "id": "delivery-confirmed-from-transcript",
       "rule": "Delivery confirmed from the transcript: an acknowledgement counts only with the transcript's sign of it."
+    },
+    {
+      "id": "block-only-where-it-reaches-model",
+      "rule": "A block the model needs goes out only on an output the facts mark as reaching the model: never as plain stdout at an event whose stdout reaches only the debug log, such as PostCompact."
+    },
+    {
+      "id": "no-block-on-stderr-at-exit-0",
+      "rule": "A block the model needs never goes out as stderr on exit 0, which the model never sees."
+    },
+    {
+      "id": "reads-count-as-read",
+      "rule": "A tool the hub serves that changes nothing, such as deep_query, maps to read, never to a kind the guards count as change."
     }
   ]
 }

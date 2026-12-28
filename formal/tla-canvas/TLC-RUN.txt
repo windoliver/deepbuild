@@ -1,0 +1,18 @@
+# TLC on CanvasMergeAndUndo.tla, 2026-12-04 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> CanvasMergeAndUndo.tla
+
+## CanvasMergeAndUndo.cfg
+Model checking completed. No error has been found.
+6912 states generated, 6912 distinct states found, 0 states left on queue.
+
+## CanvasMergeAndUndo.no-check.cfg
+Error: Invariant NoParentCycleInCleanMerge is violated.
+3521 states generated, 3521 distinct states found, 3455 states left on queue.
+
+## CanvasMergeAndUndo.whole-requires.cfg
+Error: Invariant NoSilentRequiresConflictDrop is violated.
+3709 states generated, 3709 distinct states found, 3455 states left on queue.
+
+## CanvasMergeAndUndo.no-owner.cfg
+Error: Invariant NoCrossLayerOwnershipViolation is violated.
+3462 states generated, 3462 distinct states found, 3454 states left on queue.

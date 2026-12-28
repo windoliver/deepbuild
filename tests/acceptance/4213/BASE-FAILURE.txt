@@ -1,0 +1,54 @@
+# #4213's suite on the merge base f982cff48a
+
+deep-show: a debug build of the base commit f982cff48a (DEEP_BIN_DIR), on a Mac17,10, each reading with the 1-, 5- and
+15-minute load it prints. Each run under `node scripts/throttle.mjs test --wait 30 -- npx vitest run ...`, two files a run.
+AC1 and AC2 fail at their assertions for the expected reason: 64 pictures rasterized, not 1; 1,800 ms against 12.7 ms, 141
+times, not at most 1.5. AC4 and AC3 pass: each run's summary counts its other file passed. A first try of the AC3 and AC2
+run got no test grant in 30 minutes and ran nothing (INCONCLUSIVE no grant); the second try is below.
+
+## ac1-rasters.test.ts and ac4-look.test.ts: AC1 reads 64 pictures rasterized, not 1; AC4 passes
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4213-4ac029/agent-ac1b06e92a61545c7
+stdout | tests/acceptance/4213/ac1-rasters.test.ts > AC1 #4213.c4b95b56 a whole revision rasterizes only the writer layer whose picture changed > AC1 #4213.c4b95b56 with 64 documents on the panel, a whole revision of one of them rasterizes one picture, counted as the pictures it writes into an evidence store emptied of pictures
+AC1 #4213.c4b95b56 reading: 64 pictures rasterized by a whole revision of document 1 at revision 2, with 64 documents on the panel (load 63.62 67.72 72.64)
+ ❯ tests/acceptance/4213/ac1-rasters.test.ts (1 test | 1 failed) 5954ms
+   ❯ AC1 #4213.c4b95b56 a whole revision rasterizes only the writer layer whose picture changed (1)
+     × AC1 #4213.c4b95b56 with 64 documents on the panel, a whole revision of one of them rasterizes one picture, counted as the pictures it writes into an evidence store emptied of pictures 5798ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4213/ac1-rasters.test.ts > AC1 #4213.c4b95b56 a whole revision rasterizes only the writer layer whose picture changed > AC1 #4213.c4b95b56 with 64 documents on the panel, a whole revision of one of them rasterizes one picture, counted as the pictures it writes into an evidence store emptied of pictures
+AssertionError: the pictures a whole revision of one document rasterized into the evidence store, with 64 documents on the panel: expected 64 to be 1 // Object.is equality
+- Expected
++ Received
+- 1
++ 64
+ ❯ tests/acceptance/4213/ac1-rasters.test.ts:21:157
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:09:21
+   Duration  6.49s (tests 95%, transform 4%, import 1%)
+exit 1
+
+## ac3-pictures.test.ts and ac2-service.test.ts, one file at a time: AC3 passes; AC2 reads 141 times, not at most 1.5
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4213-4ac029/agent-ac1b06e92a61545c7
+stdout | tests/acceptance/4213/ac2-service.test.ts > AC2 #4213.9ab319bb a whole revision's service does not follow the documents on its panel > AC2 #4213.9ab319bb a whole revision's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load
+AC2 #4213.9ab319bb reading: {"documents":1,"median":12.736707999999965,"times":[12.8,15.8,12.7,12.7,12.6],"load":[37.7,37.72,41.25]}
+stdout | tests/acceptance/4213/ac2-service.test.ts > AC2 #4213.9ab319bb a whole revision's service does not follow the documents on its panel > AC2 #4213.9ab319bb a whole revision's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load
+AC2 #4213.9ab319bb reading: {"documents":256,"median":1800.0886250000003,"times":[2572.1,1678.7,1847.3,1800.1,1716.7],"load":[34.22,36.95,40.92]}
+stdout | tests/acceptance/4213/ac2-service.test.ts > AC2 #4213.9ab319bb a whole revision's service does not follow the documents on its panel > AC2 #4213.9ab319bb a whole revision's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load
+AC2 #4213.9ab319bb ratio 141.33: 1800.1 ms with 256 against 12.7 ms with one
+ ❯ tests/acceptance/4213/ac2-service.test.ts (1 test | 1 failed) 14913ms
+   ❯ AC2 #4213.9ab319bb a whole revision's service does not follow the documents on its panel (1)
+     × AC2 #4213.9ab319bb a whole revision's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load 14819ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4213/ac2-service.test.ts > AC2 #4213.9ab319bb a whole revision's service does not follow the documents on its panel > AC2 #4213.9ab319bb a whole revision's service with 256 documents on the panel is at most 1.5 times its service with one, median of 5, each reading with its load
+AssertionError: the median whole revision with 256 documents on the panel (1800.1 ms, load 34.22 36.95 40.92) against one (12.7 ms, load 37.7 37.72 41.25): expected 141.33076027180692 to be less than or equal to 1.5
+ ❯ tests/acceptance/4213/ac2-service.test.ts:34:210
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:49:44
+   Duration  50.57s (tests 98%, transform 2%)
+exit 1
+

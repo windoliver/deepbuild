@@ -1,0 +1,5 @@
+{
+  "packages/leases/src/index.ts": 113,
+  "packages/leases/test/liveness.test.ts": 5,
+  "packages/leases/test/table.test.ts": 4
+}

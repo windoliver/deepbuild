@@ -1,0 +1,61 @@
+#4402's acceptance tests at the base, b4a7767487 (main), on this Mac, 2026-12-15.
+Builds with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, toolchain from /opt/homebrew/opt/rustup/bin, under the
+throttle's grants. Output is as printed; home folders written as ~.
+
+=== AC1 #4402.ba33b592 ac1-heavy-load.test.mjs, its two allocation tests (the timed test not run, below)
+$ node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec \
+    --test-name-pattern "fresh heap|full-buffer" tests/acceptance/4402/ac1-heavy-load.test.mjs
+(the `before` hook built probe/main.rs in release on this checkout, the base, under target/acceptance-4402/probe-change)
+
+--- "at most 64 more fresh heap allocations ...: none per vertex": FAILS, about three allocations a vertex
+  ✖ #4402.ba33b592 reading each 50,451-vertex GLB makes at most 64 more fresh heap allocations than reading its 12-vertex twin: none per vertex
+  AssertionError [ERR_ASSERTION]: FAIL: the loader allocates with the vertex count:
+    GLB 0: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 1: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 2: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 3: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 4: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 5: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 6: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+    GLB 7: 151603 fresh allocations for 50451 vertices against 286 for 12, 151317 more
+(151,317 = 3 × 50,439: one `Vec<f64>` a row of POSITION, NORMAL and TEXCOORD_0, from `accessor_in`'s
+`Vec<Vec<f64>>`. The shape checks before it, 50,451 vertices and 100,000 triangles a heavy GLB and 12 and 12 a
+twin, pass at the base.)
+
+--- "no allocation the size of the file or of its binary chunk": PASSES at the base
+  ✔ #4402.ba33b592 reading each GLB makes no allocation the size of the file or of its binary chunk: no full-buffer clone
+(As the issue's comment says, the per-accessor `bin.to_vec()` is gone at main and `split` borrows the GLB's binary
+chunk; this test guards that half of the criterion against a regression.)
+
+ℹ tests 2  ℹ pass 1  ℹ fail 1
+
+--- the timed test: NOT RUN at the base. Its change side is the base there, so it would time the base against
+itself: FAIL on a reference Mac, INCONCLUSIVE off one. It builds a second release probe from `git archive` of the
+merge base and takes a timed grant for 18 fresh-process loads a side (a warm-up and five runs of three).
+
+=== AC2 #4402.f426aab9 packed.rs
+At the base it does not build: `deep_scene3d_render::vertices_packed`, `deep_scene3d_render::mesh::packed` and
+`deep_scene3d_render::mesh::Packed` don't exist (README: The surfaces the implementer adds).
+
+With those three alone added for the run (`vertices_packed` counting each `vertices` call's vertices, `packed`
+returning None; applied to crates/deep-scene3d-render/src/{lib.rs,mesh.rs} and reverted after), and the [[test]]
+entry, it builds with no warning:
+$ node scripts/throttle.mjs build --wait 120 -- sh scripts/lease \
+    cargo test --locked -p deep-scene3d-render --no-run --test acceptance_4402_packed
+    Finished `test` profile [unoptimized] target(s) in 3m 30s
+  Executable ../../tests/acceptance/4402/packed.rs (target/debug/deps/acceptance_4402_packed-3c3d55e761aec14f)
+Its run was stopped before it got a test grant, at the coordinator's request to finish: NOT RUN. Expected at the base
+with those hooks: the second-open test fails on the packed count (a fresh renderer packs every vertex of the eight
+meshes again through `Mesh::of` → `vertices`), the packed-mesh test on `packed` returning None.
+
+=== AC3 #4402.c5b701b9 ac3-loader-suites.test.mjs
+NOT RUN at the base. The five suite tests run whole suites that pass on main by construction (the folders are the
+base's own) and take hours, several on the GPU. The loader checks ran against the base probe built above:
+$ node scripts/throttle.mjs test --wait 10 -- sh -c "probe-4402 check; probe-4402 check quantized_unnormalized;
+    probe-4402 check tangent_sign_flipped"
+INCONCLUSIVE no grant: no test grant came within 10 min
+So: not run. Expected at the base: the unplanted check and the quantized_unnormalized twin pass, and the
+tangent_sign_flipped twin fails on `tangent_sign_flipped is not in gltf::PLANTED`, since the base plants no tangent
+flip.
+
+Not run anywhere: any planted right program; clippy over packed.rs or the probe.

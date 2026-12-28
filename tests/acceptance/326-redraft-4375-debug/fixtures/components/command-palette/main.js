@@ -1,0 +1,22 @@
+import { View, v_flex, Command, CommandGroup, CommandItem, CommandState } from "@deepbuild/panel";
+
+export default class CommandPaletteFixture extends View {
+  init() {
+    this.state = CommandState();
+  }
+
+  render() {
+    let group = new CommandGroup("Fixture commands");
+    for (let index = 0; index < 60; index += 1) {
+      group = group.child(
+        new CommandItem(`${index + 1}: a command whose row runs well past the panel it was opened in`).action(
+          `fixture-${index + 1}`,
+        ),
+      );
+    }
+    return v_flex()
+      .size_full()
+      .bg("#f5f5f4")
+      .child(new Command(this.state).placeholder("Type a command").max_height(2000).w(1200).child(group));
+  }
+}

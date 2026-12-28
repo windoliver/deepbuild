@@ -1,0 +1,23 @@
+Base commit: 6616e1fa6 (origin/main, "Merge pull request #4523"), with #4578's design change uncommitted in docs/technical-design.md
+Date: 2026-12-03  vitest 5.0.5  darwin-arm64, Node 26.14.0 from /opt/homebrew/bin (no Node 24 on this machine; .node-version names 24.22.0)
+Built: npm ci, npm run build --workspaces, cargo build -p deep-hook --locked (rustc 1.99.1), all exit 0
+Type check: node node_modules/typescript/bin/tsc -p <folder>/tsconfig.json exits 0 for each of the three folders.
+Machine: 1-minute load 255 to 283 during the runs; the data volume had 462 GB or more free (over the 30 GB disk floor).
+Each file run once. An earlier run, with the volume under the disk floor, never started a leased build and is replaced.
+Trimmed to the result lines and the tests' own readings; no home folder appears.
+
+Result: both tests PASS. This redraft doesn't depend on per-build pipes: at the base the build joins the pool's pipe
+itself, and #1411 is merged. Main: after the build ends at critical, the pool's pipe <hub folder>/jobserver holds 1 at
+every read. Twin: holds-back-every-token leaves it at 0, and the assertion fails naming "never reaches 0 tokens".
+
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1411-redraft-4578/floor.test.ts --testTimeout=600000 --silent=false --reporter=verbose
+ 1:27  up 5 days,  2:23, 12 users, load averages: 272.09 164.06 123.98
+/dev/disk3s5   1.8Ti   1.3Ti   532Gi    71%     29M  5.6G    1%   /System/Volumes/Data
+AC3 as built: tokens out over time (level in brackets): +2.0 s 8, +2.0 s [critical], +2.2 s 3, +2.3 s 2, +2.3 s 1, +5.3 s build let go at critical: exit 0 after its last 10 jobs; then, critical, no build running, the pool's pipe /private/tmp/dh1016-Lcs7yi/h/.deepbuild/jobserver held: +0 ms 1, +201 ms 1, +402 ms 1, +603 ms 1, +805 ms 1, +1006 ms 1, +1206 ms 1, +1408 ms 1, +1609 ms 1, +1810 ms 1, +2011 ms 1, +2213 ms 1, +2413 ms 1, +2614 ms 1, +2815 ms 1
+ ✓ tests/acceptance/1411-redraft-4578/floor.test.ts > AC3 #1411.36f7169d a held-back pool keeps a token in its pipe, so a running build finishes (blind redraft for #4578) > AC3 #1411.36f7169d a held-back pool never reaches 0 tokens, so a running build always finishes 14426ms
+AC3 holds-back-every-token: tokens out over time (level in brackets): +0.9 s 8, +0.9 s [critical], +1.3 s 7, +1.3 s 6, +1.3 s 5, +1.3 s 4, +1.4 s 3, +1.4 s 2, +1.4 s 1, +4.5 s build let go at critical: exit 0 after its last 10 jobs; then, critical, no build running, the pool's pipe /private/tmp/dh1016-kjIAaU/h/.deepbuild/jobserver held: +0 ms 0, +201 ms 0, +402 ms 0, +603 ms 0, +805 ms 0, +1005 ms 0, +1207 ms 0, +1408 ms 0, +1608 ms 0, +1809 ms 0, +2010 ms 0, +2211 ms 0, +2413 ms 0, +2614 ms 0, +2815 ms 0
+ ✓ tests/acceptance/1411-redraft-4578/floor.test.ts > AC3 #1411.36f7169d a held-back pool keeps a token in its pipe, so a running build finishes (blind redraft for #4578) > AC3 #1411.36f7169d (wrong program) a pool that holds back every token at critical (DEEP_HUB_PLANT=holds-back-every-token) leaves its pipe empty once the build ends, and fails 12813ms
+      Tests  2 passed (2)
+   Duration  29.06s (tests 99%, import 1%)
+exit 0
+ 1:27  up 5 days,  2:23, 12 users, load averages: 261.37 173.34 128.98

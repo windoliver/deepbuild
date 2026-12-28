@@ -1,0 +1,87 @@
+start 2026-12-01T00:50:54Z load { 30.85 36.05 31.17 }
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/230
+
+ ❯ scene3d.test.ts (8 tests | 4 failed) 37541ms
+   ❯ AC5 #230.d83951c8 linux/amd64: the export module in a build with scene3d left out (4)
+     × AC5 #230.d83951c8 linux/amd64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container 4ms
+     × AC5 #230.d83951c8 linux/amd64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another 2446ms
+   ❯ AC5 #230.d83951c8 linux/arm64: the export module in a build with scene3d left out (4)
+     × AC5 #230.d83951c8 linux/arm64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container 16388ms
+     × AC5 #230.d83951c8 linux/arm64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another 308ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scene3d.test.ts > AC5 #230.d83951c8 linux/amd64: the export module in a build with scene3d left out > AC5 #230.d83951c8 linux/amd64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container
+AssertionError: INCONCLUSIVE: linux/amd64 runs under emulation on this aarch64 container runtime, and an emulated run never counts for GPU output, timing or a budget (design: Platforms, CPU architecture), so this leg isn't run here; a x86_64 Linux host with a container runtime decides it; this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ image helpers.ts:188:5
+ ❯ scene3d.test.ts:44:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  scene3d.test.ts > AC5 #230.d83951c8 linux/amd64: the export module in a build with scene3d left out > AC5 #230.d83951c8 linux/amd64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another
+AssertionError: the 2D fixture film is presented by the build full,test-leave-out-scene3d: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":[],"path":"requires/modules/media","actual":"^1","what":"the document requires the media module, which this build lacks","fix":"Open the document in a build with the module, or remove the field."}],"issues_evidence":"f27f3941dfb2c754d99c85b6b642f7a0359f78e2f813d3fdefd0d1261a99ab69","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"x86_64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"476130bbdb70a609e7480b637dbcf824083761737bf67f1ac41d255a9466334c"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ gltfRefusal scene3d.test.ts:22:110
+     20|   const w = work();
+     21|   const [shown, reply] = showIn(img, w, [film(stageFixtureFilm(w.evide…
+     22|   expect(shown!['outcome'], `the 2D fixture film is presented by the b…
+       |                                                                                                              ^
+     23|   return { reply: reply!, left: filesUnder(w.out).map(([path]) => path…
+     24| }
+ ❯ scene3d.test.ts:56:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  scene3d.test.ts > AC5 #230.d83951c8 linux/arm64: the export module in a build with scene3d left out > AC5 #230.d83951c8 linux/arm64: that build exports the 2D fixture film strokes-and-paper with the frame hashes the full build gives in the same container
+AssertionError: strokes-and-paper exported whole by the build full,test-leave-out-scene3d: the film is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":[],"path":"requires/modules/media","actual":"^1","what":"the document requires the media module, which this build lacks","fix":"Open the document in a build with the module, or remove the field."}],"issues_evidence":"f27f3941dfb2c754d99c85b6b642f7a0359f78e2f813d3fdefd0d1261a99ab69","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"476130bbdb70a609e7480b637dbcf824083761737bf67f1ac41d255a9466334c"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ wholeFilm scene3d.test.ts:30:79
+     28|   const what = `${FILM_2D} exported whole by the build ${img.features}…
+     29|   const [shown, exported] = showIn(img, w, [film(stageFixtureFilm(w.ev…
+     30|   expect(shown!['outcome'], `${what}: the film is presented: ${show(sh…
+       |                                                                               ^
+     31|   return { hashes: hashesOf(delivered(exported!, what), what), first: …
+     32| }
+ ❯ scene3d.test.ts:45:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  scene3d.test.ts > AC5 #230.d83951c8 linux/arm64: the export module in a build with scene3d left out > AC5 #230.d83951c8 linux/arm64: that build refuses a glTF export with module_missing, naming scene3d, and writes nothing, where the full build's refusal of the same 2D film is another
+AssertionError: the 2D fixture film is presented by the build full,test-leave-out-scene3d: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":[],"path":"requires/modules/media","actual":"^1","what":"the document requires the media module, which this build lacks","fix":"Open the document in a build with the module, or remove the field."}],"issues_evidence":"f27f3941dfb2c754d99c85b6b642f7a0359f78e2f813d3fdefd0d1261a99ab69","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"476130bbdb70a609e7480b637dbcf824083761737bf67f1ac41d255a9466334c"}: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ gltfRefusal scene3d.test.ts:22:110
+     20|   const w = work();
+     21|   const [shown, reply] = showIn(img, w, [film(stageFixtureFilm(w.evide…
+     22|   expect(shown!['outcome'], `the 2D fixture film is presented by the b…
+       |                                                                                                              ^
+     23|   return { reply: reply!, left: filesUnder(w.out).map(([path]) => path…
+     24| }
+ ❯ scene3d.test.ts:56:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 4 passed (8)
+   Start at  16:51:08
+   Duration  37.70s (tests 100%)
+
+exit 1
+end 2026-12-01T00:51:46Z

@@ -1,25 +1,33 @@
 //! The plug-in fixture (README: The plug-in fixture): a plug-in beside a live GPU-layer view. Its
-//! panel runs in the app's panel runtime (gpui-shell with the app's registry and the `deepbuild`
-//! module), which offers no GPU and no drawing surface; its documents go to the canvas core as the
+//! panel runs in the app's panel guest, which offers no GPU and no drawing surface; its documents go to the canvas core as the
 //! plug-in's revisions, which carry descriptions, never pixels, surfaces or shaders. With a panel
 //! (#380), the script's view takes the panel's header strip in the window and the panel's canvas
 //! view below it draws the plug-in's first presented 3D document through the GPU layer.
 
+#[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
 
 use deep_canvas::registry::{BuildSet, Module, Registry, Sealed};
+#[cfg(target_os = "macos")]
 use deep_canvas::show::{stamp, Writer, WriterKind};
+#[cfg(target_os = "macos")]
 use deep_gpu::device::Gpu;
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::*;
+#[cfg(target_os = "macos")]
+use deep_shell::ui::test::TestWindowExt as _;
+#[cfg(target_os = "macos")]
+use deep_shell::ui::*;
+#[cfg(target_os = "macos")]
 use serde_json::{json, Value};
 
+#[cfg(target_os = "macos")]
 use crate::frames::{self, Args};
-use crate::{refused, view3d, App, Planted};
+#[cfg(target_os = "macos")]
+use crate::{refused, view3d_args, view3d_reply, App, Planted};
 
 /// The plug-in's panel, copied out to a folder of its own (the runtime writes its typings beside
 /// an application it loads). The planted runtime runs it with a global `deepGpu` holding the GPU
 /// layer's device and surface, set before the panel's own code runs.
+#[cfg(target_os = "macos")]
 fn entry(dir: &Path, planted: Option<(&str, &str)>) -> Result<PathBuf, String> {
     let to = std::env::temp_dir().join(format!("deep-gpu-plugin-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&to);
@@ -36,52 +44,38 @@ fn entry(dir: &Path, planted: Option<(&str, &str)>) -> Result<PathBuf, String> {
     Ok(to)
 }
 
-/// The shipped build's canvas modules, the list `deep_show`'s full build holds: every module of
-/// the core, r1 (#137) and r2 sets. The live view's set is this list but effects.
-pub(crate) fn shipped_modules() -> Vec<Module> {
-    vec![
-        deep_canvas_marks::modules::text(),
-        deep_canvas_marks::modules::look(),
-        deep_canvas_marks::modules::marks2d(),
-        deep_canvas_marks::modules::data(),
-        deep_canvas_graph::module::module(),
-        deep_canvas_record::module::module(),
-        deep_canvas_sheet::module::module(),
-        deep_canvas_motion::module::module(),
-        deep_canvas_scene3d::module::module(),
-        deep_canvas_effects::module::module(),
-    ]
+pub(crate) fn catalog(set: &str) -> Vec<Module> {
+    deep_module_catalog::modules(set).expect("the GPU layer's sets are in the catalog")
 }
 
 /// The shipped build's canvas modules, sealed, as `deep_show` checks a writer's document in it;
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
-    shipped_modules()
-        .into_iter()
-        .fold(Registry::new(BuildSet::Full), Registry::with)
-        .seal()
-        .ok()
+    lent(
+        catalog("gpu-layer")
+            .into_iter()
+            .fold(Registry::new(BuildSet::Full), Registry::with),
+    )
 }
 
-/// Every text the panel's script described, in tree order.
-fn texts(tree: &str) -> Vec<String> {
-    tree.lines()
-        .filter_map(|line| line.trim_start().strip_prefix("text \""))
-        .filter_map(|rest| rest.strip_suffix('"'))
-        .map(|t| t.replace("\\\"", "\"").replace("\\\\", "\\"))
-        .collect()
+pub(crate) fn lent(registry: Registry) -> Option<Sealed> {
+    let sealed = registry.seal().ok()?;
+    Some(sealed.lend(deep_effects_source::front_end()))
 }
 
+#[cfg(target_os = "macos")]
 struct Host {
-    view: Option<Entity<gpui_shell::ScriptView>>,
+    view: Option<Entity<deep_app::hosted::Hosted>>,
 }
 
+#[cfg(target_os = "macos")]
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().children(self.view.clone())
     }
 }
 
+#[cfg(target_os = "macos")]
 fn panel(app: &mut App, dir: &Path) -> Value {
     let runtime = match deep_app::new_runtime() {
         Ok(r) => r,
@@ -120,11 +114,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let view = host.read(cx).view.clone()?;
-            let view = view.read(cx);
-            if view.build_error().is_some() {
-                return None;
-            }
-            view.snapshot().map(|s| s.debug_tree())
+            view.read(cx).tree().map(deep_app::panel_tree::texts)
         })
         .ok()
         .flatten();
@@ -132,12 +122,13 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .cx
         .update_window(handle, |_, window, _| window.remove_window());
     match tree {
-        Some(tree) => json!({"loaded": true, "text": texts(&tree)}),
+        Some(tree) => json!({"loaded": true, "text": tree}),
         None => json!({"loaded": false, "error": error, "text": []}),
     }
 }
 
 /// Where the panel sits in the window and what its canvas view draws under (#380).
+#[cfg(target_os = "macos")]
 struct PanelCall {
     look: Value,
     window: [u32; 2],
@@ -147,6 +138,7 @@ struct PanelCall {
     capture: bool,
 }
 
+#[cfg(target_os = "macos")]
 fn numbers<const N: usize>(v: &Value) -> Option<[u32; N]> {
     let a = v.as_array().filter(|a| a.len() == N)?;
     let mut out = [0; N];
@@ -156,6 +148,7 @@ fn numbers<const N: usize>(v: &Value) -> Option<[u32; N]> {
     Some(out)
 }
 
+#[cfg(target_os = "macos")]
 fn panel_call(call: &Value) -> Option<Result<PanelCall, Value>> {
     let p = call.get("panel").filter(|p| !p.is_null())?;
     let bad = || {
@@ -190,6 +183,7 @@ fn panel_call(call: &Value) -> Option<Result<PanelCall, Value>> {
 
 /// Each request the plug-in sends on its writer connection, answered: the connection carries
 /// documents and patches, so a call to open a GPU device is refused, naming it.
+#[cfg(target_os = "macos")]
 fn requests(fixture: &Value) -> Vec<Value> {
     fixture["requests"]
         .as_array()
@@ -209,6 +203,7 @@ fn requests(fixture: &Value) -> Vec<Value> {
 /// The panel in the window: its script's view in the header strip and, below it, the canvas view
 /// drawing `doc` at the view's size through `view3d` (planted: at the document's own size, past the
 /// panel's edge). Answers the panel's reply and the window capture's name.
+#[cfg(target_os = "macos")]
 fn in_panel(
     app: &mut App,
     out: &str,
@@ -248,8 +243,8 @@ fn in_panel(
             let image = win
                 .capture(&mut app.cx)
                 .map_err(|e| refused("no_capture", e))?;
-            let png = view3d::png(image.as_raw(), [image.width(), image.height()])?;
-            return view3d::write_named(out, &png, "png").map(Some);
+            let png = view3d_reply::png(image.as_raw(), [image.width(), image.height()])?;
+            return view3d_reply::write_named(out, &png, "png").map(Some);
         };
         let size = match app.planted {
             Some(Planted::HostUnclipped) => {
@@ -261,7 +256,7 @@ fn in_panel(
             std::env::temp_dir().join(format!("deep-gpu-plugin-doc-{}.json", std::process::id()));
         std::fs::write(&path, doc.to_string())
             .map_err(|e| refused("not_written", e.to_string()))?;
-        let reply = view3d::call(
+        let reply = view3d_args::call(
             app,
             out,
             &json!({
@@ -277,13 +272,8 @@ fn in_panel(
         Ok(reply["frames"][0]["window"].as_str().map(str::to_string))
     })();
     let tree = view.and_then(|v| {
-        app.cx.update(|cx| {
-            let v = v.read(cx);
-            if v.build_error().is_some() {
-                return None;
-            }
-            v.snapshot().map(|s| s.debug_tree())
-        })
+        app.cx
+            .update(|cx| v.read(cx).tree().map(deep_app::panel_tree::texts))
     });
     if let Some(win) = app.window.as_ref() {
         win.paint.borrow_mut().panel = None;
@@ -291,7 +281,7 @@ fn in_panel(
     let window = drawn?;
     let panel = match tree {
         Some(tree) => {
-            json!({"id": id, "loaded": true, "text": texts(&tree), "rect": p.rect, "canvas": canvas})
+            json!({"id": id, "loaded": true, "text": tree, "rect": p.rect, "canvas": canvas})
         }
         None => {
             json!({"id": id, "loaded": false, "error": error, "text": [], "rect": p.rect, "canvas": canvas})
@@ -300,12 +290,12 @@ fn in_panel(
     Ok((panel, window))
 }
 
+#[cfg(target_os = "macos")]
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
+    crate::answered(run(app, out, call))
 }
 
+#[cfg(target_os = "macos")]
 fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let panel_call = panel_call(call).transpose()?;
     let scene = call["scene"].as_str();
@@ -355,7 +345,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 .map(|d| {
                     let name = d["name"].as_str().unwrap_or("document");
                     let title = d["document"]["title"].as_str().unwrap_or(name);
-                    let issues = match stamp(&d["document"], &format!("plugin-{name}"), &writer, title) {
+                    let issues = match stamp(d["document"].clone(), &format!("plugin-{name}"), &writer, title) {
                         Err(issues) => issues,
                         Ok(stamped) => {
                             let checked = deep_canvas::document::check_in(&stamped, &sealed);
@@ -395,9 +385,18 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     Ok(reply)
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn call(_: &mut crate::App, _: &str, _: &serde_json::Value) -> serde_json::Value {
+    crate::refused(
+        "unsupported_platform",
+        "a plug-in's panel runs in the app's panel runtime, on macOS",
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{shipped, stamp, Writer, WriterKind};
+    use super::shipped;
+    use deep_canvas::show::{stamp, Writer, WriterKind};
     use serde_json::json;
 
     /// A host checks a revision in the set deep_show's full build seals, and the live view in that
@@ -420,7 +419,7 @@ mod tests {
                 let mut doc = board.document.clone();
                 doc["requires"] = json!({"modules": {module: "^1"}});
                 let stamped =
-                    stamp(&doc, "plugin-board", &writer, "Board").expect("the board stamps");
+                    stamp(doc, "plugin-board", &writer, "Board").expect("the board stamps");
                 let checked = deep_canvas::document::check_in(&stamped, sealed);
                 assert!(
                     checked.ok,

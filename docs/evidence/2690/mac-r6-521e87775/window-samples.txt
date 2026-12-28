@@ -1,0 +1,1157 @@
+22:13:04 screen locked
+22:13:14 screen locked
+22:13:24 screen locked
+22:13:34 screen locked
+22:13:44 screen locked
+22:13:54 screen locked
+22:14:04 screen locked
+22:14:14 screen locked
+22:14:24 screen locked
+22:14:35 screen locked
+22:14:45 screen locked
+22:14:55 screen locked
+22:15:05 screen locked
+22:15:15 screen locked
+22:15:25 screen locked
+22:15:35 screen locked
+22:15:45 screen locked
+22:15:55 screen locked
+22:16:05 screen locked
+22:16:15 screen locked
+22:16:25 screen locked
+22:16:35 screen locked
+22:16:45 screen locked
+22:16:55 screen locked
+22:17:05 screen locked
+22:17:15 screen locked
+22:17:25 screen locked
+22:17:35 screen locked
+22:17:45 screen locked
+22:17:55 screen locked
+22:18:06 screen locked
+22:18:16 screen locked
+22:18:26 screen locked
+22:18:36 screen locked
+22:18:46 screen locked
+22:18:56 screen locked
+22:19:06 screen locked
+22:19:16 screen locked
+22:19:26 screen locked
+22:19:36 screen locked
+22:19:46 screen locked
+22:19:56 screen locked
+22:20:06 screen locked
+22:20:16 screen locked
+22:20:26 screen locked
+22:20:36 screen locked
+22:20:47 screen locked
+22:20:57 screen locked
+22:21:07 screen locked
+22:21:17 screen locked
+22:21:27 screen locked
+22:21:37 screen locked
+22:21:47 screen locked
+22:21:57 screen locked
+22:22:07 screen locked
+22:22:17 screen locked
+22:22:27 screen locked
+22:22:38 screen locked
+22:22:48 screen locked
+22:22:58 screen locked
+22:23:08 screen locked
+22:23:19 screen locked
+22:23:29 screen locked
+22:23:39 screen locked
+22:23:49 screen locked
+22:23:59 screen locked
+22:24:09 screen locked
+22:24:19 screen locked
+22:24:29 screen locked
+22:24:39 screen locked
+22:24:49 screen locked
+22:25:00 screen locked
+22:25:10 screen locked
+22:25:20 screen locked
+22:25:30 screen locked
+22:25:40 screen locked
+22:25:50 screen locked
+22:26:00 screen locked
+22:26:10 screen locked
+22:26:20 screen locked
+22:26:30 screen locked
+22:26:40 screen locked
+22:26:50 screen locked
+22:27:00 screen locked
+22:27:10 screen locked
+22:27:20 screen locked
+22:27:30 screen locked
+22:27:40 screen locked
+22:27:51 screen locked
+22:28:01 screen locked
+22:28:11 screen locked
+22:28:21 screen locked
+22:28:31 screen locked
+22:28:41 screen locked
+22:28:51 screen locked
+22:29:01 screen locked
+22:29:11 screen locked
+22:29:21 screen locked
+22:29:31 screen locked
+22:29:41 screen locked
+22:29:51 screen locked
+22:30:01 screen locked
+22:30:11 screen locked
+22:30:21 screen locked
+22:30:31 screen locked
+22:30:42 screen locked
+22:30:52 screen locked
+22:31:02 screen locked
+22:31:12 screen locked
+22:31:22 screen locked
+22:31:32 screen locked
+22:31:42 screen locked
+22:31:52 screen locked
+22:32:02 screen locked
+22:32:12 screen locked
+22:32:22 screen locked
+22:32:32 screen locked
+22:32:42 screen locked
+22:32:52 screen locked
+22:33:02 screen locked
+22:33:12 screen locked
+22:33:23 screen locked
+22:33:33 screen locked
+22:33:43 screen locked
+22:33:53 screen locked
+22:34:03 screen locked
+22:34:13 screen locked
+22:34:23 screen locked
+22:34:33 screen locked
+22:34:43 screen locked
+22:34:53 screen locked
+22:35:03 screen locked
+22:35:13 screen locked
+22:35:23 screen locked
+22:35:33 screen locked
+22:35:43 screen locked
+22:35:53 screen locked
+22:36:04 screen locked
+22:36:14 screen locked
+22:36:24 screen locked
+22:36:34 screen locked
+22:36:44 screen locked
+22:36:54 screen locked
+22:37:04 screen locked
+22:37:14 screen locked
+22:37:24 screen locked
+22:37:34 screen locked
+22:37:44 screen locked
+22:37:54 screen locked
+22:38:04 screen locked
+22:38:14 screen locked
+22:38:24 screen locked
+22:38:34 screen locked
+22:38:44 screen locked
+22:38:55 screen locked
+22:39:05 screen locked
+22:39:15 screen locked
+22:39:25 screen locked
+22:39:35 screen locked
+22:39:45 screen locked
+22:39:55 screen locked
+22:40:05 screen locked
+22:40:15 screen locked
+22:40:25 screen locked
+22:40:35 screen locked
+22:40:46 screen locked
+22:40:56 screen locked
+22:41:06 screen locked
+22:41:16 screen locked
+22:41:26 screen locked
+22:41:36 screen locked
+22:41:46 screen locked
+22:41:56 screen locked
+22:42:06 screen locked
+22:42:17 screen locked
+22:42:27 screen locked
+22:42:37 screen locked
+22:42:47 screen locked
+22:42:57 screen locked
+22:43:07 screen locked
+22:43:17 screen locked
+22:43:27 screen locked
+22:43:37 screen locked
+22:43:47 screen locked
+22:43:57 screen locked
+22:44:08 screen locked
+22:44:18 screen locked
+22:44:28 screen locked
+22:44:38 screen locked
+22:44:48 screen locked
+22:44:58 screen locked
+22:45:08 screen locked
+22:45:18 screen locked
+22:45:28 screen locked
+22:45:38 screen locked
+22:45:48 screen locked
+22:46:08 Claude window on screen
+22:46:19 Claude window on screen
+22:46:29 Claude window on screen
+22:46:39 Claude window on screen
+22:46:49 Claude window on screen
+22:46:59 Claude window on screen
+22:47:09 Claude window on screen
+22:47:19 Claude window on screen
+22:47:29 Claude window on screen
+22:47:39 Claude window on screen
+22:47:50 Claude window on screen
+22:48:00 Claude window on screen
+22:48:10 Claude window on screen
+22:48:20 Claude window on screen
+22:48:30 Claude window on screen
+22:48:40 Claude window on screen
+22:48:50 Claude window on screen
+22:49:00 Claude window on screen
+22:49:11 Claude window on screen
+22:49:21 Claude window on screen
+22:49:31 Claude window on screen
+22:49:41 Claude window on screen
+22:49:51 Claude window on screen
+22:53:12 screen locked
+22:55:55 screen locked
+22:58:01 screen locked
+23:03:05 screen locked
+23:23:58 screen locked
+23:24:08 screen locked
+23:24:28 screen locked
+23:24:38 Claude window on screen
+23:24:48 Claude window on screen
+23:24:59 Claude window on screen
+23:25:09 Claude window on screen
+23:25:19 Claude window on screen
+23:25:29 Claude window on screen
+23:25:39 Claude window on screen
+23:25:49 Claude window on screen
+23:25:59 Claude window on screen
+23:26:09 Claude window on screen
+23:26:19 Claude window on screen
+23:26:29 Claude window on screen
+23:26:39 Claude window on screen
+23:26:49 Claude window on screen
+23:26:59 Claude window on screen
+23:27:09 Claude window on screen
+23:27:19 Claude window on screen
+23:27:29 Claude window on screen
+23:27:39 Claude window on screen
+23:27:50 Claude window on screen
+23:28:00 Claude window on screen
+23:28:10 Claude window on screen
+23:28:20 Claude window on screen
+23:28:30 Claude window on screen
+23:32:21 Claude window on screen
+23:34:02 Claude window on screen
+23:34:12 Claude window on screen
+23:34:22 Claude window on screen
+23:34:32 Claude window on screen
+23:34:42 Claude window on screen
+23:34:52 Claude window on screen
+23:35:03 Claude window on screen
+23:35:13 Claude window on screen
+23:35:23 Claude window on screen
+23:35:33 Claude window on screen
+23:35:43 Claude window on screen
+23:35:53 Claude window on screen
+23:36:03 Claude window on screen
+23:36:13 Claude window on screen
+23:36:23 Claude window on screen
+23:36:34 Claude window on screen
+23:36:44 Claude window on screen
+23:36:54 Claude window on screen
+23:37:04 Claude window on screen
+23:37:14 Claude window on screen
+23:37:24 Claude window on screen
+23:37:34 Claude window on screen
+23:37:44 Claude window on screen
+23:37:54 Claude window on screen
+23:38:04 Claude window on screen
+23:38:14 Claude window on screen
+23:38:24 Claude window on screen
+23:38:34 Claude window on screen
+23:38:44 Claude window on screen
+23:38:54 Claude window on screen
+23:39:04 Claude window on screen
+23:39:14 Claude window on screen
+23:39:25 Claude window on screen
+23:39:35 Claude window on screen
+23:39:45 Claude window on screen
+23:39:55 Claude window on screen
+23:40:05 Claude window on screen
+23:40:15 Claude window on screen
+23:40:25 Claude window on screen
+23:40:35 Claude window on screen
+23:40:45 Claude window on screen
+23:40:56 Claude window on screen
+23:41:06 Claude window on screen
+23:41:56 Claude window on screen
+23:42:06 Claude window on screen
+23:42:16 Claude window on screen
+23:42:26 Claude window on screen
+23:42:36 Claude window on screen
+23:42:46 Claude window on screen
+23:42:56 Claude window on screen
+23:43:06 Claude window on screen
+23:43:16 Claude window on screen
+23:43:26 Claude window on screen
+23:43:37 Claude window on screen
+23:43:47 Claude window on screen
+23:43:57 Claude window on screen
+23:44:07 Claude window on screen
+23:44:17 Claude window on screen
+23:44:27 Claude window on screen
+23:45:49 Claude window on screen
+23:45:59 Claude window on screen
+23:47:09 Claude window on screen
+23:47:19 Claude window on screen
+23:47:29 Claude window on screen
+23:47:39 Claude window on screen
+23:47:49 Claude window on screen
+23:47:59 Claude window on screen
+23:48:10 Claude window on screen
+23:48:20 Claude window on screen
+23:48:30 Claude window on screen
+23:48:40 Claude window on screen
+23:48:50 Claude window on screen
+23:49:00 Claude window on screen
+23:49:10 Claude window on screen
+23:49:20 Claude window on screen
+23:49:30 Claude window on screen
+23:49:40 Claude window on screen
+23:49:50 Claude window on screen
+23:50:00 Claude window on screen
+23:50:10 Claude window on screen
+23:50:20 Claude window on screen
+23:50:30 Claude window on screen
+23:50:40 Claude window on screen
+23:50:50 Claude window on screen
+23:51:01 Claude window on screen
+23:51:11 Claude window on screen
+23:51:21 Claude window on screen
+23:51:31 Claude window on screen
+23:51:41 Claude window on screen
+23:51:51 Claude window on screen
+23:52:01 Claude window on screen
+23:52:11 Claude window on screen
+23:52:21 Claude window on screen
+23:52:31 Claude window on screen
+23:52:41 Claude window on screen
+23:52:51 Claude window on screen
+23:53:01 Claude window on screen
+23:53:11 Claude window on screen
+23:53:21 Claude window on screen
+23:56:02 Claude window on screen
+23:56:12 Claude window on screen
+23:56:22 Claude window on screen
+23:56:32 Claude window on screen
+23:56:42 Claude window on screen
+23:56:52 Claude window on screen
+23:57:02 Claude window on screen
+23:57:13 Claude window on screen
+23:57:23 Claude window on screen
+23:57:33 Claude window on screen
+23:57:43 Claude window on screen
+23:57:53 Claude window on screen
+23:58:03 Claude window on screen
+23:58:13 Claude window on screen
+23:58:23 Claude window on screen
+23:58:33 Claude window on screen
+23:58:43 Claude window on screen
+23:58:53 Claude window on screen
+23:59:03 Claude window on screen
+23:59:13 Claude window on screen
+23:59:23 Claude window on screen
+23:59:33 Claude window on screen
+23:59:43 Claude window on screen
+23:59:53 Claude window on screen
+00:00:34 Claude window on screen
+00:00:44 Claude window on screen
+00:00:54 Claude window on screen
+00:01:04 Claude window on screen
+00:01:14 Claude window on screen
+00:01:24 Claude window on screen
+00:01:34 Claude window on screen
+00:01:44 Claude window on screen
+00:01:54 Claude window on screen
+00:02:04 Claude window on screen
+00:02:14 Claude window on screen
+00:02:24 Claude window on screen
+00:02:34 Claude window on screen
+00:02:44 Claude window on screen
+00:03:05 Claude window on screen
+00:03:15 Claude window on screen
+00:03:25 Claude window on screen
+00:03:35 Claude window on screen
+00:03:45 Claude window on screen
+00:03:55 Claude window on screen
+00:03:55 screen locked
+00:04:05 Claude window on screen
+00:04:05 screen locked
+00:04:15 Claude window on screen
+00:04:15 screen locked
+00:04:25 Claude window on screen
+00:04:25 screen locked
+00:04:35 Claude window on screen
+00:04:35 screen locked
+00:04:45 Claude window on screen
+00:04:45 screen locked
+00:04:55 Claude window on screen
+00:04:55 screen locked
+00:05:05 Claude window on screen
+00:05:05 screen locked
+00:05:15 Claude window on screen
+00:05:15 screen locked
+00:05:25 Claude window on screen
+00:05:25 screen locked
+00:05:35 Claude window on screen
+00:05:35 screen locked
+00:05:45 Claude window on screen
+00:05:45 screen locked
+00:05:55 Claude window on screen
+00:05:55 screen locked
+00:06:06 Claude window on screen
+00:06:06 screen locked
+00:06:16 Claude window on screen
+00:06:16 screen locked
+00:06:26 Claude window on screen
+00:06:26 screen locked
+00:06:36 Claude window on screen
+00:06:36 screen locked
+00:06:46 Claude window on screen
+00:06:46 screen locked
+00:06:56 Claude window on screen
+00:06:56 screen locked
+00:07:06 Claude window on screen
+00:07:06 screen locked
+00:07:16 Claude window on screen
+00:07:16 screen locked
+00:07:26 Claude window on screen
+00:07:26 screen locked
+00:07:36 Claude window on screen
+00:07:36 screen locked
+00:07:46 Claude window on screen
+00:07:46 screen locked
+00:07:56 Claude window on screen
+00:07:56 screen locked
+00:08:06 Claude window on screen
+00:08:06 screen locked
+00:08:16 Claude window on screen
+00:08:16 screen locked
+00:08:26 Claude window on screen
+00:08:26 screen locked
+00:08:36 Claude window on screen
+00:08:36 screen locked
+00:08:46 Claude window on screen
+00:08:46 screen locked
+00:08:56 Claude window on screen
+00:08:56 screen locked
+00:09:06 Claude window on screen
+00:09:06 screen locked
+00:09:17 Claude window on screen
+00:09:17 screen locked
+00:09:27 Claude window on screen
+00:09:27 screen locked
+00:09:37 Claude window on screen
+00:09:37 screen locked
+00:09:47 Claude window on screen
+00:09:47 screen locked
+00:09:57 Claude window on screen
+00:09:57 screen locked
+00:10:07 Claude window on screen
+00:10:07 screen locked
+00:10:17 Claude window on screen
+00:10:17 screen locked
+00:10:27 Claude window on screen
+00:10:27 screen locked
+00:10:37 Claude window on screen
+00:10:37 screen locked
+00:10:47 Claude window on screen
+00:10:47 screen locked
+00:10:57 Claude window on screen
+00:10:57 screen locked
+00:11:07 Claude window on screen
+00:11:07 screen locked
+00:11:17 Claude window on screen
+00:11:17 screen locked
+00:11:27 Claude window on screen
+00:11:27 screen locked
+00:11:37 Claude window on screen
+00:11:37 screen locked
+00:11:47 Claude window on screen
+00:11:47 screen locked
+00:11:57 Claude window on screen
+00:11:57 screen locked
+00:12:07 Claude window on screen
+00:12:07 screen locked
+00:12:17 Claude window on screen
+00:12:17 screen locked
+00:12:27 Claude window on screen
+00:12:27 screen locked
+00:12:37 Claude window on screen
+00:12:37 screen locked
+00:12:48 Claude window on screen
+00:12:48 screen locked
+00:12:58 Claude window on screen
+00:12:58 screen locked
+00:13:08 Claude window on screen
+00:13:08 screen locked
+00:13:18 Claude window on screen
+00:13:18 screen locked
+00:13:28 Claude window on screen
+00:13:28 screen locked
+00:13:38 Claude window on screen
+00:13:38 screen locked
+00:13:48 Claude window on screen
+00:13:48 screen locked
+00:13:58 Claude window on screen
+00:13:58 screen locked
+00:14:08 Claude window on screen
+00:14:08 screen locked
+00:14:18 Claude window on screen
+00:14:18 screen locked
+00:14:28 Claude window on screen
+00:14:28 screen locked
+00:14:38 Claude window on screen
+00:14:38 screen locked
+00:14:48 Claude window on screen
+00:14:48 screen locked
+00:14:58 Claude window on screen
+00:14:58 screen locked
+00:15:08 Claude window on screen
+00:15:08 screen locked
+00:15:18 Claude window on screen
+00:15:18 screen locked
+00:15:28 Claude window on screen
+00:15:28 screen locked
+00:15:38 Claude window on screen
+00:15:38 screen locked
+00:15:49 Claude window on screen
+00:15:49 screen locked
+00:15:59 Claude window on screen
+00:15:59 screen locked
+00:16:09 Claude window on screen
+00:16:09 screen locked
+00:16:19 Claude window on screen
+00:16:19 screen locked
+00:16:29 Claude window on screen
+00:16:29 screen locked
+00:16:39 Claude window on screen
+00:16:39 screen locked
+00:16:49 Claude window on screen
+00:16:49 screen locked
+00:16:59 Claude window on screen
+00:16:59 screen locked
+00:17:09 Claude window on screen
+00:17:09 screen locked
+00:17:19 Claude window on screen
+00:17:19 screen locked
+00:17:29 Claude window on screen
+00:17:29 screen locked
+00:17:39 Claude window on screen
+00:17:39 screen locked
+00:17:49 Claude window on screen
+00:17:49 screen locked
+00:17:59 Claude window on screen
+00:17:59 screen locked
+00:18:09 Claude window on screen
+00:18:09 screen locked
+00:18:19 Claude window on screen
+00:18:19 screen locked
+00:18:29 Claude window on screen
+00:18:29 screen locked
+00:18:40 Claude window on screen
+00:18:40 screen locked
+00:18:50 Claude window on screen
+00:18:50 screen locked
+00:19:00 Claude window on screen
+00:19:00 screen locked
+00:19:10 Claude window on screen
+00:19:10 screen locked
+00:19:20 Claude window on screen
+00:19:20 screen locked
+00:19:30 Claude window on screen
+00:19:30 screen locked
+00:19:40 Claude window on screen
+00:19:40 screen locked
+00:19:50 Claude window on screen
+00:19:50 screen locked
+00:20:00 Claude window on screen
+00:20:00 screen locked
+00:20:10 Claude window on screen
+00:20:10 screen locked
+00:20:20 Claude window on screen
+00:20:20 screen locked
+00:20:30 Claude window on screen
+00:20:30 screen locked
+00:20:40 Claude window on screen
+00:20:40 screen locked
+00:20:50 Claude window on screen
+00:20:50 screen locked
+00:21:00 Claude window on screen
+00:21:00 screen locked
+00:21:10 Claude window on screen
+00:21:10 screen locked
+00:21:20 Claude window on screen
+00:21:20 screen locked
+00:21:30 Claude window on screen
+00:21:30 screen locked
+00:21:40 Claude window on screen
+00:21:40 screen locked
+00:21:51 Claude window on screen
+00:21:51 screen locked
+00:22:01 Claude window on screen
+00:22:01 screen locked
+00:22:11 Claude window on screen
+00:22:11 screen locked
+00:22:21 Claude window on screen
+00:22:21 screen locked
+00:22:31 Claude window on screen
+00:22:31 screen locked
+00:22:41 Claude window on screen
+00:22:41 screen locked
+00:22:51 Claude window on screen
+00:22:51 screen locked
+00:23:01 Claude window on screen
+00:23:01 screen locked
+00:23:11 Claude window on screen
+00:23:11 screen locked
+00:23:21 Claude window on screen
+00:23:21 screen locked
+00:23:31 Claude window on screen
+00:23:31 screen locked
+00:23:41 Claude window on screen
+00:23:41 screen locked
+00:23:51 Claude window on screen
+00:23:51 screen locked
+00:24:01 Claude window on screen
+00:24:01 screen locked
+00:24:11 Claude window on screen
+00:24:11 screen locked
+00:24:21 Claude window on screen
+00:24:21 screen locked
+00:24:31 Claude window on screen
+00:24:31 screen locked
+00:24:41 Claude window on screen
+00:24:41 screen locked
+00:24:52 Claude window on screen
+00:24:52 screen locked
+00:25:02 Claude window on screen
+00:25:02 screen locked
+00:25:12 Claude window on screen
+00:25:12 screen locked
+00:25:22 Claude window on screen
+00:25:22 screen locked
+00:25:32 Claude window on screen
+00:25:32 screen locked
+00:25:42 Claude window on screen
+00:25:42 screen locked
+00:25:52 Claude window on screen
+00:25:52 screen locked
+00:26:02 Claude window on screen
+00:26:02 screen locked
+00:26:12 Claude window on screen
+00:26:12 screen locked
+00:26:22 Claude window on screen
+00:26:22 screen locked
+00:26:32 Claude window on screen
+00:26:32 screen locked
+00:26:42 Claude window on screen
+00:26:42 screen locked
+00:26:52 Claude window on screen
+00:26:52 screen locked
+00:27:02 Claude window on screen
+00:27:02 screen locked
+00:27:12 Claude window on screen
+00:27:13 screen locked
+00:27:23 Claude window on screen
+00:27:23 screen locked
+00:27:33 Claude window on screen
+00:27:33 screen locked
+00:27:43 Claude window on screen
+00:27:43 screen locked
+00:27:53 Claude window on screen
+00:27:53 screen locked
+00:28:03 Claude window on screen
+00:28:03 screen locked
+00:28:13 Claude window on screen
+00:28:13 screen locked
+00:28:23 Claude window on screen
+00:28:23 screen locked
+00:28:33 Claude window on screen
+00:28:33 screen locked
+00:28:43 Claude window on screen
+00:28:43 screen locked
+00:28:53 Claude window on screen
+00:28:53 screen locked
+00:29:03 Claude window on screen
+00:29:03 screen locked
+00:29:13 Claude window on screen
+00:29:13 screen locked
+00:29:23 Claude window on screen
+00:29:23 screen locked
+00:29:33 Claude window on screen
+00:29:33 screen locked
+00:29:43 Claude window on screen
+00:29:43 screen locked
+00:29:53 Claude window on screen
+00:29:53 screen locked
+00:30:03 Claude window on screen
+00:30:03 screen locked
+00:30:13 Claude window on screen
+00:30:13 screen locked
+00:30:23 Claude window on screen
+00:30:23 screen locked
+00:30:33 Claude window on screen
+00:30:34 screen locked
+00:30:44 Claude window on screen
+00:30:44 screen locked
+00:30:54 Claude window on screen
+00:30:54 screen locked
+00:31:04 Claude window on screen
+00:31:04 screen locked
+00:31:14 Claude window on screen
+00:31:14 screen locked
+00:31:24 Claude window on screen
+00:31:24 screen locked
+00:31:34 Claude window on screen
+00:31:34 screen locked
+00:31:44 Claude window on screen
+00:31:44 screen locked
+00:31:54 Claude window on screen
+00:31:54 screen locked
+00:32:04 Claude window on screen
+00:32:04 screen locked
+00:32:14 Claude window on screen
+00:32:14 screen locked
+00:32:24 Claude window on screen
+00:32:24 screen locked
+00:32:34 Claude window on screen
+00:32:34 screen locked
+00:32:44 Claude window on screen
+00:32:44 screen locked
+00:32:54 Claude window on screen
+00:32:54 screen locked
+00:33:04 Claude window on screen
+00:33:04 screen locked
+00:33:14 Claude window on screen
+00:33:14 screen locked
+00:33:24 Claude window on screen
+00:33:24 screen locked
+00:33:34 Claude window on screen
+00:33:34 screen locked
+00:33:44 Claude window on screen
+00:33:44 screen locked
+00:33:54 Claude window on screen
+00:33:54 screen locked
+00:34:05 Claude window on screen
+00:34:05 screen locked
+00:34:15 Claude window on screen
+00:34:15 screen locked
+00:34:25 Claude window on screen
+00:34:25 screen locked
+00:34:35 Claude window on screen
+00:34:35 screen locked
+00:34:45 Claude window on screen
+00:34:45 screen locked
+00:34:55 Claude window on screen
+00:34:55 screen locked
+00:35:05 Claude window on screen
+00:35:05 screen locked
+00:35:15 Claude window on screen
+00:35:15 screen locked
+00:35:25 Claude window on screen
+00:35:25 screen locked
+00:35:35 Claude window on screen
+00:35:35 screen locked
+00:35:45 Claude window on screen
+00:35:45 screen locked
+00:35:55 Claude window on screen
+00:35:55 screen locked
+00:36:05 Claude window on screen
+00:36:05 screen locked
+00:36:15 Claude window on screen
+00:36:15 screen locked
+00:36:25 Claude window on screen
+00:36:25 screen locked
+00:36:35 Claude window on screen
+00:36:35 screen locked
+00:36:45 Claude window on screen
+00:36:45 screen locked
+00:36:55 Claude window on screen
+00:36:55 screen locked
+00:37:05 Claude window on screen
+00:37:05 screen locked
+00:37:15 Claude window on screen
+00:37:15 screen locked
+00:37:25 Claude window on screen
+00:37:25 screen locked
+00:37:36 Claude window on screen
+00:37:36 screen locked
+00:37:46 Claude window on screen
+00:37:46 screen locked
+00:37:56 Claude window on screen
+00:37:56 screen locked
+00:38:06 Claude window on screen
+00:38:06 screen locked
+00:38:16 Claude window on screen
+00:38:16 screen locked
+00:38:26 Claude window on screen
+00:38:26 screen locked
+00:38:36 Claude window on screen
+00:38:36 screen locked
+00:38:46 Claude window on screen
+00:38:46 screen locked
+00:38:56 Claude window on screen
+00:38:56 screen locked
+00:39:06 Claude window on screen
+00:39:06 screen locked
+00:39:16 Claude window on screen
+00:39:16 screen locked
+00:39:26 Claude window on screen
+00:39:26 screen locked
+00:39:36 Claude window on screen
+00:39:36 screen locked
+00:39:46 Claude window on screen
+00:39:46 screen locked
+00:39:56 Claude window on screen
+00:39:56 screen locked
+00:40:06 Claude window on screen
+00:40:06 screen locked
+00:40:16 Claude window on screen
+00:40:16 screen locked
+00:40:26 Claude window on screen
+00:40:26 screen locked
+00:40:36 Claude window on screen
+00:40:36 screen locked
+00:40:46 Claude window on screen
+00:40:46 screen locked
+00:40:57 Claude window on screen
+00:40:57 screen locked
+00:41:07 Claude window on screen
+00:41:07 screen locked
+00:41:17 Claude window on screen
+00:41:17 screen locked
+00:41:27 Claude window on screen
+00:41:27 screen locked
+00:41:37 Claude window on screen
+00:41:37 screen locked
+00:41:47 Claude window on screen
+00:41:47 screen locked
+00:41:57 Claude window on screen
+00:41:57 screen locked
+00:42:07 Claude window on screen
+00:42:07 screen locked
+00:42:17 Claude window on screen
+00:42:17 screen locked
+00:42:27 Claude window on screen
+00:42:27 screen locked
+00:42:37 Claude window on screen
+00:42:37 screen locked
+00:42:47 Claude window on screen
+00:42:47 screen locked
+00:42:57 Claude window on screen
+00:42:57 screen locked
+00:43:07 Claude window on screen
+00:43:07 screen locked
+00:43:17 Claude window on screen
+00:43:17 screen locked
+00:43:27 Claude window on screen
+00:43:27 screen locked
+00:43:37 Claude window on screen
+00:43:37 screen locked
+00:43:47 Claude window on screen
+00:43:47 screen locked
+00:43:58 Claude window on screen
+00:43:58 screen locked
+00:44:08 Claude window on screen
+00:44:08 screen locked
+00:44:18 Claude window on screen
+00:44:18 screen locked
+00:44:28 Claude window on screen
+00:44:28 screen locked
+00:44:38 Claude window on screen
+00:44:38 screen locked
+00:44:48 Claude window on screen
+00:44:48 screen locked
+00:44:58 Claude window on screen
+00:44:58 screen locked
+00:45:08 Claude window on screen
+00:45:08 screen locked
+00:45:18 Claude window on screen
+00:45:18 screen locked
+00:45:28 Claude window on screen
+00:45:28 screen locked
+00:45:38 Claude window on screen
+00:45:38 screen locked
+00:45:48 Claude window on screen
+00:45:48 screen locked
+00:45:58 Claude window on screen
+00:45:58 screen locked
+00:46:08 Claude window on screen
+00:46:08 screen locked
+00:46:18 Claude window on screen
+00:46:18 screen locked
+00:46:28 Claude window on screen
+00:46:28 screen locked
+00:46:38 Claude window on screen
+00:46:38 screen locked
+00:46:48 Claude window on screen
+00:46:48 screen locked
+00:46:59 Claude window on screen
+00:46:59 screen locked
+00:47:09 Claude window on screen
+00:47:09 screen locked
+00:47:19 Claude window on screen
+00:47:19 screen locked
+00:47:29 Claude window on screen
+00:47:29 screen locked
+00:47:39 Claude window on screen
+00:47:39 screen locked
+00:47:49 Claude window on screen
+00:47:49 screen locked
+00:47:59 Claude window on screen
+00:47:59 screen locked
+00:48:09 Claude window on screen
+00:48:09 screen locked
+00:48:19 Claude window on screen
+00:48:19 screen locked
+00:48:29 Claude window on screen
+00:48:29 screen locked
+00:48:39 Claude window on screen
+00:48:39 screen locked
+00:48:49 Claude window on screen
+00:48:49 screen locked
+00:48:59 Claude window on screen
+00:48:59 screen locked
+00:49:09 Claude window on screen
+00:49:09 screen locked
+00:49:19 Claude window on screen
+00:49:19 screen locked
+00:49:29 Claude window on screen
+00:49:29 screen locked
+00:49:39 Claude window on screen
+00:49:39 screen locked
+00:49:49 Claude window on screen
+00:49:49 screen locked
+00:49:59 Claude window on screen
+00:49:59 screen locked
+00:50:10 Claude window on screen
+00:50:10 screen locked
+00:50:20 Claude window on screen
+00:50:20 screen locked
+00:50:30 Claude window on screen
+00:50:30 screen locked
+00:50:40 Claude window on screen
+00:50:40 screen locked
+00:50:50 Claude window on screen
+00:50:50 screen locked
+00:51:00 Claude window on screen
+00:51:00 screen locked
+00:51:10 Claude window on screen
+00:51:10 screen locked
+00:51:20 Claude window on screen
+00:51:20 screen locked
+00:51:30 Claude window on screen
+00:51:30 screen locked
+00:51:40 Claude window on screen
+00:51:40 screen locked
+00:51:50 Claude window on screen
+00:51:50 screen locked
+00:52:00 Claude window on screen
+00:52:00 screen locked
+00:52:10 Claude window on screen
+00:52:10 screen locked
+00:52:20 Claude window on screen
+00:52:20 screen locked
+00:52:31 Claude window on screen
+00:52:31 screen locked
+00:52:41 Claude window on screen
+00:52:41 screen locked
+00:52:51 Claude window on screen
+00:52:51 screen locked
+00:53:01 Claude window on screen
+00:53:01 screen locked
+00:53:11 Claude window on screen
+00:53:11 screen locked
+00:53:22 Claude window on screen
+00:53:22 screen locked
+00:53:32 Claude window on screen
+00:53:32 screen locked
+00:53:42 Claude window on screen
+00:53:42 screen locked
+00:53:52 Claude window on screen
+00:53:52 screen locked
+00:54:02 Claude window on screen
+00:54:02 screen locked
+00:54:12 Claude window on screen
+00:54:12 screen locked
+00:54:22 Claude window on screen
+00:54:22 screen locked
+00:54:32 Claude window on screen
+00:54:32 screen locked
+00:54:42 Claude window on screen
+00:54:42 screen locked
+00:54:52 Claude window on screen
+00:54:52 screen locked
+00:55:02 Claude window on screen
+00:55:02 screen locked
+00:55:12 Claude window on screen
+00:55:12 screen locked
+00:55:22 Claude window on screen
+00:55:22 screen locked
+00:55:33 Claude window on screen
+00:55:33 screen locked
+00:55:43 Claude window on screen
+00:55:43 screen locked
+00:55:53 Claude window on screen
+00:55:53 screen locked
+00:56:03 Claude window on screen
+00:56:03 screen locked
+00:56:13 Claude window on screen
+00:56:13 screen locked
+00:56:23 Claude window on screen
+00:56:23 screen locked
+00:56:33 Claude window on screen
+00:56:33 screen locked
+00:56:43 Claude window on screen
+00:56:43 screen locked
+00:56:53 Claude window on screen
+00:56:53 screen locked
+00:57:03 Claude window on screen
+00:57:03 screen locked
+00:57:13 Claude window on screen
+00:57:13 screen locked
+00:57:23 Claude window on screen
+00:57:23 screen locked
+00:57:33 Claude window on screen
+00:57:33 screen locked
+00:57:43 Claude window on screen
+00:57:43 screen locked
+00:57:53 Claude window on screen
+00:57:53 screen locked
+00:58:04 Claude window on screen
+00:58:04 screen locked
+00:58:14 Claude window on screen
+00:58:14 screen locked
+00:58:24 Claude window on screen
+00:58:24 screen locked
+00:58:34 Claude window on screen
+00:58:34 screen locked
+00:58:44 Claude window on screen
+00:58:44 screen locked
+00:58:54 Claude window on screen
+00:58:54 screen locked
+00:59:04 Claude window on screen
+00:59:04 screen locked
+00:59:14 Claude window on screen
+00:59:14 screen locked
+00:59:24 Claude window on screen
+00:59:24 screen locked
+00:59:34 Claude window on screen
+00:59:34 screen locked
+00:59:44 Claude window on screen
+00:59:44 screen locked
+00:59:54 Claude window on screen
+00:59:54 screen locked
+01:00:04 Claude window on screen
+01:00:04 screen locked
+01:00:14 Claude window on screen
+01:00:14 screen locked
+01:00:24 Claude window on screen
+01:00:24 screen locked
+01:00:34 Claude window on screen
+01:00:34 screen locked
+01:00:44 Claude window on screen
+01:00:44 screen locked
+01:00:55 Claude window on screen
+01:00:55 screen locked
+01:01:05 Claude window on screen
+01:01:05 screen locked
+01:01:15 Claude window on screen
+01:01:15 screen locked
+01:01:25 Claude window on screen
+01:01:25 screen locked
+01:01:35 Claude window on screen
+01:01:35 screen locked
+01:01:45 Claude window on screen
+01:01:45 screen locked
+01:01:55 Claude window on screen
+01:01:55 screen locked
+01:02:05 Claude window on screen
+01:02:05 screen locked
+01:02:15 Claude window on screen
+01:02:15 screen locked
+01:02:25 Claude window on screen
+01:02:25 screen locked
+01:02:35 Claude window on screen
+01:02:35 screen locked
+01:02:45 Claude window on screen
+01:02:45 screen locked
+01:02:55 Claude window on screen
+01:02:55 screen locked
+01:03:05 Claude window on screen
+01:03:05 screen locked
+01:03:16 Claude window on screen
+01:03:16 screen locked
+01:03:26 Claude window on screen
+01:03:26 screen locked
+01:03:36 Claude window on screen
+01:03:36 screen locked
+01:03:46 Claude window on screen
+01:03:46 screen locked
+01:03:56 Claude window on screen
+01:03:56 screen locked
+01:04:06 Claude window on screen
+01:04:06 screen locked
+01:04:16 Claude window on screen
+01:04:16 screen locked
+01:04:26 Claude window on screen
+01:04:26 screen locked
+01:04:37 Claude window on screen
+01:04:37 screen locked
+01:04:47 Claude window on screen
+01:04:47 screen locked
+01:04:57 Claude window on screen
+01:04:57 screen locked
+01:05:07 Claude window on screen
+01:05:07 screen locked
+01:05:17 Claude window on screen
+01:05:17 screen locked
+01:05:27 Claude window on screen
+01:05:27 screen locked
+01:05:37 Claude window on screen
+01:05:37 screen locked
+01:05:47 Claude window on screen
+01:05:47 screen locked
+01:05:58 Claude window on screen
+01:05:58 screen locked
+01:06:08 Claude window on screen
+01:06:08 screen locked
+01:06:18 Claude window on screen
+01:06:18 screen locked
+01:06:28 Claude window on screen
+01:06:28 screen locked
+01:06:38 Claude window on screen
+01:06:38 screen locked
+01:06:48 Claude window on screen
+01:06:48 screen locked
+01:06:58 Claude window on screen
+01:06:58 screen locked
+01:07:08 Claude window on screen
+01:07:08 screen locked
+01:07:18 Claude window on screen
+01:07:18 screen locked
+01:07:28 Claude window on screen
+01:07:28 screen locked
+01:07:38 Claude window on screen
+01:07:38 screen locked
+01:07:48 Claude window on screen
+01:07:48 screen locked

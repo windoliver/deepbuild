@@ -1,0 +1,473 @@
+{
+  "format": 1,
+  "id": "figure-with-controls",
+  "profile": "film",
+  "title": "A box that opens",
+  "description": "A four-part box on a floor: a Lift slider raises the body, the parts come apart in order and back, and a View stage cuts from the wide shot to a close one.",
+  "size": [
+    1280,
+    720
+  ],
+  "camera": "cam",
+  "look": {
+    "asset": "clean@1",
+    "theme": "light"
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "transport": {
+    "span": "10s",
+    "frame_rate": [
+      30,
+      1
+    ],
+    "sample_rate": 48000
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1",
+      "input": "^1",
+      "media": "^1"
+    }
+  },
+  "assets": {
+    "clean": {
+      "sha256": "0871a696920e76b6aed4753972137c9805e4f503844d154c883457a928954002",
+      "license": {
+        "id": "Apache-2.0",
+        "terms": "Apache License 2.0.",
+        "shareable": true,
+        "credit": "A look bundled with DeepBuild."
+      }
+    },
+    "chime": {
+      "sha256": "826b9a81a3d4e94d73368ac19a2561c0be3dec2861d049a6b6f223ad26c08002",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Made for the #239 fixture films."
+      }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a00",
+      "params": {
+        "projection": "perspective",
+        "target": [
+          0,
+          0.3,
+          0
+        ],
+        "orbit": {
+          "azimuth": 30,
+          "elevation": 20,
+          "distance": 3
+        },
+        "fov": 40
+      }
+    },
+    "floor": {
+      "id": "floor",
+      "kind": "mark.box@1",
+      "name": "Floor",
+      "order": "a01",
+      "params": {
+        "size": [
+          3,
+          0.02,
+          2
+        ],
+        "paint": {
+          "fill": {
+            "role": "raised"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          -0.01,
+          0
+        ]
+      }
+    },
+    "plate": {
+      "id": "plate",
+      "kind": "mark.box@1",
+      "name": "Plate",
+      "order": "a02",
+      "parent": "base",
+      "params": {
+        "size": [
+          0.6,
+          0.05,
+          0.4
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0.025,
+          0
+        ]
+      }
+    },
+    "shell": {
+      "id": "shell",
+      "kind": "mark.box@1",
+      "name": "Shell",
+      "order": "a03",
+      "parent": "body",
+      "params": {
+        "size": [
+          0.4,
+          0.2,
+          0.3
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0.15,
+          0
+        ]
+      }
+    },
+    "cover": {
+      "id": "cover",
+      "kind": "mark.box@1",
+      "name": "Cover",
+      "order": "a04",
+      "parent": "lid",
+      "params": {
+        "size": [
+          0.42,
+          0.04,
+          0.32
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0.27,
+          0
+        ]
+      }
+    },
+    "cap": {
+      "id": "cap",
+      "kind": "mark.box@1",
+      "name": "Cap",
+      "order": "a05",
+      "parent": "knob",
+      "params": {
+        "size": [
+          0.06,
+          0.04,
+          0.06
+        ],
+        "paint": {
+          "fill": {
+            "role": "session_readout"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0.31,
+          0
+        ]
+      }
+    }
+  },
+  "assemblies": {
+    "base": {
+      "parent": null,
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "apart": [
+        0,
+        0,
+        0
+      ],
+      "order": 0,
+      "value": 0
+    },
+    "body": {
+      "parent": "base",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "apart": [
+        0,
+        0.3,
+        0
+      ],
+      "order": 1,
+      "value": 0,
+      "motion": {
+        "kind": "slide",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "range": [
+          0,
+          0.2
+        ]
+      }
+    },
+    "lid": {
+      "parent": "body",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "apart": [
+        0,
+        0.3,
+        0
+      ],
+      "order": 2,
+      "value": 0
+    },
+    "knob": {
+      "parent": "lid",
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "apart": [
+        0.25,
+        0,
+        0
+      ],
+      "order": 3,
+      "value": 0
+    }
+  },
+  "controls": {
+    "lift": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Lift",
+      "role": "slider",
+      "range": [
+        0,
+        0.2
+      ],
+      "default": 0,
+      "increment": 0.005
+    },
+    "view": {
+      "kind": "stages",
+      "class": "document",
+      "label": "View",
+      "role": "group",
+      "default": "wide",
+      "stages": {
+        "wide": {
+          "label": "Wide",
+          "shot": "wide"
+        },
+        "close": {
+          "label": "Close",
+          "shot": "close"
+        }
+      }
+    }
+  },
+  "shots": {
+    "wide": {
+      "start": "0s",
+      "end": "6s",
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0,
+        0.55,
+        0
+      ],
+      "orbit": {
+        "azimuth": 30,
+        "elevation": 18,
+        "distance": 4.2
+      }
+    },
+    "close": {
+      "start": "6s",
+      "end": "10s",
+      "camera": "cam",
+      "move": "hold",
+      "target": [
+        0,
+        0.25,
+        0
+      ],
+      "orbit": {
+        "azimuth": -35,
+        "elevation": 28,
+        "distance": 2.4
+      }
+    }
+  },
+  "drivers": {
+    "raise": {
+      "target": "assemblies/body/value",
+      "expr": "s",
+      "vars": {
+        "s": "controls/lift/value"
+      }
+    }
+  },
+  "channels": {
+    "take": {
+      "target": "assemblies/apart",
+      "type": "f32",
+      "mode": "follow",
+      "follow": {
+        "source": {
+          "keys": {
+            "k0": {
+              "t": "0s",
+              "value": 0,
+              "interp": "hold"
+            },
+            "k1": {
+              "t": "3s",
+              "value": 1,
+              "interp": "hold"
+            },
+            "k2": {
+              "t": "5s",
+              "value": 0,
+              "interp": "hold"
+            }
+          }
+        },
+        "model": {
+          "transition": {
+            "span": "0.5s",
+            "interp": "linear"
+          }
+        },
+        "stagger": {
+          "targets": [
+            "body",
+            "lid",
+            "knob"
+          ],
+          "lag": "0.25s",
+          "order": "index"
+        }
+      }
+    }
+  },
+  "tour": {
+    "keys": {
+      "lift": [
+        [
+          0.5,
+          0,
+          "linear"
+        ],
+        [
+          2.5,
+          0.2,
+          "hold"
+        ],
+        [
+          7,
+          0.2,
+          "linear"
+        ],
+        [
+          9,
+          0,
+          "hold"
+        ]
+      ],
+      "view": [
+        [
+          6,
+          "close",
+          "hold"
+        ]
+      ]
+    },
+    "idle_after": 0,
+    "loop": false,
+    "pointer": {
+      "show": false
+    }
+  },
+  "card": {
+    "fig": "Fig. 1",
+    "title": "A box that opens",
+    "hint": "Lift raises the body; View moves the camera"
+  },
+  "markers": {
+    "lift": {
+      "kind": "cue",
+      "name": "Lift",
+      "t": "0.5s",
+      "span": "2s"
+    },
+    "apart": {
+      "kind": "cue",
+      "name": "Apart and back",
+      "t": "3s",
+      "span": "2.75s"
+    }
+  },
+  "strips": {
+    "sound": {
+      "track": 1,
+      "src": "826b9a81a3d4e94d73368ac19a2561c0be3dec2861d049a6b6f223ad26c08002",
+      "start": 0,
+      "in": 0,
+      "out": "4s",
+      "rate": 1,
+      "loop": true
+    }
+  }
+}

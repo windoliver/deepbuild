@@ -1,0 +1,191 @@
+#4289 acceptance tests at the base commit ebd6c3edf7369aa18b9ef4215ec4387420135ec3 (origin/main), before any implementation.
+Run on 2026-12-02, Node 24.22.2, macOS 27.2 on a Mac17,10 (a reference Mac), its 1-minute load 58 at the start and 18 at
+the end from other sessions' work, with `npm ci` and `npm run build --workspaces` done first. The checkout is shown as
+<checkout>, every home folder as ~. `scripts/lease` found no deep on PATH and no built CLI, so the run ran under the
+throttle's grant with no lease, as it says.
+
+The suite was run once on the base:
+  NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run tests/acceptance/4289 --testTimeout=600000 --no-file-parallelism
+
+Result: 9 of 10 tests fail, each for the expected reason:
+- AC1, AC2 (macOS), AC4 (first test), AC5 and AC6: each run ends overran, but its evidence holds only
+  `stdout <sha>` and `stderr <sha>`: no `reading <sha>` and no reading on the run.
+- AC3's first test: the base stops all four processes by the deadline plus 1.5 s, and keeps no `no_reading` entry.
+- AC1's planted twin is BLOCKED: the real host keeps no reading either, so the twin proves nothing yet.
+- AC3's planted twin fails its judge: the base has no `waits-for-reader` plant, so its stop is on time and the judge finds
+  no process left alive.
+- AC2's Linux half is BLOCKED: this machine is darwin.
+- AC4's second test (a run that passes before its deadline reads nothing, and its evidence equals the merge base's) passes
+  on the base, by design.
+
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run tests/acceptance/4289 --testTimeout=600000 --no-file-parallelism` runs with no lease.
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4289/ac4-unchanged.test.ts (2 tests | 1 failed) 28141ms
+   ❯ AC4 #4289.b1d5e633 a reading changes no run's outcome and no verdict (2)
+     × AC4 #4289.b1d5e633 a run with a reading and one with no_reading end alike, and three of either FAIL naming the deadline while an overrun and a pass are INCONCLUSIVE 1ms
+ ❯ tests/acceptance/4289/ac3-stub.test.ts (2 tests | 2 failed) 14134ms
+   ❯ AC3 #4289.5dac4e8c a stack reader that never returns doesn't hold the stop past the 1500 ms bound (2)
+     × AC3 #4289.5dac4e8c every process of a four-process run is gone by the deadline plus 1500 ms, and its reading is no_reading naming the bound 7545ms
+     × AC3 #4289.5dac4e8c a planted host that waits for its reader fails the same judge, naming the process left alive 6509ms
+ ❯ tests/acceptance/4289/ac1-timer.test.ts (2 tests | 2 failed) 24293ms
+   ❯ AC1 #4289.0c3aced1 a test that awaits a timer forever is read at its 5 s deadline before its stop (2)
+     × AC1 #4289.0c3aced1 ends overran no later than the deadline plus 1.5 s, and its evidence holds a reading naming loop.test.ts in a frame or a live timer 9356ms
+     × AC1 #4289.0c3aced1 a planted host that stops the run before it reads keeps no reading, and the judge that passes the real host fails it naming the run 11902ms
+ ❯ tests/acceptance/4289/ac2-spin.test.ts (2 tests | 2 failed) 9424ms
+   ❯ AC2 #4289.9a9fc9b2 a Rust test spinning in an empty loop is read at its deadline (2)
+     × AC2 #4289.9a9fc9b2 on macOS the reading's stack names the test's function spins, and the run ends overran 9336ms
+     × AC2 #4289.9a9fc9b2 on a Linux host with none of eu-stack, gdb the reading is no_reading naming each, and the run still ends overran 0ms
+ ❯ tests/acceptance/4289/ac6-budgets.test.ts (1 test | 1 failed) 6713ms
+   ❯ AC6 #4289.4e5f85fb budgets on the reference Mac: one reading, and the deadline-to-stop time (1)
+     × AC6 #4289.4e5f85fb reading a run of 4 processes takes at most 1500 ms, and the deadline-to-stop time grows by at most 1000 ms over the merge base's 500 ms; one reading, INCONCLUSIVE off the reference Mac or under load 6643ms
+ ❯ tests/acceptance/4289/ac5-sendback.test.ts (1 test | 1 failed) 10118ms
+   ❯ AC5 #4289.012f5745 the send-back for an overrun says where the run stood (1)
+     × AC5 #4289.012f5745 the send-back of criterion 1's claim quotes loop.test.ts's frame or the live timer, names the reading by its hash, and writes every home folder as ~ 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4289/ac1-timer.test.ts > AC1 #4289.0c3aced1 a test that awaits a timer forever is read at its 5 s deadline before its stop > AC1 #4289.0c3aced1 ends overran no later than the deadline plus 1.5 s, and its evidence holds a reading naming loop.test.ts in a frame or a live timer
+AssertionError: the run keeps a reading by its hash: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "run:01M8V6G68ZYY9VA4E25Z766K9N kept no reading: its evidence is [\"stdout 188161858d26711a0324feeadbaab480cf128fdab61dc5f0048dae8b38cbcbf8\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]",
++ ]
+
+ ❯ tests/acceptance/4289/ac1-timer.test.ts:17:71
+     15|     expect(r.exit?.cause).toBe('deadline');
+     16|     expect(marks.waited! - marks.started!.at, 'from the start to the e…
+     17|     expect(readingProblems(r), 'the run keeps a reading by its hash').…
+       |                                                                       ^
+     18|     expect(namesFileOrTimer(readingText(r)), `the reading names ${LOOP…
+     19|   }, 180_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/4289/ac1-timer.test.ts > AC1 #4289.0c3aced1 a test that awaits a timer forever is read at its 5 s deadline before its stop > AC1 #4289.0c3aced1 a planted host that stops the run before it reads keeps no reading, and the judge that passes the real host fails it naming the run
+Error: BLOCKED: the real host keeps no reading either, so the planted twin proves nothing: run:01M8V6GFF59G11474G9T5YKX19 kept no reading: its evidence is ["stdout d927464cbd45bae0f23822838e78cb9d5608558fca705ffb8ca54e3ca740afdb","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]
+ ❯ tests/acceptance/4289/ac1-timer.test.ts:26:45
+     24|       runCommandCheck(check(world.host, loopProject(), VITEST, planted…
+     25|     ]);
+     26|     if (readingProblems(real).length) throw Error(`BLOCKED: the real h…
+       |                                             ^
+     27|     expect(wrong.outcome).toBe('overran');
+     28|     const found = readingProblems(wrong);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/4289/ac2-spin.test.ts > AC2 #4289.9a9fc9b2 a Rust test spinning in an empty loop is read at its deadline > AC2 #4289.9a9fc9b2 on macOS the reading's stack names the test's function spins, and the run ends overran
+AssertionError: the run keeps a reading by its hash: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "run:01M8V6GW715R1JGKDGXK7395BW kept no reading: its evidence is [\"stdout 56ff0814f7752520e29da268d78d34a94636b79fd90a9dc35809a41f9fe0304a\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]",
++ ]
+
+ ❯ tests/acceptance/4289/ac2-spin.test.ts:15:71
+     13|     const r = await runCommandCheck(check(world.host, spinningProject(…
+     14|     expect(r.outcome, r.output.stderr.slice(0, 1200)).toBe('overran');
+     15|     expect(readingProblems(r), 'the run keeps a reading by its hash').…
+       |                                                                       ^
+     16|     expect(readingText(r), 'the stack names the test\'s function').toM…
+     17|   }, 900_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/4289/ac2-spin.test.ts > AC2 #4289.9a9fc9b2 a Rust test spinning in an empty loop is read at its deadline > AC2 #4289.9a9fc9b2 on a Linux host with none of eu-stack, gdb the reading is no_reading naming each, and the run still ends overran
+Error: BLOCKED: this half needs a Linux host with none of eu-stack, gdb; this machine is darwin
+ ❯ tests/acceptance/4289/ac2-spin.test.ts:20:45
+     18|
+     19|   it(`${ID} on a Linux host with none of ${LINUX_READERS.join(', ')} t…
+     20|     if (process.platform !== 'linux') throw Error(`BLOCKED: this half …
+       |                                             ^
+     21|     const present = LINUX_READERS.filter((reader) => onPath(reader) !=…
+     22|     if (present.length) throw Error(`BLOCKED: this Linux host has ${pr…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/4289/ac3-stub.test.ts > AC3 #4289.5dac4e8c a stack reader that never returns doesn't hold the stop past the 1500 ms bound > AC3 #4289.5dac4e8c every process of a four-process run is gone by the deadline plus 1500 ms, and its reading is no_reading naming the bound
+AssertionError: a no_reading among ["stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]: expected undefined to be defined
+ ❯ tests/acceptance/4289/ac3-stub.test.ts:24:71
+     22|     expect(r.outcome).toBe('overran');
+     23|     const entry = noReadingEntry(r);
+     24|     expect(entry, `a no_reading among ${JSON.stringify(r.evidence)}`).…
+       |                                                                       ^
+     25|     expect(entry).toMatch(/1\.5 ?s|1500 ?ms/);
+     26|   }, 180_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/4289/ac3-stub.test.ts > AC3 #4289.5dac4e8c a stack reader that never returns doesn't hold the stop past the 1500 ms bound > AC3 #4289.5dac4e8c a planted host that waits for its reader fails the same judge, naming the process left alive
+AssertionError: the judge must fail the planted host: expected 0 to be greater than 0
+ ❯ tests/acceptance/4289/ac3-stub.test.ts:37:68
+     35|       const found = stopProblems(marks, DEADLINE_MS, pids, left);
+     36|       stopByPid([...stub.pids(), ...left]);
+     37|       expect(found.length, 'the judge must fail the planted host').toB…
+       |                                                                    ^
+     38|       expect(found[0]).toMatch(new RegExp(`process (${pids.join('|')})…
+     39|       return running;
+ ❯ withStubReader tests/acceptance/4289/helpers.ts:122:16
+ ❯ tests/acceptance/4289/ac3-stub.test.ts:31:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/4289/ac4-unchanged.test.ts > AC4 #4289.b1d5e633 a reading changes no run's outcome and no verdict > AC4 #4289.b1d5e633 a run with a reading and one with no_reading end alike, and three of either FAIL naming the deadline while an overrun and a pass are INCONCLUSIVE
+AssertionError: a reading among ["stdout ef5049a1b37dc6a696b35874bd468461e21e199ffb1ed556d7cded00acb23402","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]: expected undefined to be defined
+ ❯ tests/acceptance/4289/ac4-unchanged.test.ts:24:84
+     22| describe(`${ID} a reading changes no run's outcome and no verdict`, ()…
+     23|   it(`${ID} a run with a reading and one with no_reading end alike, an…
+     24|     expect(readingEntry(read), `a reading among ${JSON.stringify(read.…
+       |                                                                                    ^
+     25|     expect(noReadingEntry(unread), `a no_reading among ${JSON.stringif…
+     26|     expect([read.outcome, read.exit?.cause, read.testsRun]).toEqual(['…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/4289/ac5-sendback.test.ts > AC5 #4289.012f5745 the send-back for an overrun says where the run stood > AC5 #4289.012f5745 the send-back of criterion 1's claim quotes loop.test.ts's frame or the live timer, names the reading by its hash, and writes every home folder as ~
+AssertionError: a reading among ["stdout f58ddf845185629e0686009fd19dec8c2a1c1317be7f0f723610d7f5d49f50ac","stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]: expected undefined to be defined
+ ❯ tests/acceptance/4289/ac5-sendback.test.ts:19:69
+     17|     expect(run.outcome).toBe('overran');
+     18|     const hash = readingHash(run);
+     19|     expect(hash, `a reading among ${JSON.stringify(run.evidence)}`).to…
+       |                                                                     ^
+     20|     const v = claimVerdict(claimOf('loop-suite', copiesOf(run, 3)));
+     21|     expect(v.outcome).toBe('FAIL');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/4289/ac6-budgets.test.ts > AC6 #4289.4e5f85fb budgets on the reference Mac: one reading, and the deadline-to-stop time > AC6 #4289.4e5f85fb reading a run of 4 processes takes at most 1500 ms, and the deadline-to-stop time grows by at most 1000 ms over the merge base's 500 ms; one reading, INCONCLUSIVE off the reference Mac or under load
+AssertionError: the run keeps a reading by its hash: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "run:01M8V6H4SZ52RXZSDM48GFDPHK kept no reading: its evidence is [\"stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"]",
++ ]
+
+ ❯ tests/acceptance/4289/ac6-budgets.test.ts:19:71
+     17|     const end = oneMinuteLoad();
+     18|     expect(r.outcome).toBe('overran');
+     19|     expect(readingProblems(r), 'the run keeps a reading by its hash').…
+       |                                                                       ^
+     20|     const took = readingOf(r)!.ms;
+     21|     const toStop = deadlineToStop(marks, DEADLINE_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  9 failed | 1 passed (10)
+   Start at  02:57:55
+   Duration  94.12s (tests 99%)
+

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/look.rs": [
+    {
+      "find": [
+        "            (self.held, self.fresh) = (true, true);"
+      ],
+      "wrong": [
+        "            (self.held, self.fresh) = (true, false);"
+      ]
+    }
+  ]
+}

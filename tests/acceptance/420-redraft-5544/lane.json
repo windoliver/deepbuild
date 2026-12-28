@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: watertight.test.ts builds deep-show with cargo in the full feature set before its tests, as its parent suite tests/acceptance/420/ does from the alone list" }

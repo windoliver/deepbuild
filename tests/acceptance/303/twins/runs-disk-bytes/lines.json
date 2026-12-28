@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    if (r.approved !== null && !r.host && this.options.settings.plant !== 'runs-disk-bytes') {"
+      ],
+      "wrong": [
+        "    if (r.approved !== null && !r.host && r.approved.length < 0) {"
+      ]
+    }
+  ]
+}

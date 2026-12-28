@@ -1,0 +1,37 @@
+#4438's acceptance tests at the base, e6669b4ff (Merge pull request #5012): NOT RUN. No test grant came in either wait,
+so no test ran and nothing here passed or failed. This is not a base failure record yet; the next run with a grant
+replaces it.
+
+Node 24.22.0, after `npm ci --ignore-scripts`; cargo 1.99.1 first on PATH; JAVA=<tmp>/tla/jdk-21.0.13.1+2-jre/Contents/Home/bin/java,
+TLA2TOOLS=<tmp>/tla/tla2tools.jar; CARGO_TARGET_DIR this worktree's own target/.
+
+Run 1, the whole folder:
+
+  node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4438 \
+    --no-file-parallelism --testTimeout=1800000 --reporter=verbose
+
+  INCONCLUSIVE no grant: no test grant came within 10 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Run 2, model.test.ts alone (TLC only, no cargo build):
+
+  node scripts/throttle.mjs test --wait 8 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4438 \
+    model.test.ts --testTimeout=1800000 --reporter=verbose
+
+  INCONCLUSIVE no grant: no test grant came within 8 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+The job's 30 minutes ended there. `tsc -p tests/acceptance/4438/tsconfig.json` reports no error in this folder.
+
+Expected at the base when it runs, read from the code, not observed:
+- model.test.ts, AC1 #4438.cd256183, both tests fail: formal/tla-ux/AnswerAndUndoFlow.tla doesn't exist (or BLOCKED if
+  JAVA or TLA2TOOLS is unset).
+- compact.test.ts, AC2 #4438.d27b66d3: the card isn't armed 600 ms after it shows on the 800x600 window
+  (question.rs CARD_SIZE [480, 560], arming.rs Slot::arms), and there is no card-header or card-body. The twin fails
+  because the clean run fails.
+- focus.test.ts, AC3 #4438.d6f46468: unknown; the base may pass it (card.rs LET_GO). The twin fails until the
+  card-reclaims-focus plant exists and the clean run passes.
+- undo.test.ts, AC4 #4438.09c3ef44: the window stays on ask 1's receipt (ADR 0057's 10 s), and the replica's hub copy
+  answers ask.undo with {} and records nothing, so ask 1 stays answered. The twin fails because the clean run fails.

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "            Call::Patch(_) => planted(Planted::TwoCallsOnOneDocument),"
+      ],
+      "wrong": [
+        "            Call::Patch(_) => true,"
+      ]
+    }
+  ]
+}

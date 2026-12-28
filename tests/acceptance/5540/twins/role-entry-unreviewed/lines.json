@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']], ['live.play', ['app', 'cli']], ['live.replay', ['app', 'cli']], ['live.run', ['app', 'cli']], ['live.release', ['app', 'cli']],"
+      ],
+      "wrong": [
+        "  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']], ['live.play', ['app', 'cli']], ['live.replay', ['app', 'cli']], ['live.run', ['app', 'cli']], ['live.release', ['app', 'cli']],",
+        "  ['live.unreviewed', ['app', 'cli']],"
+      ]
+    }
+  ]
+}

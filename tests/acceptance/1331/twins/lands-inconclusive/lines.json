@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing.ts": [
+    {
+      "find": [
+        "    return j.outcome === 'PASS' || onlyWindow(j) || (calls !== undefined && onlyCalls(j) && (!j.reaches || this.o.plant === 'lands-unreversible'));"
+      ],
+      "wrong": [
+        "    return j.outcome === 'PASS' || j.outcome === 'INCONCLUSIVE' || onlyWindow(j) || (calls !== undefined && onlyCalls(j) && (!j.reaches || this.o.plant === 'lands-unreversible'));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "issue": 1051,
+  "criterion": "#1051.5d64e78e",
+  "verdict": "looks_right",
+  "who": "The #5068 session's agent (model Opus 5.5), on the owner's delegation (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-21T12:23:28Z",
+  "screenshots": {
+    "flat-low.png": "b3115c9885f6548ea715c013125e28b223dc8ec3a4bf941964a65a6145c37147",
+    "flat-high.png": "e0e698aaec281d3efdb1f8b166dead2470b878179b199bffa8bf4c504615d661",
+    "round-low.png": "db3ab23d6e09aff21bbb3443959b5cbceb485c9195124e332e1e499a52eff3fd",
+    "round-high.png": "7566863587242555fa7d3ae48472b4a5f9c064fd0a1361408ae857e69c25727f",
+    "dashes.apng": "c85f803ad9dfb55a716c7d5e8ac51e3faee155d1845628a52e9da6f7f4ef1780"
+  },
+  "note": "Drawn on the reference Mac (Mac18,1) by run mac5068m at PR 6204's head 1a433a9dfa (main 3c7d3b1d73 plus a check-only change); the same bytes the Mac drew at main 5c570d7f7 and 411c9d0fd on 2026-12-11 (mac5301t), when the call on them was posted on #5068. flat-low.png and flat-high.png: the flat ribbon arcs from the blue block's corner to the tan block's top, grey with dark dashes, visibly wider at the high value, and the blue block has moved toward the camera with the ribbon's start still on it. round-low.png and round-high.png: the round tube on the same course, shaded across its width, thicker at the high value. Nothing is clipped, detached or mis-joined at either anchor. dashes.apng: the same bytes as on 2026-12-11, whose frames were judged then to march evenly along the whole length. The earlier record (2026-12-04) named other bytes; this call replaces it.",
+  "maker": {"agent":{"model":"Opus 5.5","session":null}}
+}

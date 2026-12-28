@@ -1,0 +1,8 @@
+# 0075: the committed typeset module is checked in the unit lane's alone block, not in lint
+
+Decisions in `scripts/typeset-wasm.mjs`, from #4458. `tests/acceptance/4458/` proves them.
+
+- **The build runs from a staged copy and maps its paths.** Cargo hashes a path crate's absolute folder into its crate hash unless the folder is under the workspace root, and the vendored crates sit outside `crates/deep-typeset`, so two checkouts gave different bytes even with every path remapped (#4458). The build copies the crate, `vendor/`, the font, the toolchain pin and `.cargo/config.toml` into `<target>/typeset-stage` with `vendor/` inside the crate's folder, and maps the stage, Cargo's home and the target folder with `--remap-path-prefix` through `CARGO_ENCODED_RUSTFLAGS`, so the bytes depend on the commit alone.
+- **`node scripts/typeset-wasm.mjs --check` is the check.** It builds, leaves the committed module alone and exits 1 with both sha256 when they differ. It costs a wasm build of about 6 minutes.
+- **The alone block of the unit lane carries it, in `tests/acceptance/4458/`.** That folder shares `typeset.wasm` with #4370's and #220's, which already run alone for that file, and the unit lane already builds that wasm for #4370. The lint lane would add 6 minutes to every lint run for a module only a change to `crates/deep-typeset`, `vendor/` or the lockfile can make stale, and it would give a lint step a cold cargo build with its own target. A stale module is caught by the unit lane and the release preflight, not by each lint.
+- **Not taken here.** The plug-in's digest is not recomputed by the check; #2629's stamped suite already fails a plug-in whose stamped digest isn't its files', so a module committed without its digest fails there.

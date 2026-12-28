@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each file builds deep-show or starts a real hub that installs asset-tools and a stand-in runner plug-in on 127.0.0.1, and the planted twin rebuilds deep-show with another feature set", "timed": [], "slow": ["ac2-plugin-off.test.ts", "ac2-plugin-on.test.ts"] }

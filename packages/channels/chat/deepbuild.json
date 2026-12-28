@@ -1,0 +1,11 @@
+{
+  "id": "deepbuild/channel-chat",
+  "version": "1.0.0",
+  "digest": "d1:b308fd88d7c2fd534198de398d77fa2628fed0967bc8d0d34df902ff42dd9a72",
+  "requires": {
+    "preview": [
+      "deep.registerChannel",
+      "deep.channel.fetch"
+    ]
+  }
+}

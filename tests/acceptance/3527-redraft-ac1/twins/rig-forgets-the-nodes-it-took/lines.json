@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "        for c in listed(n.get(\"children\"), &mut reached)? {",
+        "            stack.push((c, Some(name(i))));"
+      ],
+      "wrong": [
+        "        for c in listed(n.get(\"children\"), &mut BTreeSet::new())? {",
+        "            stack.push((c, Some(name(i))));"
+      ]
+    }
+  ]
+}

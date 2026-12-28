@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show --features full with cargo into this checkout's target/, scenes.test.ts and budget.test.ts also run the merge base's deep-show from DEEP_3226_BASE_SHOW, and budget.test.ts reads the audit's time of 1,000 parts on the reference Mac", "timed": ["budget.test.ts"], "slow": ["scenes.test.ts"] }

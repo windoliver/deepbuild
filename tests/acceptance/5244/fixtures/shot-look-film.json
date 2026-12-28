@@ -1,0 +1,69 @@
+{
+ "format": 1,
+ "id": "shot-look-film-5244",
+ "profile": "figure",
+ "title": "A sheet whose shot names its own look",
+ "description": "The #5244 shot-look fixture: the aged sheet's document under a 2D film's one shot, which pans for 2 s and names the parchment look as its own.",
+ "size": [
+  480,
+  270
+ ],
+ "seed": 5244,
+ "camera": "cam",
+ "transport": {
+  "span": "2s",
+  "frame_rate": [
+   4,
+   1
+  ]
+ },
+ "requires": {
+  "modules": {
+   "effects": "^1"
+  }
+ },
+ "budget": {
+  "class": "figure"
+ },
+ "layers": {
+  "main": {
+   "writer": "agent-a",
+   "title": "Main",
+   "order": "a1"
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "kind": "camera@1",
+   "layer": "main",
+   "name": "cam",
+   "order": "a0",
+   "params": {
+    "projection": "orthographic",
+    "target": [
+     240,
+     135,
+     0
+    ],
+    "view_width": 480
+   }
+  }
+ },
+ "shots": {
+  "drift": {
+   "start": "0s",
+   "end": "2s",
+   "camera": "cam",
+   "move": "pan",
+   "by": 0.2,
+   "target": [
+    240,
+    135,
+    0
+   ],
+   "view_width": 480,
+   "look": "parchment-5244"
+  }
+ }
+}

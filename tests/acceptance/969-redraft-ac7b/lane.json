@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac7-before-after.test.ts builds deep-show with cargo into CARGO_TARGET_DIR (or this checkout's target/), draws both frames through it on the machine's GPU, and writes docs/evidence/969/969-redraft-ac7b/", "slow": ["ac7-before-after.test.ts"] }

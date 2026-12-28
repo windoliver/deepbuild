@@ -11,17 +11,19 @@ use serde_json::{json, Map, Value};
 
 use super::check::{check, migrate_item};
 use super::order::key_between;
+use super::packs::{self, Packs, Resolved};
+use super::patch_schema::{self, ENVELOPE};
 use super::requires::write_required_kinds;
 use super::shape::DocShape;
-use super::{kind_text, member, Issue, AT_VECTORS, ITEM_OPTIONAL_FIELDS, ITEM_OWN_FIELDS};
-use super::{rows, transform};
+use super::{
+    kind_text, member, rows, transform, Issue, ADJUST_FIELDS, AT_VECTORS, ITEM_OPTIONAL_FIELDS,
+    ITEM_OWN_FIELDS,
+};
 use crate::canon::{revision_hash, sha256_hex};
+use crate::document::{elements_in, entries_in};
 use crate::grammar::{HandleId, Id, Path, Section};
 use crate::kinds::{lookup, registry, Lookup};
 
-/// A patch's fields (canvas primitives: Patch). `base` is carried, not checked against a
-/// revision here.
-const PATCH_KEYS: &[&str] = &["patch", "doc", "base", "reason", "ops"];
 /// A patch's optional field the core reads at admission: `coalesce_key`, a string (Admission and
 /// latch: a coalesce key keeps only the latest value).
 const COALESCE_KEY: &str = "coalesce_key";
@@ -69,6 +71,9 @@ pub struct Writing<'a> {
     pub base: Option<&'a Value>,
     /// Whether this build knows a kind: an item of a kind it doesn't is never targeted.
     pub knows: &'a dyn Fn(&str) -> bool,
+    /// The packs the build admitted (Pack): a recipe instance's kind is known through them,
+    /// its derived items are never targeted, and `break_out` copies one from its expansion.
+    pub packs: Option<&'a Packs>,
 }
 
 /// One patch applied in place, before any check: what [`rollback`] needs to take it back.
@@ -81,6 +86,8 @@ pub struct Patched {
     /// Each item it removed and where it sat then, in order, so a rollback puts it back there
     /// and leaves the bytes as they were.
     pub removed: Vec<(String, usize)>,
+    /// The document's `packs` before, when it named another pack version (#1961).
+    pub packs_before: Option<Value>,
 }
 
 impl Patched {
@@ -146,6 +153,15 @@ impl Patched {
                 _ => {}
             }
         }
+        // Each pack version it named in place of another, named back (#1961).
+        let now = member(doc, "packs").and_then(Value::as_array);
+        for (k, was) in elements_in(self.packs_before.as_ref()).enumerate() {
+            let name = was.as_str().and_then(packs::PackId::parse).map(|p| p.name);
+            if let Some(name) = name.filter(|_| now.and_then(|n| n.get(k)) != Some(was)) {
+                let path = format!("packs/{name}");
+                ops.push(json!({"op": "set", "id": name, "path": path, "value": was}));
+            }
+        }
         ops
     }
 }
@@ -205,6 +221,7 @@ pub fn apply(doc: &Value, writer: &str, patches: &[Value]) -> ApplyResult {
             you: writer.starts_with("you:"),
             base: None,
             knows: &knows,
+            packs: None,
         };
         // A refusal returns before `working` is read again, so the ops apply to it in place.
         let at = format!("patches/{i}");
@@ -286,12 +303,18 @@ pub fn apply_ops(
         .iter()
         .any(|o| member(o, "op").and_then(Value::as_str) == Some("reorder"));
     let pre = (writing.base.is_none() && reorders).then(|| doc.clone());
+    // The packs the document names, for its recipe instances: a pack kind is known through its
+    // pack, and a derived item is no patch's target (Patch: it can never target a derived item).
+    let empty = Packs::default();
+    let resolved = packs::resolve(doc, writing.packs.unwrap_or(&empty), None, &mut Vec::new());
+    let knows = |kind: &str| (writing.knows)(kind) || resolved.recipe(kind).is_some();
     let writing = &Writing {
         layer: writing.layer,
         writer: writing.writer,
         you: writing.you,
         base: writing.base.or(pre.as_ref()),
-        knows: writing.knows,
+        knows: &knows,
+        packs: writing.packs,
     };
     let ids = mint_ids(doc, ops, writing, patch_id);
     let mut done = Patched {
@@ -300,8 +323,24 @@ pub fn apply_ops(
     };
     for (j, op) in ops.iter().enumerate() {
         let op = with_ids(op, &ids);
+        if let Some(items) = member(doc, "items").and_then(Value::as_object) {
+            let target = member(&op, "id")
+                .or_else(|| member(&op, "item").and_then(|i| member(i, "id")))
+                .and_then(Value::as_str);
+            if let Some(instance) = target.and_then(|t| packs::is_derived(items, t, &resolved)) {
+                let id = target.unwrap_or_default();
+                rollback(doc, &done);
+                return Err(Box::new(Issue::error(
+                    "derived_item",
+                    id,
+                    format!("items/{id}"),
+                    json!(id),
+                    &format!("`{id}` is derived from the recipe instance `{instance}`, which writes it; patch the instance's inputs, or break it out first"),
+                )));
+            }
+        }
         let seed = format!("{}|{patch_id}|{j}", writing.writer);
-        if let Err(issue) = apply_op(doc, writing, j, &op, &seed, &mut done) {
+        if let Err(issue) = apply_op(doc, writing, &resolved, j, &op, &seed, &mut done) {
             rollback(doc, &done);
             return Err(issue);
         }
@@ -312,6 +351,9 @@ pub fn apply_ops(
 /// Takes a patch applied in place back out of `doc`, leaving it as it was, its items in their
 /// places.
 pub fn rollback(doc: &mut Value, patched: &Patched) {
+    if let Some(packs) = &patched.packs_before {
+        doc["packs"] = packs.clone();
+    }
     let Some(Value::Object(items)) = doc.get_mut("items") else {
         return;
     };
@@ -333,71 +375,6 @@ pub fn rollback(doc: &mut Value, patched: &Patched) {
             items.insert(id.clone(), item.clone());
         }
     }
-}
-
-/// The IDs a patch touches on `base`, the revision it was made on: [`touched`]'s, and for a
-/// move that keeps the item where it is in the world (the default), every ancestor of its parent
-/// before and after, whose transforms it reads (the conformance kit's fourth law of Patch).
-pub fn touched_in(patch: &Value, base: &Value, targets_only: bool) -> BTreeSet<String> {
-    let mut out = touched(patch, targets_only);
-    if targets_only {
-        return out;
-    }
-    let items = member(base, "items");
-    let parent_of = |id: &str| {
-        items
-            .and_then(|i| member(i, id))
-            .and_then(|i| member(i, "parent"))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
-        let world = member(op, "keep").and_then(Value::as_str) != Some("local");
-        if member(op, "op").and_then(Value::as_str) != Some("move") || !world {
-            continue;
-        }
-        let id = member(op, "id").and_then(Value::as_str).unwrap_or_default();
-        let new = member(op, "parent")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        for start in [parent_of(id), new] {
-            let mut at = start;
-            let mut seen = BTreeSet::new();
-            while let Some(here) = at.filter(|h| seen.insert(h.clone())) {
-                at = parent_of(&here);
-                out.insert(here);
-            }
-        }
-    }
-    out
-}
-
-/// The IDs a patch touches (Patch): those its ops target, plus the parent a create or move
-/// names and the neighbor a reorder names; `targets_only` leaves out the parents and neighbors.
-pub fn touched(patch: &Value, targets_only: bool) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    let ops = member(patch, "ops").and_then(Value::as_array);
-    for op in ops.into_iter().flatten() {
-        let item = member(op, "item");
-        let mut take = |v: Option<&Value>| {
-            if let Some(id) = v.and_then(Value::as_str) {
-                out.insert(id.to_string());
-            }
-        };
-        take(member(op, "id"));
-        take(item.and_then(|i| member(i, "id")));
-        if !targets_only {
-            take(item.and_then(|i| member(i, "parent")));
-            if member(op, "op").and_then(Value::as_str) == Some("move") {
-                take(member(op, "parent"));
-            }
-            take(member(op, "after"));
-            take(member(op, "before"));
-        }
-    }
-    out.retain(|id| !id.starts_with('~'));
-    out
 }
 
 /// A real ID for each temporary one a create names (`~n`), from the writer's layer, the writer,
@@ -482,27 +459,44 @@ fn patch_ops<'a>(at: &str, patch: &'a Value, doc_id: &str) -> Result<&'a Vec<Val
         ))
     };
     let Some(envelope) = patch.as_object() else {
-        return Err(Box::new(Issue::envelope(
-            "out_of_range",
-            at.to_string(),
-            patch.clone(),
-            "a patch is an object",
-        )));
+        // A bare op list is the usual slip: the fix names the envelope the ops go in (#1972).
+        let fields: Vec<String> = ENVELOPE
+            .iter()
+            .filter(|f| !f.optional)
+            .map(|f| format!("\"{}\": <{}>", f.name, f.takes))
+            .collect();
+        let optional: Vec<&str> = ENVELOPE
+            .iter()
+            .filter(|f| f.optional)
+            .map(|f| f.name)
+            .collect();
+        return Err(Box::new(Issue {
+            fix: format!(
+                "Send the ops inside a patch's envelope, {{{}}}, adding {} as needed.",
+                fields.join(", "),
+                optional.join(" or ")
+            ),
+            ..Issue::envelope(
+                "out_of_range",
+                at.to_string(),
+                patch.clone(),
+                "a patch is an object, not a bare list of ops",
+            )
+        }));
     };
-    let known = |k: &String| PATCH_KEYS.contains(&k.as_str()) || k == COALESCE_KEY || k == DRY_RUN;
-    if let Some(key) = envelope.keys().find(|k| !known(k)) {
-        return Err(refuse(
-            "unknown_field",
-            key,
-            "not a field of a patch (patch, doc, base, reason, ops, coalesce_key, dry_run)",
-        ));
+    if let Some(key) = envelope
+        .keys()
+        .find(|k| !ENVELOPE.iter().any(|f| f.name == k.as_str()))
+    {
+        let what = format!("not a field of a patch ({})", patch_schema::names(ENVELOPE));
+        return Err(refuse("unknown_field", key, &what));
     }
     if envelope.get(DRY_RUN).is_some_and(|d| !d.is_boolean()) {
         return Err(refuse("out_of_range", DRY_RUN, "not a bool"));
     }
-    for field in PATCH_KEYS {
-        if !envelope.contains_key(*field) {
-            return Err(refuse("out_of_range", field, "required, and absent"));
+    for field in ENVELOPE.iter().filter(|f| !f.optional) {
+        if !envelope.contains_key(field.name) {
+            return Err(refuse("out_of_range", field.name, "required, and absent"));
         }
     }
     match envelope["patch"].as_str().map(HandleId::parse) {
@@ -534,14 +528,10 @@ fn patch_ops<'a>(at: &str, patch: &'a Value, doc_id: &str) -> Result<&'a Vec<Val
 /// outcome depend on the layers' order, so that is refused too (the check refuses it as well,
 /// but the input is not checked before the first patch).
 pub fn writer_layer(doc: &Value, writer: &str) -> Result<String, Refused> {
-    let mut found: Vec<&String> = Vec::new();
-    if let Some(layers) = member(doc, "layers").and_then(Value::as_object) {
-        for (id, layer) in layers {
-            if member(layer, "writer").and_then(Value::as_str) == Some(writer) {
-                found.push(id);
-            }
-        }
-    }
+    let mut found: Vec<&String> = entries_in(member(doc, "layers"))
+        .filter(|(_, layer)| member(layer, "writer").and_then(Value::as_str) == Some(writer))
+        .map(|(id, _)| id)
+        .collect();
     found.sort();
     match found.as_slice() {
         [id] => Ok((*id).clone()),
@@ -560,30 +550,9 @@ pub fn writer_layer(doc: &Value, writer: &str) -> Result<String, Refused> {
     }
 }
 
-/// The fields each op has, `op` included; the optional ones are listed in [`OPTIONAL`].
-fn op_fields(name: &str) -> Option<&'static [&'static str]> {
-    match name {
-        "create" => Some(&["op", "item"]),
-        "set" => Some(&["op", "id", "path", "value"]),
-        "unset" => Some(&["op", "id", "path"]),
-        "delete" => Some(&["op", "id", "cascade"]),
-        "move" => Some(&["op", "id", "parent", "keep"]),
-        "reorder" => Some(&["op", "id", "after", "before"]),
-        "rows" => Some(&["op", "id", "append", "set", "remove"]),
-        _ => None,
-    }
-}
-
-/// The op fields that may be left out: a delete's `cascade`, a move's `keep`, a reorder's `after`
-/// and `before`, of which it names exactly one, and a rows op's `append`, `set` and `remove`,
-/// likewise one.
-const OPTIONAL: &[&str] = &[
-    "cascade", "keep", "after", "before", "append", "set", "remove",
-];
-
-/// Refuses an op whose fields are not exactly its op's: an unknown field is `unknown_field`,
-/// an absent one `out_of_range`; `cascade` must be a bool, `keep` world or local, and a reorder
-/// names one neighbor.
+/// Refuses an op whose fields are not exactly its op's in the patch schema: an unknown field is
+/// `unknown_field`, an absent one `out_of_range`; `cascade` must be a bool, `keep` world or
+/// local, a reorder names one neighbor and a rows op one of append, set and remove.
 fn check_op_fields(j: usize, op: &Map<String, Value>, name: &str) -> Result<(), Refused> {
     let bad = |field: &str, what: &str| -> Refused {
         Box::new(Issue::envelope(
@@ -593,25 +562,30 @@ fn check_op_fields(j: usize, op: &Map<String, Value>, name: &str) -> Result<(), 
             what,
         ))
     };
-    let Some(fields) = op_fields(name) else {
+    let Some(schema) = patch_schema::op(name) else {
+        let ops: Vec<&str> = patch_schema::OPS.iter().map(|o| o.name).collect();
         return Err(Box::new(Issue::envelope(
             "unknown_field",
             format!("ops/{j}/op"),
             json!(name),
-            "not an op of this slice (create, set, unset, delete, move, reorder, rows)",
+            &format!("not an op of this slice ({})", ops.join(", ")),
         )));
     };
-    if let Some(key) = op.keys().find(|k| !fields.contains(&k.as_str())) {
+    let fields = schema.fields;
+    if let Some(key) = op
+        .keys()
+        .find(|k| !fields.iter().any(|f| f.name == k.as_str()))
+    {
         return Err(Box::new(Issue::envelope(
             "unknown_field",
             format!("ops/{j}/{key}"),
             op[key].clone(),
-            &format!("not a field of `{name}` ({})", fields.join(", ")),
+            &format!("not a field of `{name}` ({})", patch_schema::names(fields)),
         )));
     }
     for field in fields {
-        if !OPTIONAL.contains(field) && !op.contains_key(*field) {
-            return Err(bad(field, "required, and absent"));
+        if !field.optional && !op.contains_key(field.name) {
+            return Err(bad(field.name, "required, and absent"));
         }
     }
     if op.get("cascade").is_some_and(|c| !c.is_boolean()) {
@@ -748,7 +722,15 @@ fn op_path(id: &str, op: &Value) -> Result<Vec<String>, Refused> {
         } else {
             "bad_path"
         };
-        Box::new(Issue::error(code, id, at.clone(), json!(text), &r.what))
+        let mut issue = Issue::error(code, id, at.clone(), json!(text), &r.what);
+        // A path written from below the item, such as `at/pos`, names its item's full path (#1972).
+        let first = text.split('/').next().unwrap_or_default();
+        let full = format!("{at}/{text}");
+        if Section::parse(first).is_none() && Path::parse(&full).is_ok() {
+            issue.fix =
+                format!("Write the path from its section and the item's ID, items/<id>/{text}: here {full}.");
+        }
+        Box::new(issue)
     })?;
     if path.id().as_str() != id {
         return Err(Box::new(Issue::error(
@@ -794,6 +776,7 @@ fn unresolved(id: &str, op: &Value) -> Refused {
 fn apply_op(
     doc: &mut Value,
     writing: &Writing<'_>,
+    resolved: &Resolved<'_>,
     j: usize,
     op: &Value,
     seed: &str,
@@ -817,12 +800,26 @@ fn apply_op(
     };
     check_op_fields(j, fields, name)?;
     match name {
-        "create" => create(doc, writing.layer, j, op, done),
+        "create" => {
+            // A pack missing here or retired takes no new instance (#1958).
+            let item = member(op, "item");
+            let kind = item.and_then(kind_text).unwrap_or_default();
+            if let Some(gone) = packs::retired::no_new_instance(kind, resolved, writing.packs) {
+                let id = item.and_then(|i| member(i, "id")).and_then(Value::as_str);
+                return Err(Box::new(packs::retired::refusal(
+                    id.unwrap_or_default(),
+                    kind,
+                    gone,
+                )));
+            }
+            create(doc, writing.layer, j, op, done)
+        }
         "set" => set(doc, writing, j, op, done),
         "unset" => unset(doc, writing, j, op, done),
         "move" => move_to(doc, writing, j, op, done),
         "reorder" => reorder(doc, writing, j, op, seed, done),
         "rows" => rows_op(doc, writing, j, op, done),
+        "break_out" => break_out(doc, writing, resolved, j, op, done),
         _ => delete(doc, writing, j, op, done),
     }
 }
@@ -859,17 +856,18 @@ fn create(
             &r.what,
         )));
     }
-    let items = items_mut(doc)?;
-    if items.contains_key(id) {
-        // The closed list has no duplicate-ID code; the ID is not usable, which is `bad_id`.
+    // A create never replaces an item (#1415): the ID is taken, in the writer layer holding it.
+    if let Some(held) = member(doc, "items").and_then(|i| member(i, id)) {
+        let layer = held["layer"].as_str().unwrap_or_default();
         return Err(Box::new(Issue::error(
-            "bad_id",
+            "id_taken",
             id,
             format!("items/{id}"),
-            json!(id),
-            "ID already exists",
+            json!({"id": id, "layer": layer}),
+            &format!("{id} is already an item, in layer {layer}"),
         )));
     }
+    let items = items_mut(doc)?;
     done.before.entry(id.clone()).or_insert(None);
     let mut stamped = item.clone();
     stamped.insert("layer".into(), json!(layer));
@@ -885,8 +883,17 @@ fn set(
     done: &mut Patched,
 ) -> Result<(), Refused> {
     let id = op_text(j, op, "id")?;
-    let fields = op_path(&id, op)?;
     let value = member(op, "value").cloned().unwrap_or(Value::Null);
+    // #499: a strip's field (`strips/<id>/<field>…`), as the media module reads it.
+    if let Some(Value::String(text)) = member(op, "path") {
+        if let Some(rest) = text.strip_prefix("strips/") {
+            return set_strip(doc, &id, rest, value, op);
+        }
+        if let Some(name) = text.strip_prefix("packs/") {
+            return set_pin(doc, &id, name, value, done);
+        }
+    }
+    let fields = op_path(&id, op)?;
     let item = writable(items_mut(doc)?, &id, writing, done)?;
     let steps: Vec<&str> = fields.iter().map(String::as_str).collect();
     match steps.as_slice() {
@@ -894,15 +901,37 @@ fn set(
             item.insert(steps[0].to_string(), value);
         }
         ["params", path @ ..] if !path.is_empty() => {
+            // A `<sub>` is a nested key or a list index (The path grammar).
             let (last, parents) = path.split_last().expect("not empty");
-            let mut at = object_at(item, "params");
+            let mut at = item
+                .entry("params".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
             for step in parents {
-                let slot = at
-                    .entry((*step).to_string())
-                    .or_insert_with(|| Value::Object(Map::new()));
-                at = slot.as_object_mut().ok_or_else(|| unresolved(&id, op))?;
+                at = match at {
+                    Value::Object(m) => m
+                        .entry((*step).to_string())
+                        .or_insert_with(|| Value::Object(Map::new())),
+                    Value::Array(list) => step
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|i| list.get_mut(i))
+                        .ok_or_else(|| unresolved(&id, op))?,
+                    _ => return Err(unresolved(&id, op)),
+                };
             }
-            at.insert((*last).to_string(), value);
+            match at {
+                Value::Object(m) => {
+                    m.insert((*last).to_string(), value);
+                }
+                Value::Array(list) => {
+                    let Some(slot) = last.parse::<usize>().ok().and_then(|i| list.get_mut(i))
+                    else {
+                        return Err(unresolved(&id, op));
+                    };
+                    *slot = value;
+                }
+                _ => return Err(unresolved(&id, op)),
+            }
         }
         ["at", name] if AT_VECTORS.contains(name) || *name == "shear" => {
             object_at(item, "at").insert((*name).to_string(), value);
@@ -928,8 +957,104 @@ fn set(
         [field] if ITEM_OWN_FIELDS.contains(field) && !["id", "kind", "layer"].contains(field) => {
             item.insert((*field).to_string(), value);
         }
+        ["adjust"] if value.is_object() => {
+            item.insert("adjust".to_string(), value);
+        }
+        ["adjust", name] if ADJUST_FIELDS.contains(name) => {
+            object_at(item, "adjust").insert((*name).to_string(), value);
+        }
+        // #1937: an item's level of detail, whole, as the over-class fix moves a band nearer.
+        ["lod"] => {
+            item.insert("lod".to_string(), value);
+        }
         _ => return Err(unresolved(&id, op)),
     }
+    Ok(())
+}
+
+/// Sets a field of the strip `id` at `rest` (`<id>/<field>[/<sub>…]`).
+/// `set {id: <name>, path: packs/<name>, value: owner/name@version}` (#1961): the document names
+/// another version of the pack it names by that name, so its instances re-expand under it at
+/// the check, and the undo names the old one again.
+fn set_pin(
+    doc: &mut Value,
+    id: &str,
+    name: &str,
+    value: Value,
+    done: &mut Patched,
+) -> Result<(), Refused> {
+    let path = format!("packs/{name}");
+    let refuse = |code: &'static str, actual: Value, what: &str| {
+        Box::new(Issue::envelope(code, path.clone(), actual, what))
+    };
+    if name != id {
+        return Err(refuse(
+            "bad_path",
+            json!(path),
+            "the path's name is not the op's id",
+        ));
+    }
+    let pin = value.as_str().and_then(packs::PackId::parse);
+    if pin.as_ref().is_none_or(|p| p.name != name) {
+        let what = format!("not a version of the pack named `{name}`, as owner/{name}@x.y.z");
+        return Err(refuse("out_of_range", value, &what));
+    }
+    let before = member(doc, "packs").cloned();
+    let entry = member(doc, "packs")
+        .and_then(Value::as_array)
+        .and_then(|list| {
+            list.iter().position(|p| {
+                p.as_str()
+                    .and_then(packs::PackId::parse)
+                    .is_some_and(|p| p.name == name)
+            })
+        });
+    let Some(k) = entry else {
+        let what = format!("the document names no pack `{name}`");
+        return Err(refuse("ref_unresolved", Value::Null, &what));
+    };
+    done.packs_before
+        .get_or_insert_with(|| before.unwrap_or(Value::Null));
+    doc["packs"][k] = value;
+    Ok(())
+}
+
+fn set_strip(
+    doc: &mut Value,
+    id: &str,
+    rest: &str,
+    value: Value,
+    op: &Value,
+) -> Result<(), Refused> {
+    let mut steps = rest.split('/');
+    if steps.next() != Some(id) {
+        return Err(Box::new(Issue::error(
+            "bad_path",
+            id,
+            format!("strips/{id}"),
+            member(op, "path").cloned().unwrap_or(Value::Null),
+            "the path's ID is not the op's id",
+        )));
+    }
+    let fields: Vec<&str> = steps.collect();
+    let Some((last, parents)) = fields.split_last().filter(|_| !fields.is_empty()) else {
+        return Err(unresolved(id, op));
+    };
+    let Some(mut at) = doc.pointer_mut(&format!("/strips/{id}")) else {
+        return Err(unresolved(id, op));
+    };
+    for step in parents {
+        let Value::Object(m) = at else {
+            return Err(unresolved(id, op));
+        };
+        at = m
+            .entry((*step).to_string())
+            .or_insert_with(|| Value::Object(Map::new()));
+    }
+    let Value::Object(m) = at else {
+        return Err(unresolved(id, op));
+    };
+    m.insert((*last).to_string(), value);
     Ok(())
 }
 
@@ -1215,6 +1340,73 @@ fn delete(
             done.removed.push((id, at));
         }
     }
+    Ok(())
+}
+
+/// `break_out {instance, item}` (Patch; Recipe): the derived item becomes the writer's own,
+/// with the same ID and the values it was expanded with, and the instance lists it in
+/// `broken_out` and stops writing it. The undo is the inverse: the item deleted and
+/// `broken_out` set back, which hands it back as expanded.
+fn break_out(
+    doc: &mut Value,
+    writing: &Writing<'_>,
+    resolved: &Resolved<'_>,
+    j: usize,
+    op: &Value,
+    done: &mut Patched,
+) -> Result<(), Refused> {
+    let instance = op_text(j, op, "instance")?;
+    let item_id = op_text(j, op, "item")?;
+    let items = items_mut(doc)?;
+    let Some(derived) = packs::derived_of(items, &instance, resolved) else {
+        return Err(Box::new(Issue::error(
+            "ref_unresolved",
+            &instance,
+            format!("ops/{j}/instance"),
+            json!(instance),
+            "not a recipe instance that expands in this build",
+        )));
+    };
+    let Some(expanded) = derived.get(&item_id) else {
+        return Err(Box::new(Issue::error(
+            "ref_unresolved",
+            &item_id,
+            format!("ops/{j}/item"),
+            json!(item_id),
+            &format!("not a derived item of `{instance}`"),
+        )));
+    };
+    let mut expanded = expanded.clone();
+    let already = items.contains_key(&item_id);
+    let fields = writable(items, &instance, writing, done)?;
+    let list = fields
+        .entry("broken_out".to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(list) = list.as_array_mut() else {
+        return Err(Box::new(Issue::error(
+            "out_of_range",
+            &instance,
+            format!("items/{instance}/broken_out"),
+            list.clone(),
+            "not a list",
+        )));
+    };
+    if already || list.iter().any(|v| v.as_str() == Some(&item_id)) {
+        return Err(Box::new(Issue::error(
+            "out_of_range",
+            &item_id,
+            format!("ops/{j}/item"),
+            json!(item_id),
+            "already broken out",
+        )));
+    }
+    list.push(json!(item_id));
+    list.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+    if let Some(fields) = expanded.as_object_mut() {
+        fields.insert("layer".into(), json!(writing.layer));
+    }
+    done.before.entry(item_id.clone()).or_insert(None);
+    items.insert(item_id, expanded);
     Ok(())
 }
 

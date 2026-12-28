@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu with cargo and draws on the Metal device" }

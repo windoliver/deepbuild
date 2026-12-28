@@ -4,7 +4,8 @@
 //!
 //! - A path's tessellation is cached by (content key, zoom bucket): moving or recoloring it, or a
 //!   zoom inside its bucket, reuses the triangles.
-//! - A text's shaped run comes from deep-text-gpui's cache, keyed by what the shaper reads.
+//! - A text's shaped run comes from deep-shell's label cache, keyed by what the shaper reads; the
+//!   session holds each run's entry by the text's content key.
 //! - A writer layer, once it and every layer under it have stayed the same for 3 presented frames,
 //!   is drawn once into a cache window over the ground and composited from that picture after, so
 //!   its marks aren't drawn again while it stays still.
@@ -17,29 +18,37 @@
 //! Status marks draw after every writer layer, unlit and exact, each with its state's glyph and
 //! word inside it, and a legend of every state on screen (its swatch, glyph and word) at the
 //! frame's top right; nothing covers them (canvas primitives: The status-color rule).
+//!
+//! Issue #417: a session's step may switch the look. The look enters the scene's rebuild key and
+//! every key that reads it (a mark's colors, a text's face), so a switch rebuilds only the nodes
+//! whose content key changed; each step reports the entries it built and the rebuild key.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use deep_canvas_marks::dirty::{Class, Dirty};
+use deep_canvas_marks::dirty::{self, Class, Dirty};
 use deep_canvas_marks::key::{sha256_hex, ContentKey, KeyBuilder};
+use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::{self, Mesh};
-use deep_canvas_marks::scene::{self, Drawn, Fill, ImageSampling, Mark, Record, Rgb, StatusMark};
+use deep_canvas_marks::scene::{
+    self, AtlasCell, Drawn, Fill, ImageFit, ImageSampling, Mark, Record, Rgb, StatusMark,
+};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State};
-use deep_text_gpui::Label;
-use gpui_apple::metal_renderer::gpu_ledger::{self, Ledger};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::*;
+use deep_shell::ui::gpu_ledger::{self, Ledger};
+use deep_shell::ui::label::Label;
+use deep_shell::ui::marks::Strip;
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
-use crate::status::{self, label_of, occupied, Prim};
-use crate::{palette_of, refused, Request, Step, Theme, View};
+use crate::status::{self, label_of, occupied};
+use crate::{palette_of, refused, Request, Step, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
 const STABLE_FRAMES: u32 = 3;
@@ -65,12 +74,19 @@ enum Draw {
         offset: [f32; 2],
         color: Hsla,
     },
+    /// A stroke, its edges antialiased by GPUI's path shader (#140).
+    Strip {
+        strip: Arc<Strip>,
+        offset: [f32; 2],
+        color: Hsla,
+    },
     Text {
         label: Label,
         origin: Point<Pixels>,
         color: Hsla,
         /// text@1 `runs`: grapheme spans in their own colors.
         runs: Vec<(std::ops::Range<usize>, Hsla)>,
+        snap: bool,
     },
     /// A picture mapped onto `image_bounds` and shown inside `bounds`: an image mark, or a cached
     /// writer layer with everything under it over the whole view.
@@ -78,6 +94,16 @@ enum Draw {
         image: Arc<RenderImage>,
         bounds: Option<Bounds<Pixels>>,
         image_bounds: Option<Bounds<Pixels>>,
+    },
+    Ramp {
+        image: Arc<RenderImage>,
+        bounds: Bounds<Pixels>,
+        radius: Pixels,
+    },
+    /// #499: a video item's frame: its player's pooled NV12 buffer, drawn by the live shader.
+    Surface {
+        picture: crate::video::Picture,
+        bounds: Bounds<Pixels>,
     },
 }
 
@@ -92,6 +118,11 @@ struct Canvas {
 fn paint(draw: &Draw, view: Bounds<Pixels>, window: &mut Window) {
     match draw {
         Draw::Quad(q) => window.paint_quad(q.clone()),
+        Draw::Surface { picture, bounds } => {
+            if let Some(image) = picture.borrow().clone() {
+                let _ = window.paint_image(*bounds, *bounds, Corners::default(), image, 0, false);
+            }
+        }
         Draw::Picture {
             image,
             bounds,
@@ -106,18 +137,37 @@ fn paint(draw: &Draw, view: Bounds<Pixels>, window: &mut Window) {
                 false,
             );
         }
+        Draw::Ramp {
+            image,
+            bounds,
+            radius,
+        } => {
+            let corners = Corners::all(*radius);
+            let _ = window.paint_image(*bounds, *bounds, corners, image.clone(), 0, false);
+        }
         Draw::Path {
             mesh,
             offset,
             color,
-        } => deep_marks_gpui::paint(mesh, *offset, *color, window),
+        } => {
+            if let Some(path) = mesh_path(mesh, *offset) {
+                window.paint_path(path, *color);
+            }
+        }
+        Draw::Strip {
+            strip,
+            offset,
+            color,
+        } => deep_shell::ui::marks::paint_strip(strip, *offset, *color, window),
         Draw::Text {
             label,
             origin,
             color,
             runs,
+            snap,
         } => {
-            deep_text_gpui::paint_runs(view.origin + *origin, label, *color, runs, window);
+            let at = view.origin + *origin;
+            deep_shell::ui::label::paint_runs(at, label, *color, (runs, *snap), window);
         }
     }
 }
@@ -128,11 +178,20 @@ impl Render for Canvas {
         let draws = self.draws.clone();
         div().size_full().child(
             canvas(
-                // Every label's glyphs placed before the first paint: a page goes up once.
-                move |_, window, _| {
+                // Every label's glyphs placed before the first paint, at the sub-pixel phases
+                // its paint draws them at (#140): a page goes up once.
+                move |bounds, window, _| {
                     for (draw, _) in prepared.borrow().iter() {
-                        if let Draw::Text { label, .. } = draw {
-                            deep_text_gpui::prepare(label, window.scale_factor());
+                        if let Draw::Text {
+                            label,
+                            origin,
+                            snap,
+                            ..
+                        } = draw
+                        {
+                            let at = bounds.origin + *origin;
+                            let scale = window.scale_factor();
+                            deep_shell::ui::label::prepare_at(at, label, scale, *snap);
                         }
                     }
                 },
@@ -179,9 +238,16 @@ impl Entry {
     }
 }
 
+/// A path's fill triangles and its stroke's strip (#140).
 struct Tessellation {
     mesh: Arc<Mesh>,
+    strip: Option<Arc<Strip>>,
     entry: Entry,
+}
+
+/// A stroke's strip at a bucket: its fringe sized for the bucket's smallest zoom.
+fn strip_at(lines: &[path::Polyline], width: f64, bucket: i32) -> Strip {
+    deep_shell::ui::marks::strip(lines, width, 2f64.powi(-bucket))
 }
 
 struct LayerCache {
@@ -222,28 +288,51 @@ impl Read {
     }
 }
 
-/// An image's decoding by (sha256, crop bits, opacity bits), and the decoded picture with its size in
-/// pixels.
-type ImageKey = (String, [u64; 4], u64);
-type Decoded = (Arc<RenderImage>, [u32; 2]);
+/// An image's sprite by its level's sha256 and the mark's opacity bits (#1486).
+type ImageKey = ([u8; 32], u64);
 
-/// A nearest or cubic image's copy resampled on the CPU, by its decoding, its sampling and its
+/// A linear image's copy placed as a canonical render places it, by its sprite and its fitted
+/// rect and cut, in u, as bits (#1486).
+type PlacedKey = (ImageKey, [u64; 4], [u64; 4]);
+
+/// A nearest or cubic image's copy resampled on the CPU, by its sprite, its sampling and its
 /// drawn size in device pixels (GPUI's sprite sampler is linear and can't change per draw).
 type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 
-/// The most a document holds decoded, resampled copies included (Image `image@1`: cost).
-const DECODED_CAP: u64 = 64 << 20;
+mod animated;
+mod held;
+mod lacks;
+mod look_key;
+mod moves;
+mod placed_copy;
+mod usage;
+use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
+use lacks::{gpui_draws, gpui_lacks};
+use look_key::look_key;
+use moves::moves;
+use placed_copy::placed_copy;
+use usage::{usage, ENERGY_COUNTER};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
     main: Option<Surface>,
     cache: Option<Surface>,
     tessellations: HashMap<(ContentKey, i32), Tessellation>,
+    /// #417: each shaped run's entry by its text's content key.
+    shaped: HashMap<ContentKey, Entry>,
+    /// #417: the entries made, not reused, since the last step's report, and the presented
+    /// frame's rebuild key: the look's tokens and every layer's key.
+    built: Read,
+    fresh: BTreeSet<(ContentKey, i32)>,
+    rebuild_key: Option<ContentKey>,
     layers: HashMap<ContentKey, LayerCache>,
     /// Each layer prefix's key on the last presented frame and how many frames in a row it held.
     stable: Vec<(ContentKey, u32)>,
     /// The presented frame's `valid_until`, or `None` once nothing changes again.
     valid_until: Option<i64>,
+    /// #1487: the region of the document the window shows, and whether the planted clock counts
+    /// every item wherever it is: otherwise `valid_until` counts only items that meet it.
+    region: Option<([f64; 4], bool)>,
     /// The pinned time a bound value on the presented frame next changes: it goes stale, or the
     /// age it shows ticks.
     stale_at: Option<i64>,
@@ -252,56 +341,192 @@ struct Session {
     snapshot: Value,
     read: Read,
     dirty: Dirty,
+    layout: Kept,
+    last_items: Map<String, Value>,
+    last_texts: BTreeMap<String, String>,
     /// Each item's layer on the last presented frame, for one that was deleted since.
     last_layers: BTreeMap<String, String>,
     /// The revision's program and the state its frames evaluate into.
     compiled: Option<(Program, State)>,
+    moving: BTreeSet<String>,
+    view_moving: bool,
     /// The dirty classes the frames since the last report stamped.
     stamped: BTreeSet<(String, Class)>,
-    /// The content-addressed store images are read from, and each decoded image with its size
-    /// in pixels, by (sha256, crop, opacity).
+    /// The content-addressed store images are read from, and the image service's view of it.
     store: Option<PathBuf>,
-    images: HashMap<ImageKey, Decoded>,
+    image_store: Option<Arc<deep_images::Store>>,
+    /// #1486: each sprite made from a level at an opacity, with the last frame that drew it; and
+    /// each copy of one placed off whole pixels, by its rect and cut, with the whole-pixel rect it
+    /// is drawn 1:1 in.
+    // cache: entries 4_096, bytes 134_217_728
+    images: HashMap<ImageKey, (Arc<RenderImage>, u64)>,
+    // cache: entries 4_096, bytes 134_217_728
+    placed: HashMap<PlacedKey, (Arc<RenderImage>, [f64; 4], u64)>,
+    /// #1486: whether frames run on the real clock, so they draw what the image service holds
+    /// and never wait; each image item's level, kept while its drawn size drifts within the band;
+    /// the requests this frame drew and their levels' bytes; and the presented frames so far.
+    live: bool,
+    levels: HashMap<String, u8>,
+    drawn_keys: HashSet<deep_images::Key>,
+    drawn_bytes: u64,
+    frame_no: u64,
+    /// #1486: the image items a frame leaves out while they're out of view (by program index, ID
+    /// and box), with this frame's verdicts, and whether the last frame drew any short of its level.
+    cull: Vec<(usize, String, [f64; 4])>,
+    culled: HashMap<String, usize>,
+    out: Vec<bool>,
+    settling: bool,
+    /// #1486: each image item in view this frame, the level it asked for and the level it drew,
+    /// and what the image service's frame start left.
+    frame_levels: BTreeMap<String, (u8, Option<u8>)>,
+    started: deep_images::Started,
     /// The resampled copies the frame on screen draws, and how many the session has made.
+    // cache: entries 4_096, bytes 67_108_864
     resampled: HashMap<ResampleKey, Arc<RenderImage>>,
     resamples: u64,
+    /// #1485's wrong program on the images' decode, cap or upload.
+    plant: crate::asset::Plant,
+    /// Each text@1 item's shown string and glyph run on the presented frame, as `raster`
+    /// reports them (#140: the app and headless shape the same runs).
+    texts: Map<String, Value>,
+    /// #499: each video image item's player, the document time its next source frame starts at
+    /// on screen, whether the next frame shown names its planes, and the run's clock; and the
+    /// planted decode worker a `session` asked for (#3467).
+    players: BTreeMap<String, crate::video::Player>,
+    video_until: Option<i64>,
+    hash_next: bool,
+    run_start: Option<Instant>,
+    worker: Option<&'static str>,
+    /// #1489: the revision's animated image items and what the presented frame did with them.
+    anim: animated::Anims,
 }
 
-fn image_key(asset: &str, crop: Option<[f64; 4]>, opacity: f64) -> ImageKey {
-    let crop_bits = crop.map_or([u64::MAX; 4], |c| c.map(f64::to_bits));
-    (asset.to_string(), crop_bits, opacity.to_bits())
+/// What a frame draws for an image mark: its level as GPUI's sprite, the level's size and sha256,
+/// and the rect its fit draws it in.
+struct Pictured {
+    image: Arc<RenderImage>,
+    size: [u32; 2],
+    sha256: [u8; 32],
+    to: [f64; 4],
 }
 
-/// Reads, checks and decodes an image once per session: its bytes by hash from the store, the
-/// crop in image pixels, and the mark's opacity carried in its alpha, since GPUI's sprite takes
-/// straight alpha.
+/// The store the image service reads the session's images from.
+fn image_store(session: &mut Session) -> Arc<deep_images::Store> {
+    session
+        .image_store
+        .get_or_insert_with(|| crate::asset::store_of(session.store.as_deref()))
+        .clone()
+}
+
+/// What a frame draws for an image mark (#1486): the level the image service gives for its drawn
+/// size at `zoom`, as GPUI's BGRA sprite with the mark's opacity in its alpha, since GPUI's sprite
+/// takes straight alpha. A live frame draws what the service holds, the level or the nearest one
+/// held, or nothing yet (`None`), and an item keeps its level while its drawn size drifts within
+/// the band; a frame on a simulated clock waits for the level. The levels a frame draws hold at
+/// most `asset::CAP`: one past it is refused, naming the image's asset.
+#[allow(clippy::too_many_arguments)]
 fn image_of(
     session: &mut Session,
     asset: &str,
-    crop: Option<[f64; 4]>,
+    (crop, tile): (Option<[f64; 4]>, Option<&AtlasCell>),
     opacity: f64,
     item: &str,
-) -> Result<Decoded, Value> {
-    let key = image_key(asset, crop, opacity);
-    if let Some(found) = session.images.get(&key) {
-        return Ok(found.clone());
+    (bounds, fit): ([f64; 4], ImageFit),
+    zoom: f64,
+) -> Result<Option<Pictured>, Value> {
+    let store = image_store(session);
+    let mut ask = crate::asset::ask(&store, asset, (crop, tile), (bounds, fit), zoom, item)?;
+    ask.key.frame = session.anim.asked(item);
+    let shown = ask.key.shown();
+    if session.live {
+        let drawn = [ask.to[2] * zoom, ask.to[3] * zoom];
+        match session.levels.get_mut(item) {
+            Some(k) if deep_images::keeps(*k, shown, drawn) => ask.key.level = *k,
+            Some(k) => *k = ask.key.level,
+            None => {
+                session.levels.insert(item.to_string(), ask.key.level);
+            }
+        }
     }
-    let path = format!("items/{item}/params/asset");
-    let rgba = crate::asset::decoded(session.store.as_deref(), asset, crop, item)?;
-    let (w, h) = rgba.dimensions();
-    let mut bgra = rgba.into_raw();
+    let [lw, lh] = deep_images::level_size(shown, ask.key.level);
+    if session.drawn_keys.insert(ask.key) {
+        let bytes = u64::from(lw) * u64::from(lh) * 4;
+        if session.plant != crate::asset::Plant::CapCountsCopiesOnly
+            && held(session) + bytes > crate::asset::CAP
+        {
+            return Err(refused(
+                "over_budget",
+                &format!("items/{item}/params/asset"),
+            ));
+        }
+        session.drawn_bytes += bytes;
+    }
+    let images = crate::asset::images();
+    let no = |r| crate::asset::refusal(r, asset, item, tile.is_some());
+    let level = if session.live {
+        // A live frame asks only for what the window shows, and reports what it drew.
+        let ([x, y, w, h], _) = session.region.unwrap_or(([0.0; 4], false));
+        if !meets(bounds, [0.0, 0.0, w, h]) {
+            return Ok(None);
+        }
+        let at = [bounds[0] + x, bounds[1] + y, bounds[2], bounds[3]];
+        let asked = ask.key.level;
+        let frame = ask.key.frame;
+        let (level, drawn, shown) =
+            match images.show(&store, ask.key, deep_images::Queue::Visible, at) {
+                deep_images::Shown::Exact(l) => (Some(l), Some(asked), Some(frame)),
+                deep_images::Shown::Nearest(l, k) => (Some(l), Some(k), Some(frame)),
+                deep_images::Shown::Frame(l, f) => (Some(l), Some(asked), Some(f)),
+                deep_images::Shown::Nothing => match images.failed(&ask.key) {
+                    Some(r) => return Err(no(r)),
+                    None => (None, None, None),
+                },
+            };
+        session.anim.drew(item, shown);
+        session
+            .frame_levels
+            .insert(item.to_string(), (asked, drawn));
+        match level {
+            Some(level) => level,
+            None => return Ok(None),
+        }
+    } else {
+        images.wait(&store, ask.key).map_err(no)?
+    };
+    let key = (level.sha256, opacity.to_bits());
+    let frame = session.frame_no;
+    if let Some((image, seen)) = session.images.get_mut(&key) {
+        *seen = frame;
+        return Ok(Some(Pictured {
+            image: image.clone(),
+            size: level.size,
+            sha256: level.sha256,
+            to: ask.to,
+        }));
+    }
+    if !room(session.images.len(), &IMAGES) {
+        return Err(refused(
+            "over_budget",
+            &format!("items/{item}/params/asset"),
+        ));
+    }
+    let [w, h] = level.size;
+    let mut bgra = level.rgba.clone();
     for px in bgra.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
         px[3] = (f64::from(px[3]) * opacity).round() as u8;
     }
-    let frame = image::RgbaImage::from_raw(w, h, bgra)
-        .ok_or_else(|| refused("asset_undecodable", &path))?;
-    let found = (
-        Arc::new(RenderImage::new([image::Frame::new(frame)])),
-        [w, h],
-    );
-    session.images.insert(key, found.clone());
-    Ok(found)
+    let frame_image = image::RgbaImage::from_raw(w, h, bgra)
+        .ok_or_else(|| refused("asset_undecodable", &format!("items/{item}/params/asset")))?;
+    let image = Arc::new(RenderImage::new([image::shell::frame(frame_image)]));
+    IMAGES.add(1, picture_bytes(&image));
+    session.images.insert(key, (image.clone(), frame));
+    Ok(Some(Pictured {
+        image,
+        size: level.size,
+        sha256: level.sha256,
+        to: ask.to,
+    }))
 }
 
 /// Where a nearest or cubic image lands, as its copy's key and the rect it is drawn 1:1 in: the
@@ -322,56 +547,152 @@ fn resample_at(
     )
 }
 
-/// An image's copy resampled to its drawn size, made once and then reused. The copies and the
-/// decodings hold at most `DECODED_CAP`: a copy past it is refused, naming the image's asset.
-fn resampled(
-    session: &mut Session,
-    key: &ResampleKey,
-    source: &RenderImage,
-    size: [u32; 2],
-    item: &str,
-) -> Result<Arc<RenderImage>, Value> {
-    if let Some(found) = session.resampled.get(key) {
-        return Ok(found.clone());
-    }
-    // Named as a missing asset is: the field and the asset's hash.
-    let path = format!("items/{item}/params/asset: {}", key.0 .0);
-    let bytes = |[w, h]: [u32; 2]| u64::from(w) * u64::from(h) * 4;
-    let held: u64 = session.images.values().map(|(_, s)| bytes(*s)).sum::<u64>()
-        + session.resampled.keys().map(|k| bytes(k.2)).sum::<u64>();
-    let to = key.2;
-    if held + bytes(to) > DECODED_CAP {
-        return Err(refused("over_budget", &path));
-    }
-    let narrow = |[w, h]: [u32; 2]| Some([u16::try_from(w).ok()?, u16::try_from(h).ok()?]);
-    let (Some(from16), Some(to16), Some(bgra)) = (narrow(size), narrow(to), source.as_bytes(0))
-    else {
-        return Err(refused("asset_undecodable", &path));
-    };
-    let mut rgba = bgra.to_vec();
-    rgba.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let mut out = deep_marks_vello::resample(rgba, from16, key.1, to16);
-    out.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let frame = image::RgbaImage::from_raw(to[0], to[1], out)
-        .ok_or_else(|| refused("asset_undecodable", &path))?;
-    let copy = Arc::new(RenderImage::new([image::Frame::new(frame)]));
-    session.resamples += 1;
-    session.resampled.insert(key.clone(), copy.clone());
-    Ok(copy)
+/// The part of `a` inside `b`.
+fn intersect(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
+    let (x1, y1) = (
+        (a[0] + a[2]).min(b[0] + b[2]),
+        (a[1] + a[3]).min(b[1] + b[3]),
+    );
+    [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
+}
+
+/// Whether GPUI's sprite draws a `size` px level fitted to `to` and cut at `bounds` (u) as a
+/// canonical render does at `zoom`: every edge on a whole device pixel, and the cut on whole texels
+/// of the level, so neither snapping nor its sub-tile rounding moves a sample.
+fn sprite_exact(to: [f64; 4], bounds: [f64; 4], size: [u32; 2], zoom: f64) -> bool {
+    let whole = |v: f64| (v - v.round()).abs() < 1e-3;
+    let c = intersect(bounds, to);
+    let edges = [
+        to[0],
+        to[1],
+        to[0] + to[2],
+        to[1] + to[3],
+        c[0],
+        c[1],
+        c[0] + c[2],
+        c[1] + c[3],
+    ];
+    let texels = [
+        (c[0] - to[0]) / to[2] * f64::from(size[0]),
+        (c[1] - to[1]) / to[3] * f64::from(size[1]),
+        c[2] / to[2] * f64::from(size[0]),
+        c[3] / to[3] * f64::from(size[1]),
+    ];
+    edges.iter().all(|e| whole(e * zoom)) && texels.into_iter().all(whole)
+}
+
+/// The images the image service has read from a store and decoded, and those Vello GPU's
+/// renderer has uploaded, so far (#1485).
+fn image_counts(vello: &Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>) -> [u64; 3] {
+    let stats = crate::asset::images().stats();
+    [
+        stats.source_reads,
+        stats.decoded,
+        vello.as_ref().map_or(0, |(_, v)| v.uploads()),
+    ]
 }
 
 /// Compiles a revision once, so its frames only evaluate.
 fn compile(session: &mut Session, doc: &Map<String, Value>) -> Result<(), Value> {
     let program = Program::compile(doc).map_err(|r| refused(r.code, &r.path))?;
     let state = program.state();
+    // #1486: the image items a frame may leave out while out of view: still pictures with a box,
+    // neither a parent nor a child, no channel field writing them, and no video.
+    session.cull.clear();
+    session.culled.clear();
+    if let Some(Value::Object(items)) = doc.get("items") {
+        let parents: HashSet<&str> = (items.values())
+            .filter_map(|i| i.get("parent")?.as_str())
+            .collect();
+        let written: HashSet<usize> = program.fields.iter().filter_map(|f| f.item).collect();
+        for (i, id) in program.items.iter().enumerate() {
+            let Some(item) = items.get(id) else { continue };
+            let params = item.get("params");
+            let still = item["kind"] == "image@1"
+                && item.get("parent").is_none()
+                && !parents.contains(id.as_str())
+                && !written.contains(&i)
+                && params.and_then(|p| p.get("frames")).is_none();
+            let b: Option<Vec<f64>> = params
+                .and_then(|p| p.get("box")?.as_array())
+                .map(|b| b.iter().filter_map(Value::as_f64).collect());
+            if let (true, Some(&[x, y, w, h])) = (still, b.as_deref()) {
+                session.culled.insert(id.clone(), session.cull.len());
+                session.cull.push((i, id.clone(), [x, y, w, h]));
+            }
+        }
+    }
+    // #1489: the revision's animated image items, each asset probed once.
+    let store = image_store(session);
+    session.anim = animated::Anims::compile(doc, &store, &program)?;
     session.compiled = Some((program, state));
     Ok(())
+}
+
+/// The rect `[0, 0, w, h]` a document's `size` gives.
+fn doc_rect(doc: &Map<String, Value>) -> [f64; 4] {
+    let s = doc.get("size").and_then(Value::as_array);
+    let n = |k: usize| s.and_then(|s| s.get(k)?.as_f64()).unwrap_or(0.0);
+    [0.0, 0.0, n(0), n(1)]
+}
+
+fn meets(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+}
+
+/// #1486: which of the image items a frame may leave out lie out of `view` where their slots put
+/// them, unturned and unscaled (into `out`), and those of them within a view's height above or
+/// below it, with their rects.
+fn cull(
+    entries: &[(usize, String, [f64; 4])],
+    out: &mut Vec<bool>,
+    slots: &[f64],
+    view: [f64; 4],
+) -> Vec<(usize, [f64; 4])> {
+    use deep_canvas_motion::program::TRANSFORM;
+    out.clear();
+    let mut near = Vec::new();
+    let margin = [view[0], view[1] - view[3], view[2], view[3] * 3.0];
+    for (j, (i, _, b)) in entries.iter().enumerate() {
+        let Some(s) = slots.get(i * TRANSFORM..(i + 1) * TRANSFORM) else {
+            out.push(false);
+            continue;
+        };
+        let still = s[3..6].iter().all(|v| *v == 0.0) && s[6..9].iter().all(|v| *v == 1.0);
+        let r = [b[0] + s[0], b[1] + s[1], b[2], b[3]];
+        let gone = still && !meets(r, view);
+        out.push(gone);
+        if gone && meets(r, margin) {
+            near.push((j, r));
+        }
+    }
+    near
+}
+
+/// #1486: a picture a live frame will soon draw, asked of the image service ahead of need.
+fn prefetch(session: &mut Session, doc: &Map<String, Value>, j: usize, at: [f64; 4], zoom: f64) {
+    let id = session.cull[j].1.clone();
+    let Some(params) = doc.get("items").and_then(|i| i.get(&id)?.get("params")) else {
+        return;
+    };
+    let Some(asset) = params.get("asset").and_then(Value::as_str) else {
+        return;
+    };
+    let fit = match params.get("fit").and_then(Value::as_str) {
+        Some("cover") => ImageFit::Cover,
+        Some("fill") => ImageFit::Fill,
+        Some("none") => ImageFit::None,
+        _ => ImageFit::Contain,
+    };
+    let crop = params.get("crop").and_then(Value::as_array).and_then(|c| {
+        let c: Vec<f64> = c.iter().filter_map(Value::as_f64).collect();
+        <[f64; 4]>::try_from(c).ok()
+    });
+    let store = image_store(session);
+    if let Ok(ask) = crate::asset::ask(&store, asset, (crop, None), (at, fit), zoom, &id) {
+        crate::asset::images().show(&store, ask.key, deep_images::Queue::Prefetch, at);
+    }
 }
 
 /// The layer an item is in, by its ID or the ID of the set a generated mark (`<id>#<key>`) is from.
@@ -383,12 +704,16 @@ fn layer_of(items: &Map<String, Value>, id: &str) -> Option<String> {
 fn rect(b: [f64; 4]) -> Bounds<Pixels> {
     Bounds {
         origin: point(px(b[0] as f32), px(b[1] as f32)),
-        size: gpui_kit::size(px(b[2] as f32), px(b[3] as f32)),
+        size: deep_shell::ui::size(px(b[2] as f32), px(b[3] as f32)),
     }
 }
 
 pub struct Renderer {
     cx: HeadlessAppContext,
+    /// Whether Vello GPU draws, by its spike record, and Vello GPU on its own device once a
+    /// layer needs it (#385).
+    gate: crate::gpu::Gate,
+    vello: Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>,
 }
 
 /// Waits for every committed frame command buffer to complete, then reads the ledger.
@@ -413,15 +738,25 @@ fn tessellation<'a>(
 ) -> &'a Tessellation {
     let key = geometry.key(d, bucket);
     used.insert((key, bucket));
+    let fresh = &mut session.fresh;
     session
         .tessellations
         .entry((key, bucket))
         .or_insert_with(|| {
-            let mesh = geometry.tessellate(bucket);
-            let entry = Entry::of(key, &mesh.bytes());
+            fresh.insert((key, bucket));
+            // The fill's triangles as marks2d tessellates them; the stroke as a strip (#140).
+            let lines = path::flatten(&geometry.verbs, path::tolerance(bucket));
+            let mut mesh = Mesh::default();
+            if geometry.fill {
+                path::fill(&lines, &mut mesh);
+            }
+            let strip = geometry.stroke.map(|w| strip_at(&lines, w, bucket));
+            let mut bytes = mesh.bytes();
+            bytes.extend(strip.as_ref().map(Strip::bytes).unwrap_or_default());
             Tessellation {
                 mesh: Arc::new(mesh),
-                entry,
+                strip: strip.map(Arc::new),
+                entry: Entry::of(key, &bytes),
             }
         })
 }
@@ -441,18 +776,35 @@ fn shaped_bytes(shaped: &deep_text::Shaped) -> Vec<u8> {
     out
 }
 
-fn color_space(gpui_oklab: bool) -> ColorSpace {
-    if gpui_oklab {
-        ColorSpace::Oklab
-    } else {
-        ColorSpace::OklabExact
+fn oklab_ramp(from: Rgb, to: Rgb, at: [f64; 2], width: f64) -> Arc<RenderImage> {
+    let w = (width.round() as u32).max(1);
+    let span = at[1] - at[0];
+    let mut bgra = Vec::with_capacity(w as usize * 4);
+    for x in 0..w {
+        let f = (f64::from(x) + 0.5) / f64::from(w);
+        let t = if span == 0.0 {
+            f64::from(u8::from(f >= at[0]))
+        } else {
+            ((f - at[0]) / span).clamp(0.0, 1.0)
+        };
+        let [r, g, b] =
+            deep_canvas_marks::paint::rgb_of(deep_canvas_marks::paint::oklab_mix(from, to, t));
+        bgra.extend_from_slice(&[b, g, r, 255]);
     }
+    Arc::new(RenderImage::new([ImageFrame::new(w, 1, bgra)]))
 }
+
+mod picture;
+mod status_drawn;
+pub(crate) use picture::*;
+use status_drawn::status_draws;
 
 impl Renderer {
     pub fn new() -> Self {
         Renderer {
-            cx: deep_replica::headless_context(),
+            cx: deep_shell::ui::headless_context(),
+            gate: crate::gpu::Gate::shipped(),
+            vello: None,
         }
     }
 
@@ -470,6 +822,7 @@ impl Renderer {
                 replay,
                 captures,
                 arms_only_on_readings,
+                image_plant,
             } => self.frames(
                 &doc,
                 &look,
@@ -483,9 +836,35 @@ impl Renderer {
                     arms_only_on_readings,
                 },
                 &captures,
-                store,
+                (store, image_plant),
             ),
-            Request::Session { look, steps, store } => self.session(&look, steps, store),
+            Request::Session {
+                look,
+                steps,
+                store,
+                planted,
+            } => self.session(look, steps, store, planted),
+            Request::Idle {
+                doc,
+                look,
+                view,
+                record,
+                seconds,
+                arms_each_vsync,
+                region,
+                store,
+                pans,
+            } => self.idle(
+                &doc,
+                &look,
+                view,
+                record,
+                seconds,
+                arms_each_vsync,
+                region,
+                (store, pans),
+            ),
+            Request::Live(run) => self.live(*run),
             Request::Render {
                 out,
                 doc,
@@ -494,8 +873,25 @@ impl Renderer {
                 t,
                 record,
                 gpui_oklab,
+                drops_glyph,
                 store,
-            } => self.render(&out, &doc, &look, view, t, record, gpui_oklab, store),
+                stock_fragment,
+                image_plant,
+            } => {
+                crate::video::plant_stock_fragment(stock_fragment);
+                let answer = self.render(
+                    &out,
+                    &doc,
+                    &look,
+                    view,
+                    t,
+                    record,
+                    (gpui_oklab, drops_glyph),
+                    (store, image_plant),
+                );
+                crate::video::plant_stock_fragment(false);
+                answer
+            }
         }
     }
 
@@ -511,7 +907,7 @@ impl Renderer {
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(Bounds {
                             origin: Point::default(),
-                            size: gpui_kit::size(px(size[0] as f32), px(size[1] as f32)),
+                            size: deep_shell::ui::size(px(size[0] as f32), px(size[1] as f32)),
                         })),
                         focus: false,
                         show: false,
@@ -557,10 +953,83 @@ impl Renderer {
         true
     }
 
-    fn close(&mut self, session: Session) {
-        for s in [session.main, session.cache].into_iter().flatten() {
+    fn close(&mut self, mut session: Session) {
+        for s in [session.main.take(), session.cache.take()]
+            .into_iter()
+            .flatten()
+        {
             let _ = self.cx.update_window(s.handle, |_, w, _| w.remove_window());
         }
+    }
+
+    /// Each writer layer's draws in order: its Vello GPU picture where it has one, else its marks.
+    #[allow(clippy::too_many_arguments)]
+    fn layer_draws(
+        session: &mut Session,
+        layers: &[scene::Layer],
+        pictures: &[Option<Arc<RenderImage>>],
+        bucket: i32,
+        zoom: f64,
+        gpui_oklab: bool,
+        used: &mut BTreeSet<(ContentKey, i32)>,
+    ) -> Result<Vec<Placed>, Value> {
+        let mut out = Vec::new();
+        for (layer, picture) in layers.iter().zip(pictures) {
+            match picture {
+                Some(image) => out.push((
+                    Draw::Picture {
+                        image: image.clone(),
+                        bounds: None,
+                        image_bounds: None,
+                    },
+                    None,
+                )),
+                None => {
+                    let marks: Vec<&Drawn> = layer.marks.iter().map(|m| &**m).collect();
+                    out.extend(Self::draws(
+                        session, &marks, bucket, zoom, gpui_oklab, used,
+                    )?);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// A writer layer's marks drawn by Vello GPU at `zoom` over transparent black, as the BGRA
+    /// picture GPUI paints, on a device opened the first time a layer needs it; its images are
+    /// read from `store`, with #1485's wrong program if planted.
+    fn vello_picture(
+        &mut self,
+        marks: &[&Drawn],
+        size: [f64; 2],
+        zoom: f64,
+        (store, plant, moving): (Option<PathBuf>, crate::asset::Plant, Arc<BTreeSet<String>>),
+    ) -> Result<Arc<RenderImage>, Value> {
+        if self.vello.is_none() {
+            let gpu = deep_gpu::device::Gpu::open(deep_gpu::device::Backend::Gpu)
+                .map_err(|e| refused("no_device", &e))?;
+            let vello =
+                crate::gpu::Vello2d::new(&gpu.device().device, wgpu::TextureFormat::Rgba8Unorm);
+            self.vello = Some((gpu, vello));
+        }
+        let (gpu, vello) = self.vello.as_mut().expect("opened above");
+        vello.set_store(store);
+        vello.set_moving(moving);
+        let device = gpu.device();
+        let px = [
+            (size[0] * zoom).round() as u32,
+            (size[1] * zoom).round() as u32,
+        ];
+        let options = crate::gpu::Options {
+            zoom,
+            plant,
+            ..Default::default()
+        };
+        let mut picture = vello.picture(&device.device, &device.queue, marks, px, options)?;
+        for p in picture.pixels_mut() {
+            p.0.swap(0, 2);
+        }
+        Ok(Arc::new(RenderImage::new([image::shell::frame(picture)])))
     }
 
     /// The draws for marks, with each path's tessellation from the cache.
@@ -573,6 +1042,8 @@ impl Renderer {
         used: &mut BTreeSet<(ContentKey, i32)>,
     ) -> Result<Vec<Placed>, Value> {
         let mut out: Vec<Placed> = Vec::with_capacity(marks.len());
+        // The coverage target the last path drew in, and its draw.
+        let mut cover_at: Option<(String, usize)> = None;
         for drawn in marks {
             let clip = drawn.clip.map(rect);
             let mut push = |d: Draw| out.push((d, clip));
@@ -583,23 +1054,33 @@ impl Renderer {
                     radius,
                     fill,
                 } => {
-                    let background: Background = match fill {
-                        Fill::Solid(c) => hsla(*c).into(),
-                        Fill::Linear { from, to, at } => linear_gradient(
-                            90.,
-                            linear_color_stop(hsla(*from), at[0] as f32),
-                            linear_color_stop(hsla(*to), at[1] as f32),
-                        )
-                        .color_space(color_space(gpui_oklab)),
-                        Fill::Ramp(_) => return Err(gpui_lacks(item)),
-                    };
                     let b = Bounds {
                         origin: point(px(bounds[0] as f32), px(bounds[1] as f32)),
-                        size: gpui_kit::size(px(bounds[2] as f32), px(bounds[3] as f32)),
+                        size: deep_shell::ui::size(px(bounds[2] as f32), px(bounds[3] as f32)),
                     };
-                    push(Draw::Quad(
-                        fill_quad(b, background).corner_radii(px(*radius as f32)),
-                    ));
+                    let radius = px(*radius as f32);
+                    match fill {
+                        Fill::Solid(c) => {
+                            push(Draw::Quad(fill_quad(b, hsla(*c)).corner_radii(radius)))
+                        }
+                        Fill::Linear { from, to, at } if gpui_oklab => push(Draw::Quad(
+                            fill_quad(
+                                b,
+                                linear_gradient(
+                                    90.,
+                                    linear_color_stop(hsla(*from), at[0] as f32),
+                                    linear_color_stop(hsla(*to), at[1] as f32),
+                                ),
+                            )
+                            .corner_radii(radius),
+                        )),
+                        Fill::Linear { from, to, at } => push(Draw::Ramp {
+                            image: oklab_ramp(*from, *to, *at, bounds[2] * zoom),
+                            bounds: b,
+                            radius,
+                        }),
+                        Fill::Ramp(_) => return Err(gpui_lacks(item)),
+                    }
                 }
                 Mark::Circle {
                     center,
@@ -610,7 +1091,7 @@ impl Renderer {
                 } => {
                     let b = Bounds {
                         origin: point(px((center[0] - r) as f32), px((center[1] - r) as f32)),
-                        size: gpui_kit::size(px((2.0 * r) as f32), px((2.0 * r) as f32)),
+                        size: deep_shell::ui::size(px((2.0 * r) as f32), px((2.0 * r) as f32)),
                     };
                     let q = if *inner_r > 0.0 {
                         quad(
@@ -634,31 +1115,128 @@ impl Renderer {
                     ..
                 } => {
                     let t = tessellation(session, geometry, d, bucket, used);
-                    push(Draw::Path {
-                        mesh: t.mesh.clone(),
-                        offset: [offset[0] as f32, offset[1] as f32],
-                        color: hsla(*color),
+                    let (offset, color) = ([offset[0] as f32, offset[1] as f32], hsla(*color));
+                    let cover = drawn.scopes.iter().find_map(|s| match s {
+                        scene::Scope::Cover { item, .. } => Some(item.clone()),
+                        _ => None,
                     });
+                    // The fills of one coverage target draw as one path (#385), so GPUI's
+                    // antialiasing sees their union and no seam shows along a shared edge.
+                    let last = out.len().checked_sub(1);
+                    let joins = cover.is_some()
+                        && cover_at.as_ref().map(|(c, k)| (c, Some(*k)))
+                            == cover.as_ref().map(|c| (c, last));
+                    let joined = match out.last_mut() {
+                        Some((
+                            Draw::Path {
+                                mesh,
+                                offset: o,
+                                color: was,
+                            },
+                            _,
+                        )) if joins && *was == color && !t.mesh.indices.is_empty() => {
+                            let mut both = baked(mesh, *o);
+                            both.append(baked(&t.mesh, offset));
+                            *mesh = Arc::new(both);
+                            *o = [0.0, 0.0];
+                            true
+                        }
+                        _ => false,
+                    };
+                    if !joined && !t.mesh.indices.is_empty() {
+                        out.push((
+                            Draw::Path {
+                                mesh: t.mesh.clone(),
+                                offset,
+                                color,
+                            },
+                            clip,
+                        ));
+                    }
+                    cover_at = cover.zip(out.len().checked_sub(1));
+                    if let Some(strip) = &t.strip {
+                        out.push((
+                            Draw::Strip {
+                                strip: strip.clone(),
+                                offset,
+                                color,
+                            },
+                            clip,
+                        ));
+                    }
                 }
                 Mark::Text {
                     item,
                     spec,
                     origin,
+                    role,
                     color,
                     runs,
-                    ..
                 } => {
                     let Some(label) = label_of(spec) else {
                         return Err(refused("bad_font", &format!("items/{item}/params/font")));
                     };
+                    // A text@1 item's own text; a mark set's or an axis's labels are `<id>#…`.
+                    if !item.contains('#') {
+                        let glyphs: Vec<Value> = deep_shell::ui::label::shape(&label)
+                            .glyphs
+                            .iter()
+                            .map(|g| {
+                                let (role, _) =
+                                    scene::run_paint(runs, g.grapheme, role.as_deref(), *color);
+                                crate::raster::glyph_row(g, role, spec.lang.as_deref())
+                            })
+                            .collect();
+                        session
+                            .texts
+                            .insert(item.clone(), json!({"shown": spec.text, "glyphs": glyphs}));
+                    }
+                    let base = item.split('#').next().unwrap_or(item);
                     push(Draw::Text {
                         label,
                         origin: point(px(origin[0] as f32), px(origin[1] as f32)),
                         color: hsla(*color),
-                        runs: runs.iter().map(|r| (r.from..r.to, hsla(r.color))).collect(),
+                        runs: runs
+                            .iter()
+                            .map(|r| (r.from..r.to, hsla(r.color).opacity(r.opacity as f32)))
+                            .collect(),
+                        snap: !session.moving.contains(base),
                     });
                 }
-                Mark::Shape { item, .. } => return Err(gpui_lacks(item)),
+                Mark::Shape {
+                    item,
+                    verbs,
+                    fill,
+                    stroke,
+                } => {
+                    // #140: a path's solid fill and solid stroke as GPUI paths, the fill
+                    // tessellated as #380's lines are and the stroke as a strip; anything else
+                    // waits for Vello GPU (#385).
+                    let lines = path::flatten(verbs, path::tolerance(bucket));
+                    let solid = |paint: &Fill, opacity: f64| match paint {
+                        Fill::Solid(c) => Ok(hsla(*c).opacity(opacity as f32)),
+                        _ => Err(gpui_lacks(item)),
+                    };
+                    if let Some((f, opacity)) = fill {
+                        let color = solid(f, *opacity)?;
+                        let mut mesh = Mesh::default();
+                        path::fill(&lines, &mut mesh);
+                        push(Draw::Path {
+                            mesh: Arc::new(mesh),
+                            offset: [0., 0.],
+                            color,
+                        });
+                    }
+                    if let Some(line) = stroke.as_ref().filter(|l| l.dashes.is_none()) {
+                        push(Draw::Strip {
+                            strip: Arc::new(strip_at(&lines, line.width, bucket)),
+                            offset: [0., 0.],
+                            color: solid(&line.paint, line.opacity)?,
+                        });
+                    } else if stroke.is_some() {
+                        return Err(gpui_lacks(item));
+                    }
+                }
                 Mark::Image {
                     item,
                     asset,
@@ -667,21 +1245,48 @@ impl Renderer {
                     sampling,
                     crop,
                     opacity,
+                    tile,
                     ..
                 } => {
-                    let (image, size) = image_of(session, asset, *crop, *opacity, item)?;
-                    let to = fit.fitted(*bounds, size);
-                    let (image, image_bounds) = if *sampling == ImageSampling::Linear {
-                        (image, to)
+                    // #499: a video item draws its player's frame through the live shader.
+                    if let Some(p) = session.players.get(item) {
+                        let to = fit.fitted(*bounds, [p.out.0 as u32, p.out.1 as u32]);
+                        push(Draw::Surface {
+                            picture: p.picture(),
+                            bounds: rect(to),
+                        });
+                        continue;
+                    }
+                    // #1486: a live frame with nothing of the picture yet draws nothing there.
+                    let placed = (*bounds, *fit);
+                    let crop = (*crop, tile.as_ref());
+                    let Some(p) = image_of(session, asset, crop, *opacity, item, placed, zoom)?
+                    else {
+                        continue;
+                    };
+                    let mut clip = *bounds;
+                    let (image, image_bounds) = if *sampling == ImageSampling::Linear
+                        && sprite_exact(p.to, *bounds, p.size, zoom)
+                    {
+                        (p.image, p.to)
+                    } else if *sampling == ImageSampling::Linear {
+                        // GPUI's sprite lands on whole device pixels: a picture placed off them
+                        // draws 1:1 from a copy placed and cut as the canonical render does it.
+                        let (copy, hull) = placed_copy(session, &p, *opacity, *bounds, zoom)?;
+                        clip = hull;
+                        (copy, hull)
                     } else {
                         // The sprite sampler is linear, so the copy is drawn 1:1 on whole pixels.
-                        let (key, at) =
-                            resample_at(image_key(asset, *crop, *opacity), *sampling, to, zoom);
-                        (resampled(session, &key, &image, size, item)?, at)
+                        let key = (p.sha256, opacity.to_bits());
+                        let (key, at) = resample_at(key, *sampling, p.to, zoom);
+                        (
+                            resampled(session, &key, &p.image, p.size, (item, asset))?,
+                            at,
+                        )
                     };
                     push(Draw::Picture {
                         image,
-                        bounds: Some(rect(*bounds)),
+                        bounds: Some(rect(clip)),
                         image_bounds: Some(rect(image_bounds)),
                     });
                 }
@@ -701,7 +1306,13 @@ impl Renderer {
         self.cx
             .update_window(surface_handle, |_, window, cx| window.render_frame(cx))
             .ok()?;
-        self.cx.capture_screenshot(surface_handle).ok()
+        self.cx
+            .capture_screenshot(surface_handle)
+            .ok()
+            .and_then(|shot| {
+                let (w, h) = shot.dimensions();
+                image::RgbaImage::from_raw(w, h, shot.into_raw())
+            })
     }
 
     /// Evaluates the document at `t`, builds the frame with its caches, and presents it through
@@ -718,24 +1329,155 @@ impl Renderer {
         gpui_oklab: bool,
         by_clock: bool,
     ) -> Result<(), Value> {
+        // #1486: a frame starts: the image service evicts past its bounds, and the levels this
+        // frame draws count afresh.
+        session.frame_no += 1;
+        session.drawn_keys.clear();
+        session.drawn_bytes = 0;
+        session.frame_levels.clear();
+        session.started = crate::asset::images().frame_start();
+        let view_rect = session.region.map_or_else(|| doc_rect(doc), |(r, _)| r);
+        let zooming = session.main.as_ref().is_some_and(|m| m.zoom != view.zoom);
         // The revision's program evaluates into its state with no allocation; only the items the
-        // draw list reads are written out.
-        let (items, valid_until) = {
+        // draw list reads are written out, and (#1486) none of the image items out of view.
+        let (items, valid_until, near) = {
             let (program, state) = session
                 .compiled
                 .as_mut()
                 .ok_or_else(|| refused("bad_doc", ""))?;
             program.evaluate(t, eval::Validity::Full, state);
-            (eval::items(doc, program, state), state.valid_until)
+            session.moving = match session.view_moving || zooming {
+                true => program.items.iter().cloned().collect(),
+                false => crate::formulas::moving(program, state),
+            };
+            let near = cull(&session.cull, &mut session.out, &state.slots, view_rect);
+            let (out, culled) = (&session.out, &session.culled);
+            let mut items = if session.cull.is_empty() {
+                eval::items(doc, program, state)
+            } else {
+                eval::items_where(doc, program, state, |id| {
+                    culled.get(id).is_none_or(|&j| !out[j])
+                })
+            };
+            let valid_until = match session.region {
+                Some((rect, false)) => {
+                    let meets = |id: &str| {
+                        items
+                            .get(id)
+                            .is_none_or(|i| deep_canvas_motion::clock::meets(i, &rect))
+                    };
+                    program.valid_until_in_view(state, eval::Validity::Full, meets)
+                }
+                _ => state.valid_until,
+            };
+            // The window shows the region: every item moved by its origin.
+            if let Some(([x, y, ..], _)) = session.region {
+                for item in items.values_mut() {
+                    // #499: an item with no `at.pos` sits at its origin, and moves with the rest.
+                    if item.pointer("/at/pos").is_none() {
+                        if let Some(o) = item.as_object_mut() {
+                            let at = o.entry("at").or_insert_with(|| json!({}));
+                            if let Some(at) = at.as_object_mut() {
+                                at.insert("pos".into(), json!([0.0, 0.0, 0.0]));
+                            }
+                        }
+                    }
+                    if let Some(pos) = item.pointer_mut("/at/pos").and_then(Value::as_array_mut) {
+                        for (k, o) in [x, y].into_iter().enumerate() {
+                            if let Some(p) = pos.get(k).and_then(Value::as_f64) {
+                                pos[k] = json!(p - o);
+                            }
+                        }
+                    }
+                }
+            }
+            (items, valid_until, near)
         };
+        // #1486: a live frame asks ahead for the pictures within a view's height of it.
+        if session.live {
+            for (j, at) in near {
+                prefetch(session, doc, j, at, view.zoom);
+            }
+        }
+        // #499: each video item in view shows its source frame at t.
+        session.video_until = Self::videos(session, doc, Some(&items), t, view.zoom)?;
+        // #1489: each animated image item in view shows the frame its delays put at t, and the
+        // next frame's start arms the clock as any change does.
+        let region = session.region.map(|(r, _)| r);
+        let anim_until = session.anim.frame(&items, region, t, view.reduced);
+        if let Some((_, v)) = &mut self.vello {
+            v.frames().clone_from(&session.anim.asked);
+        }
+        let mut changes: Vec<(String, Class)> = Vec::new();
+        let last = &session.last_items;
+        let parent = |id: &str| {
+            items
+                .get(id)
+                .or_else(|| last.get(id))?
+                .get("parent")?
+                .as_str()
+        };
+        let marked = |id: &str, class: Class, changes: &mut Vec<(String, Class)>| {
+            changes.push((id.to_string(), class));
+            let up = std::iter::successors(parent(id), |p| parent(p));
+            changes.extend(
+                up.take(items.len() + last.len())
+                    .map(|p| (p.to_string(), class)),
+            );
+        };
+        for id in items
+            .keys()
+            .chain(last.keys().filter(|id| !items.contains_key(*id)))
+        {
+            let (old, new) = (last.get(id), items.get(id));
+            let within = if new.is_some() { &items } else { last };
+            let dirty = &mut session.dirty;
+            dirty::changed(old, new, by_clock, &mut |class| {
+                dirty.stamp(within, id, class);
+                marked(id, class, &mut changes);
+            });
+        }
         let palette = palette_of(look, view.theme);
-        let frame = scene::frame(doc, &items, palette, record, view.zoom)
-            .map_err(|r| refused(r.code, &r.path))?;
-        gpui_draws(&frame)?;
+        let ty = crate::type_of(look, view.theme);
+        let frame = scene::frame_kept(
+            doc,
+            &items,
+            (palette, ty),
+            record,
+            view.zoom,
+            scene::Planted::None,
+            Some((&mut session.layout, &session.dirty)),
+        )
+        .map_err(|r| refused(r.code, &r.path))?;
+        // A writer layer GPUI's paths can't draw exactly draws on Vello GPU once its spike passed,
+        // as a picture GPUI composites in the layer's place (#385); one Vello GPU can't draw yet is
+        // the live view's refusal, naming the item.
+        let mut pictures: Vec<Option<Arc<RenderImage>>> = Vec::with_capacity(frame.layers.len());
+        for layer in &frame.layers {
+            let marks: Vec<&Drawn> = layer.marks.iter().map(|m| &**m).collect();
+            let Some(item) = crate::layer::gpui_lacks(marks.iter().copied()) else {
+                pictures.push(None);
+                continue;
+            };
+            if !self.gate.enabled {
+                return Err(gpui_lacks(&item));
+            }
+            if let Some(r) = crate::gpu::live_refusal(marks.iter().copied()) {
+                return Err(r);
+            }
+            let moving = Arc::new(session.moving.clone());
+            let images = (session.store.clone(), session.plant, moving);
+            pictures.push(Some(
+                self.vello_picture(&marks, frame.size, view.zoom, images)?,
+            ));
+        }
+        // The images and pixmaps no Vello GPU layer of this frame painted are let go.
+        if let Some((_, vello)) = self.vello.as_mut() {
+            vello.frame_ended();
+        }
         let shown =
             scene::bound_texts(doc, &items, record).map_err(|r| refused(r.code, &r.path))?;
-        let status = scene::status_marks(doc, &items, record, look.status.as_ref(), palette)
-            .map_err(|r| refused(r.code, &r.path))?;
+        let status = crate::layer::status_marks_in(doc, &items, record, look, view.theme)?;
         let texts: BTreeMap<String, String> = shown
             .iter()
             .map(|(id, s)| (id.clone(), s.text.clone()))
@@ -751,13 +1493,22 @@ impl Renderer {
                         max_lines: Some(1),
                         ..label
                     };
-                    if !deep_text_gpui::fit(&one_line, None).fits {
+                    if !deep_shell::ui::label::fit(&one_line, None).fits {
                         return Err(refused("number_unfit", &format!("items/{item}/params/box")));
                     }
                 }
             }
         }
-        let changes = session.dirty.advance(&items, &texts, by_clock);
+        let shown_gone = session
+            .last_texts
+            .keys()
+            .filter(|id| !texts.contains_key(*id));
+        for id in texts.keys().chain(shown_gone) {
+            if texts.get(id) != session.last_texts.get(id) {
+                session.dirty.stamp(&items, id, Class::Reading);
+                marked(id, Class::Reading, &mut changes);
+            }
+        }
         // The layers an item changed in, this frame: a mark's item is its own ID before any `#`.
         let changed_layers: BTreeSet<String> = changes
             .iter()
@@ -770,34 +1521,55 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        session.last_items = items;
+        session.last_texts = texts;
+        deep_shell::ui::label::zooming(zooming);
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
         let bucket = path::bucket(view.zoom);
-        // A resampled copy lives while the frame on screen draws it, so a zoom or a resize frees
-        // the copies of the size it left before the cap counts them.
+        // A resampled copy lives while the frame on screen draws it, so a new revision, a zoom or a
+        // resize frees what it left before the cap counts it. An image on a layer Vello GPU draws
+        // is Vello GPU's to draw, not GPUI's.
         let mut copies = Vec::new();
-        for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
-            if let Mark::Image {
-                item,
-                asset,
-                bounds,
-                fit,
-                sampling,
-                crop,
-                opacity,
-                ..
-            } = &drawn.mark
-            {
-                if *sampling != ImageSampling::Linear {
-                    let (_, size) = image_of(session, asset, *crop, *opacity, item)?;
-                    let to = fit.fitted(*bounds, size);
-                    let key = image_key(asset, *crop, *opacity);
-                    copies.push(resample_at(key, *sampling, to, view.zoom).0);
+        for (layer, picture) in frame.layers.iter().zip(&pictures) {
+            if picture.is_some() {
+                continue;
+            }
+            for drawn in &layer.marks {
+                if let Mark::Image {
+                    item,
+                    asset,
+                    bounds,
+                    fit,
+                    sampling,
+                    crop,
+                    opacity,
+                    tile,
+                    ..
+                } = &drawn.mark
+                {
+                    if *sampling == ImageSampling::Linear || session.players.contains_key(item) {
+                        continue;
+                    }
+                    let placed = (*bounds, *fit);
+                    let crop = (*crop, tile.as_ref());
+                    if let Some(p) =
+                        image_of(session, asset, crop, *opacity, item, placed, view.zoom)?
+                    {
+                        let key = (p.sha256, opacity.to_bits());
+                        copies.push(resample_at(key, *sampling, p.to, view.zoom).0);
+                    }
                 }
             }
         }
-        session.resampled.retain(|k, _| copies.contains(k));
+        session.resampled.retain(|k, copy| {
+            let keep = copies.contains(k);
+            if !keep {
+                RESAMPLED.sub(1, picture_bytes(copy));
+            }
+            keep
+        });
 
         // Each prefix of the writer layers, ground first, keyed by everything it composites.
         let mut prefixes = Vec::with_capacity(frame.layers.len());
@@ -810,13 +1582,18 @@ impl Renderer {
             k.key(&layer.key);
             prefixes.push(k.finish());
         }
-        // A prefix stays the same while its key holds and none of its layers' items is dirty.
-        let mut dirty_below = false;
+        // A prefix stays the same while its key holds and none of its layers' items is dirty; and
+        // (#1486) not while the last live frame drew a picture short of its level, so no layer
+        // picture keeps a picture that hadn't arrived.
+        let mut dirty_below = session.live && session.settling;
         let stable: Vec<(ContentKey, u32)> = prefixes
             .iter()
             .enumerate()
             .map(|(i, key)| {
                 dirty_below |= changed_layers.contains(&frame.layers[i].id);
+                // #499, #1489, #1497: a layer showing a video, an animation or moving text is
+                // never cached as a picture: its frames move.
+                dirty_below |= moves(session, &frame.layers[i]);
                 match session.stable.get(i) {
                     Some((prev, n)) if prev == key && !dirty_below => (*key, n + 1),
                     _ => (*key, 0),
@@ -825,10 +1602,11 @@ impl Renderer {
             .collect();
 
         let mut used = BTreeSet::new();
+        let mut shaped_used = BTreeSet::new();
         let ground = fill_quad(
             Bounds {
                 origin: Point::default(),
-                size: gpui_kit::size(px(frame.size[0] as f32), px(frame.size[1] as f32)),
+                size: deep_shell::ui::size(px(frame.size[0] as f32), px(frame.size[1] as f32)),
             },
             hsla(frame.ground),
         );
@@ -837,13 +1615,15 @@ impl Renderer {
         if let Some(top) = cached {
             let key = prefixes[top];
             if !session.layers.contains_key(&key) {
-                let marks: Vec<&Drawn> = frame.layers[..=top]
-                    .iter()
-                    .flat_map(|l| l.marks.iter())
-                    .collect();
                 let mut list: Vec<Placed> = vec![(Draw::Quad(ground.clone()), None)];
-                list.extend(Self::draws(
-                    session, &marks, bucket, view.zoom, gpui_oklab, &mut used,
+                list.extend(Self::layer_draws(
+                    session,
+                    &frame.layers[..=top],
+                    &pictures[..=top],
+                    bucket,
+                    view.zoom,
+                    gpui_oklab,
+                    &mut used,
                 )?);
                 let (handle, draws) = {
                     let cache = session
@@ -866,7 +1646,7 @@ impl Renderer {
                 session.layers.insert(
                     key,
                     LayerCache {
-                        image: Arc::new(RenderImage::new([image::Frame::new(image)])),
+                        image: Arc::new(RenderImage::new([image::shell::frame(image)])),
                         entry,
                     },
                 );
@@ -894,12 +1674,14 @@ impl Renderer {
                 0
             }
         };
-        let live: Vec<&Drawn> = frame.layers[first_live..]
-            .iter()
-            .flat_map(|l| l.marks.iter())
-            .collect();
-        list.extend(Self::draws(
-            session, &live, bucket, view.zoom, gpui_oklab, &mut used,
+        list.extend(Self::layer_draws(
+            session,
+            &frame.layers[first_live..],
+            &pictures[first_live..],
+            bucket,
+            view.zoom,
+            gpui_oklab,
+            &mut used,
         )?);
         // Status colors last, over every writer layer, with their legend.
         let snapshot = status_draws(
@@ -912,8 +1694,9 @@ impl Renderer {
         );
 
         // What the frame reads: every visible path's tessellation and text's shaped run, those a
-        // cached picture was drawn from included, since they are its read set.
-        for layer in &frame.layers {
+        // cached picture was drawn from included, since they are its read set, and each image
+        // GPUI draws.
+        for (layer, picture) in frame.layers.iter().zip(&pictures) {
             for drawn in &layer.marks {
                 match &drawn.mark {
                     Mark::Path {
@@ -922,27 +1705,54 @@ impl Renderer {
                         let entry = tessellation(session, geometry, d, bucket, &mut used)
                             .entry
                             .clone();
+                        if session.fresh.remove(&(entry.key, bucket)) {
+                            session
+                                .built
+                                .tessellation
+                                .push((item.clone(), bucket, entry.clone()));
+                        }
                         read.tessellation.push((item.clone(), bucket, entry));
                     }
                     Mark::Text { item, spec, .. } => {
-                        let Some(label) = label_of(spec) else {
-                            return Err(refused("bad_font", &format!("items/{item}/params/font")));
+                        let key = spec.key();
+                        shaped_used.insert(key);
+                        let entry = match session.shaped.get(&key) {
+                            Some(entry) => entry.clone(),
+                            None => {
+                                let Some(label) = label_of(spec) else {
+                                    return Err(refused(
+                                        "bad_font",
+                                        &format!("items/{item}/params/font"),
+                                    ));
+                                };
+                                let shaped = deep_shell::ui::label::shape(&label);
+                                let entry = Entry::of(key, &shaped_bytes(&shaped));
+                                session.shaped.insert(key, entry.clone());
+                                session.built.text.push((item.clone(), entry.clone()));
+                                entry
+                            }
                         };
-                        let shaped = deep_text_gpui::shape(&label);
-                        read.text
-                            .push((item.clone(), Entry::of(spec.key(), &shaped_bytes(&shaped))));
+                        read.text.push((item.clone(), entry));
                     }
                     Mark::Image {
                         item,
                         asset,
+                        bounds,
+                        fit,
                         crop,
                         opacity,
+                        tile,
                         ..
-                    } => {
-                        let (image, _) = image_of(session, asset, *crop, *opacity, item)?;
-                        let pixels = image.as_bytes(0).unwrap_or_default();
-                        read.images
-                            .push((item.clone(), Entry::of(drawn.mark.key(bucket), pixels)));
+                    } if !session.players.contains_key(item) && picture.is_none() => {
+                        // #1486: what a frame reads of a picture is its level, named by its hash.
+                        let placed = (*bounds, *fit);
+                        let crop = (*crop, tile.as_ref());
+                        if let Some(p) =
+                            image_of(session, asset, crop, *opacity, item, placed, view.zoom)?
+                        {
+                            read.images
+                                .push((item.clone(), Entry::of(drawn.mark.key(bucket), &p.sha256)));
+                        }
                     }
                     _ => {}
                 }
@@ -950,6 +1760,13 @@ impl Renderer {
         }
         // A cached result lives while the frame on screen reads it.
         session.tessellations.retain(|k, _| used.contains(k));
+        session.shaped.retain(|k, _| shaped_used.contains(k));
+        let mut rebuild = KeyBuilder::new("rebuild@marks2d.1");
+        rebuild.key(&look_key(look, view.theme));
+        for layer in &frame.layers {
+            rebuild.text(&layer.id).key(&layer.key);
+        }
+        session.rebuild_key = Some(rebuild.finish());
         if let Some(top) = cached {
             let keep = prefixes[top];
             session.layers.retain(|k, _| *k == keep);
@@ -957,7 +1774,7 @@ impl Renderer {
             session.layers.clear();
         }
         session.stable = stable;
-        session.valid_until = valid_until;
+        session.valid_until = [valid_until, anim_until].into_iter().flatten().min();
         session.stale_at = shown.values().filter_map(|s| s.changes_at).min();
         session.bound = Value::Object(
             shown
@@ -980,6 +1797,153 @@ impl Renderer {
         let (handle, draws) = (main.handle, main.draws.clone());
         *draws.borrow_mut() = list;
         self.cx.present_frame(handle);
+        // #1486: a sprite neither this frame nor the one before drew is let go, and the renderer
+        // drops its texture once no frame holds it; the image service's queue drops what this pass
+        // looked over and didn't ask for again.
+        let frame_no = session.frame_no;
+        session.images.retain(|_, (image, seen)| {
+            let keep = *seen + 1 >= frame_no;
+            if !keep {
+                IMAGES.sub(1, picture_bytes(image));
+            }
+            keep
+        });
+        session.placed.retain(|_, (image, _, seen)| {
+            let keep = *seen + 1 >= frame_no;
+            if !keep {
+                PLACED.sub(1, picture_bytes(image));
+            }
+            keep
+        });
+        let images = crate::asset::images();
+        images.pass_ended([
+            -f64::MAX / 4.0,
+            -f64::MAX / 4.0,
+            f64::MAX / 2.0,
+            f64::MAX / 2.0,
+        ]);
+        session.settling = images.settling();
+        Ok(())
+    }
+
+    /// #499: every video image item of `items` (as the window shows them) at `t`: a player made
+    /// for each, decoding near the size it's drawn, and each in view put on the frame at t. An
+    /// item out of view decodes nothing. The document time the next frame on screen starts at.
+    fn videos(
+        session: &mut Session,
+        doc: &Map<String, Value>,
+        items: Option<&Map<String, Value>>,
+        t: i64,
+        zoom: f64,
+    ) -> Result<Option<i64>, Value> {
+        // A full frame: a player for each video item, holding the item as the window shows it.
+        for (id, item) in items.into_iter().flatten() {
+            let (Some(frames), Some(sha)) = (
+                item.pointer("/params/frames"),
+                item.pointer("/params/asset").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            // #1489: an animated picture is no video, and its file isn't opened again each frame to say so.
+            if item["kind"] != "image@1"
+                || session.anim.items.contains_key(id)
+                || deep_images::hash_of(sha).is_none()
+                || !crate::video::is_video(session.store.as_deref(), sha)
+            {
+                continue;
+            }
+            if !session.players.contains_key(id) {
+                let b = item.pointer("/params/box").and_then(Value::as_array);
+                let side = |k: usize| {
+                    b.and_then(|b| b.get(k)?.as_f64())
+                        .map_or(0, |v| ((v * zoom).round() as usize).max(2))
+                };
+                let hash = deep_images::hash_of(sha).unwrap_or_default();
+                if let Err(r) = image_store(session).verify(&hash) {
+                    return Err(crate::asset::refusal(r, sha, id, false));
+                }
+                let file = session.store.clone().unwrap_or_default().join(sha);
+                let size = (side(2), side(3));
+                let mut player =
+                    crate::video::Player::start(&file, size, session.worker).map_err(|_| {
+                        refused("asset_undecodable", &format!("items/{id}/params/asset"))
+                    })?;
+                let doc_v = Value::Object(doc.clone());
+                player.timing = (
+                    deep_canvas_media::doc::time(&doc_v, frames.get("start")).unwrap_or(0),
+                    deep_canvas_media::doc::time(&doc_v, frames.get("in")).unwrap_or(0),
+                    deep_canvas_media::doc::rate(frames.get("rate")).unwrap_or((1, 1)),
+                );
+                session.players.insert(id.clone(), player);
+            }
+            // In view or not, as the window shows the item: a frame that only a video changes
+            // keeps it, so it reads no item.
+            // The window's region moved items by their `at.pos` only; the item is read back where
+            // the document puts it, against the region, as #1487's clock reads it.
+            let visible = session
+                .region
+                .is_none_or(|([.., w, h], _)| in_view(item, [0.0, 0.0, w, h]));
+            if let Some(p) = session.players.get_mut(id) {
+                p.visible = visible;
+            }
+        }
+        let at_ms = session
+            .run_start
+            .map_or(0.0, |s| s.elapsed().as_secs_f64() * 1000.0);
+        let mut until: Option<i64> = None;
+        let mut shown_any = false;
+        let hash = session.hash_next;
+        for player in session.players.values_mut() {
+            if !player.visible {
+                continue;
+            }
+            let (start, r#in, rate) = player.timing;
+            let src = deep_canvas_media::frames::source_time(t.max(start), start, r#in, rate);
+            let k = player.frame_at(src);
+            if player.show(k, at_ms) {
+                shown_any = true;
+                let planes = hash.then(|| player.planes_hash());
+                if player.log.shown.len() < player.log.shown.capacity() {
+                    player.log.shown.push(crate::video::Shown {
+                        at_ms,
+                        t,
+                        frame: k,
+                        planes,
+                    });
+                }
+            }
+            // The next frame's start, back in document time: start + (src − in) ÷ rate, rounded up.
+            if let Some(next) = player.next_start(k) {
+                let rel = (next - r#in) as i128 * rate.1 as i128;
+                let p = rate.0.max(1) as i128;
+                let at = start as i128 + (rel + p - 1).div_euclid(p);
+                until = Some(until.map_or(at as i64, |u: i64| u.min(at as i64)));
+            }
+        }
+        if shown_any {
+            session.hash_next = false;
+        }
+        Ok(until)
+    }
+
+    /// #499: a frame that only the video items' frames change: each item in view put on its
+    /// frame at `t` and the window's last frame presented again, nothing laid out or painted.
+    fn video_tick(
+        &mut self,
+        session: &mut Session,
+        doc: &Map<String, Value>,
+        t: i64,
+    ) -> Result<(), Value> {
+        let zoom = session.main.as_ref().map_or(1.0, |m| m.zoom);
+        session.video_until = Self::videos(session, doc, None, t, zoom)?;
+        let main = session
+            .main
+            .as_ref()
+            .ok_or_else(|| refused("no_window", ""))?;
+        let _ = self
+            .cx
+            .update_window(main.handle, |_, window, _| window.refresh());
+        self.cx.present_frame(main.handle);
         Ok(())
     }
 
@@ -988,22 +1952,372 @@ impl Renderer {
             main: None,
             cache: None,
             tessellations: HashMap::new(),
+            shaped: HashMap::new(),
+            built: Read::default(),
+            fresh: BTreeSet::new(),
+            rebuild_key: None,
             layers: HashMap::new(),
             stable: Vec::new(),
             valid_until: None,
+            region: None,
             stale_at: None,
             bound: json!({}),
             snapshot: json!({"marks": [], "legend": []}),
             read: Read::default(),
             dirty: Dirty::default(),
+            layout: Kept::default(),
+            last_items: Map::new(),
+            last_texts: BTreeMap::new(),
+            moving: BTreeSet::new(),
+            view_moving: false,
             stamped: BTreeSet::new(),
             store: None,
+            image_store: None,
             images: HashMap::new(),
+            placed: HashMap::new(),
+            live: false,
+            levels: HashMap::new(),
+            drawn_keys: HashSet::new(),
+            drawn_bytes: 0,
+            frame_no: 0,
+            cull: Vec::new(),
+            culled: HashMap::new(),
+            out: Vec::new(),
+            settling: false,
+            frame_levels: BTreeMap::new(),
+            started: deep_images::Started::default(),
             resampled: HashMap::new(),
             resamples: 0,
+            plant: crate::asset::Plant::None,
             compiled: None,
             last_layers: BTreeMap::new(),
+            texts: Map::new(),
+            players: BTreeMap::new(),
+            video_until: None,
+            hash_next: true,
+            run_start: None,
+            worker: None,
+            anim: animated::Anims::default(),
         }
+    }
+
+    /// The document opened, then held on screen for `seconds` of the real clock: the frame clock
+    /// sleeps until the presented frame's `valid_until` or the time a bound value on screen goes
+    /// stale, and wakes for nothing else. What the process spent meanwhile is read from the
+    /// kernel: its wakeups and its CPU, every thread's. A wakeup is a package-idle wakeup, the CPU
+    /// woken from idle for this process (Activity Monitor's Idle Wake Ups). Interrupt wakeups are
+    /// reported beside them as a reading: a process that has drawn with Metal takes about 22 a
+    /// minute from the driver, whatever it does after, so no frame clock can hold those to 1.
+    #[allow(clippy::too_many_arguments)]
+    fn idle(
+        &mut self,
+        doc: &Map<String, Value>,
+        look: &Look,
+        view: View,
+        mut record: Record,
+        seconds: u64,
+        arms_each_vsync: bool,
+        region: Option<([f64; 4], bool)>,
+        (store, pans): (Option<PathBuf>, Vec<(f64, [f64; 4])>),
+    ) -> Value {
+        let mut session = Self::new_session();
+        session.region = region;
+        session.store = store;
+        session.live = true;
+        let none = crate::asset::Plant::None;
+        crate::asset::images().configure(deep_images::BUDGET, deep_images::ENTRIES, none);
+        // The window is the region's size.
+        let mut sized = doc.clone();
+        if let Some(([.., w, h], _)) = region {
+            sized.insert("size".into(), json!([w, h]));
+        }
+        let doc = &sized;
+        let opening = region.map_or_else(
+            || {
+                let s = doc.get("size").and_then(Value::as_array);
+                let n = |k: usize| s.and_then(|s| s.get(k)?.as_f64()).unwrap_or(0.0);
+                [0.0, 0.0, n(0), n(1)]
+            },
+            |(r, _)| r,
+        );
+        let result = (|| -> Result<Value, Value> {
+            compile(&mut session, doc)?;
+            let pinned_at_0 = record.pinned;
+            self.present(&mut session, doc, look, view, &record, 0, false, false)?;
+            settled();
+            let before = usage();
+            let start = Instant::now();
+            session.run_start = Some(start);
+            let end = start + Duration::from_secs(seconds);
+            let vsync = Duration::from_nanos(1_000_000_000 / 60);
+            // 705,600,000 flicks a second.
+            let at =
+                |flicks: i64| start + Duration::from_nanos((flicks.max(0) as u64) * 10_000 / 7056);
+            // #499: frames logged into room made before the run, so logging allocates nothing.
+            let mut drawn: Vec<(u64, f64, u64)> = Vec::with_capacity(seconds as usize * 256 + 64);
+            // Each view: its rect, from, to, frames, and the wakeups at its start.
+            let mut views: Vec<([f64; 4], f64, f64, u64, u64)> =
+                vec![(opening, 0.0, 0.0, 0, before.wakeups)];
+            let mut pan = 0;
+            let mut frame = 1u64;
+            loop {
+                let now = Instant::now();
+                let doc_next = if arms_each_vsync {
+                    Some(now + vsync)
+                } else {
+                    [session.valid_until, session.stale_at]
+                        .into_iter()
+                        .flatten()
+                        .min()
+                        .map(at)
+                };
+                let video_next = session.video_until.map(at);
+                let pan_next = pans
+                    .get(pan)
+                    .map(|p| start + Duration::from_nanos((p.0.max(0.0) * 1e6) as u64));
+                // #1486: while a picture on screen is short of its level, the next vsync draws
+                // what has arrived.
+                let settle_next = session.settling.then(|| now + vsync);
+                let wake = [doc_next, video_next, pan_next, settle_next]
+                    .into_iter()
+                    .flatten()
+                    .min()
+                    .map_or(end, |n| n.min(end));
+                if let Some(wait) = wake.checked_duration_since(now) {
+                    std::thread::sleep(wait);
+                }
+                let elapsed = start.elapsed();
+                if Instant::now() >= end {
+                    break;
+                }
+                let at_ms = elapsed.as_secs_f64() * 1000.0;
+                let t = (elapsed.as_nanos() * 7056 / 10_000) as i64;
+                record.pinned = pinned_at_0 + t;
+                let allocs_before = crate::ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed);
+                let panned = pans.get(pan).filter(|p| at_ms >= p.0).map(|p| p.1);
+                if let Some(rect) = panned {
+                    // Your pan: the window shows the new region from this frame on.
+                    pan += 1;
+                    session.region = Some((rect, false));
+                    session.hash_next = true;
+                    self.present(&mut session, doc, look, view, &record, t, false, true)?;
+                } else if doc_next.is_some_and(|n| n <= Instant::now()) || session.settling {
+                    self.present(&mut session, doc, look, view, &record, t, false, true)?;
+                } else if session.video_until.is_some_and(|v| v <= t) {
+                    self.video_tick(&mut session, doc, t)?;
+                } else {
+                    continue;
+                }
+                let allocs =
+                    crate::ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed) - allocs_before;
+                frame += 1;
+                if drawn.len() < drawn.capacity() {
+                    drawn.push((frame, at_ms, allocs));
+                }
+                match panned {
+                    Some(rect) => {
+                        let wakeups = usage().wakeups;
+                        if let Some(v) = views.last_mut() {
+                            v.2 = at_ms;
+                            v.4 = wakeups - v.4;
+                        }
+                        views.push((rect, at_ms, 0.0, 0, wakeups));
+                    }
+                    None => {
+                        if let Some(v) = views.last_mut() {
+                            v.3 += 1;
+                        }
+                    }
+                }
+            }
+            let seconds = start.elapsed().as_secs_f64();
+            let after = usage();
+            if let Some(v) = views.last_mut() {
+                v.2 = seconds * 1000.0;
+                v.4 = after.wakeups - v.4;
+            }
+            let cpu_ms = (after.cpu_ns - before.cpu_ns) as f64 / 1e6;
+            let players = crate::video::report(&mut session.players);
+            let views: Vec<Value> = views
+                .iter()
+                .map(|(rect, from, to, frames, wakeups)| {
+                    json!({"rect": rect, "from_ms": from, "to_ms": to, "frames": frames, "wakeups": wakeups})
+                })
+                .collect();
+            let drawn: Vec<Value> = drawn
+                .iter()
+                .map(|(frame, at_ms, allocs)| json!({"frame": frame, "at_ms": at_ms, "allocs": allocs}))
+                .collect();
+            Ok(json!({
+                "ok": true, "opened_frames": 1, "seconds": seconds, "frames": drawn.len(),
+                "drawn": drawn, "wakeups": after.wakeups - before.wakeups,
+                "interrupt_wakeups": after.interrupts - before.interrupts, "cpu_ms": cpu_ms,
+                "cpu_fraction": cpu_ms / (seconds * 1000.0),
+                // A reading only; 0 when the counter reads zero.
+                "energy": { "counter": ENERGY_COUNTER, "nj": after.energy_nj.saturating_sub(before.energy_nj) },
+                "players": players, "views": views,
+            }))
+        })();
+        self.close(session);
+        result.unwrap_or_else(|refusal| refusal)
+    }
+
+    /// #1486: a document's live view on the real clock at 60 Hz, every frame a full redraw that
+    /// asks the image service for each image in view: opened until its first screen settles, moved
+    /// a frame per move, settled until nothing is short or pending, and redrawn; each frame's
+    /// times, UI-thread CPU, levels, the service's stats at its start and the service's
+    /// allocations, then every job the service's workers started.
+    fn live(&mut self, run: crate::Live) -> Value {
+        let images = crate::asset::images();
+        let class = deep_canvas::budget::of(&Value::Object(run.doc.clone()))
+            .map_or(deep_images::BUDGET, |(_, l)| {
+                l.gpu_bytes.min(deep_images::BUDGET)
+            });
+        images.configure(run.budget.unwrap_or(class), deep_images::ENTRIES, run.plant);
+        let [_, _, w, h] = run.rect;
+        let mut session = Self::new_session();
+        session.region = Some((run.rect, false));
+        session.store = run.store.clone();
+        session.live = true;
+        // The window is the view's size.
+        let mut sized = run.doc.clone();
+        sized.insert("size".into(), json!([w, h]));
+        let doc = &sized;
+        let result = (|| -> Result<Value, Value> {
+            compile(&mut session, doc)?;
+            // The window opens before frame 0.
+            if !self.surfaces(&mut session, [w, h], run.view.zoom) {
+                return Err(refused("no_window", ""));
+            }
+            let base = images.frame() + 1;
+            let start = Instant::now();
+            let ms = |at: Instant| at.duration_since(start).as_secs_f64() * 1000.0;
+            let period = Duration::from_nanos(1_000_000_000 / 60);
+            let record = Record::default();
+            let mut frames: Vec<Value> = Vec::new();
+            // Each frame's start: the UI thread's CPU, ms, and the service's allocations.
+            let mut marks: Vec<(f64, u64)> = Vec::new();
+            let mut next = start;
+            let mut draw = |me: &mut Self,
+                            session: &mut Session,
+                            (phase, index): (usize, u32),
+                            (rect, t): ([f64; 4], i64)|
+             -> Result<(bool, u64), Value> {
+                // Frames start on the 60 Hz grid: a frame still running at a vsync starts the
+                // next one at the following vsync.
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                }
+                let at = Instant::now();
+                marks.push((thread_cpu_ms(), service_allocations()));
+                session.region = Some((rect, false));
+                session.view_moving = phase == 1 && !crate::formulas::always_snap();
+                let mut record = record.clone();
+                record.pinned = t;
+                let k = frames.len();
+                me.present(session, doc, &run.look, run.view, &record, t, false, k > 0)?;
+                let done = Instant::now();
+                let n = (done.duration_since(start).as_nanos() / period.as_nanos()) + 1;
+                next = start + period * n as u32;
+                for shot in &run.shots[phase] {
+                    match shot {
+                        crate::Shot::Every(dir) => {
+                            let _ = std::fs::create_dir_all(dir);
+                            me.capture(
+                                session,
+                                &dir.join(format!("{k}.png")).display().to_string(),
+                            )?
+                        }
+                        crate::Shot::One(Some(i), out) if *i == index => {
+                            me.capture(session, out)?
+                        }
+                        _ => {}
+                    }
+                }
+                let levels: Map<String, Value> = (session.frame_levels.iter())
+                    .map(|(id, (asked, drawn))| {
+                        (id.clone(), json!({"asked": asked, "drawn": drawn}))
+                    })
+                    .collect();
+                let settling = (session.frame_levels.values()).any(|(a, d)| *d != Some(*a))
+                    || session.anim.settling();
+                let started = session.started;
+                let s = started.stats;
+                frames.push(json!({
+                    "frame": k, "phase": crate::live::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
+                    "rect": rect, "levels": levels, "settling": settling,
+                    "stats": stats_json(&s), "drawn_bytes": started.drawn_bytes,
+                    "animations": session.anim.report(),
+                }));
+                Ok((settling, s.pending))
+            };
+            // The last frame of a phase is written once the phase knows it was its last.
+            let last = |me: &mut Self, session: &Session, phase: usize| -> Result<(), Value> {
+                for shot in &run.shots[phase] {
+                    if let crate::Shot::One(None, out) = shot {
+                        me.capture(session, out)?;
+                    }
+                }
+                Ok(())
+            };
+            let rect0 = run.rect;
+            let mut i = 0;
+            loop {
+                let (settling, _) = draw(self, &mut session, (0, i), (rect0, 0))?;
+                i += 1;
+                if !settling || ms(Instant::now()) >= run.settle_ms {
+                    break;
+                }
+            }
+            last(self, &session, 0)?;
+            let mut view = (rect0, 0);
+            for (i, (at, t)) in run.moves.iter().enumerate() {
+                view = ([at[0], at[1], w, h], *t);
+                draw(self, &mut session, (1, i as u32), view)?;
+            }
+            if !run.moves.is_empty() {
+                last(self, &session, 1)?;
+            }
+            let settle_start = Instant::now();
+            let mut i = 0;
+            loop {
+                let (settling, pending) = draw(self, &mut session, (2, i), view)?;
+                i += 1;
+                if (!settling && pending == 0)
+                    || settle_start.elapsed().as_secs_f64() * 1000.0 >= run.settle_ms
+                {
+                    break;
+                }
+            }
+            last(self, &session, 2)?;
+            for i in 0..run.redraws {
+                draw(self, &mut session, (3, i), view)?;
+            }
+            if run.redraws > 0 {
+                last(self, &session, 3)?;
+            }
+            marks.push((thread_cpu_ms(), service_allocations()));
+            images.drain();
+            for (k, f) in frames.iter_mut().enumerate() {
+                f["ui_ms"] = json!(marks[k + 1].0 - marks[k].0);
+                f["allocations"] = json!(marks[k + 1].1 - marks[k].1);
+            }
+            let count = frames.len() as u64;
+            let jobs: Vec<Value> = (images.jobs().into_iter())
+                .filter(|j| j.frame >= base)
+                .map(|j| {
+                    let asset: String = j.key.hash.iter().map(|b| format!("{b:02x}")).collect();
+                    json!({"asset": asset, "level": j.key.level, "kind": j.op,
+                           "frame": (j.frame - base).min(count.saturating_sub(1))})
+                })
+                .collect();
+            Ok(
+                json!({"ok": true, "frames": frames, "jobs": jobs, "stats": stats_json(&images.stats())}),
+            )
+        })();
+        self.close(session);
+        result.unwrap_or_else(|refusal| refusal)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1015,10 +2329,13 @@ impl Renderer {
         mut record: Record,
         clock: Clock,
         captures: &[(u32, String)],
-        store: Option<PathBuf>,
+        (store, image_plant): (Option<PathBuf>, crate::asset::Plant),
     ) -> Value {
         let mut session = Self::new_session();
         session.store = store;
+        session.plant = image_plant;
+        // The image service runs the request's wrong program too (#1485).
+        crate::asset::images().configure(deep_images::BUDGET, deep_images::ENTRIES, image_plant);
         let period = 705_600_000 / clock.hz;
         // Each frame is pinned to the host time live, or to the mapped record time in a replay.
         let pinned_at_0 = clock.replay.unwrap_or(clock.start);
@@ -1034,18 +2351,24 @@ impl Renderer {
                 let stale = !clock.arms_only_on_readings
                     && session.stale_at.is_some_and(|s| s <= record.pinned);
                 let armed = k == 0 || session.valid_until.is_some_and(|v| v <= t) || stale;
-                // Everything the vsync cost on the GPU, a layer picture it made included.
+                // Everything the vsync cost on the GPU, a layer picture it made included, and the
+                // images it read, decoded and uploaded (#1485).
                 let before = settled();
+                let counted = image_counts(&self.vello);
                 if armed {
                     self.present(&mut session, doc, look, view, &record, t, false, k > 0)?;
                 }
                 let after = settled();
+                let now = image_counts(&self.vello);
+                let [reads, decodes, uploads] = std::array::from_fn(|i| now[i] - counted[i]);
                 out.push(json!({
                     "t": t,
                     "presented": armed,
                     "command_buffers": after.committed - before.committed,
                     "gpu_ns": after.gpu_ns - before.gpu_ns,
                     "bound": session.bound,
+                    "images": {"reads": reads, "decodes": decodes, "uploads": uploads},
+                    "animations": session.anim.report(),
                 }));
                 for (_, path) in captures.iter().filter(|(v, _)| i64::from(*v) == k) {
                     self.capture(&session, path)?;
@@ -1069,23 +2392,33 @@ impl Renderer {
         let image = self
             .cx
             .capture_screenshot(main.handle)
+            .map(image::shell::picture)
             .map_err(|_| refused("no_capture", ""))?;
         image.save(out).map_err(|_| refused("not_written", out))
     }
 
-    fn session(&mut self, look: &Look, steps: Vec<Step>, store: Option<PathBuf>) -> Value {
+    fn session(
+        &mut self,
+        mut look: Look,
+        steps: Vec<Step>,
+        store: Option<PathBuf>,
+        planted: Option<&'static str>,
+    ) -> Value {
         let mut session = Self::new_session();
         session.store = store;
+        // The wrong program asked for is #417 AC2's look switch, or a decode worker's (#3467).
+        let switch_rebuilds = planted == Some("look_switch_rebuilds");
+        session.worker = planted.filter(|_| !switch_rebuilds);
+        let none = crate::asset::Plant::None;
+        crate::asset::images().configure(deep_images::BUDGET, deep_images::ENTRIES, none);
         let mut doc = Map::new();
-        let mut view = View {
-            zoom: 1.0,
-            theme: Theme::Light,
-        };
+        let mut view = View::default();
         let mut record = Record::default();
         let mut out = Vec::with_capacity(steps.len());
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
+                let rasterized_before = deep_shell::ui::label::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -1096,6 +2429,14 @@ impl Renderer {
                 if let Some(r) = step.record {
                     record = r;
                 }
+                if let Some(l) = step.look {
+                    look = l;
+                    // The wrong program: a switch that empties every node cache.
+                    if switch_rebuilds {
+                        session.tessellations.clear();
+                        session.shaped.clear();
+                    }
+                }
                 for f in 0..i64::from(step.frames) {
                     let t = step.t + f * STEP_VSYNC;
                     // A new revision, view or reading arms the step's first frame; after it the
@@ -1105,24 +2446,36 @@ impl Renderer {
                         || session.valid_until.is_some_and(|v| v <= t)
                         || session.stale_at.is_some_and(|s| s <= t);
                     if armed {
-                        self.present(&mut session, &doc, look, view, &record, t, false, f > 0)?;
+                        // #3467: a session reads no time, so each video frame it shows is named.
+                        session.hash_next = true;
+                        self.present(&mut session, &doc, &look, view, &record, t, false, f > 0)?;
                     }
                 }
+                let built = std::mem::take(&mut session.built).to_json();
                 let dirty: Vec<Value> = std::mem::take(&mut session.stamped)
                     .into_iter()
                     .map(|(item, class)| json!({"item": item, "class": class.name()}))
                     .collect();
                 out.push(json!({
                     "caches": session.read.to_json(),
+                    "built": {"tessellation": built["tessellation"], "text": built["text"]},
+                    "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
+                    "rasterized": deep_shell::ui::label::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();
+        let players = crate::video::report(&mut session.players);
         self.close(session);
         match result {
-            Ok(()) => json!({"ok": true, "steps": out}),
+            Ok(()) => {
+                json!({"ok": true, "steps": out, "players": players, "backends": crate::backends(false)})
+            }
             Err(refusal) => refusal,
         }
     }
@@ -1136,24 +2489,46 @@ impl Renderer {
         view: View,
         t: i64,
         mut record: Record,
-        gpui_oklab: bool,
-        store: Option<PathBuf>,
+        (gpui_oklab, drops_glyph): (bool, bool),
+        (store, image_plant): (Option<PathBuf>, crate::asset::Plant),
     ) -> Value {
         let mut session = Self::new_session();
         session.store = store;
+        session.plant = image_plant;
+        // The image service runs the request's wrong program too (#1485).
+        crate::asset::images().configure(deep_images::BUDGET, deep_images::ENTRIES, image_plant);
         record.pinned = t;
+        // #1479: the frame report counts the glyphs the atlas rasterized and those drawn from its
+        // largest raster for want of an outline, prepaint included.
+        let before = (
+            deep_shell::ui::label::rasterized(),
+            deep_shell::ui::label::from_largest(),
+        );
         let result = compile(&mut session, doc).and_then(|()| {
             self.present(&mut session, doc, look, view, &record, t, gpui_oklab, false)
         });
+        if let (Ok(_), true, Some(main)) = (&result, drops_glyph, session.main.as_ref()) {
+            // #1479 AC1's wrong program: each text's second grapheme drawn clear, so it vanishes
+            // with no word, as a glyph past the atlas's limit once did.
+            for (draw, _) in main.draws.borrow_mut().iter_mut() {
+                if let Draw::Text { runs, .. } = draw {
+                    runs.insert(0, (1..2, transparent_black()));
+                }
+            }
+            self.cx.present_frame(main.handle);
+        }
         let answer = match result {
             Err(refusal) => refusal,
             Ok(_) => {
                 let main = session.main.as_ref().map(|m| m.handle);
-                match main.map(|h| self.cx.capture_screenshot(h)) {
+                match main.map(|h| self.cx.capture_screenshot(h).map(image::shell::picture)) {
                     Some(Ok(image)) => match image.save(out) {
                         Ok(()) => json!({
                             "ok": true, "width": image.width(), "height": image.height(),
                             "marks": session.snapshot["marks"], "legend": session.snapshot["legend"],
+                            "texts": session.texts, "backends": crate::backends(false),
+                            "rasterized": deep_shell::ui::label::rasterized() - before.0,
+                            "from_largest": deep_shell::ui::label::from_largest() - before.1,
                         }),
                         Err(_) => refused("not_written", out),
                     },
@@ -1166,9 +2541,65 @@ impl Renderer {
     }
 }
 
+/// The UI thread's CPU time, ms (its thread clock).
+fn thread_cpu_ms() -> f64 {
+    // SAFETY: a zeroed timespec for clock_gettime to fill.
+    let mut t: libc::timespec = unsafe { std::mem::zeroed() };
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+}
+
+/// The allocations the image service has made so far (#1486 AC3).
+fn service_allocations() -> u64 {
+    crate::SERVICE_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The image service's stats as `live` reports them.
+fn stats_json(s: &deep_images::Stats) -> Value {
+    json!({
+        "bytes": s.bytes, "budget": s.budget, "entries": s.entries, "pending": s.pending,
+        "decoded": s.decoded, "failed": s.failed, "cancelled": s.cancelled, "evicted": s.evicted,
+        "decode_ms": s.decode_ms,
+    })
+}
+
+/// #499: whether a video item's box, at its place, meets `rect`: exactly for an item that isn't
+/// turned, else #1487's bound (a circle holding the box turned about its origin).
+fn in_view(item: &Value, rect: [f64; 4]) -> bool {
+    let n = |p: &str| item.pointer(p).and_then(Value::as_f64);
+    let turned = n("/at/rot")
+        .or_else(|| n("/at/rot/2"))
+        .is_some_and(|r| r != 0.0);
+    let (Some(x), Some(y), Some(w), Some(h)) = (
+        n("/params/box/0"),
+        n("/params/box/1"),
+        n("/params/box/2"),
+        n("/params/box/3"),
+    ) else {
+        return true;
+    };
+    if turned {
+        return deep_canvas_motion::clock::meets(item, &rect);
+    }
+    let (px, py) = (n("/at/pos/0").unwrap_or(0.0), n("/at/pos/1").unwrap_or(0.0));
+    let (sx, sy) = (
+        n("/at/scale/0").unwrap_or(1.0),
+        n("/at/scale/1").unwrap_or(1.0),
+    );
+    let (x0, x1) = (
+        px + (x * sx).min((x + w) * sx),
+        px + (x * sx).max((x + w) * sx),
+    );
+    let (y0, y1) = (
+        py + (y * sy).min((y + h) * sy),
+        py + (y * sy).max((y + h) * sy),
+    );
+    x1 > rect[0] && x0 < rect[0] + rect[2] && y1 > rect[1] && y0 < rect[1] + rect[3]
+}
+
 /// A filled quad: GPUI's `fill`, named apart from the paint's fill.
-fn fill_quad(bounds: Bounds<Pixels>, background: impl Into<Background>) -> PaintQuad {
-    gpui_kit::fill(bounds, background)
+fn fill_quad(bounds: Bounds<Pixels>, background: impl Into<deep_shell::ui::Fill>) -> PaintQuad {
+    deep_shell::ui::fill(bounds, background)
 }
 
 /// How a `frames` run's clock runs: its rate, its length, the host time of vsync 0, the record
@@ -1181,85 +2612,18 @@ pub struct Clock {
     arms_only_on_readings: bool,
 }
 
-/// The status marks, their labels and the legend as GPUI draws, appended to `list` over
-/// everything drawn, and their text snapshot (see [`status::layout`]).
-fn status_draws(
-    status: &[StatusMark],
-    occupied: &[[f64; 4]],
-    palette: &scene::Palette,
-    size: [f64; 2],
-    zoom: f64,
-    list: &mut Vec<Placed>,
-) -> Value {
-    let (prims, snapshot) = status::layout(status, occupied, palette, size, zoom);
-    for prim in prims {
-        list.push((
-            match prim {
-                Prim::Fill {
-                    rect: b,
-                    radius,
-                    color,
-                } => Draw::Quad(fill_quad(rect(b), hsla(color)).corner_radii(px(radius as f32))),
-                Prim::Ring {
-                    rect: b,
-                    radius,
-                    width,
-                    color,
-                } => Draw::Quad(ring_quad(b, radius, width, color)),
-                Prim::Text {
-                    label,
-                    origin,
-                    color,
-                } => Draw::Text {
-                    label,
-                    origin: point(px(origin[0] as f32), px(origin[1] as f32)),
-                    color: hsla(color),
-                    runs: Vec::new(),
-                },
-            },
-            None,
-        ));
-    }
-    snapshot
-}
-
-/// R2's marks GPUI's paths can't draw: gradients past R1's two stops, stars, arcs and gradient
-/// strokes, soft masks, group opacity and adjusted images, which Vello GPU takes on (#385). Until
-/// then the live view refuses them, naming the item (technical design: Platform seams).
-fn gpui_lacks(item: &str) -> Value {
-    refused("module_missing", &format!("items/{item}"))
-}
-
-fn gpui_draws(frame: &scene::Frame) -> Result<(), Value> {
-    for drawn in frame.layers.iter().flat_map(|l| l.marks.iter()) {
-        let lacks = match &drawn.mark {
-            Mark::Shape { .. }
-            | Mark::Rect {
-                fill: Fill::Ramp(_),
-                ..
-            } => true,
-            Mark::Image { adjust, .. } => !adjust.is_identity(),
-            _ => false,
-        };
-        let scoped = drawn
-            .scopes
+/// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
+fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
+    Mesh {
+        vertices: mesh
+            .vertices
             .iter()
-            .any(|s| !matches!(s, scene::Scope::Clip { .. }));
-        if lacks || scoped {
-            return Err(gpui_lacks(drawn.mark.item()));
-        }
+            .map(|v| [v[0] + offset[0], v[1] + offset[1]])
+            .collect(),
+        indices: mesh.indices.clone(),
     }
-    Ok(())
 }
 
-/// A ring `width` px wide inside `b`, in `color`, with outer corner radius `r`.
-fn ring_quad(b: [f64; 4], r: f64, width: f64, color: Rgb) -> PaintQuad {
-    quad(
-        rect(b),
-        px(r as f32),
-        transparent_black(),
-        px(width as f32),
-        hsla(color),
-        BorderStyle::Solid,
-    )
+pub fn mesh_path(mesh: &Mesh, offset: [f32; 2]) -> Option<Path<Pixels>> {
+    deep_shell::ui::marks::path(mesh, offset)
 }

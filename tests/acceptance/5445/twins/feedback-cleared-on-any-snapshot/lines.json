@@ -1,0 +1,12 @@
+{
+  "packages/paseo/index.client.tsx": [
+    {
+      "find": [
+        "  useSubscription(ITEMS, {}, (event: { items: Item[] }) => setItems(event.items));"
+      ],
+      "wrong": [
+        "  useSubscription(ITEMS, {}, (event: { items: Item[] }) => { setSaid({}); setItems(event.items); });"
+      ]
+    }
+  ]
+}

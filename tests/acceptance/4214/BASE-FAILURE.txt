@@ -1,0 +1,192 @@
+#4214's acceptance tests at the base, c228d141b (origin/main, "Merge pull request #4886"), debug deep-show built at
+the base (DEEP_BIN_DIR), each file run alone through `node scripts/throttle.mjs test --wait 60 -- node --test <file>`,
+on a Mac with 18 cores, December 5, 2026. A run's seconds include its wait for the throttle's grant; the test's own
+time is node's. Each log's first line holds the machine's one-minute load at the run's start and end, and each test's
+message the load at its own reading.
+
+Results:
+
+- ac1-idle-session-end: fails at its assertion. The first read after an idle session's end answered in 6428 ms,
+  2377 times a warm read's 2.7 ms (load 21.6 to 22.8). An earlier run, before `idleSessionStartsAndEnds` was moved
+  into core.mjs (the same lines sent), failed the same way: 5722 ms against 5.11 ms, 1120 times (load 62.1 to 63.9).
+- ac2-bound-reading: fails at its assertion. The world line with the reading's new value and the next read took
+  7.19 ms and 5723 ms against one show of that document's 39.44 ms (load 90.9 to 86.5). The base carries no
+  `played`; the time alone fails it.
+- ac3-bounded-core: fails at its assertion. Resident memory 123.5 MiB after show 50 and 218.9 MiB after show 3,200,
+  +95.4 MiB (physical footprint +45.4 MiB), each read after an idle session's start and end and a read (load 63.6 to
+  30.3). The base carries no `played`, so the count isn't read there; the message says so.
+  Two earlier runs of this file, with earlier judges, are kept as readings (not logged below):
+  1. footprint read before any world change, judged on the physical footprint: +8.6 MiB (58.5 to 67.2 MiB), within
+     16 MiB, so the file ended BLOCKED on the missing `played`. Why the marks now follow an idle session's end.
+  2. marks after an idle session's end, judged on the physical footprint: +16.2 MiB (62.0 to 78.2 MiB), resident
+     memory +103.1 MiB (121.0 to 224.1 MiB); failed by 0.2 MiB. Why resident memory, the issue's column, is judged.
+- ac4-planted-core: passes at the base, as a test of behaviour that must not change: 17 calls compared, 10 kept,
+  10 fresh hubs, every reply equal (load 41.6 to 66.1).
+
+The planted core, keeps-hub-on-a-bound-reading (twins/keeps-hub-on-a-bound-reading/lines.json laid over the base's
+crates/deep-show/src/canvas_side.rs, built, given as DEEP_BIN_DIR):
+
+- ac4-planted-core fails at its assertion, naming call 12, the render_back of document 2 after the reading's first
+  new value: `reply.snapshots[0].sha256` is the picture drawn with the old value from the side and the one drawn with
+  the new value from a fresh hub (load 25.6 to 62.6).
+- A first form of the twin, with only the first of its two edits (the side keeps its hub, the base's hub reading the
+  side's current record), passed ac4-planted-core: every reply equal. A scratch probe showed the hub was kept (the
+  read after the new value 0 ms against the base's 62 ms) and 19 probed replies equal. Why the twin keeps the old value
+  too (README, The planted core).
+
+AC1 to AC3 name no twin: the merge base is their wrong program and fails each at its assertion, above.
+
+Logs of the final runs, home folders written as ~ and temporary folders as <tmp>:
+
+======== base-ac1-idle-session-end.test.mjs
+# ac1-idle-session-end.test.mjs on base: exit 1, 667 s, one-minute load 76.2 at start and 22.8 at end
+✖ AC1 #4214.2de84b58 with 800 kept calls on four documents, the first read after an idle session's end answers within twice a warm read's time (42356.136333ms)
+ℹ with 800 kept calls on four documents, the first read after an idle session's end answered in 6428 ms, 2377.4 times a warm read's 2.7 ms (median of 5); it played an unreported number of calls (one-minute load 21.6 before and 22.8 after, 18 cores)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42475.212542
+
+✖ failing tests:
+
+test at tests/acceptance/4214/ac1-idle-session-end.test.mjs:9:1
+✖ AC1 #4214.2de84b58 with 800 kept calls on four documents, the first read after an idle session's end answers within twice a warm read's time (42356.136333ms)
+  AssertionError [ERR_ASSERTION]: AC1 #4214.2de84b58: with 800 kept calls on four documents, the first read after an idle session's end answered in 6428 ms, 2377.4 times a warm read's 2.7 ms (median of 5); it played an unreported number of calls (one-minute load 21.6 before and 22.8 after, 18 cores); the criterion allows at most 2 times
+  + actual - expected
+  
+  + [
+  +   "with 800 kept calls on four documents, the first read after an idle session's end answered in 6428 ms, 2377.4 times a warm read's 2.7 ms (median of 5); it played an unreported number of calls (one-minute load 21.6 before and 22.8 after, 18 cores); the criterion allows at most 2 times"
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4214/ac1-idle-session-end.test.mjs:23:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "with 800 kept calls on four documents, the first read after an idle session's end answered in 6428 ms, 2377.4 times a warm read's 2.7 ms (median of 5); it played an unreported number of calls (one-minute load 21.6 before and 22.8 after, 18 cores); the criterion allows at most 2 times" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+======== base-ac2-bound-reading.test.mjs
+# ac2-bound-reading.test.mjs on base: exit 1, 155 s, one-minute load 63.9 at start and 86.5 at end
+✖ AC2 #4214.7ac14c3d with 800 kept calls on four documents, after a new value of a reading one document binds, the next call plays no call of another document and answers within one show of that document (41316.298667ms)
+ℹ with 800 kept calls on four documents, after a new value of the reading document 01JC3200000000000000000002 binds, the world line and the next call (a revisions read of that document) took 7.19 ms and 5723 ms, 5730 ms together, against one show of that document's 39.44 ms (median of its last 20); played: the world line with the new value unreported, the next call unreported (one-minute load 90.9 before and 86.5 after, 18 cores)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 41476.888458
+
+✖ failing tests:
+
+test at tests/acceptance/4214/ac2-bound-reading.test.mjs:8:1
+✖ AC2 #4214.7ac14c3d with 800 kept calls on four documents, after a new value of a reading one document binds, the next call plays no call of another document and answers within one show of that document (41316.298667ms)
+  AssertionError [ERR_ASSERTION]: AC2 #4214.7ac14c3d: the answer took 5730 ms, over one show of document 01JC3200000000000000000002 (39.44 ms) (with 800 kept calls on four documents, after a new value of the reading document 01JC3200000000000000000002 binds, the world line and the next call (a revisions read of that document) took 7.19 ms and 5723 ms, 5730 ms together, against one show of that document's 39.44 ms (median of its last 20); played: the world line with the new value unreported, the next call unreported (one-minute load 90.9 before and 86.5 after, 18 cores))
+  + actual - expected
+  
+  + [
+  +   "the answer took 5730 ms, over one show of document 01JC3200000000000000000002 (39.44 ms) (with 800 kept calls on four documents, after a new value of the reading document 01JC3200000000000000000002 binds, the world line and the next call (a revisions read of that document) took 7.19 ms and 5723 ms, 5730 ms together, against one show of that document's 39.44 ms (median of its last 20); played: the world line with the new value unreported, the next call unreported (one-minute load 90.9 before and 86.5 after, 18 cores))"
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4214/ac2-bound-reading.test.mjs:24:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "the answer took 5730 ms, over one show of document 01JC3200000000000000000002 (39.44 ms) (with 800 kept calls on four documents, after a new value of the reading document 01JC3200000000000000000002 binds, the world line and the next call (a revisions read of that document) took 7.19 ms and 5723 ms, 5730 ms together, against one show of that document's 39.44 ms (median of its last 20); played: the world line with the new value unreported, the next call unreported (one-minute load 90.9 before and 86.5 after, 18 cores))" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+======== base-ac3-bounded-core.test.mjs
+# ac3-bounded-core.test.mjs on base: exit 1, 1623 s, one-minute load 62.6 at start and 30.3 at end
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, no line plays more calls than the core holds documents plus one, and the core's footprint is within 16 MiB of its footprint after 50 (352808.442667ms)
+ℹ after 3200 shows of four six-item documents, each read after an idle session's start, end and the read after it, the canvas core's resident memory was 218.9 MiB, +95.4 MiB from 123.5 MiB after 50, and its physical footprint 101.7 MiB, +45.4 MiB from 56.3 MiB; 3229 lines, 3229 without `played`, 0 playing more than 5 calls (one-minute load 63.6 at the start and 30.3 at the end, 18 cores)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 352991.599083
+
+✖ failing tests:
+
+test at tests/acceptance/4214/ac3-bounded-core.test.mjs:23:1
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, no line plays more calls than the core holds documents plus one, and the core's footprint is within 16 MiB of its footprint after 50 (352808.442667ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: the core's resident memory moved 95.4 MiB between show 50 and show 3200, past the 16 MiB the criterion allows; 3229 lines carried no `played`, the first the starting world (after 3200 shows of four six-item documents, each read after an idle session's start, end and the read after it, the canvas core's resident memory was 218.9 MiB, +95.4 MiB from 123.5 MiB after 50, and its physical footprint 101.7 MiB, +45.4 MiB from 56.3 MiB; 3229 lines, 3229 without `played`, 0 playing more than 5 calls (one-minute load 63.6 at the start and 30.3 at the end, 18 cores))
+  + actual - expected
+  
+  + [
+  +   "the core's resident memory moved 95.4 MiB between show 50 and show 3200, past the 16 MiB the criterion allows; 3229 lines carried no `played`, the first the starting world (after 3200 shows of four six-item documents, each read after an idle session's start, end and the read after it, the canvas core's resident memory was 218.9 MiB, +95.4 MiB from 123.5 MiB after 50, and its physical footprint 101.7 MiB, +45.4 MiB from 56.3 MiB; 3229 lines, 3229 without `played`, 0 playing more than 5 calls (one-minute load 63.6 at the start and 30.3 at the end, 18 cores))"
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4214/ac3-bounded-core.test.mjs:47:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "the core's resident memory moved 95.4 MiB between show 50 and show 3200, past the 16 MiB the criterion allows; 3229 lines carried no `played`, the first the starting world (after 3200 shows of four six-item documents, each read after an idle session's start, end and the read after it, the canvas core's resident memory was 218.9 MiB, +95.4 MiB from 123.5 MiB after 50, and its physical footprint 101.7 MiB, +45.4 MiB from 56.3 MiB; 3229 lines, 3229 without `played`, 0 playing more than 5 calls (one-minute load 63.6 at the start and 30.3 at the end, 18 cores))" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+======== base-ac4-planted-core.test.mjs
+# ac4-planted-core.test.mjs on base: exit 0, 737 s, one-minute load 41.6 at start and 66.1 at end
+✔ AC4 #4214.5cbc6a16 every reply of the canvas core after a new value of a reading a kept call binds equals that of #3262's reference as redrafted for #4212, so a core that keeps its hub across it fails naming the first reply that differs (1727.797958ms)
+ℹ 8 shows, 2 new values of reading:01JB3000000000000000000001; 17 calls compared, 10 kept, 10 fresh hubs; outcomes {"presented":12,"none":5}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1885.002166
+
+======== twin-ac4-planted-core.test.mjs
+# ac4-planted-core.test.mjs on twin: exit 1, 546 s, one-minute load 25.6 at start and 62.6 at end
+✖ AC4 #4214.5cbc6a16 every reply of the canvas core after a new value of a reading a kept call binds equals that of #3262's reference as redrafted for #4212, so a core that keeps its hub across it fails naming the first reply that differs (4312.917125ms)
+ℹ 8 shows, 2 new values of reading:01JB3000000000000000000001; 17 calls compared, 10 kept, 10 fresh hubs; outcomes {"presented":12,"none":5}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4493.245375
+
+✖ failing tests:
+
+test at tests/acceptance/4214/ac4-planted-core.test.mjs:18:1
+✖ AC4 #4214.5cbc6a16 every reply of the canvas core after a new value of a reading a kept call binds equals that of #3262's reference as redrafted for #4212, so a core that keeps its hub across it fails naming the first reply that differs (4312.917125ms)
+  AssertionError [ERR_ASSERTION]: AC4 #4214.5cbc6a16: after a new value of reading:01JB3000000000000000000001, which 01JC3200000000000000000002 binds, call 12 (render_back by session 01ce7f4e-661b-4a5b-8e66-991f3ddf0f7d on doc 01JC3200000000000000000002) is the first call whose reply differs from that of a fresh hub that played the 8 kept calls before it: `reply.snapshots[0].sha256` is "e07ac7a7162cc205c9073afb402e541a5e7d37e0fd1efdd6bca6b6e531214860" from the side and "3b27e4ef1eb080b5092f5198a7b54901147c624c8b7c20114c79afbaa21fe600" from a fresh hub
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4214/ac4-planted-core.test.mjs:44:10)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

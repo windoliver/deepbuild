@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times sandboxed supervisor starts against bare starts in five runs of 20, judged at 300 ms with each run's load, and runs the perf lane's sandbox-setup task", "timed": ["budgets.test.ts"] }

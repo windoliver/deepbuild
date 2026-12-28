@@ -1,0 +1,52 @@
+#2135 acceptance suite on the merge base, before any change.
+base: a8be5e972 (origin/main, "340-redraft2-b3c2bc3d's teardown waits for the hub's process group to end")
+where: this Mac (Apple silicon), a fresh GitHub clone checked out at the base with this folder and the one
+[[test]] entry in crates/deep-app/Cargo.toml copied in (the worktree's parent cargo config makes --locked refuse);
+Node 24.22, cargo 1.99.1 (aarch64), npm ci, npm run build --workspaces.
+
+Summary:
+  AC3 #2135.81b0ce18  RUN. FAILS at its assertion, for the issue's reason: five checks read PASS for a relay that
+                      never answered (closing, forwarding, hello, keeps_nothing, relay@2); only joining reads FAIL.
+                      The overall status is FAIL, as the issue says.
+  AC1 #2135.eaa170aa  NOT RUN. Its deep-app test build was stopped part way when the disk fell to 14 GB free, under
+                      this job's 15 GB floor, with other sessions building. Expected to PASS on the base: record.rs
+                      line 302 has a core ask.batched arm that sets the named row to shown (README, Twins).
+  AC2 #2135.b8eee63a  NOT RUN, for the same reason (it needs the deep-app, deep-panel-host, deep-replica, deep-show and
+                      deep-hook builds). Expected to fail at "the folders under app/panels/ holding each package's
+                      own main.js": installed.rs's copy_of keys the copy by the view's name alone.
+
+AC3, command, from the clone's root:
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/2135 ac3
+load when it ran: 131.79 156.38 156.79
+
+ RUN  v5.0.5 <clone>/tests/acceptance/2135
+
+ ❯ ac3-relay-suite.test.ts (1 test | 1 failed) 326689ms
+   ❯ #2135 AC3 a relay suite check that never ran is not reported as passed (1)
+     × AC3 #2135.81b0ce18 with no relay at the address, deep-relay-suite reports no check PASS and the overall status FAIL 1209ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-relay-suite.test.ts > #2135 AC3 a relay suite check that never ran is not reported as passed > AC3 #2135.81b0ce18 with no relay at the address, deep-relay-suite reports no check PASS and the overall status FAIL
+AssertionError: checks the report reads PASS for a relay at https://127.0.0.1:52763 that never answered: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "closing {\"status\":\"PASS\",\"failures\":[]}",
++   "forwarding {\"status\":\"PASS\",\"failures\":[]}",
++   "hello {\"status\":\"PASS\",\"failures\":[]}",
++   "keeps_nothing {\"status\":\"PASS\",\"failures\":[]}",
++   "relay@2 {\"status\":\"PASS\",\"failures\":[]}",
++ ]
+
+ ❯ ac3-relay-suite.test.ts:22:96
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  327.63s (tests 100%)
+
+The same binary run by hand against another closed port, its whole report (exit 1, 0.31 s):
+{"suite":"relay@1","relay":"127.0.0.1:52402","hello":{"protocol":null,"digest":null},"status":"FAIL","checks":{"closing":{"status":"PASS","failures":[]},"forwarding":{"status":"PASS","failures":[]},"hello":{"status":"PASS","failures":[]},"joining":{"status":"FAIL","failures":["the relay 127.0.0.1:52402 is unreachable: Connection refused (os error 61)"]},"keeps_nothing":{"status":"PASS","failures":[]},"relay@2":{"status":"PASS","failures":[]}},"connections":[]}

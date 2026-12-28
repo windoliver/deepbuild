@@ -1,0 +1,42 @@
+Base: PR 5795 at f562579d0efa8a99095c53e390a937e8c103d78f, which is main 73e882a791 with this redraft's folder and no
+#5626 change (PR 5784 not in it): the build under test is main, so the test must fail. Run mac5626h by coord-test-runs on
+the reference Mac (Mac18,1, macOS 27.2.1, node v24.22.0, AC power), timed alone, 2026-12-16T00:57:34Z to 01:03:40Z,
+1-minute load about 9.2 at the start of the step.
+
+Command: vitest run --root tests/acceptance/5626-redraft-ac1a --reporter=verbose, after npm ci and the workspace build,
+in a fresh clone checked out at the base.
+
+Result:
+
+ RUN  v5.0.5 ~/mac-runs/mac5626h.noindex/tests/acceptance/5626-redraft-ac1a
+
+stdout | ac01-read-times.test.ts > AC1 #5626.81b8ea4a a read at many times frames only what its paths need > AC1 #5626.81b8ea4a a deep_query read of every state and arrow field of the 128-part board at its 101 times takes under a third of main's time, in one reading with its load
+AC1 #5626.81b8ea4a 350 fields at 101 times: main 1589.0 ms, 1-minute load 10.7 to 10.7; this build 1588.2 ms, 1-minute load 10.7 to 9.9; ratio 0.999 against 0.333
+
+ × ac01-read-times.test.ts > AC1 #5626.81b8ea4a a read at many times frames only what its paths need > AC1 #5626.81b8ea4a a deep_query read of every state and arrow field of the 128-part board at its 101 times takes under a third of main's time, in one reading with its load 73232ms
+   → AC1 #5626.81b8ea4a 350 fields at 101 times: main 1589.0 ms, 1-minute load 10.7 to 10.7; this build 1588.2 ms, 1-minute load 10.7 to 9.9; ratio 0.999 against 0.333: expected 1588.159833999991 to be less than 529.6729166666628
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-read-times.test.ts > AC1 #5626.81b8ea4a a read at many times frames only what its paths need > AC1 #5626.81b8ea4a a deep_query read of every state and arrow field of the 128-part board at its 101 times takes under a third of main's time, in one reading with its load
+AssertionError: AC1 #5626.81b8ea4a 350 fields at 101 times: main 1589.0 ms, 1-minute load 10.7 to 10.7; this build 1588.2 ms, 1-minute load 10.7 to 9.9; ratio 0.999 against 0.333: expected 1588.159833999991 to be less than 529.6729166666628
+ ❯ ac01-read-times.test.ts:22:26
+     20|     const read = `${AC1} ${after.paths.length} fields at ${STEPS.lengt…
+     21|     console.log(read);
+     22|     expect(now.ms, read).toBeLessThan(main.ms / 3);
+       |                          ^
+     23|   }, TIMEOUT);
+     24| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:57:34
+   Duration  361.88s (tests 100%)
+
+
+It fails at its assertion, for the reason the criterion names: the read at 101 times costs what main's does (ratio
+0.999), not under a third. With PR 5784's change (mac5626e, 2026-12-16) the same test passed: 379.4 ms against main's
+1595.6 ms, 0.238 of it, 1-minute load 13.8.

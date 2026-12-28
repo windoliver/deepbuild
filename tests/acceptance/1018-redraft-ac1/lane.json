@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each test starts a hub of its own from this checkout's packages/cli/dist and target/debug/deep-hook, whose hooks answer within deep-hook's deadlines, and judges five claims' verdicts against a 70 s bound after a 60 s base run, so a busy machine reads as a late verdict" }

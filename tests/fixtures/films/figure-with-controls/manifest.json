@@ -1,0 +1,32 @@
+{
+  "film": "figure-with-controls",
+  "sections": [
+    "Assembly",
+    "Control",
+    "Field lists: `card`",
+    "Shot",
+    "Tour",
+    "Driver"
+  ],
+  "kinds": [
+    "camera@1",
+    "mark.box@1"
+  ],
+  "fields": [
+    "assemblies/*",
+    "controls/*/stages",
+    "card/title",
+    "drivers/*/vars",
+    "assemblies/*/apart",
+    "shots/*/camera",
+    "tour/keys",
+    "strips/sound/src"
+  ],
+  "modules": [
+    "scene3d",
+    "motion",
+    "input",
+    "media"
+  ],
+  "shot": "4.5s"
+}

@@ -1,0 +1,60 @@
+Base run of tests/acceptance/3862 at the blind-suite commit 4a8bfe729 on origin/main 9650e27c2 (merge base), Spark unit r3862 under GO r3862, 2026-11-30. Both tests fail at their assertions: the refused release empties the table.
+
+
+ RUN  v5.0.5 ~/runs/r3862
+
+ ❯ tests/acceptance/3862/release.test.ts (2 tests | 2 failed) 153ms
+   ❯ a release whose lease.released the record refuses (2)
+     × #3862.474ad8b8 the lease stays held when the record refuses its release: the table lists it and refuses another holder as held 64ms
+     × #3862.7ff5a50e a table opened on the record after a refused release holds the same leases as the table that refused it 45ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3862/release.test.ts > a release whose lease.released the record refuses > #3862.474ad8b8 the lease stays held when the record refuses its release: the table lists it and refuses another holder as held
+AssertionError: the table still lists the lease, got []: expected [] to deeply equal [ 'lease:01M8Q0S0V0J5QX2CBZT1P64TE5' ]
+
+- Expected
++ Received
+
+- [
+-   "lease:01M8Q0S0V0J5QX2CBZT1P64TE5",
+- ]
++ []
+
+ ❯ tests/acceptance/3862/release.test.ts:29:95
+     27|     expect(caught, `the release rejects, got ${json(result)}`).toBeIns…
+     28|     const held = await w.table.leases();
+     29|     expect(held.map((v) => v.lease.id), `the table still lists the lea…
+       |                                                                                               ^
+     30|     refusedAsHeld(await w.table.lease(SECOND, path('src/a.ts'), 'exclu…
+     31|     const after = await w.table.leases();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3862/release.test.ts > a release whose lease.released the record refuses > #3862.7ff5a50e a table opened on the record after a refused release holds the same leases as the table that refused it
+AssertionError: the refusing table holds what the record holds: table [], record ["lease:01M8Q0S0WH5Y0YRMYDNNEEZ9H0"]: expected [] to deeply equal [ 'lease:01M8Q0S0WH5Y0YRMYDNNEEZ9H0' ]
+
+- Expected
++ Received
+
+- [
+-   "lease:01M8Q0S0WH5Y0YRMYDNNEEZ9H0",
+- ]
++ []
+
+ ❯ tests/acceptance/3862/release.test.ts:42:117
+     40|     const before = (await w.table.leases()).map((v) => v.lease.id).sor…
+     41|     const reread = (await fresh.leases()).map((v) => v.lease.id).sort(…
+     42|     expect(before, `the refusing table holds what the record holds: ta…
+       |                                                                                                                     ^
+     43|     expect(reread, 'the record still holds the lease').toEqual([lease.…
+     44|     refusedAsHeld(await w.table.lease(SECOND, path('src/b.ts'), 'exclu…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:01:41
+   Duration  558ms (transform 54%, tests 33%, import 11%, setup 2%, worker 1%)
+

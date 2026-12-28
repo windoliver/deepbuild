@@ -1,0 +1,97 @@
+Run at base 80408a1fe0 (the worktree's tree at that commit plus unrelated #5281 files; crates/, Cargo.lock and tests/acceptance/309 equal to 80408a1fe0), on macOS arm64, with npm ci, npm run build -w @deepbuild/contracts and the relay and deep-show binaries built first under scripts/lease:
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4374 --no-file-parallelism --testTimeout=600000
+
+Result: 3 failed, 5 passed.
+- ac1-lockfile: the lockfile test FAILS (Cargo.lock still holds tungstenite, http, httparse, sha1 and data-encoding, 698 packages); its planted twin PASSES (the base's lockfile and one adding planted-frame-codec are caught, the base less the five passes).
+- ac2-309-unchanged: both tests PASS (tests/acceptance/309 equals 80408a1fe0's and all its tests pass on the tungstenite relay).
+- ac2-framer: the shipped relay's unmasking and oversize tests PASS (tungstenite already unmasks, refuses an unmasked client frame and closes a frame past frame_bytes with reason size); both planted twins FAIL, naming the missing surface: deep-relay has no planted relay skips_unmasking or accepts_oversized_frames.
+- Separately, a probe (not committed) ran the oversize check against the base's deep-relay --planted no_limits, which accepts frames of any size: the check caught it (a frame past frame_bytes reached the other copy).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4374-ba837e/agent-a7fc88d7c32ede980/tests/acceptance/4374
+
+ ❯ ac2-framer.test.ts (4 tests | 2 failed) 605ms
+   ❯ AC2 #4374.73a4c1ad the relay's own RFC 6455 framer unmasks client frames and refuses frames past frame_bytes (4)
+     × AC2 #4374.73a4c1ad (planted) a framer that skips client-to-server unmasking (deep-relay --planted skips_unmasking) is caught 7ms
+     × AC2 #4374.73a4c1ad (planted) a framer that accepts oversized frames (deep-relay --planted accepts_oversized_frames) is caught 5ms
+ ❯ ac1-lockfile.test.ts (2 tests | 1 failed) 59ms
+   ❯ AC1 #4374.b32c045c Cargo.lock loses tungstenite and the four packages only it pulled, and gains none (2)
+     × AC1 #4374.b32c045c Cargo.lock holds none of tungstenite, http, httparse, sha1, data-encoding, no package depends on them, and it holds 693 packages, the base's 698 less exactly those five, with no package added 29ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-lockfile.test.ts > AC1 #4374.b32c045c Cargo.lock loses tungstenite and the four packages only it pulled, and gains none > AC1 #4374.b32c045c Cargo.lock holds none of tungstenite, http, httparse, sha1, data-encoding, no package depends on them, and it holds 693 packages, the base's 698 less exactly those five, with no package added
+AssertionError: Cargo.lock against 80408a1fe0's:
+  Cargo.lock still holds data-encoding 2.11.1
+  Cargo.lock still holds http 1.5.0
+  Cargo.lock still holds httparse 1.10.1
+  Cargo.lock still holds sha1 0.10.7
+  Cargo.lock still holds tungstenite 0.29.0
+  deep-relay still depends on tungstenite
+  tungstenite still depends on data-encoding
+  tungstenite still depends on http
+  tungstenite still depends on httparse
+  tungstenite still depends on sha1
+  Cargo.lock removes [], not exactly [data-encoding, http, httparse, sha1, tungstenite]
+  Cargo.lock holds 698 packages, not 693 (698 at 80408a1fe0 less 5): expected [ …(12) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Cargo.lock still holds data-encoding 2.11.1",
++   "Cargo.lock still holds http 1.5.0",
++   "Cargo.lock still holds httparse 1.10.1",
++   "Cargo.lock still holds sha1 0.10.7",
++   "Cargo.lock still holds tungstenite 0.29.0",
++   "deep-relay still depends on tungstenite",
++   "tungstenite still depends on data-encoding",
++   "tungstenite still depends on http",
++   "tungstenite still depends on httparse",
++   "tungstenite still depends on sha1",
++   "Cargo.lock removes [], not exactly [data-encoding, http, httparse, sha1, tungstenite]",
++   "Cargo.lock holds 698 packages, not 693 (698 at 80408a1fe0 less 5)",
++ ]
+
+ ❯ ac1-lockfile.test.ts:7:83
+      5|   it(`${AC[1]} Cargo.lock holds none of ${DROPPED.join(', ')}, no pack…
+      6|     const findings = lockFindings(readAtBase('Cargo.lock'), readNow('C…
+      7|     expect(findings, `Cargo.lock against ${BASE}'s:\n  ${findings.join…
+       |                                                                                   ^
+      8|   });
+      9|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac2-framer.test.ts > AC2 #4374.73a4c1ad the relay's own RFC 6455 framer unmasks client frames and refuses frames past frame_bytes > AC2 #4374.73a4c1ad (planted) a framer that skips client-to-server unmasking (deep-relay --planted skips_unmasking) is caught
+Error: deep-relay --planted skips_unmasking exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay skips_unmasking
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac2-framer.test.ts > AC2 #4374.73a4c1ad the relay's own RFC 6455 framer unmasks client frames and refuses frames past frame_bytes > AC2 #4374.73a4c1ad (planted) a framer that accepts oversized frames (deep-relay --planted accepts_oversized_frames) is caught
+Error: deep-relay --planted accepts_oversized_frames exited 2 before it listened (README: deep-relay); stderr: deep-relay: no planted relay accepts_oversized_frames
+ ❯ ChildProcess.<anonymous> ../281/helpers.ts:98:47
+     96|   const listening = new Promise<string>((done, fail) => {
+     97|     child.once('error', (e) => fail(Error(`${said} could not start: ${…
+     98|     child.once('exit', (code, signal) => fail(Error(`${said} exited ${…
+       |                                               ^
+     99|     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
+    100|       pending += d;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  3 failed | 5 passed (8)
+   Start at  01:50:39
+   Duration  69.54s (tests 100%)
+
+exit 1

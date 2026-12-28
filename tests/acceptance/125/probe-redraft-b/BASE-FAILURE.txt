@@ -1,0 +1,348 @@
+#125 part V, AC5 redraft b: the run at the base commit 1c55869618feab0f3be243530e77e1e0ed6185f5, on macOS (Apple silicon, Metal), Dec 11 2026, the Khronos samples and the validator already in ~/.cache/deepbuild-acceptance.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 240 -- npx vitest run --root tests/acceptance/125/probe-redraft-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+(Two earlier tries with --wait 60 and --wait 180 got no test grant and ran nothing. One earlier granted run stopped in this suite's own fetch, on a never-committed check that two samples already in tests/acceptance/1729/fixtures/ fail; that check was removed, and this is the run after it.)
+Result: 2 of 2 tests fail, none passes, none BLOCKED. Each fails for the expected reason:
+- the counts test: the base probe has no probe.mesh.uv_sets, so each of the 141 samples fails on it; on the 134 it admits, triangles, vertices, materials and the length of animations already equal the validator's. Seven samples are refused, which the criterion also fails: Box With Spaces (out_of_range: its image URI Normal%20Map.png is not percent-decoded), CubeVisibility and LightVisibility (extension_required KHR_node_visibility), SheenWoodLeatherSofa (extension_required EXT_texture_webp), SpecGlossVsMetalRough (extension_required KHR_materials_pbrSpecularGlossiness), MeshPrimitiveModes and PrimitiveModeNormalsTest (mode_unread: a points-only mesh, in files that also hold triangle meshes).
+- the twin: the base deep-gpu refuses the planted name probe-counts-instances ({"ok":false,"code":"bad_input"}, exit 2).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-125-578845/agent-aaecb7c2637746d69/tests/acceptance/125/probe-redraft-b
+
+ ❯ probe-counts.test.ts (2 tests | 2 failed) 24358ms
+   ❯ AC5 #125.71e60e06 the mesh probe gives the counts the Khronos glTF Validator reports (2)
+     × AC5 #125.71e60e06 the probe of each of the 141 CC0 or CC BY Khronos sample models gives the validator's triangles, vertices, UV sets, materials and animations 22824ms
+     × AC5 #125.71e60e06 a planted probe that counts a mesh once per node that places it fails on each sample that places a mesh more than once, naming its triangles 470ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  probe-counts.test.ts > AC5 #125.71e60e06 the mesh probe gives the counts the Khronos glTF Validator reports > AC5 #125.71e60e06 the probe of each of the 141 CC0 or CC BY Khronos sample models gives the validator's triangles, vertices, UV sets, materials and animations
+AssertionError: the probe's counts of the 141 models at edc7c9e67c:
+  ABeautifulGame: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AlphaBlendModeTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnimatedColorsCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  AnimatedCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnimatedMorphCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  AnimatedTriangle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  AnimationPointerUVs: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnisotropyBarnLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnisotropyDiscTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnisotropyRotationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AnisotropyStrengthTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AntiqueCamera: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  AttenuationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Avocado: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  BarramundiFish: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  BoomBox: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  BoomBoxWithAxes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Box: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  Box With Spaces: the probe refused it out_of_range at : Normal%20Map.png isn't resolved by hash
+  BoxAnimated: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  BoxInterleaved: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  BoxTextured: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  BoxTexturedNonPowerOfTwo: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  BoxVertexColors: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  Cameras: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  CarConcept: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  CarbonFibre: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CesiumMan: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CesiumMilkTruck: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  ChairDamaskPurplegold: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  ChronographWatch: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  ClearCoatCarPaint: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  ClearCoatTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  ClearcoatWicker: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CommercialRefrigerator: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareAlphaCoverage: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareAmbientOcclusion: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareAnisotropy: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareBaseColor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareClearcoat: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareDispersion: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareEmissiveStrength: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareIor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareIridescence: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareMetallic: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareNormal: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareRoughness: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareSheen: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareSpecular: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareTransmission: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CompareVolume: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Corset: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Cube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  CubeVisibility: the probe refused it extension_required at /extensionsRequired/0: the file requires KHR_node_visibility, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it
+  DiffuseTransmissionPlant: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  DiffuseTransmissionTeacup: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  DiffuseTransmissionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  DirectionalLight: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  DispersionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  EmissiveStrengthTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  FlightHelmet: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Fox: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  GlamVelvetSofa: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  GlassBrokenWindow: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  GlassHurricaneCandleHolder: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  GlassVaseFlowers: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IORTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  InterpolationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescenceAbalone: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescenceDielectricSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescenceLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescenceMetallicSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescenceSuzanne: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  IridescentDishWithOlives: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Lantern: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  LightVisibility: the probe refused it extension_required at /extensionsRequired/1: the file requires KHR_node_visibility, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it
+  LightsPunctualLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MandarinOrange: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MaterialsVariantsShoe: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MeshPrimitiveModes: the probe refused it mode_unread at /meshes/0/primitives/0: mode_unread: primitive 0/0 is mode/points, and its mesh holds no triangles
+  MeshoptCubeTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MetalRoughSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MetalRoughSpheresNoTextures: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  MorphPrimitivesTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  MorphStressTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  MosquitoInAmber: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 3
+  MultiUVTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  MultipleScenes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  NegativeScaleTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  NodePerformanceTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  NodeVisibilityTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  NormalTangentMirrorTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  NormalTangentTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  OrientationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  PointLightIntensityTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  PotOfCoals: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  PotOfCoalsAnimationPointer: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  PrimitiveModeNormalsTest: the probe refused it mode_unread at /meshes/0/primitives/0: mode_unread: primitive 0/0 is mode/points, and its mesh holds no triangles
+  RecursiveSkeletons: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  RiggedFigure: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  RiggedSimple: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  ScatteringSkull: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SciFiHelmet: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SheenChair: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  SheenCloth: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SheenTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SheenWoodLeatherSofa: the probe refused it extension_required at /extensionsRequired/1: the file requires EXT_texture_webp, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it
+  SimpleInstancing: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleMaterial: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleMeshes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleMorph: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleSkin: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleSparseAccessor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  SimpleTexture: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SpecGlossVsMetalRough: the probe refused it extension_required at /extensionsRequired/0: the file requires KHR_materials_pbrSpecularGlossiness, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it
+  SpecularSilkPouf: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SpecularTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  StainedGlassLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  SunglassesKhronos: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Suzanne: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TextureCoordinateTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TextureEncodingTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TextureLinearInterpolationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TextureSettingsTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TextureTransformMultiTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2
+  TextureTransformTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  ToyCar: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TrafficCone: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TransmissionOrderTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TransmissionRoughnessTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TransmissionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  TransmissionThinwallTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Triangle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  TriangleWithoutIndices: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  TwoSidedPlane: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  USDShaderBallForGltf: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  Unicode❤♻Test: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  UnlitTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0
+  VertexColorTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  WaterBottle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1
+  XmpMetadataRoundedCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0: expected [ …(141) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "ABeautifulGame: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AlphaBlendModeTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnimatedColorsCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "AnimatedCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnimatedMorphCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "AnimatedTriangle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "AnimationPointerUVs: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnisotropyBarnLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnisotropyDiscTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnisotropyRotationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AnisotropyStrengthTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AntiqueCamera: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "AttenuationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Avocado: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "BarramundiFish: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "BoomBox: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "BoomBoxWithAxes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Box: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "Box With Spaces: the probe refused it out_of_range at : Normal%20Map.png isn't resolved by hash",
++   "BoxAnimated: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "BoxInterleaved: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "BoxTextured: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "BoxTexturedNonPowerOfTwo: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "BoxVertexColors: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "Cameras: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "CarConcept: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "CarbonFibre: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CesiumMan: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CesiumMilkTruck: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "ChairDamaskPurplegold: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "ChronographWatch: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "ClearCoatCarPaint: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "ClearCoatTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "ClearcoatWicker: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CommercialRefrigerator: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareAlphaCoverage: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareAmbientOcclusion: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareAnisotropy: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareBaseColor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareClearcoat: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareDispersion: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareEmissiveStrength: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareIor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareIridescence: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareMetallic: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareNormal: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareRoughness: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareSheen: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareSpecular: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareTransmission: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CompareVolume: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Corset: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Cube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "CubeVisibility: the probe refused it extension_required at /extensionsRequired/0: the file requires KHR_node_visibility, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it",
++   "DiffuseTransmissionPlant: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "DiffuseTransmissionTeacup: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "DiffuseTransmissionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "DirectionalLight: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "DispersionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "EmissiveStrengthTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "FlightHelmet: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Fox: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "GlamVelvetSofa: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "GlassBrokenWindow: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "GlassHurricaneCandleHolder: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "GlassVaseFlowers: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IORTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "InterpolationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescenceAbalone: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescenceDielectricSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescenceLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescenceMetallicSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescenceSuzanne: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "IridescentDishWithOlives: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Lantern: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "LightVisibility: the probe refused it extension_required at /extensionsRequired/1: the file requires KHR_node_visibility, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it",
++   "LightsPunctualLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MandarinOrange: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MaterialsVariantsShoe: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MeshPrimitiveModes: the probe refused it mode_unread at /meshes/0/primitives/0: mode_unread: primitive 0/0 is mode/points, and its mesh holds no triangles",
++   "MeshoptCubeTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MetalRoughSpheres: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MetalRoughSpheresNoTextures: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "MorphPrimitivesTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "MorphStressTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "MosquitoInAmber: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 3",
++   "MultiUVTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "MultipleScenes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "NegativeScaleTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "NodePerformanceTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "NodeVisibilityTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "NormalTangentMirrorTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "NormalTangentTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "OrientationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "PointLightIntensityTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "PotOfCoals: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "PotOfCoalsAnimationPointer: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "PrimitiveModeNormalsTest: the probe refused it mode_unread at /meshes/0/primitives/0: mode_unread: primitive 0/0 is mode/points, and its mesh holds no triangles",
++   "RecursiveSkeletons: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "RiggedFigure: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "RiggedSimple: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "ScatteringSkull: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SciFiHelmet: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SheenChair: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "SheenCloth: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SheenTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SheenWoodLeatherSofa: the probe refused it extension_required at /extensionsRequired/1: the file requires EXT_texture_webp, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it",
++   "SimpleInstancing: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleMaterial: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleMeshes: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleMorph: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleSkin: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleSparseAccessor: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "SimpleTexture: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SpecGlossVsMetalRough: the probe refused it extension_required at /extensionsRequired/0: the file requires KHR_materials_pbrSpecularGlossiness, which the probe doesn't read; convert it in with the convert job, whose pinned tool decodes it",
++   "SpecularSilkPouf: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SpecularTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "StainedGlassLamp: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "SunglassesKhronos: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Suzanne: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TextureCoordinateTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TextureEncodingTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TextureLinearInterpolationTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TextureSettingsTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TextureTransformMultiTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 2",
++   "TextureTransformTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "ToyCar: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TrafficCone: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TransmissionOrderTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TransmissionRoughnessTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TransmissionTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "TransmissionThinwallTestGrid: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Triangle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "TriangleWithoutIndices: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "TwoSidedPlane: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "USDShaderBallForGltf: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "Unicode❤♻Test: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "UnlitTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++   "VertexColorTest: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "WaterBottle: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 1",
++   "XmpMetadataRoundedCube: probe.mesh.uv_sets is undefined, where the Khronos glTF Validator reports 0",
++ ]
+
+ ❯ none ../../423/helpers.ts:64:60
+     62| /** No failures; the message lists them. */
+     63| export function none(failures: readonly string[], what: string): void {
+     64|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     65| }
+     66| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ probe-counts.test.ts:24:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  probe-counts.test.ts > AC5 #125.71e60e06 the mesh probe gives the counts the Khronos glTF Validator reports > AC5 #125.71e60e06 a planted probe that counts a mesh once per node that places it fails on each sample that places a mesh more than once, naming its triangles
+AssertionError: deep-gpu run --planted probe-counts-instances exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../../435/import/helpers.ts:40:151
+     38|   const stdout = run.stdout ?? '';
+     39|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+     40|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+     41|   const lines = stdout.split('\n').filter((line) => line !== '');
+     42|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ probeEach helpers.ts:96:23
+ ❯ probe-counts.test.ts:30:46
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:51:39
+   Duration  24.61s (tests 100%)
+

@@ -1,0 +1,21 @@
+Base 98464c189 (branch claude/issue-557-blind-tests, this folder and crates/deep-logic/Cargo.toml's two [[test]]
+entries and dev-dependency only), run directly, without scripts/lease:
+
+  RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 \
+    cargo test -p deep-logic --test acceptance_557_keyboard_crawler --test acceptance_557_ground_orders
+
+exit 101:
+
+error[E0560]: struct `deep_logic::play::Plants` has no field named `orders_on_primary`
+   --> crates/deep-logic/../../tests/acceptance/557/ground_orders.rs:148:9
+error: could not compile `deep-logic` (test "acceptance_557_ground_orders") due to 1 previous error
+error[E0560]: struct `deep_logic::play::Plants` has no field named `writes_first_action`
+   --> crates/deep-logic/../../tests/acceptance/557/keyboard_crawler.rs:266:9
+error: could not compile `deep-logic` (test "acceptance_557_keyboard_crawler") due to 1 previous error
+
+Reverted fix, plants kept (crates/deep-logic/src/play.rs on the implementation branch):
+
+- An actions entry as the base's bare number in place of {action, repeat: 0}: both keyboard_crawler.rs tests fail
+  (keyboard_crawler.rs:244, no listed move east row is taken; :264, the clean descender reaches the exit in no run).
+- Mods dropped from a point action's press: ground_orders.rs's clean test fails at :138, the bot's record's mods byte
+  0 where the person's is 1 (shift).

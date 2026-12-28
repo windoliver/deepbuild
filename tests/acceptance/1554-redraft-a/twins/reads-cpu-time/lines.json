@@ -1,0 +1,14 @@
+{
+  "tests/acceptance/1554-redraft-a/fixtures/region.rs": [
+    {
+      "find": ["    let read = deep_cpu_time::thread_instructions;"],
+      "wrong": ["    let read = || Some(deep_cpu_time::thread_ns());"]
+    }
+  ],
+  "tests/acceptance/1554-redraft-a/fixtures/region.mjs": [
+    {
+      "find": ["const read = threadInstructions;"],
+      "wrong": ["const read = () => { const { user, system } = process.threadCpuUsage(); return user + system; };"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/holds.ts": [
+    {
+      "find": [
+        "    const what = Object.hasOwn(UNLISTABLE, source) ? `${UNLISTABLE[source]}, and its tools can't be listed from this machine` : `a configured server (its source given as \"${shownText(source)}\"), and no tool list was read for it`;"
+      ],
+      "wrong": [
+        "    const what = true ? `${UNLISTABLE[source] ?? UNLISTABLE.sdk}, and its tools can't be listed from this machine` : `a configured server (its source given as \"${shownText(source)}\"), and no tool list was read for it`;"
+      ]
+    }
+  ]
+}

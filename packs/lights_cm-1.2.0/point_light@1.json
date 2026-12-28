@@ -1,0 +1,69 @@
+{
+  "id": "lights_cm.point_light",
+  "version": "1.1",
+  "title": "Point light",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "Convert centimetres to metres, mapping +X forward to +Z, +Y right to −X and +Z up to +Y. Keep lumens and multiply candela by 4π. AttenuationRadius, in cm, becomes our range in metres (÷ 100), 1,000 cm (10 m) when unwritten, so the light's direct contribution falls to zero there at every exposure. The cutoff is our window (1 − (d ÷ range)⁴)² over the inverse square, which doesn't promise the source's own falloff curve. Inverse-square lights only: bUseInverseSquaredFalloff false is refused, as is an AttenuationRadius of 0 or less.",
+  "inputs": {
+    "Location": {
+      "type": "vec3",
+      "default": [
+        0,
+        0,
+        0
+      ],
+      "unit": "cm",
+      "about": ""
+    },
+    "Intensity": {
+      "type": "number",
+      "default": 8,
+      "min": 0,
+      "about": ""
+    },
+    "IntensityUnits": {
+      "type": "choice",
+      "default": "Candelas",
+      "options": [
+        "Candelas",
+        "Lumens"
+      ],
+      "about": ""
+    },
+    "AttenuationRadius": {
+      "type": "number",
+      "default": 1000,
+      "unit": "cm",
+      "min": 0,
+      "about": "Our range in m, ÷ 100; 1,000 cm (10 m) when unwritten. The light falls to zero there at every exposure, the cutoff faded in by our window rather than the source's own curve; 0 or less is refused"
+    },
+    "bUseInverseSquaredFalloff": {
+      "type": "bool",
+      "default": true,
+      "about": "true only, the inverse square: false asks for a falloff our lights can't draw, so it is refused"
+    }
+  },
+  "let": {
+    "lm": "IntensityUnits == Lumens ? Intensity : Intensity * 4 * pi",
+    "range_m": "AttenuationRadius > 0 ? AttenuationRadius / 100 : unmapped()",
+    "inverse_square": "bUseInverseSquaredFalloff ? 1 : unmapped()"
+  },
+  "steps": {
+    "light": {
+      "op": "item",
+      "kind": "light.point@1",
+      "params": {
+        "power": "lm",
+        "range": "range_m"
+      },
+      "at": {
+        "pos": [
+          "-Location[1] / 100",
+          "Location[2] / 100",
+          "Location[0] / 100"
+        ]
+      }
+    }
+  }
+}

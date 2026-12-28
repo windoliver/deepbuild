@@ -1,0 +1,8 @@
+{
+  "crates/deep-physics-rapier/src/stall.rs": [
+    {
+      "find": ["    if twin == Twin::StallAsCap {"],
+      "wrong": ["    if twin == Twin::StallAsCap || stall > 0.0 {"]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "packages/jobs/typeset/index.ts": [
+    {
+      "find": ["    run: { dir: 'tool', entry: 'typeset.mjs' },"],
+      "wrong": ["    run: { dir: '../bake/tool', entry: 'typeset.mjs' },"]
+    }
+  ]
+}

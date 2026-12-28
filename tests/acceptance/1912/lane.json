@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream and the GPU; each test starts a real hub that installs the unwrap and bake plug-ins and planted tools and runs job tools through the supervisor in the platform sandbox, and builds and runs deep-gpu" }

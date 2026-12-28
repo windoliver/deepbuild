@@ -1,0 +1,22 @@
+{
+  "packages/gate/src/claim.ts": [
+    {
+      "find": [
+        "    ...(outcome === 'missing' ? { missing: { cause: r.failures[0]?.message ?? 'the run never started', owner: 'you', since: claim.now } } : {}),"
+      ],
+      "wrong": [
+        "    ...(outcome === 'missing' ? { missing: { cause: r.failures[0]?.message ?? 'the run never started', owner: 'agent', since: claim.now } } : {}),"
+      ]
+    }
+  ],
+  "packages/gate/src/checkouts.ts": [
+    {
+      "find": [
+        "        ...(r.outcome === 'missing' ? { missing: { cause: r.failures[0]?.message ?? `${c.check} couldn't start`, owner: 'you', since: o.now() } } : {}),"
+      ],
+      "wrong": [
+        "        ...(r.outcome === 'missing' ? { missing: { cause: r.failures[0]?.message ?? `${c.check} couldn't start`, owner: 'agent', since: o.now() } } : {}),"
+      ]
+    }
+  ]
+}

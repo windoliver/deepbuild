@@ -1,0 +1,14 @@
+[
+  {
+    "name": "e2e-contrast.png",
+    "bytes": 150063,
+    "sha256": "8b291fd178f07741bd7f77cc1d94d1795b5a7feb3e3420156965e2b1605f0ea7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-fix.png",
+    "bytes": 191407,
+    "sha256": "3dd922eae0e51229775e8b3a74f44e21e7f141655a8513e1e3d8337fb140c00f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

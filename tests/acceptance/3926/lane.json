@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; the file opens the supervisor, which reads the system's one log stream, and starts a sandboxed package and hosted terminals through it" }

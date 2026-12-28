@@ -1,0 +1,12 @@
+{
+  "scripts/lanes.mjs": [
+    {
+      "find": [
+        "    'tests/acceptance/1219/', 'tests/acceptance/231/', 'tests/acceptance/2844/', 'tests/acceptance/2844-redraft-moving/', 'tests/acceptance/3036/', 'tests/acceptance/853/',"
+      ],
+      "wrong": [
+        "    'tests/acceptance/1219/', 'tests/acceptance/231/', 'tests/acceptance/2844/', 'tests/acceptance/2844-redraft-moving/', 'tests/acceptance/3036/',"
+      ]
+    }
+  ]
+}

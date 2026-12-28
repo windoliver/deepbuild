@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build a release deep-logic in this checkout's target/ and run it, ac2-same-bits starts headless Chrome for the web player, and ac9-budget is a timed file that reads each step's wall and sync times", "timed": ["ac9-budget.test.ts"], "slow": ["ac2-same-bits.test.ts"] }

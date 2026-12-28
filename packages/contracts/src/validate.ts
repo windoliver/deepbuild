@@ -2,6 +2,12 @@ import { canonicalText } from './canonical.js';
 import { ContractError, issue, type ContractIssue } from './errors.js';
 import { isNullBranch, isObject, isPlainObject, readJson, resolveRef, segment, tagged, unionTag, type JsonValue, type Schema, type SchemaEntry } from './json.js';
 
+const jsonType = (value: unknown): string => (Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value === 'number' && Number.isInteger(value) ? 'integer' : typeof value);
+const byJsonType = (branches: Schema[]): boolean => {
+  const types = tagged(branches).map((b) => b.type);
+  return types.every((t) => typeof t === 'string' && t !== 'object') && new Set(types).size === types.length;
+};
+
 export type Validation = { ok: true } | { ok: false; issues: ContractIssue[] };
 
 export interface Registry {
@@ -53,7 +59,11 @@ function compile(root: Schema): Check {
     // Validation has checked the whole value is JSON first, so an opaque one is any JSON.
     if ('x-opaque' in schema) return () => {};
     if ('const' in schema) {
-      const want = canonicalText(schema.const!);
+      const fixed = schema.const!;
+      // Refuses, when the schema compiles, a const that isn't JSON.
+      const want = canonicalText(fixed);
+      // A scalar is the same JSON exactly when it is the same value (0 and -0 are both 0), so it needs no text.
+      if (fixed === null || typeof fixed !== 'object') return (value, at, out) => { if (value !== fixed) out.push(issue('const', at, value)); };
       return (value, at, out) => { if (!sameJson(value, want)) out.push(issue('const', at, value)); };
     }
     if (Array.isArray(schema.oneOf)) return union(schema.oneOf as Schema[]);
@@ -64,7 +74,20 @@ function compile(root: Schema): Check {
     return typed(String(schema.type), schema);
   };
 
+  const byType = (branches: Schema[]): Check => {
+    const checks = tagged(branches).map((b) => [String(b.type), node(b)] as const);
+    const nullable = branches.some(isNullBranch);
+    return (value, path, out) => {
+      if (value === null && nullable) return;
+      const type = jsonType(value);
+      const branch = checks.find(([t]) => t === type) ?? checks.find(([t]) => t === 'number' && type === 'integer');
+      if (branch) branch[1](value, path, out);
+      else out.push(issue('type', path, value));
+    };
+  };
+
   const union = (branches: Schema[]): Check => {
+    if (byJsonType(branches)) return byType(branches);
     const tag = unionTag(branches);
     const byTag = new Map(tagged(branches).map((b) => [tagOf(b, tag), node(b)]));
     const nullable = branches.some(isNullBranch);
@@ -106,11 +129,13 @@ function compile(root: Schema): Check {
       case 'number': {
         const min = num(schema, 'minimum');
         const max = num(schema, 'maximum');
+        const above = num(schema, 'exclusiveMinimum');
+        const below = num(schema, 'exclusiveMaximum');
         const whole = type === 'integer';
         return (value, at, out) => {
           // An integer is one both languages hold exactly: a JavaScript safe integer.
           if (typeof value !== 'number' || !Number.isFinite(value) || (whole && !Number.isSafeInteger(value))) return void out.push(issue('type', at, value));
-          if ((min !== undefined && value < min) || (max !== undefined && value > max)) out.push(issue('range', at, value));
+          if ((min !== undefined && value < min) || (max !== undefined && value > max) || (above !== undefined && value <= above) || (below !== undefined && value >= below)) out.push(issue('range', at, value));
         };
       }
       case 'boolean':
@@ -119,9 +144,11 @@ function compile(root: Schema): Check {
         const item = node(schema.items as Schema);
         const min = num(schema, 'minItems');
         const max = num(schema, 'maxItems');
+        const unique = schema.uniqueItems === true;
         return (value, at, out) => {
           if (!Array.isArray(value)) return void out.push(issue('type', at, value));
           if ((min !== undefined && value.length < min) || (max !== undefined && value.length > max)) out.push(issue('length', at, value));
+          else if (unique && new Set(value.map((v) => canonicalText(v as JsonValue))).size < value.length) out.push(issue('length', at, value));
           for (let i = 0; i < value.length; i++) item(value[i], `${at}/${i}`, out);
         };
       }
@@ -187,6 +214,11 @@ function seqTransform(root: Schema): Transform | undefined {
       return (value, toWire) => (toWire ? (typeof value === 'bigint' ? value.toString() : value)
         : typeof value === 'string' && isSeq(value) ? BigInt(value) : value);
     }
+    if (Array.isArray(schema.oneOf) && byJsonType(schema.oneOf as Schema[])) {
+      const branches = tagged(schema.oneOf as Schema[]).map((b) => [String(b.type), node(b)] as const);
+      if (branches.every(([, b]) => !b)) return undefined;
+      return (value, toWire) => (branches.find(([t]) => t === jsonType(value))?.[1] ?? ((v: unknown) => v))(value, toWire);
+    }
     if (Array.isArray(schema.oneOf)) {
       const branches = schema.oneOf as Schema[];
       const tag = unionTag(branches);
@@ -230,12 +262,13 @@ function seqTransform(root: Schema): Transform | undefined {
 }
 
 export function registry(entries: readonly SchemaEntry[]): Registry {
-  const schemas = new Map(entries.map((entry) => [entry.name, entry.schema]));
+  // By name, a later entry in place of an earlier one; each schema is read only when its name is first validated.
+  const schemas = new Map(entries.map((entry) => [entry.name, entry]));
   const compiled = new Map<string, { check: Check; seq: Transform | undefined }>();
   const get = (name: string) => {
     let found = compiled.get(name);
     if (!found) {
-      const schema = schemas.get(name);
+      const schema = schemas.get(name)?.schema;
       if (!schema) throw new ContractError(issue('unknown_schema', '', name));
       found = { check: compile(schema), seq: seqTransform(schema) };
       compiled.set(name, found);

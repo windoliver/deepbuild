@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/turn-loops.ts": [
+    {
+      "find": [
+        "export function promptTurnOf(agent: string, fields: Readonly<Record<string, unknown>> | undefined): string | undefined {"
+      ],
+      "wrong": [
+        "export function promptTurnOf(agent: string, fields: Readonly<Record<string, unknown>> | undefined): string | undefined {",
+        "  if (agent !== 'claude-code') return undefined;"
+      ]
+    }
+  ]
+}

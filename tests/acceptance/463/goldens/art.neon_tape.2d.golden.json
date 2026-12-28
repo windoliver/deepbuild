@@ -1,0 +1,10 @@
+{
+ "fixture": "art.neon_tape.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "885db181ef2809bf5881814df6f4020d1ff8f07002d68b0106ff606bd8402f34"
+}

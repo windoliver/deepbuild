@@ -1,0 +1,28 @@
+{
+  "crates/deep-scene3d-render/src/scene3d.wgsl": [
+    {
+      "find": ["    let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];"],
+      "wrong": ["    let p = world;"]
+    },
+    {
+      "find": ["    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;"],
+      "wrong": ["    let z = t.z;"]
+    }
+  ],
+  "crates/deep-scene3d-render/src/sun_plane.wgsl": [
+    {
+      "find": ["    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - t.uv * size);"],
+      "wrong": ["    let z = t.z;"]
+    }
+  ],
+  "crates/deep-scene3d-render/src/local_lit.wgsl": [
+    {
+      "find": ["    let p = world + select(-ray * (1.0 + 1.5 * min(tan(acos(clamp(dot(n, -ray), 0.05, 1.0))), 4.0)), n * 1.5 - ray, curved) * texel;"],
+      "wrong": ["    let p = world;"]
+    },
+    {
+      "find": ["    let bias = local_bias(l, texel);"],
+      "wrong": ["    let bias = 0.0;"]
+    }
+  ]
+}

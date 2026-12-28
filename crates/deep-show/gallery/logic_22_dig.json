@@ -1,0 +1,42 @@
+{
+  "format": 1, "profile": "figure", "title": "Dig: cut a channel from the lake",
+  "description": "tiles.lib@1 keeps a terrain grid tiled as its terrain recipe would tile it: fill tiles the lake and the field at the start, and each cell the channel digs turns from sand to water and is retiled with its block by retile, so the sand cell ahead of the channel takes a shore tile. Cutting through to the far side wins.",
+  "size": [320, 180], "seed": 22, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "dig": {"kind": "press", "class": "document", "label": "Dig", "role": "button", "keys": {"d": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Dig a channel from the lake to the far side."}},
+    "lake": {"id": "lake", "kind": "rect@1", "name": "Lake", "order": "a1", "params": {"box": [52, 30, 34, 106], "paint": {"fill": {"role": "accent"}}}},
+    "field": {"id": "field", "kind": "rect@1", "name": "Field", "order": "a2", "params": {"box": [88, 30, 178, 106], "paint": {"fill": {"role": "muted"}}}},
+    "dig_1": {"id": "dig_1", "kind": "rect@1", "name": "Channel cell 1", "order": "a31", "params": {"box": [88, 66, 34, 34], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.15}},
+    "dig_2": {"id": "dig_2", "kind": "rect@1", "name": "Channel cell 2", "order": "a32", "params": {"box": [124, 66, 34, 34], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.15}},
+    "dig_3": {"id": "dig_3", "kind": "rect@1", "name": "Channel cell 3", "order": "a33", "params": {"box": [160, 66, 34, 34], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.15}},
+    "dig_4": {"id": "dig_4", "kind": "rect@1", "name": "Channel cell 4", "order": "a34", "params": {"box": [196, 66, 34, 34], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.15}},
+    "dig_5": {"id": "dig_5", "kind": "rect@1", "name": "Channel cell 5", "order": "a35", "params": {"box": [232, 66, 34, 34], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.15}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "e060bd759f93c3a12b514124ec66e491042c60694053b58a355d8661a2d89c3f", "budget": {"fuel": 10000000},
+      "links": [{"name": "tiles.masks@1.0.0", "asset": "2502b031c6612def030d94cc1c52396eb3ba8d081a3e2ebc37e8f4301be4d153"}],
+      "reads": ["dig"],
+      "writes": {"terrain": {"type": "i32", "count": 18}, "tile": {"type": "i32", "count": 18}, "flip": {"type": "i32", "count": 18}, "won": {"type": "i32"}, "dug": {"type": "i32"}},
+      "tiles": {"grid": {"shape": "square", "size": [6, 3]}, "rules": "sides", "precedence": ["water", "sand"], "seed": 22, "terrains": ["sand", "water"], "tiles": [
+        {"tile": 0, "terrain": "sand", "labels": ["sand", "sand", "sand", "sand"]}, {"tile": 1, "terrain": "sand", "labels": ["water", "sand", "sand", "sand"]}, {"tile": 2, "terrain": "sand", "labels": ["sand", "water", "sand", "sand"]}, {"tile": 3, "terrain": "sand", "labels": ["water", "water", "sand", "sand"]},
+        {"tile": 4, "terrain": "sand", "labels": ["sand", "sand", "water", "sand"]}, {"tile": 5, "terrain": "sand", "labels": ["water", "sand", "water", "sand"]}, {"tile": 6, "terrain": "sand", "labels": ["sand", "water", "water", "sand"]}, {"tile": 7, "terrain": "sand", "labels": ["water", "water", "water", "sand"]},
+        {"tile": 8, "terrain": "sand", "labels": ["sand", "sand", "sand", "water"]}, {"tile": 9, "terrain": "sand", "labels": ["water", "sand", "sand", "water"]}, {"tile": 10, "terrain": "sand", "labels": ["sand", "water", "sand", "water"]}, {"tile": 11, "terrain": "sand", "labels": ["water", "water", "sand", "water"]},
+        {"tile": 12, "terrain": "sand", "labels": ["sand", "sand", "water", "water"]}, {"tile": 13, "terrain": "sand", "labels": ["water", "sand", "water", "water"]}, {"tile": 14, "terrain": "sand", "labels": ["sand", "water", "water", "water"]}, {"tile": 15, "terrain": "sand", "labels": ["water", "water", "water", "water"]},
+        {"tile": 16, "terrain": "water"}
+      ]}
+    }}
+  },
+  "drivers": {
+    "dig_1_tile": {"target": "items/dig_1/adjust/opacity", "expr": "0.15 + 0.35 * min(1, t) + 0.5 * w", "vars": {"t": "game.tile[7]", "w": "game.terrain[7]"}},
+    "dig_2_tile": {"target": "items/dig_2/adjust/opacity", "expr": "0.15 + 0.35 * min(1, t) + 0.5 * w", "vars": {"t": "game.tile[8]", "w": "game.terrain[8]"}},
+    "dig_3_tile": {"target": "items/dig_3/adjust/opacity", "expr": "0.15 + 0.35 * min(1, t) + 0.5 * w", "vars": {"t": "game.tile[9]", "w": "game.terrain[9]"}},
+    "dig_4_tile": {"target": "items/dig_4/adjust/opacity", "expr": "0.15 + 0.35 * min(1, t) + 0.5 * w", "vars": {"t": "game.tile[10]", "w": "game.terrain[10]"}},
+    "dig_5_tile": {"target": "items/dig_5/adjust/opacity", "expr": "0.15 + 0.35 * min(1, t) + 0.5 * w", "vars": {"t": "game.tile[11]", "w": "game.terrain[11]"}}
+  },
+  "assets": {"game_program": {"sha256": "e060bd759f93c3a12b514124ec66e491042c60694053b58a355d8661a2d89c3f", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

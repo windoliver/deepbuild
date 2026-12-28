@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-effects/src/particles/item.rs": [
+    {
+      "find": [
+        "    let times: Vec<i64> = (0..n as i64).map(|k| k * per).collect();"
+      ],
+      "wrong": [
+        "    let times: Vec<i64> = (0..n as i64).map(|k| k * per + per / 2).collect();"
+      ]
+    }
+  ]
+}

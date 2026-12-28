@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": ["export function carryUnshown(r: Routes, prompt: string): void {"],
+      "wrong": ["export const steersCodex = (agent: string): boolean => agent === 'codex';", "", "export function carryUnshown(r: Routes, prompt: string): void {"]
+    }
+  ]
+}

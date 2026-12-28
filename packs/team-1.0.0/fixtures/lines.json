@@ -1,0 +1,209 @@
+{
+  "name": "lines",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "2dac40b8f8055123e1b607d1d87cb28f0200fad9b01b61ddaa5c9331e38e14b3",
+      "writes": {
+        "targets": {
+          "type": "f64",
+          "count": 44
+        },
+        "total": {
+          "type": "f64"
+        },
+        "presser": {
+          "type": "i32"
+        },
+        "marks": {
+          "type": "i32",
+          "count": 22
+        },
+        "best": {
+          "type": "i32"
+        },
+        "shot": {
+          "type": "i32"
+        },
+        "open": {
+          "type": "i32",
+          "count": 22
+        },
+        "holder": {
+          "type": "i32",
+          "count": 1
+        },
+        "call": {
+          "type": "i32",
+          "count": 1
+        },
+        "to": {
+          "type": "i32",
+          "count": 1
+        },
+        "score": {
+          "type": "i32",
+          "count": 2
+        },
+        "moved": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "04a167bab48edba91a8aa27058cb63184b2b89c3e6f291d3db8eec80788b6715",
+        "47e49b5deb6a881c2a1e092e8c9dfbbf43a6794d014ec7a909d5e9fca026304c"
+      ],
+      "step_rate": 10,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 21,
+  "expect": {
+    "arrays": {
+      "0": {
+        "call": [
+          0
+        ]
+      },
+      "1": {
+        "call": [
+          0
+        ]
+      },
+      "2": {
+        "call": [
+          0
+        ]
+      },
+      "3": {
+        "call": [
+          4
+        ],
+        "to": [
+          2
+        ]
+      },
+      "4": {
+        "call": [
+          0
+        ]
+      },
+      "5": {
+        "call": [
+          0
+        ]
+      },
+      "6": {
+        "call": [
+          0
+        ]
+      },
+      "7": {
+        "call": [
+          2
+        ],
+        "to": [
+          1
+        ]
+      },
+      "8": {
+        "call": [
+          0
+        ]
+      },
+      "9": {
+        "call": [
+          0
+        ]
+      },
+      "10": {
+        "call": [
+          1
+        ],
+        "to": [
+          2
+        ],
+        "score": [
+          1,
+          0
+        ]
+      },
+      "11": {
+        "call": [
+          0
+        ]
+      },
+      "12": {
+        "call": [
+          0
+        ]
+      },
+      "13": {
+        "call": [
+          3
+        ],
+        "to": [
+          1
+        ],
+        "score": [
+          1,
+          0
+        ]
+      },
+      "14": {
+        "call": [
+          0
+        ]
+      },
+      "15": {
+        "call": [
+          6
+        ],
+        "to": [
+          1
+        ]
+      },
+      "16": {
+        "call": [
+          0
+        ]
+      },
+      "17": {
+        "call": [
+          0
+        ]
+      },
+      "18": {
+        "call": [
+          0
+        ]
+      },
+      "19": {
+        "call": [
+          0
+        ]
+      },
+      "20": {
+        "call": [
+          7
+        ],
+        "to": [
+          0
+        ],
+        "score": [
+          1,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "score": "side"
+    }
+  },
+  "answer": "A ball of radius 0.11 m whose centre is 0.10 m past a line is in play, and at 0.12 m it is out: a goal kick, then a throw-in. Between the posts it is a goal for side 1; off a defender it is a corner; a tackle on a unit without the ball is a foul; and the one period of 2 s ends at step 20. A referee that tests the centre calls the goal kick at step 2."
+}

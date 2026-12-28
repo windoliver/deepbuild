@@ -1,0 +1,38 @@
+[
+  {
+    "name": "board-closed.png",
+    "bytes": 26828,
+    "sha256": "45bd1be2426134a5ff9f002f9f5d81b195ae8fcaf70b8267033af0cd758ca598",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  },
+  {
+    "name": "board-open.png",
+    "bytes": 24784,
+    "sha256": "3506b057186ef2beb62a414283c2019691b0417affc8ece63f74d716c9bc3e6c",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  },
+  {
+    "name": "lamp-closed.png",
+    "bytes": 17349,
+    "sha256": "af41b6f1cb7cbaab29e2417741cf78dee5d32134ec1a79d7a7180b71e9c60f25",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  },
+  {
+    "name": "lamp-open.png",
+    "bytes": 16763,
+    "sha256": "1cc2ef1d8fcc19f186b1afe12a93634a58962b947ec6c968ee6e13d6d22260d9",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  },
+  {
+    "name": "stair-closed.png",
+    "bytes": 17519,
+    "sha256": "dd903318cf4f28700a2d0be73d81ccd962fc619d8478803fa4515586954ad87f",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  },
+  {
+    "name": "stair-open.png",
+    "bytes": 16285,
+    "sha256": "fc33dee36cc91260292cb1ba8b1eab8ac49b5757610fe6d6cdd758c7a4dd16e2",
+    "commit": "16a663f6df6bc1d0af1ea601a2933bf3795fb7b1"
+  }
+]

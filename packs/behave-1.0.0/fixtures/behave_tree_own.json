@@ -1,0 +1,55 @@
+{
+  "name": "behave_tree_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "77e530df22c78b0e3e0f88ad84773d286d08fd6b6ddbfb0bc33a1f98e07570c2",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "behave.tree@1.0.0",
+          "asset": "97109f29807696a518d7c03e5a89536bffb129290f0552b43242ff6b5b31ba36"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 121,
+  "expect": {
+    "arrays": {
+      "0": {
+        "leaf": [
+          1
+        ]
+      },
+      "60": {
+        "leaf": [
+          -1
+        ]
+      },
+      "120": {
+        "leaf": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "behave.tree by its own name: a 2.0 s cooldown over a leaf that always succeeds, at 60 Hz, runs it at steps 0 and 120 and nothing at 60."
+}

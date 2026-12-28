@@ -1,0 +1,34 @@
+Base: 3568465da1 ("Design: a logic-moved source is read from the logic bake, only a live drag is refused, and the
+oldest-step rule (#3010)"), macOS on Apple silicon, 2026-12-15. Both tests pass. The file's own beforeAll ran
+`cargo build --locked --bin deep-gpu` into the shared base target and copied the binary out; no DEEP_BIN_DIR.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=~/dev/claude-worktrees/doneright/github-issue-3010-4e44f2/target \
+    scripts/lease node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-gpu
+    Finished `dev` profile [unoptimized] target(s) in 4m 51s
+
+$ node scripts/throttle.mjs test --wait 60 -- sh <tmp>/all-runs.sh
+  (one test grant for this run and the five twin runs in TWINS-RUN.txt; the first request got no grant within 60 min,
+  INCONCLUSIVE no grant, and was asked again)
+
+$ CARGO_TARGET_DIR=~/dev/claude-worktrees/doneright/github-issue-3010-4e44f2/target node node_modules/vitest/vitest.mjs run --root tests/acceptance/451-redraft-3010-b --testTimeout=600000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3010-4e44f2/agent-a4a01a07a0e783e48/tests/acceptance/451-redraft-3010-b
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  14:46:15
+   Duration  238.18s (tests 100%)
+
+exit 0
+
+The two tests:
+  ✓ #451.6846b36f a world-space emitter whose anchor a logic array moves is checked, and every particle stands where
+    drawing placed that anchor at its birth bucket, the logic bake's value then
+  ✓ #451.6846b36f a world-space emitter whose anchor a live drag moves is refused at check, naming the anchor
+
+What the passing run read (from a probe of the same calls on the same binary, its replies dumped once and the dump
+removed from the test before this run): view3d drew frames 0 to 90; the walker was drawn at (-2, 0.3, 0) at frame 0,
+(-1.96, 0.3, -0.99595) at frame 1, (-0.76, 0.3, -0.56995) at frame 31 and (1.6, 0.3, 1.31805) at frame 90; dust held
+37 live particles at every judged frame, and its 91 frames gave 91 distinct evaluated-data hashes; the still walker's
+particles call listed 112 births, the first at t = 0, the next at 0.0268 s.

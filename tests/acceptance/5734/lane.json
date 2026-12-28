@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: export-look.test.ts builds deep-show with cargo and exports frames through deep-show run on the Metal device under the GPU lease", "timed": [], "slow": ["export-look.test.ts"] }

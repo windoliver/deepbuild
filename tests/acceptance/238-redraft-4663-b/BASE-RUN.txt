@@ -1,0 +1,81 @@
+Base 4746e2084 (origin/main), Mac17,10 (Apple M5 Max, 64 GiB), 2026-12-04, one run.
+Command:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH node scripts/throttle.mjs test --wait 120 -- npx vitest run --root tests/acceptance/238-redraft-4663-b
+Output:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/tests/acceptance/238-redraft-4663-b
+
+ ❯ budgets.test.ts (2 tests | 2 failed) 664607ms
+   ❯ #238.fb1edf47 budgets: a 1 MB rewrite under 200 ms once at check, and no work at check or per frame for documents that name no program (2)
+     × #238.fb1edf47 a 1 MB provider is rewritten and run once at check, never again for another revision, another document or any frame, and its rewrite takes under 200 ms on a fit reference Mac (five fresh runs after a warm-up) 141ms
+     × #238.fb1edf47 with the sandbox module in the build, a document that names no program does the work of a build without it, and of the merge base, at check and in every frame, and the sandbox module does nothing 582416ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #238.fb1edf47 budgets: a 1 MB rewrite under 200 ms once at check, and no work at check or per frame for documents that name no program > #238.fb1edf47 a 1 MB provider is rewritten and run once at check, never again for another revision, another document or any frame, and its rewrite takes under 200 ms on a fit reference Mac (five fresh runs after a warm-up)
+Error: BLOCKED: this suite's fixture assembler (tests/acceptance/238/wat) didn't build: a64475bb5eb517deb/vendor/gpui-pre-windows)` was not used in the crate graph
+warning: patch `icu_segmenter v2.3.0 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/icu_segmenter)` was not used in the crate graph
+warning: patch `nalgebra v0.35.0 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/nalgebra)` was not used in the crate graph
+warning: patch `parry2d v0.31.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/parry2d)` was not used in the crate graph
+warning: patch `parry3d v0.31.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/parry3d)` was not used in the crate graph
+warning: patch `quickjs-jit-runtime v0.14.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/quickjs-jit-runtime)` was not used in the crate graph
+warning: patch `quickjs-jit-stdlib v0.14.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/quickjs-jit-stdlib)` was not used in the crate graph
+warning: patch `rapier2d v0.36.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/rapier2d)` was not used in the crate graph
+warning: patch `rapier3d v0.36.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/rapier3d)` was not used in the crate graph
+warning: patch `resvg v0.45.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/resvg)` was not used in the crate graph
+warning: patch `symphonia-codec-vorbis v0.6.1 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/symphonia-codec-vorbis)` was not used in the crate graph
+warning: patch `tiny-skia v0.11.4 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/tiny-skia)` was not used in the crate graph
+warning: patch `mitex-spec v0.2.7 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/vendor/mitex-spec-gen)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+error: cannot update the lock file ~/dev/claude-worktrees/github-issue-4663-6eeaea/agent-a64475bb5eb517deb/tests/acceptance/238/wat/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+
+ ❯ blocked ../238/helpers.ts:34:56
+     32|
+     33| /** A host or tool this machine lacks: the test fails with this messag…
+     34| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     35|
+     36| export const DIGEST = /^[0-9a-f]{64}$/;
+ ❯ assembler ../238/helpers.ts:90:25
+ ❯ assembleText ../238/helpers.ts:104:27
+ ❯ oneMegabyteQuadProvider budgets.test.ts:48:10
+ ❯ budgets.test.ts:189:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  budgets.test.ts > #238.fb1edf47 budgets: a 1 MB rewrite under 200 ms once at check, and no work at check or per frame for documents that name no program > #238.fb1edf47 with the sandbox module in the build, a document that names no program does the work of a build without it, and of the merge base, at check and in every frame, and the sandbox module does nothing
+AssertionError: deep-show run exits 0 (no signal); stdout: {"ok":false,"code":"seal_refused","reason":"missing_dependency","modules":["logic","net"],"operators":[],"arrays":[],"what":"`net` requires `logic`, which this build lacks"}
+; stderr: deep-show: seal_refused (missing_dependency): modules [logic, net]: `net` requires `logic`, which this build lacks
+: expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ replies ../238/helpers.ts:185:138
+    183| export function replies(s: Started, calls: JsonValue[], what: string):…
+    184|   expect(s.timedOut, `${what} finished within its timeout`).toBe(false…
+    185|   expect(s.status, `${what} exits 0 (${s.signal ?? 'no signal'}); stdo…
+       |                                                                                                                                          ^
+    186|   expect(s.lines.length, `${what}: one reply per call (stdout: ${s.std…
+    187|   return s.lines.map((l, i) => obj(l, `${what}: reply ${i} (to ${show(…
+ ❯ runShow ../238/helpers.ts:492:17
+ ❯ budgets.test.ts:221:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  13:44:08
+   Duration  664.89s (tests 100%)
+
+exit 1

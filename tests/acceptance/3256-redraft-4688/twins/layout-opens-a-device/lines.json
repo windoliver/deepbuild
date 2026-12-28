@@ -1,0 +1,20 @@
+{
+  "crates/deep-gpu/src/layout.rs": [
+    {
+      "find": [
+        "    pub fn closed(&self) {"
+      ],
+      "wrong": [
+        "    pub fn closed(&self) {",
+        "        #[cfg(target_os = \"macos\")]",
+        "        {",
+        "            #[link(name = \"Metal\", kind = \"framework\")]",
+        "            extern \"C\" {",
+        "                fn MTLCreateSystemDefaultDevice() -> *mut std::ffi::c_void;",
+        "            }",
+        "            let _ = unsafe { MTLCreateSystemDefaultDevice() };",
+        "        }"
+      ]
+    }
+  ]
+}

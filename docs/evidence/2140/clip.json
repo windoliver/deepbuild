@@ -1,0 +1,55 @@
+{
+ "at": "2026-12-02T23:24:14.685Z",
+ "load": [
+  20.7,
+  28.6,
+  32.4
+ ],
+ "binaries": {
+  "base": "c6b6f49013fa5b8cbb84feb1ce758093c48744c84d1c690d606df01cbce9efb9",
+  "change": "6652a939dd98828e77410df9559e11fb7ac858a273b260234a35ce3d1b5ccf6d"
+ },
+ "movies": {
+  "named": "d51fce8bebadb26cc68e88aa660664b3cb5cf0bfc33de089f3887b86e0bc508c",
+  "named but other bytes": "f8919f23bdc2c6eae3a83f1b52a79477c592788f11721cd38cb515908216448b",
+  "named by its path": "private.mp4, the named movie's bytes outside the store"
+ },
+ "workers": {
+  "base-named": 1,
+  "base-wrong": 1,
+  "base-path": 1,
+  "change-named": 1,
+  "change-wrong": 0,
+  "change-path": 0
+ },
+ "answers": {
+  "base-named": [
+   "drawn"
+  ],
+  "base-wrong": [
+   "drawn"
+  ],
+  "base-path": [
+   "bad_asset at items/v/params/asset"
+  ],
+  "change-named": [
+   "drawn"
+  ],
+  "change-wrong": [
+   "asset_mismatch at items/v/params/asset: f8919f23bdc2c6eae3a83f1b52a79477c592788f11721cd38cb515908216448b"
+  ],
+  "change-path": [
+   "bad_asset at items/v/params/asset"
+  ]
+ },
+ "clip": {
+  "file": "hash-named-and-mismatched.mp4",
+  "sha256": "026d895de39f4998f0ef7acbb2c08884c669756358f08a7d8c86b16eadffd7aa",
+  "frames": 30,
+  "fps": 10
+ },
+ "still": {
+  "file": "at-1.5s.png",
+  "sha256": "9eaf6360ac7296b397c90a8b7cb00107f65c5325c28ab011afe14380f4612d36"
+ }
+}

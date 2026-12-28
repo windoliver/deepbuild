@@ -1,0 +1,2353 @@
+{
+  "assemblies": {
+    "cover": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "kind": "turn",
+        "pivot": [
+          0,
+          0.032,
+          0
+        ],
+        "range": [
+          -180,
+          0
+        ]
+      },
+      "order": 0,
+      "parent": null,
+      "value": -180
+    },
+    "flap_a_h": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "kind": "turn",
+        "pivot": [
+          -0.122,
+          0.0192,
+          -0.077
+        ],
+        "range": [
+          -120,
+          0
+        ]
+      },
+      "order": 1,
+      "parent": "cover",
+      "value": 0
+    },
+    "flap_b_h": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "kind": "turn",
+        "pivot": [
+          -0.122,
+          0.0192,
+          -0.007
+        ],
+        "range": [
+          -120,
+          0
+        ]
+      },
+      "order": 2,
+      "parent": "cover",
+      "value": 0
+    },
+    "flap_c_h": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "kind": "turn",
+        "pivot": [
+          -0.122,
+          0.0192,
+          0.063
+        ],
+        "range": [
+          -120,
+          0
+        ]
+      },
+      "order": 3,
+      "parent": "cover",
+      "value": 0
+    },
+    "rise_jars": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "kind": "turn",
+        "pivot": [
+          0,
+          0.018,
+          -0.09
+        ],
+        "range": [
+          -90,
+          0
+        ]
+      },
+      "order": 5,
+      "parent": null,
+      "value": -90
+    },
+    "rise_shelf": {
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "motion": {
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "kind": "turn",
+        "pivot": [
+          0,
+          0.018,
+          0.036
+        ],
+        "range": [
+          -90,
+          0
+        ]
+      },
+      "order": 4,
+      "parent": null,
+      "value": -90
+    }
+  },
+  "camera": "cam",
+  "card": {
+    "fig": "Pop-up",
+    "hint": "Lift a flap to guess. Then tap the little green book or drag the slider to drop it. Tap a jar to open it.",
+    "readout": "Height {data/pe:.0} J · Moving {data/ke:.0} J · Heat+sound {data/hs:.0} J",
+    "title": "Where does the energy go?"
+  },
+  "channels": {
+    "open_cover": {
+      "keys": {
+        "k0": {
+          "interp": {
+            "ease": {
+              "name": "in_out_cubic"
+            }
+          },
+          "t": "0.3s",
+          "value": -180
+        },
+        "k1": {
+          "t": "2.3s",
+          "value": 0
+        }
+      },
+      "target": "assemblies/cover/value",
+      "type": "f32"
+    },
+    "pop_jars": {
+      "keys": {
+        "k0": {
+          "interp": {
+            "ease": {
+              "name": "out_back"
+            }
+          },
+          "t": "1.8s",
+          "value": -90
+        },
+        "k1": {
+          "t": "3.3s",
+          "value": 0
+        }
+      },
+      "target": "assemblies/rise_jars/value",
+      "type": "f32"
+    },
+    "pop_shelf": {
+      "keys": {
+        "k0": {
+          "interp": {
+            "ease": {
+              "name": "out_back"
+            }
+          },
+          "t": "1.5s",
+          "value": -90
+        },
+        "k1": {
+          "t": "2.9s",
+          "value": 0
+        }
+      },
+      "target": "assemblies/rise_shelf/value",
+      "type": "f32"
+    }
+  },
+  "controls": {
+    "drop": {
+      "class": "document",
+      "default": 0,
+      "increment": 0.02,
+      "kind": "slider",
+      "label": "Drop the book (slow-mo)",
+      "range": [
+        0,
+        1
+      ],
+      "role": "slider"
+    },
+    "drop_tap": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Tap the little book to drop it",
+      "role": "switch",
+      "targets": {
+        "tiny_book": "tiny_book"
+      }
+    },
+    "flap_a": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Lift flap A",
+      "role": "switch",
+      "targets": {
+        "flap_a": "flap_a",
+        "flap_a_txt": "flap_a_txt"
+      }
+    },
+    "flap_b": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Lift flap B",
+      "role": "switch",
+      "targets": {
+        "flap_b": "flap_b",
+        "flap_b_txt": "flap_b_txt"
+      }
+    },
+    "flap_c": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Lift flap C",
+      "role": "switch",
+      "targets": {
+        "flap_c": "flap_c",
+        "flap_c_txt": "flap_c_txt"
+      }
+    },
+    "jar_hs": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Open the heat-and-sound jar",
+      "role": "switch",
+      "targets": {
+        "jar_hs": "jar_hs",
+        "lid_hs": "lid_hs",
+        "liq_hs": "liq_hs"
+      }
+    },
+    "jar_ke": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Open the moving-energy jar",
+      "role": "switch",
+      "targets": {
+        "jar_ke": "jar_ke",
+        "lid_ke": "lid_ke",
+        "liq_ke": "liq_ke"
+      }
+    },
+    "jar_pe": {
+      "class": "document",
+      "default": false,
+      "kind": "toggle",
+      "label": "Open the height-energy jar",
+      "role": "switch",
+      "targets": {
+        "jar_pe": "jar_pe",
+        "lid_pe": "lid_pe",
+        "liq_pe": "liq_pe"
+      }
+    }
+  },
+  "data": {
+    "hs": {
+      "source": "story",
+      "value": 0
+    },
+    "ke": {
+      "source": "story",
+      "value": 0
+    },
+    "pe": {
+      "source": "story",
+      "value": 10
+    },
+    "tot": {
+      "source": "story",
+      "value": 10
+    }
+  },
+  "description": "A hardcover pop-up book opens on a desk. On the left page, lift a flap to guess where a falling book's energy goes. On the right page, drop a little book off a shelf and watch three energy jars fill and empty.",
+  "drivers": {
+    "book_x": {
+      "expr": "0.1 + 0.055*min(1, max(d,b)/0.12)",
+      "target": "items/tiny_book/at/pos/0",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "book_y": {
+      "expr": "0.148 - 0.13*pow(min(1, max(0, (max(d,b)-0.12)/0.73)), 2)",
+      "target": "items/tiny_book/at/pos/1",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "flap_a_v": {
+      "expr": "-115*v",
+      "target": "assemblies/flap_a_h/value",
+      "vars": {
+        "v": "controls/flap_a/value"
+      }
+    },
+    "flap_b_v": {
+      "expr": "-115*v",
+      "target": "assemblies/flap_b_h/value",
+      "vars": {
+        "v": "controls/flap_b/value"
+      }
+    },
+    "flap_c_v": {
+      "expr": "-115*v",
+      "target": "assemblies/flap_c_h/value",
+      "vars": {
+        "v": "controls/flap_c/value"
+      }
+    },
+    "glow_hs": {
+      "expr": "v*90",
+      "range": [
+        0,
+        90
+      ],
+      "target": "items/m_hs/params/emission_strength",
+      "vars": {
+        "v": "controls/jar_hs/value"
+      }
+    },
+    "glow_ke": {
+      "expr": "v*90",
+      "range": [
+        0,
+        90
+      ],
+      "target": "items/m_ke/params/emission_strength",
+      "vars": {
+        "v": "controls/jar_ke/value"
+      }
+    },
+    "glow_pe": {
+      "expr": "v*90",
+      "range": [
+        0,
+        90
+      ],
+      "target": "items/m_pe/params/emission_strength",
+      "vars": {
+        "v": "controls/jar_pe/value"
+      }
+    },
+    "hs": {
+      "expr": "10*pow(min(1, max(0, (max(d,b)-0.12)/0.73)), 2)*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "data/hs",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "ke": {
+      "expr": "10*pow(min(1, max(0, (max(d,b)-0.12)/0.73)), 2)*(1 - min(1, max(0, (max(d,b)-0.85)/0.15)))",
+      "target": "data/ke",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "lid_hs_y": {
+      "expr": "0.09 + 0.035*v",
+      "target": "items/lid_hs/at/pos/1",
+      "vars": {
+        "v": "controls/jar_hs/value"
+      }
+    },
+    "lid_ke_y": {
+      "expr": "0.09 + 0.035*v",
+      "target": "items/lid_ke/at/pos/1",
+      "vars": {
+        "v": "controls/jar_ke/value"
+      }
+    },
+    "lid_pe_y": {
+      "expr": "0.09 + 0.035*v",
+      "target": "items/lid_pe/at/pos/1",
+      "vars": {
+        "v": "controls/jar_pe/value"
+      }
+    },
+    "liq_hs_h": {
+      "expr": "max(0.001, h/10)",
+      "target": "items/liq_hs/at/scale/1",
+      "vars": {
+        "h": "data/hs"
+      }
+    },
+    "liq_ke_h": {
+      "expr": "max(0.001, k/10)",
+      "target": "items/liq_ke/at/scale/1",
+      "vars": {
+        "k": "data/ke"
+      }
+    },
+    "liq_pe_h": {
+      "expr": "max(0.001, p/10)",
+      "target": "items/liq_pe/at/scale/1",
+      "vars": {
+        "p": "data/pe"
+      }
+    },
+    "pe": {
+      "expr": "10*(1 - pow(min(1, max(0, (max(d,b)-0.12)/0.73)), 2))",
+      "target": "data/pe",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff1_d": {
+      "expr": "0.5*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff1/params/density",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff1_r": {
+      "expr": "0.004 + 0.012*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff1/params/radius",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff2_d": {
+      "expr": "0.4*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff2/params/density",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff2_r": {
+      "expr": "0.004 + 0.01*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff2/params/radius",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff3_d": {
+      "expr": "0.3*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff3/params/density",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "puff3_r": {
+      "expr": "0.004 + 0.014*min(1, max(0, (max(d,b)-0.85)/0.15))",
+      "target": "items/puff3/params/radius",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "thud_y": {
+      "expr": "0.022 - 0.062*(1 - min(1, max(0, (max(d,b)-0.85)/0.15)))",
+      "target": "items/thud/at/pos/1",
+      "vars": {
+        "b": "controls/drop_tap/value",
+        "d": "controls/drop/value"
+      }
+    },
+    "tot": {
+      "expr": "p + k + h",
+      "target": "data/tot",
+      "vars": {
+        "h": "data/hs",
+        "k": "data/ke",
+        "p": "data/pe"
+      }
+    }
+  },
+  "format": 1,
+  "items": {
+    "ans_a": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.018,
+          -0.045
+        ]
+      },
+      "id": "ans_a",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Answer A paper",
+      "order": "d10",
+      "params": {
+        "size": [
+          0.19,
+          0.001,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "ans_a_txt": {
+      "id": "ans_a_txt",
+      "kind": "inset@1",
+      "name": "Answer A",
+      "order": "d11",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                20,
+                30,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 70,
+                "w": 720
+              },
+              "font": "body",
+              "size": 60,
+              "text": "NOPE!",
+              "weight": 800
+            }
+          },
+          "y": {
+            "at": {
+              "pos": [
+                20,
+                110,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 60,
+                "w": 720
+              },
+              "font": "hand",
+              "size": 42,
+              "text": "Energy never vanishes. It only changes."
+            }
+          }
+        },
+        "face": "ans_a#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.19,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "ans_b": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.018,
+          0.025
+        ]
+      },
+      "id": "ans_b",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Answer B paper",
+      "order": "d12",
+      "params": {
+        "size": [
+          0.19,
+          0.001,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "ans_b_txt": {
+      "id": "ans_b_txt",
+      "kind": "inset@1",
+      "name": "Answer B",
+      "order": "d13",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                20,
+                30,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 70,
+                "w": 720
+              },
+              "font": "body",
+              "size": 60,
+              "text": "YES! You got it!",
+              "weight": 800
+            }
+          },
+          "y": {
+            "at": {
+              "pos": [
+                20,
+                110,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 60,
+                "w": 720
+              },
+              "font": "hand",
+              "size": 42,
+              "text": "THUD is sound. The floor gets a tiny bit warm."
+            }
+          }
+        },
+        "face": "ans_b#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.19,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "ans_c": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.018,
+          0.095
+        ]
+      },
+      "id": "ans_c",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Answer C paper",
+      "order": "d14",
+      "params": {
+        "size": [
+          0.19,
+          0.001,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "ans_c_txt": {
+      "id": "ans_c_txt",
+      "kind": "inset@1",
+      "name": "Answer C",
+      "order": "d15",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                20,
+                30,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 70,
+                "w": 720
+              },
+              "font": "body",
+              "size": 60,
+              "text": "Not quite!",
+              "weight": 800
+            }
+          },
+          "y": {
+            "at": {
+              "pos": [
+                20,
+                110,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 60,
+                "w": 720
+              },
+              "font": "hand",
+              "size": 42,
+              "text": "The book stops, so its moving energy is used up."
+            }
+          }
+        },
+        "face": "ans_c#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.19,
+          0.06
+        ]
+      },
+      "parent": "cover"
+    },
+    "board_l": {
+      "at": {
+        "pos": [
+          -0.126,
+          0,
+          0
+        ]
+      },
+      "id": "board_l",
+      "kind": "slab@1",
+      "material": "m_cover",
+      "name": "Front board",
+      "order": "c03",
+      "params": {
+        "radius": 0.004,
+        "size": [
+          0.248,
+          0.006,
+          0.33
+        ]
+      },
+      "parent": "cover"
+    },
+    "board_r": {
+      "at": {
+        "pos": [
+          0.126,
+          0,
+          0
+        ]
+      },
+      "id": "board_r",
+      "kind": "slab@1",
+      "material": "m_cover",
+      "name": "Back board",
+      "order": "c01",
+      "params": {
+        "radius": 0.004,
+        "size": [
+          0.248,
+          0.006,
+          0.33
+        ]
+      }
+    },
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "exposure": 7,
+        "fov": 38,
+        "position": [
+          0,
+          0.6,
+          0.62
+        ],
+        "target": [
+          0,
+          0.03,
+          0
+        ],
+        "user": {
+          "pitch": [
+            10,
+            85
+          ],
+          "yaw": [
+            -70,
+            70
+          ],
+          "zoom": [
+            0.6,
+            1.8
+          ]
+        }
+      }
+    },
+    "cover_title": {
+      "id": "cover_title",
+      "kind": "inset@1",
+      "name": "Cover title",
+      "order": "c06",
+      "params": {
+        "content": {
+          "t1": {
+            "at": {
+              "pos": [
+                40,
+                250,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 180,
+                "w": 580
+              },
+              "font": "body",
+              "size": 64,
+              "text": "Where Does the Energy Go?",
+              "weight": 800
+            }
+          },
+          "t2": {
+            "at": {
+              "pos": [
+                40,
+                470,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 70,
+                "w": 580
+              },
+              "font": "hand",
+              "size": 48,
+              "text": "A pop-up book"
+            }
+          }
+        },
+        "face": "board_l#bottom",
+        "px_per_unit": 3000,
+        "size": [
+          0.22,
+          0.3
+        ]
+      },
+      "parent": "cover"
+    },
+    "desk": {
+      "at": {
+        "pos": [
+          0,
+          -0.03,
+          0
+        ]
+      },
+      "id": "desk",
+      "kind": "slab@1",
+      "material": "m_desk",
+      "name": "Desk",
+      "order": "c00",
+      "params": {
+        "size": [
+          1.6,
+          0.03,
+          1
+        ]
+      }
+    },
+    "flap_a": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.0192,
+          -0.045
+        ]
+      },
+      "id": "flap_a",
+      "kind": "slab@1",
+      "material": "m_fa",
+      "name": "Flap A",
+      "order": "d20",
+      "params": {
+        "radius": 0.006,
+        "size": [
+          0.2,
+          0.002,
+          0.064
+        ]
+      },
+      "parent": "flap_a_h"
+    },
+    "flap_a_txt": {
+      "id": "flap_a_txt",
+      "kind": "inset@1",
+      "name": "Flap A words",
+      "order": "d21",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                30,
+                60,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 120,
+                "w": 740
+              },
+              "font": "body",
+              "size": 64,
+              "text": "A   Poof! It vanishes.",
+              "weight": 700
+            }
+          }
+        },
+        "face": "flap_a#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.2,
+          0.064
+        ]
+      },
+      "parent": "flap_a_h"
+    },
+    "flap_b": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.0192,
+          0.025
+        ]
+      },
+      "id": "flap_b",
+      "kind": "slab@1",
+      "material": "m_fb",
+      "name": "Flap B",
+      "order": "d22",
+      "params": {
+        "radius": 0.006,
+        "size": [
+          0.2,
+          0.002,
+          0.064
+        ]
+      },
+      "parent": "flap_b_h"
+    },
+    "flap_b_txt": {
+      "id": "flap_b_txt",
+      "kind": "inset@1",
+      "name": "Flap B words",
+      "order": "d23",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                30,
+                60,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 120,
+                "w": 740
+              },
+              "font": "body",
+              "size": 56,
+              "text": "B   It turns into sound and heat.",
+              "weight": 700
+            }
+          }
+        },
+        "face": "flap_b#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.2,
+          0.064
+        ]
+      },
+      "parent": "flap_b_h"
+    },
+    "flap_c": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.0192,
+          0.095
+        ]
+      },
+      "id": "flap_c",
+      "kind": "slab@1",
+      "material": "m_fc",
+      "name": "Flap C",
+      "order": "d24",
+      "params": {
+        "radius": 0.006,
+        "size": [
+          0.2,
+          0.002,
+          0.064
+        ]
+      },
+      "parent": "flap_c_h"
+    },
+    "flap_c_txt": {
+      "id": "flap_c_txt",
+      "kind": "inset@1",
+      "name": "Flap C words",
+      "order": "d25",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                30,
+                60,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 120,
+                "w": 740
+              },
+              "font": "body",
+              "size": 64,
+              "text": "C   It keeps on moving.",
+              "weight": 700
+            }
+          }
+        },
+        "face": "flap_c#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.2,
+          0.064
+        ]
+      },
+      "parent": "flap_c_h"
+    },
+    "help_r": {
+      "at": {
+        "pos": [
+          0.125,
+          0.018,
+          0.125
+        ]
+      },
+      "id": "help_r",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Right help paper",
+      "order": "g02",
+      "params": {
+        "size": [
+          0.21,
+          0.001,
+          0.045
+        ]
+      }
+    },
+    "help_r_txt": {
+      "id": "help_r_txt",
+      "kind": "inset@1",
+      "name": "Right help",
+      "order": "g03",
+      "params": {
+        "content": {
+          "a": {
+            "at": {
+              "pos": [
+                16,
+                12,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 56,
+                "w": 820
+              },
+              "font": "body",
+              "size": 44,
+              "text": "Drop the little book! Watch the jars.",
+              "weight": 800
+            }
+          },
+          "b": {
+            "at": {
+              "pos": [
+                16,
+                90,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 60,
+                "w": 820
+              },
+              "font": "hand",
+              "size": 44,
+              "template": "All jars together: {data/tot:.0} J. Always!",
+              "text": ""
+            }
+          }
+        },
+        "face": "help_r#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.21,
+          0.045
+        ]
+      }
+    },
+    "jar_hs": {
+      "at": {
+        "pos": [
+          0.19,
+          0.018,
+          -0.09
+        ]
+      },
+      "id": "jar_hs",
+      "kind": "lathe@1",
+      "material": "m_glass",
+      "name": "Heat-and-sound jar",
+      "order": "f20",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.022,
+            0
+          ],
+          [
+            0.024,
+            0.004
+          ],
+          [
+            0.024,
+            0.06
+          ],
+          [
+            0.02,
+            0.066
+          ],
+          [
+            0.02,
+            0.072
+          ],
+          [
+            0,
+            0.072
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "jar_ke": {
+      "at": {
+        "pos": [
+          0.125,
+          0.018,
+          -0.09
+        ]
+      },
+      "id": "jar_ke",
+      "kind": "lathe@1",
+      "material": "m_glass",
+      "name": "Moving-energy jar",
+      "order": "f10",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.022,
+            0
+          ],
+          [
+            0.024,
+            0.004
+          ],
+          [
+            0.024,
+            0.06
+          ],
+          [
+            0.02,
+            0.066
+          ],
+          [
+            0.02,
+            0.072
+          ],
+          [
+            0,
+            0.072
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "jar_lbl": {
+      "at": {
+        "pos": [
+          0.125,
+          0.018,
+          -0.042
+        ]
+      },
+      "id": "jar_lbl",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Jar labels paper",
+      "order": "g00",
+      "params": {
+        "size": [
+          0.21,
+          0.001,
+          0.034
+        ]
+      }
+    },
+    "jar_lbl_txt": {
+      "id": "jar_lbl_txt",
+      "kind": "inset@1",
+      "name": "Jar labels",
+      "order": "g01",
+      "params": {
+        "content": {
+          "a": {
+            "at": {
+              "pos": [
+                10,
+                10,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 260
+              },
+              "font": "body",
+              "size": 40,
+              "text": "Height",
+              "weight": 700
+            }
+          },
+          "a2": {
+            "at": {
+              "pos": [
+                10,
+                62,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 260
+              },
+              "font": "mono",
+              "size": 40,
+              "template": "{data/pe:.0} J",
+              "text": ""
+            }
+          },
+          "b": {
+            "at": {
+              "pos": [
+                285,
+                10,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a3",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 260
+              },
+              "font": "body",
+              "size": 40,
+              "text": "Moving",
+              "weight": 700
+            }
+          },
+          "b2": {
+            "at": {
+              "pos": [
+                285,
+                62,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a4",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 260
+              },
+              "font": "mono",
+              "size": 40,
+              "template": "{data/ke:.0} J",
+              "text": ""
+            }
+          },
+          "c": {
+            "at": {
+              "pos": [
+                545,
+                10,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a5",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 300
+              },
+              "font": "body",
+              "size": 40,
+              "text": "Heat + sound",
+              "weight": 700
+            }
+          },
+          "c2": {
+            "at": {
+              "pos": [
+                545,
+                62,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a6",
+            "params": {
+              "box": {
+                "h": 50,
+                "w": 300
+              },
+              "font": "mono",
+              "size": 40,
+              "template": "{data/hs:.0} J",
+              "text": ""
+            }
+          }
+        },
+        "face": "jar_lbl#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.21,
+          0.034
+        ]
+      }
+    },
+    "jar_pe": {
+      "at": {
+        "pos": [
+          0.06,
+          0.018,
+          -0.09
+        ]
+      },
+      "id": "jar_pe",
+      "kind": "lathe@1",
+      "material": "m_glass",
+      "name": "Height-energy jar",
+      "order": "f00",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.022,
+            0
+          ],
+          [
+            0.024,
+            0.004
+          ],
+          [
+            0.024,
+            0.06
+          ],
+          [
+            0.02,
+            0.066
+          ],
+          [
+            0.02,
+            0.072
+          ],
+          [
+            0,
+            0.072
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "ledge": {
+      "at": {
+        "pos": [
+          0.09,
+          0.14,
+          0.03
+        ]
+      },
+      "id": "ledge",
+      "kind": "slab@1",
+      "material": "m_shelf",
+      "name": "Ledge",
+      "order": "e01",
+      "params": {
+        "radius": 0.002,
+        "size": [
+          0.06,
+          0.008,
+          0.04
+        ]
+      },
+      "parent": "rise_shelf"
+    },
+    "lid_hs": {
+      "at": {
+        "pos": [
+          0.19,
+          0.09,
+          -0.09
+        ]
+      },
+      "id": "lid_hs",
+      "kind": "lathe@1",
+      "material": "m_lid",
+      "name": "Heat-and-sound lid",
+      "order": "f22",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.023,
+            0
+          ],
+          [
+            0.023,
+            0.009
+          ],
+          [
+            0,
+            0.009
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "lid_ke": {
+      "at": {
+        "pos": [
+          0.125,
+          0.09,
+          -0.09
+        ]
+      },
+      "id": "lid_ke",
+      "kind": "lathe@1",
+      "material": "m_lid",
+      "name": "Moving-energy lid",
+      "order": "f12",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.023,
+            0
+          ],
+          [
+            0.023,
+            0.009
+          ],
+          [
+            0,
+            0.009
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "lid_pe": {
+      "at": {
+        "pos": [
+          0.06,
+          0.09,
+          -0.09
+        ]
+      },
+      "id": "lid_pe",
+      "kind": "lathe@1",
+      "material": "m_lid",
+      "name": "Height-energy lid",
+      "order": "f02",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.023,
+            0
+          ],
+          [
+            0.023,
+            0.009
+          ],
+          [
+            0,
+            0.009
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "liq_hs": {
+      "at": {
+        "pos": [
+          0.19,
+          0.0195,
+          -0.09
+        ],
+        "scale": [
+          1,
+          0.001,
+          1
+        ]
+      },
+      "id": "liq_hs",
+      "kind": "lathe@1",
+      "material": "m_hs",
+      "name": "Heat and sound",
+      "order": "f21",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.02,
+            0
+          ],
+          [
+            0.02,
+            0.056
+          ],
+          [
+            0,
+            0.056
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "liq_ke": {
+      "at": {
+        "pos": [
+          0.125,
+          0.0195,
+          -0.09
+        ],
+        "scale": [
+          1,
+          0.001,
+          1
+        ]
+      },
+      "id": "liq_ke",
+      "kind": "lathe@1",
+      "material": "m_ke",
+      "name": "Moving energy",
+      "order": "f11",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.02,
+            0
+          ],
+          [
+            0.02,
+            0.056
+          ],
+          [
+            0,
+            0.056
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "liq_pe": {
+      "at": {
+        "pos": [
+          0.06,
+          0.0195,
+          -0.09
+        ]
+      },
+      "id": "liq_pe",
+      "kind": "lathe@1",
+      "material": "m_pe",
+      "name": "Height energy",
+      "order": "f01",
+      "params": {
+        "outline": [
+          [
+            0,
+            0
+          ],
+          [
+            0.02,
+            0
+          ],
+          [
+            0.02,
+            0.056
+          ],
+          [
+            0,
+            0.056
+          ]
+        ]
+      },
+      "parent": "rise_jars"
+    },
+    "m_cover": {
+      "id": "m_cover",
+      "kind": "material@1",
+      "name": "Cover cloth",
+      "order": "b01",
+      "params": {
+        "base_color": [
+          0.82,
+          0.2,
+          0.28
+        ],
+        "roughness": 0.8
+      }
+    },
+    "m_desk": {
+      "id": "m_desk",
+      "kind": "material@1",
+      "name": "Desk wood",
+      "order": "b00",
+      "params": {
+        "base_color": [
+          0.55,
+          0.35,
+          0.19
+        ],
+        "pattern": "wood",
+        "pattern_scale": 0.4,
+        "roughness": 0.6
+      }
+    },
+    "m_fa": {
+      "id": "m_fa",
+      "kind": "material@1",
+      "name": "Flap A",
+      "order": "b10",
+      "params": {
+        "base_color": [
+          1,
+          0.82,
+          0.2
+        ],
+        "roughness": 0.85
+      }
+    },
+    "m_fb": {
+      "id": "m_fb",
+      "kind": "material@1",
+      "name": "Flap B",
+      "order": "b11",
+      "params": {
+        "base_color": [
+          0.45,
+          0.82,
+          0.95
+        ],
+        "roughness": 0.85
+      }
+    },
+    "m_fc": {
+      "id": "m_fc",
+      "kind": "material@1",
+      "name": "Flap C",
+      "order": "b12",
+      "params": {
+        "base_color": [
+          0.95,
+          0.55,
+          0.78
+        ],
+        "roughness": 0.85
+      }
+    },
+    "m_glass": {
+      "id": "m_glass",
+      "kind": "material@1",
+      "name": "Jar glass",
+      "order": "b05",
+      "params": {
+        "alpha": 0.28,
+        "alpha_mode": "blend",
+        "base_color": [
+          0.9,
+          0.96,
+          1,
+          1
+        ],
+        "roughness": 0.05
+      }
+    },
+    "m_hs": {
+      "id": "m_hs",
+      "kind": "material@1",
+      "name": "Heat and sound",
+      "order": "b08",
+      "params": {
+        "base_color": [
+          1,
+          0.2,
+          0.2
+        ],
+        "emission": [
+          1,
+          0.2,
+          0.2
+        ],
+        "emission_strength": 0
+      }
+    },
+    "m_ke": {
+      "id": "m_ke",
+      "kind": "material@1",
+      "name": "Moving energy",
+      "order": "b07",
+      "params": {
+        "base_color": [
+          0.15,
+          0.5,
+          1
+        ],
+        "emission": [
+          0.15,
+          0.5,
+          1
+        ],
+        "emission_strength": 0
+      }
+    },
+    "m_lid": {
+      "id": "m_lid",
+      "kind": "material@1",
+      "name": "Lid",
+      "order": "b09",
+      "params": {
+        "base_color": [
+          0.75,
+          0.75,
+          0.8
+        ],
+        "metallic": 0.8,
+        "roughness": 0.3
+      }
+    },
+    "m_paper": {
+      "id": "m_paper",
+      "kind": "material@1",
+      "name": "Paper",
+      "order": "b02",
+      "params": {
+        "base_color": [
+          0.98,
+          0.95,
+          0.87
+        ],
+        "roughness": 0.9
+      }
+    },
+    "m_pe": {
+      "id": "m_pe",
+      "kind": "material@1",
+      "name": "Height energy",
+      "order": "b06",
+      "params": {
+        "base_color": [
+          1,
+          0.55,
+          0.08
+        ],
+        "emission": [
+          1,
+          0.55,
+          0.08
+        ],
+        "emission_strength": 0
+      }
+    },
+    "m_shelf": {
+      "id": "m_shelf",
+      "kind": "material@1",
+      "name": "Shelf card",
+      "order": "b03",
+      "params": {
+        "base_color": [
+          0.3,
+          0.55,
+          0.9
+        ],
+        "roughness": 0.85
+      }
+    },
+    "m_thud": {
+      "id": "m_thud",
+      "kind": "material@1",
+      "name": "Thud card",
+      "order": "b13",
+      "params": {
+        "base_color": [
+          1,
+          0.9,
+          0.15
+        ],
+        "roughness": 0.8
+      }
+    },
+    "m_tiny": {
+      "id": "m_tiny",
+      "kind": "material@1",
+      "name": "Little book",
+      "order": "b04",
+      "params": {
+        "base_color": [
+          0.15,
+          0.7,
+          0.35
+        ],
+        "roughness": 0.7
+      }
+    },
+    "pages_l": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.006,
+          0
+        ]
+      },
+      "id": "pages_l",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Left pages",
+      "order": "c04",
+      "params": {
+        "size": [
+          0.236,
+          0.012,
+          0.312
+        ]
+      },
+      "parent": "cover"
+    },
+    "pages_r": {
+      "at": {
+        "pos": [
+          0.122,
+          0.006,
+          0
+        ]
+      },
+      "id": "pages_r",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Right pages",
+      "order": "c02",
+      "params": {
+        "size": [
+          0.236,
+          0.012,
+          0.312
+        ]
+      }
+    },
+    "puff1": {
+      "at": {
+        "pos": [
+          0.135,
+          0.022,
+          0.04
+        ]
+      },
+      "id": "puff1",
+      "kind": "puff@1",
+      "name": "Dust 1",
+      "order": "e05",
+      "params": {
+        "density": 0,
+        "radius": 0.004,
+        "seed": 1
+      }
+    },
+    "puff2": {
+      "at": {
+        "pos": [
+          0.175,
+          0.022,
+          0.025
+        ]
+      },
+      "id": "puff2",
+      "kind": "puff@1",
+      "name": "Dust 2",
+      "order": "e06",
+      "params": {
+        "density": 0,
+        "radius": 0.004,
+        "seed": 2
+      }
+    },
+    "puff3": {
+      "at": {
+        "pos": [
+          0.155,
+          0.026,
+          0.05
+        ]
+      },
+      "id": "puff3",
+      "kind": "puff@1",
+      "name": "Dust 3",
+      "order": "e07",
+      "params": {
+        "density": 0,
+        "radius": 0.004,
+        "seed": 3
+      }
+    },
+    "shelf": {
+      "at": {
+        "pos": [
+          0.055,
+          0.018,
+          0.03
+        ]
+      },
+      "id": "shelf",
+      "kind": "slab@1",
+      "material": "m_shelf",
+      "name": "Shelf pop-up",
+      "order": "e00",
+      "params": {
+        "radius": 0.003,
+        "size": [
+          0.045,
+          0.13,
+          0.012
+        ]
+      },
+      "parent": "rise_shelf"
+    },
+    "sky": {
+      "id": "sky",
+      "kind": "sky@1",
+      "name": "Room",
+      "order": "a02",
+      "params": {
+        "ambient_low": [
+          26,
+          22,
+          18
+        ],
+        "ambient_top": [
+          40,
+          38,
+          36
+        ],
+        "low": "#e8d2b4",
+        "sun": "sun",
+        "top": "#f6e9d4"
+      }
+    },
+    "spine": {
+      "id": "spine",
+      "kind": "slab@1",
+      "material": "m_cover",
+      "name": "Spine cloth",
+      "order": "c05",
+      "params": {
+        "size": [
+          0.012,
+          0.012,
+          0.33
+        ]
+      }
+    },
+    "sun": {
+      "at": {
+        "pos": [
+          0,
+          1,
+          1
+        ],
+        "rot": [
+          -55,
+          25,
+          0
+        ]
+      },
+      "id": "sun",
+      "kind": "light.sun@1",
+      "name": "Sun",
+      "order": "a01",
+      "params": {
+        "color": [
+          1,
+          0.96,
+          0.88
+        ],
+        "illuminance": 900,
+        "shadow": true
+      }
+    },
+    "thud": {
+      "at": {
+        "pos": [
+          0.2,
+          -0.04,
+          0.05
+        ]
+      },
+      "id": "thud",
+      "kind": "slab@1",
+      "material": "m_thud",
+      "name": "Thud card",
+      "order": "e03",
+      "params": {
+        "radius": 0.006,
+        "size": [
+          0.06,
+          0.03,
+          0.002
+        ]
+      },
+      "parent": "rise_shelf"
+    },
+    "thud_txt": {
+      "id": "thud_txt",
+      "kind": "inset@1",
+      "name": "Thud word",
+      "order": "e04",
+      "params": {
+        "content": {
+          "x": {
+            "at": {
+              "pos": [
+                18,
+                14,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 100,
+                "w": 220
+              },
+              "font": "body",
+              "size": 80,
+              "text": "THUD!",
+              "weight": 900
+            }
+          }
+        },
+        "face": "thud#front",
+        "px_per_unit": 4000,
+        "size": [
+          0.06,
+          0.03
+        ]
+      },
+      "parent": "rise_shelf"
+    },
+    "tiny_book": {
+      "at": {
+        "pos": [
+          0.1,
+          0.148,
+          0.03
+        ]
+      },
+      "id": "tiny_book",
+      "kind": "slab@1",
+      "material": "m_tiny",
+      "name": "Little book",
+      "order": "e02",
+      "params": {
+        "radius": 0.002,
+        "size": [
+          0.036,
+          0.012,
+          0.028
+        ]
+      },
+      "parent": "rise_shelf"
+    },
+    "title_l": {
+      "at": {
+        "pos": [
+          -0.122,
+          0.018,
+          -0.12
+        ]
+      },
+      "id": "title_l",
+      "kind": "slab@1",
+      "material": "m_paper",
+      "name": "Left heading paper",
+      "order": "d00",
+      "params": {
+        "size": [
+          0.21,
+          0.001,
+          0.055
+        ]
+      },
+      "parent": "cover"
+    },
+    "title_l_txt": {
+      "id": "title_l_txt",
+      "kind": "inset@1",
+      "name": "Left heading",
+      "order": "d01",
+      "params": {
+        "content": {
+          "h": {
+            "at": {
+              "pos": [
+                20,
+                14,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a1",
+            "params": {
+              "box": {
+                "h": 70,
+                "w": 800
+              },
+              "font": "body",
+              "size": 54,
+              "text": "Where does the energy go?",
+              "weight": 800
+            }
+          },
+          "s": {
+            "at": {
+              "pos": [
+                20,
+                110,
+                0
+              ]
+            },
+            "kind": "text@1",
+            "order": "a2",
+            "params": {
+              "box": {
+                "h": 60,
+                "w": 800
+              },
+              "font": "hand",
+              "size": 42,
+              "text": "When the little book lands... make a guess! Lift a flap."
+            }
+          }
+        },
+        "face": "title_l#top",
+        "px_per_unit": 4000,
+        "size": [
+          0.21,
+          0.055
+        ]
+      },
+      "parent": "cover"
+    }
+  },
+  "profile": "figure",
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "marks2d": "^1",
+      "motion": "^1",
+      "scene3d": "^1"
+    }
+  },
+  "size": [
+    1280,
+    800
+  ],
+  "title": "Where Does the Energy Go? A pop-up book",
+  "transport": {
+    "frame_rate": [
+      60,
+      1
+    ],
+    "span": "4s"
+  }
+}

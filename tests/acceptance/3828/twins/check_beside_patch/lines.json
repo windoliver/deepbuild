@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "            Call::Show(show) => show.check && planted(Planted::CheckBesidePatch),"
+      ],
+      "wrong": [
+        "            Call::Show(show) => show.check,"
+      ]
+    }
+  ]
+}

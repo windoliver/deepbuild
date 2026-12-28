@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build and run deep-logic from this checkout's target/ when no DEEP_BIN_DIR is given, ac1-out-of-slice starts headless Chrome, and ac3-overhead is a timed file that builds and reads a release deep-logic", "timed": ["ac3-overhead.test.ts"] }

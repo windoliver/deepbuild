@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: dark.test.ts builds deep-canvas-render, deep-gpu and deep-show and draws through GPUI's offscreen Metal renderer and the GPU layer on macOS; pairs.test.ts builds deep-canvas-render and deep-show and runs the pack check on a copy of the math pack", "slow": ["dark.test.ts", "pairs.test.ts"] }

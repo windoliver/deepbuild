@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/log-reads.ts": [
+    {
+      "find": [
+        "    const s: Subscriber = { last: after, replying: true };"
+      ],
+      "wrong": [
+        "    const s: Subscriber = { last: after + 1, replying: true };"
+      ]
+    }
+  ]
+}

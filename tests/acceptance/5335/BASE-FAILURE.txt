@@ -1,0 +1,63 @@
+Issue #5335's blind suite at the base ded4ab35920f5e5e920651e8beb27ec80f08ab3b, on a Mac17,10 (18 cores), Dec 10 to 11, 2026.
+
+The base lacks the two [[test]] entries (README: Wiring). For this run two untracked one-line files in
+crates/deep-logic/tests/ include!-d chains.rs and float_free.rs; they were deleted afterwards.
+
+Build: scripts/lease cargo build --locked -p deep-logic --lib, then
+scripts/lease cargo test --locked -p deep-logic --test acceptance_5335_chains --test acceptance_5335_float_free --no-run
+(PATH with rustup's toolchain, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, CARGO_TARGET_DIR the worktree's own target/).
+The library build waited for its grant from 23:54 to about 00:00 (1-minute load 93 to 100), then finished in 2m 24s.
+The test build finished in 2m 44s:
+
+    Finished `test` profile [unoptimized] target(s) in 2m 44s
+    Executable tests/acceptance_5335_chains.rs (target/debug/deps/acceptance_5335_chains-bd309ab062c0df4a)
+    Executable tests/acceptance_5335_float_free.rs (target/debug/deps/acceptance_5335_float_free-ea54e1c761352184)
+
+Both files compiled with no warning.
+
+Run: node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-logic --test acceptance_5335_float_free
+Requested at 00:09 (1-minute load 46.56), ended at 01:09 (1-minute load 25.01), exit 3:
+
+    INCONCLUSIVE no grant: no test grant came within 60 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+That took the hour AGENTS.md gives testing, waits for a grant included, so nothing else ran in that hour.
+
+BASE-RUN, at the coordinator's request: the same include! wiring, rebuilt under scripts/lease (no change to the two
+executables), then one test grant with --wait 240 around three cargo runs in a row:
+node scripts/throttle.mjs test --wait 240 -- <a script running the three cargo test commands below>.
+Requested at 01:12 (1-minute load 25.82); granted about 02:51; ended at 02:51 (1-minute load 7.38), exit 0.
+The runs took 3.0 s, 0.6 s and 1.9 s, at a 1-minute load of 6.8 to 7.4.
+
+1. cargo test --locked -p deep-logic --test acceptance_5335_float_free -- --nocapture
+   BLOCKED, as it must be with no recording yet, after it printed the recording line:
+
+    BLOCKED: #5335.c99400df: the merge base's recording ~/…/tests/acceptance/5335/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.13s
+
+   base.json is that line, with "commit": "ded4ab35920f5e5e920651e8beb27ec80f08ab3b" added, one program a line.
+   That's 300 programs, with fuel from 32 to 1,422,938 a run.
+
+2. cargo test --locked -p deep-logic --test acceptance_5335_float_free
+   PASS at the base against base.json, as it must be:
+
+    test every_seeded_program_without_a_float_instruction_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+3. cargo test --locked -p deep-logic --test acceptance_5335_chains -- --nocapture
+   FAIL at the base for the expected reason: every chain is above the record, each named with its reading.
+
+    #5335.2175a8e7: each dependent float chain runs at no more than the record's 0.25 ns a fuel unit, which the step ceiling divides by; above it on a Mac17,10:
+      f32.add: 0.408 ns a fuel unit (1.634 ns a statement, 4 fuel a statement), best of 15 runs of 400000 iterations of 16 statements, at a 1-minute load of 6.8 to 7.4
+      f32.mul: 0.408 ns a fuel unit (1.632 ns a statement, 4 fuel a statement), best of 15 runs of 400000 iterations of 16 statements, at a 1-minute load of 7.4 to 7.4
+      f32.div: 0.638 ns a fuel unit (2.551 ns a statement, 4 fuel a statement), best of 15 runs of 400000 iterations of 16 statements, at a 1-minute load of 7.4 to 7.4
+      f64.div: 0.766 ns a fuel unit (3.064 ns a statement, 4 fuel a statement), best of 15 runs of 400000 iterations of 16 statements, at a 1-minute load of 7.4 to 7.4
+      f64.sqrt: 1.249 ns a fuel unit (3.747 ns a statement, 3 fuel a statement), best of 15 runs of 400000 iterations of 16 statements, at a 1-minute load of 7.4 to 7.4
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+
+   The record the ceiling divides by: 0.25 ns a fuel unit in the app, on a Mac17,10, the one Mac it rests on.
+   Four of the five agree with the issue's table: 0.42, 0.41, 0.64 and 0.82. f64.sqrt reads 3.747 ns a
+   statement here, against the issue's 1.969. This chain's x starts at 2 and settles at 1.0. The difference was not
+   looked into.
+
+The twins (scalar-float-one-unit, integer-divide-as-float) set Faults fields the base lacks and were not laid.

@@ -1,0 +1,33 @@
+Base commit: e612e94c46 (main), the brief's base; no implementation of #5195 there: gltfpack runs with -kn -km -ke and no -kv,
+and compress.mesh reads only the output's extensions and triangle count.
+Date: 2026-12-09, macOS on Apple silicon, Node 26.14.0, vitest 5.0.5. One run, after waiting about 59 minutes for the test grant.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5195 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+Result: FAIL, 5 of 5 tests, 2 of 2 files, 19.34 s once granted; none passed. Each fails for the expected reason:
+
+ac1-attributes.test.ts (the chest unwrapped on xatlas@1.0.0 and given tangents on mikktspace@1.0.0 in a real hub, both done;
+its one primitive holds NORMAL, TANGENT, TEXCOORD_0, TEXCOORD_1, so the precondition passed)
+  x AC1 #5195.256fc70d compress with quantize false keeps NORMAL, TANGENT, TEXCOORD_0 and TEXCOORD_1 bit for bit on every output vertex
+      compress on gltfpack@1.3.0 {quantize: false} is done; the measure reads
+      ["mesh 0 primitive 0 lacks TANGENT", "mesh 0 primitive 0 lacks TEXCOORD_0", "mesh 0 primitive 0 lacks TEXCOORD_1"]
+  x AC1 #5195.256fc70d compress with quantize true keeps NORMAL, TANGENT, TEXCOORD_0 and TEXCOORD_1 within the quantization step on every output vertex
+      compress {quantize: true} is done; the same three lacks
+  x AC1 #5195.256fc70d planted twin: a compressed chest one ulp off in one uv1 value keeps every attribute and the bit-for-bit measure names TEXCOORD_1 alone
+      compress of the nudged mesh is done; its output lacks TANGENT, TEXCOORD_0 and TEXCOORD_1, so there is no uv1 value to catch
+
+ac2-planted-drop.test.ts (the same chest in its own hub; the plug-ins test/drops-uv1 and test/keeps-all install and deep_job lists their tools)
+  x AC2 #5195.aafe6f16 compress.mesh fails the planted drops-uv1 compress tool on the chest's tangents mesh, naming TEXCOORD_1
+      compress on drops-uv1@1.0.0: status done, 1 process started; expected 'done' to be 'failed'
+      (compress.mesh passes a mesh without TEXCOORD_1)
+  x AC2 #5195.aafe6f16 planted twin: the same wrapper dropping nothing passes compress.mesh and stores a mesh whose every primitive holds TEXCOORD_1
+      compress on keeps-all@1.0.0 is done, and its stored mesh's primitives without TEXCOORD_1 are ["mesh 0 primitive 0"]:
+      gltfpack itself drops it
+
+What ran at the base outside the hub (node on its own, no grant needed), to fit the measure before the run:
+- packages/jobs/unwrap/xatlas then packages/jobs/engine/tangents on chestGlb(): one primitive, 1,200 vertices, attributes
+  POSITION, TEXCOORD_0 (0, 0 everywhere), TEXCOORD_1, _SOURCE, NORMAL, TANGENT, no material.
+- packages/jobs/engine/gltfpack/run.mjs on it, {mesh: meshopt} with quantize false and true: POSITION and NORMAL only;
+  the measure stops at the attributes missing, as in the run.
+- A scratch copy of that tool with -kv added (and -vtf under quantize: true), never in the tree: bitForBit and withinStep find
+  nothing; drops-uv1 behind plant/wrap.mjs.fixture leaves "mesh 0 primitive 0 lacks TEXCOORD_1"; keeps-all leaves nothing;
+  the uv1 nudged one ulp is named as TEXCOORD_1 alone. With -kv alone under quantize: true, gltfpack stores TEXCOORD_0 and
+  TEXCOORD_1 as unsigned shorts that aren't normalized, and withinStep reports both.

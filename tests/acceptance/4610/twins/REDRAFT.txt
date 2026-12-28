@@ -1,0 +1,108 @@
+Blind twin redraft for #4610 at the change's head 556e578e7 (node v24.22.0, 2026-12-03). Each twin's lines.json now finds the script's lintRoot line, which matches once, in place of the base's removed const root line; the planted lines are unchanged. Each twin was laid on its script in place, run at an empty git folder, and the suite's test for that script run with and without it; the script was restored after each. node scripts/twins-lint.mjs names nothing under tests/acceptance/4610.
+
+== agent-lines-lint-passes-at-empty (its find matches once in scripts/agent-lines-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/agent-lines-lint.mjs --root <empty git folder>: exit 0
+  | PASS agent lines: 0 files read
+  |   Fix: node scripts/agent-lines-lint.mjs [--root <checkout>], at a checkout holding packages/hub/src
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== blocking-call-guard-read-throws (its find matches once in scripts/blocking-call-guard.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/blocking-call-guard.mjs --root <empty git folder>: exit 1
+  | node:fs:1630
+  |   const result = binding.readdir(
+  |                          ^
+  | 
+  | Error: ENOENT: no such file or directory, scandir '<tmp>/empty/crates/deep-app/src'
+  |     at Object.readdirSync (node:fs:1630:26)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== bounded-wait-lint-passes-at-empty (its find matches once in scripts/bounded-wait-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/bounded-wait-lint.mjs --root <empty git folder>: exit 0
+  | PASS bounded wait: 0 files read
+  |   Fix: node scripts/bounded-wait-lint.mjs [--root <checkout>], at a checkout holding crates
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== cache-lint-passes-at-empty (its find matches once in scripts/cache-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/cache-lint.mjs --root <empty git folder>: exit 0
+  | PASS cache: 0 files read
+  |   Fix: node scripts/cache-lint.mjs [--root <checkout>], at a checkout holding crates
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== color-literal-guard-passes-at-empty (its find matches once in scripts/color-literal-guard.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0; panels.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/color-literal-guard.mjs --root <empty git folder>: exit 0
+  | PASS color literal: 0 files read
+  |   Fix: node scripts/color-literal-guard.mjs [--root <checkout>], at a checkout holding crates/deep-app/src
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1; panels.test.mjs: exit 1, pass 0, fail 1
+== command-lint-read-throws (its find matches once in scripts/command-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/command-lint.mjs --root <empty git folder>: exit 1
+  | node:fs:621
+  |   return binding.open(
+  |                  ^
+  | 
+  | Error: ENOENT: no such file or directory, open '<tmp>/empty/packages/cli/src/main.ts'
+  |     at Object.openSync (node:fs:621:18)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== exit-lint-read-throws (its find matches once in scripts/exit-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/exit-lint.mjs --root <empty git folder>: exit 1
+  | node:fs:621
+  |   return binding.open(
+  |                  ^
+  | 
+  | Error: ENOENT: no such file or directory, open '<tmp>/empty/packages/contracts/schemas/exit.code@1.json'
+  |     at Object.openSync (node:fs:621:18)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== loads-lint-read-throws (its find matches once in scripts/loads-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/loads-lint.mjs --root <empty git folder>: exit 1
+  | node:fs:1630
+  |   const result = binding.readdir(
+  |                          ^
+  | 
+  | Error: ENOENT: no such file or directory, scandir '<tmp>/empty/tests/acceptance'
+  |     at Object.readdirSync (node:fs:1630:26)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== main-guard-lint-passes-at-empty (its find matches once in scripts/main-guard-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/main-guard-lint.mjs --root <empty git folder>: exit 0
+  | PASS main guard: 0 files read
+  |   Fix: node scripts/main-guard-lint.mjs [--root <checkout>], at a checkout holding scripts
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== plant-lint-read-throws (its find matches once in scripts/plant-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/plant-lint.mjs --root <empty git folder>: exit 1
+  | node:fs:1630
+  |   const result = binding.readdir(
+  |                          ^
+  | 
+  | Error: ENOENT: no such file or directory, scandir '<tmp>/empty/crates/deep-app/src'
+  |     at Object.readdirSync (node:fs:1630:26)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== record-reader-guard-read-throws (its find matches once in scripts/record-reader-guard.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/record-reader-guard.mjs --root <empty git folder>: exit 1
+  | node:fs:1630
+  |   const result = binding.readdir(
+  |                          ^
+  | 
+  | Error: ENOENT: no such file or directory, scandir '<tmp>/empty/crates/deep-app/src'
+  |     at Object.readdirSync (node:fs:1630:26)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== render-lint-read-throws (its find matches once in scripts/render-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/render-lint.mjs --root <empty git folder>: exit 1
+  | node:fs:1630
+  |   const result = binding.readdir(
+  |                          ^
+  | 
+  | Error: ENOENT: no such file or directory, scandir '<tmp>/empty/crates/deep-app/src'
+  |     at Object.readdirSync (node:fs:1630:26)
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1
+== selection-lint-passes-at-empty (its find matches once in scripts/selection-lint.mjs)
+without twin: empty-root.test.mjs: exit 0, pass 1, fail 0
+twin laid, node scripts/selection-lint.mjs --root <empty git folder>: exit 0
+  | PASS selection: 0 files read
+  |   Fix: node scripts/selection-lint.mjs [--root <checkout>], at a checkout holding crates/deep-app/src
+twin laid: empty-root.test.mjs: exit 1, pass 0, fail 1

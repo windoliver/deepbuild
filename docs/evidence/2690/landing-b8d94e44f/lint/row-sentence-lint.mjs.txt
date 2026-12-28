@@ -1,0 +1,1 @@
+PASS row sentences: 56 templates, each with its entry in the app's table and no listed word, and no row sentence written outside packages/hub/row-sentences.json

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: a private session bus with its own gnome-keyring-daemon, and a temporary HOME acceptance.test.mjs gives deep-app's acceptance_5310, which it builds with cargo and runs under strace", "timed": [], "slow": ["acceptance.test.mjs"] }

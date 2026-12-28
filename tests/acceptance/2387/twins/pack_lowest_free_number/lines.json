@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "  for (const n of names) if (!at.has(n)) at.set(n, next++);"
+      ],
+      "wrong": [
+        "  for (const n of names) if (!at.has(n)) { let k = 0; while ([...at.values()].includes(k)) k += 1; at.set(n, k + next - next); }"
+      ]
+    }
+  ]
+}

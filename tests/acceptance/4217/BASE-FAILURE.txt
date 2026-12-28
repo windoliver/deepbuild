@@ -1,0 +1,90 @@
+Base commit: 0c4a8e6a21b45e6a6a7b51286a5135dcb9a54d30 (origin/main, the merge base of the run)
+Machine: Linux aarch64 (DGX Spark); 1-minute load 8.48 at the start, 15.33 at the end; each timed run's load is in its line below
+Toolchain: node v24.22.0, vitest 5.0.5, cargo 1.99.1
+Command: NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=6 npx vitest run --root tests/acceptance/4217 --no-file-parallelism
+Checkout: a fresh GitHub clone at the base with refs/player/* fetched, npm ci, and only this folder untracked, with one local edit: crates/deep-show/kit-ledger.json's scene3d digest replaced (fce5f50b… -> b2c0a61b…, the digest of the tree's own scene3d), in the checkout and in the merge base's archived tree under target/acceptance-4217-base. On main at 0c4a8e6a2 that one ledger digest is stale (scene3d changed in #4919/#4921 after the ledger was written; the other 21 modules match), so every release deep-show run refuses its seal (seal_refused kit_failed scene3d). That is not the issue under test, and no test here reads the ledger; without the edit no scenario runs on either build.
+Type-check: npx tsc -p tests/acceptance/4217/tsconfig.json exits 0.
+
+Expected at the base, and seen:
+- AC1 counts (ran 0 after the first frame, allocs 0 from frame 10): passes; "as today" holds at the base, a regression guard.
+- AC1 ui_ms: FAILS for the issue's reason. The worst frame after the first reads 163 to 238 ms on this machine (the issue read 340 to 475 ms on a Mac17,10), against 1 ms; the FAIL line names each run's frame, its ui_ms and its load. The base is today's frames with the node report inside the timed span, and the check names the frame and its ui_ms on it.
+- AC2 (6 tests) and AC3: pass; at the base the change and the merge base are one program. Regression guards for the change. #856's AC3 settles only frame 60 on both builds here.
+- AC4: FAILS because the base refuses the planted value frames_reports_nodes_in_ui_ms as bad_input; the planted twin is the implementer's to add.
+
+
+ RUN  v5.0.5 ~/w4217/base/tests/acceptance/4217
+
+ ✓ ac2-counts.test.ts (6 tests) 156851ms
+   ✓ AC2 #4217.c4df9627 every frame's remaps and solves over #535's and #1732's suites equal the merge base's (6)
+     ✓ AC2 #4217.c4df9627 #535 AC1 the 96 × 96 layer, frames 0 to 30: every frame's remaps and solves equal the merge base's 2853ms
+     ✓ AC2 #4217.c4df9627 #535 AC4 the door, seeked and played: every frame's remaps and solves equal the merge base's 1539ms
+     ✓ AC2 #4217.c4df9627 #535 AC4 the door, seeked, under the planted keeps_rows_across_seek: every frame's remaps and solves equal the merge base's 903ms
+     ✓ AC2 #4217.c4df9627 #535 AC7 the check run's recording of the door: every frame's remaps and solves equal the merge base's 984ms
+stdout | ac3-settling.test.ts > AC3 #4217.87990cc5 #856's AC3 reads the same frames settling and the same pixel hashes as on the merge base > AC3 #4217.87990cc5 the 180 paced frames of #856's AC3, the text changed at frame 60's latch, settle in the same frames and draw the same pixel hashes as the merge base's
+settling frames: merge base 0c4a8e6a2 [60] at load 27.77; change [60] at load 28.10
+
+ ✓ ac3-settling.test.ts (1 test) 109364ms
+   ✓ AC3 #4217.87990cc5 #856's AC3 reads the same frames settling and the same pixel hashes as on the merge base (1)
+     ✓ AC3 #4217.87990cc5 the 180 paced frames of #856's AC3, the text changed at frame 60's latch, settle in the same frames and draw the same pixel hashes as the merge base's 6321ms
+stdout | ac1-still-board.test.ts > AC1 #4217.504e70f0 a still board of 10,000 rects reads ui_ms within 1 ms a frame after the first, with ran 0 and allocs 0 as today > AC1 #4217.504e70f0 the worst ui_ms of the frames after the first is within 1 ms (five runs after a warm-up, each with its load)
+warm-up: frame 13 reads ui_ms 160.734 ms at load 13.59 (discarded)
+the worst frame after the first, run 1: frame 16 reads ui_ms 167.529 ms at load 15.90; run 2: frame 18 reads ui_ms 168.630 ms at load 17.18; run 3: frame 22 reads ui_ms 238.412 ms at load 17.80; run 4: frame 27 reads ui_ms 165.069 ms at load 16.73; run 5: frame 48 reads ui_ms 163.355 ms at load 15.33; against 1 ms (margin 7506%)
+
+ ❯ ac1-still-board.test.ts (2 tests | 1 failed) 253628ms
+   ❯ AC1 #4217.504e70f0 a still board of 10,000 rects reads ui_ms within 1 ms a frame after the first, with ran 0 and allocs 0 as today (2)
+     ✓ AC1 #4217.504e70f0 every frame after the first runs no node, and from frame 10 on none allocates, as today 12884ms
+     × AC1 #4217.504e70f0 the worst ui_ms of the frames after the first is within 1 ms (five runs after a warm-up, each with its load) 80828ms
+ ❯ ac4-planted.test.ts (1 test | 1 failed) 506ms
+   ❯ AC4 #4217.78ee9ad7 a planted frames that makes the node report inside the timed span fails, naming the frame and its ui_ms (1)
+     × AC4 #4217.78ee9ad7 the planted frames_reports_nodes_in_ui_ms fails the still board's ui_ms check, naming a frame after the first and its ui_ms 118ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-still-board.test.ts > AC1 #4217.504e70f0 a still board of 10,000 rects reads ui_ms within 1 ms a frame after the first, with ran 0 and allocs 0 as today > AC1 #4217.504e70f0 the worst ui_ms of the frames after the first is within 1 ms (five runs after a warm-up, each with its load)
+AssertionError: FAIL the worst frame after the first, run 1: frame 16 reads ui_ms 167.529 ms at load 15.90; run 2: frame 18 reads ui_ms 168.630 ms at load 17.18; run 3: frame 22 reads ui_ms 238.412 ms at load 17.80; run 4: frame 27 reads ui_ms 165.069 ms at load 16.73; run 5: frame 48 reads ui_ms 163.355 ms at load 15.33; against 1 ms (margin 7506%): expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ judgeWorst helpers.ts:236:79
+    234|   console.log(line);
+    235|   if (values.every((v) => v <= UI_LIMIT_MS)) return;
+    236|   expect(values.every((v) => v > UI_LIMIT_MS * (1 + margin)), `FAIL ${…
+       |                                                                               ^
+    237|   inconclusive(line);
+    238| }
+ ❯ ac1-still-board.test.ts:16:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-planted.test.ts > AC4 #4217.78ee9ad7 a planted frames that makes the node report inside the timed span fails, naming the frame and its ui_ms > AC4 #4217.78ee9ad7 the planted frames_reports_nodes_in_ui_ms fails the still board's ui_ms check, naming a frame after the first and its ui_ms
+AssertionError: the still board under the planted frames_reports_nodes_in_ui_ms: deep-show run takes the scenario and its planted frames_reports_nodes_in_ui_ms; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ stillRun helpers.ts:198:129
+    196|   const what = planted ? `the still board under the planted ${planted}…
+    197|   const a = runScenario(bin, stillScenario(evidence, planted), what);
+    198|   expect(a.ok, `${what}: deep-show run takes the scenario${planted ? `…
+       |                                                                                                                                 ^
+    199|   const [showReply, framesReply] = a.replies as [JsonObject, JsonObjec…
+    200|   expect(showReply['outcome'], `${what}: the 10,000-rect board is pres…
+ ❯ ac4-planted.test.ts:9:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 2 passed (4)
+      Tests  2 failed | 8 passed (10)
+   Start at  00:13:00
+   Duration  521.06s (tests 100%)
+
+EXIT=1
+LOAD_END=15.33

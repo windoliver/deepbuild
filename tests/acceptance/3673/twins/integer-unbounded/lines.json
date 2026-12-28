@@ -1,0 +1,12 @@
+{
+  "packages/contracts/src/validate.ts": [
+    {
+      "find": [
+        "          if (typeof value !== 'number' || !Number.isFinite(value) || (whole && !Number.isSafeInteger(value))) return void out.push(issue('type', at, value));"
+      ],
+      "wrong": [
+        "          if (typeof value !== 'number' || !Number.isFinite(value) || (whole && !Number.isInteger(value))) return void out.push(issue('type', at, value));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "crates/deep-canvas-test-modules/src/boom.rs": 5,
+  "crates/deep-canvas-test-modules/src/kinds.rs": 37,
+  "crates/deep-canvas-test-modules/src/launch.rs": 8,
+  "crates/deep-canvas-test-modules/src/lib.rs": 71,
+  "crates/deep-canvas-test-modules/src/paths.rs": 11,
+  "crates/deep-canvas-test-modules/src/probe.rs": 7,
+  "crates/deep-canvas-test-modules/src/registries.rs": 56,
+  "crates/deep-canvas-test-modules/src/sandbox.rs": 7,
+  "crates/deep-canvas-test-modules/src/sim.rs": 35,
+  "crates/deep-canvas-test-modules/src/swirl.rs": 6,
+  "crates/deep-canvas-test-modules/src/time.rs": 25,
+  "crates/deep-canvas-test-modules/src/tone.rs": 6,
+  "crates/deep-canvas-test-modules/src/weight.rs": 8
+}

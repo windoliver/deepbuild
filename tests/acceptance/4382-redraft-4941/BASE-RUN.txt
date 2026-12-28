@@ -1,0 +1,96 @@
+Base run of tests/acceptance/4382-redraft-4941 (one run, the whole file)
+
+Command, at the base 17595a62f (HEAD = merge base = 17595a62f), on a Mac17,10 (M5 Max, 64 GB) at a load average of 37 on 18 cores when it started, Sun Dec 6 2026 08:23 to 09:05 PST:
+
+    PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4382-redraft-4941/
+
+Result: not a pass and not a reading. The Mac15,12 test is BLOCKED (this is a Mac17,10). On Mac17,10 both release deep-app builds finished (head in the checkout, merge base in its git archive export, about 41 minutes together), then measure.mjs stopped: the merge base's deep-app --panel crates/deep-app/panels/codex exited during an idle window, so no RSS was read and the test is BLOCKED. Its stderr was not captured (measure.mjs runs the app with stdio ignored), so why it exited is not known. Not rerun: the job's hour was spent.
+
+Output:
+
+✖ #4382.c70930bc on Mac15,12 (M3, 16 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run (164.577083ms)
+✖ #4382.c70930bc on Mac17,10 (M5 Max, 64 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run (2499955.5435ms)
+✖ #4382.c70930bc planted: a program holding 64 MB more than the merge base's release deep-app reads over the limit and never passes (30271.212291ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2530518.67825
+
+✖ failing tests:
+
+test at tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:24:3
+✖ #4382.c70930bc on Mac15,12 (M3, 16 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run (164.577083ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: this Mac is Mac17,10 (Apple M5 Max), not Mac15,12 (M3, 16 GB); the idle RSS clause is read on each reference Mac
+      at blocked (file://<checkout>/tests/acceptance/4382-redraft-4941/apps.mjs:13:40)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:26:40)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:24:3
+✖ #4382.c70930bc on Mac17,10 (M5 Max, 64 GB) the head's release deep-app idles at no more RSS than the merge base's release deep-app read on the same Mac in the same run (2499955.5435ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: measure.mjs exited 1:                                                                     ^
+  
+  Error: <tmp>/deep-4382-redraft-4941-base-17595a62f5ac/target/release/deep-app --panel crates/deep-app/panels/codex exited during the idle window
+      at file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:33:69
+      at async launched (file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:21:12)
+      at async file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:47:32
+  
+  Node.js v26.14.0 
+      at blocked (file://<checkout>/tests/acceptance/4382-redraft-4941/apps.mjs:13:40)
+      at idleReadings (file://<checkout>/tests/acceptance/4382-redraft-4941/apps.mjs:90:34)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:29:48)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:40:1
+✖ #4382.c70930bc planted: a program holding 64 MB more than the merge base's release deep-app reads over the limit and never passes (30271.212291ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: measure.mjs exited 1:                                                                     ^
+  
+  Error: <tmp>/deep-4382-redraft-4941-base-17595a62f5ac/target/release/deep-app --panel crates/deep-app/panels/codex exited during the idle window
+      at file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:33:69
+      at async launched (file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:21:12)
+      at async file://<checkout>/tests/acceptance/4382-redraft-4941/measure.mjs:47:32
+  
+  Node.js v26.14.0 
+      at blocked (file://<checkout>/tests/acceptance/4382-redraft-4941/apps.mjs:13:40)
+      at idleReadings (file://<checkout>/tests/acceptance/4382-redraft-4941/apps.mjs:90:34)
+      at mergeBaseRuns (file://<checkout>/tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:18:24)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4382-redraft-4941/idle-rss.test.mjs:41:16)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+exit 1

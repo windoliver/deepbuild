@@ -49,7 +49,7 @@ def pytest_configure(config):
         return
     _owner = config
     try:
-        _fd = os.open(_report, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        _fd = os.open(_report, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_BINARY', 0), 0o600)
     except OSError:
         return  # the runner's file; no report is no count
     config.pluginmanager.register(_Reporter(), 'deep_check_reporter')

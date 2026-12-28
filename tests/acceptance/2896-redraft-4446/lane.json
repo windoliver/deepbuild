@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: refusals.test.ts starts a real hub (deep hub run) in a temp home with #806's world file, the canvas core (target/debug/deep-show) and target/debug/deep-hook, and two agent stand-ins whose deep mcp each names its client; deep_show's refusal of a 1,000-item revision runs through the debug canvas core", "timed": [], "slow": ["refusals.test.ts"] }

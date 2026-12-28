@@ -1,0 +1,14 @@
+{
+  "#447.b370b29c": ["atmosphere_tables_every_frame"],
+  "#447.d46c7704": ["probe_key_influence_only"],
+  "#447.5c3b7657": [],
+  "#447.9bd91c33": ["local_map_stale", "probe_key_omits_lights"],
+  "#447.0c1b1036": ["probe_parallax_none", "probe_grid_no_visibility"],
+  "#447.f0818a7e": ["probe_capture_ignores_far", "prefilter_fast_always"],
+  "#447.1edbae1b": ["cluster_arrival_order", "area_emission_center_texel"],
+  "#447.56c9fd4e": ["shafts_ignore_shadow", "shafts_offset_from_frames_drawn"],
+  "#447.4662e7a5": ["shafts_offset_from_frames_drawn"],
+  "#447.a6529927": ["bake_key_omits_content"],
+  "#447.376d1342": ["ozone_half_width"],
+  "#447.56857fb8": []
+}

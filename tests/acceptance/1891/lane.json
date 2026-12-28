@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac4-hook-suites.test.mjs runs the hub's hook suites, which start real hubs whose hooks answer within deep-hook's deadlines and build deep-hook with cargo when it is missing, and ac4-typecheck.test.mjs runs tsc over every package", "slow": ["ac4-hook-suites.test.mjs", "ac4-typecheck.test.mjs"] }

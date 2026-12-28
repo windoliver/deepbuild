@@ -1,0 +1,54 @@
+#526 blind redraft b: what each planted twin reads on this suite's fixtures, computed in f64 by twins-reference.ts
+(node tests/acceptance/526-redraft-b/twins-reference.ts), and the failures the tests' own checks give on it.
+The checks are reference.ts's paletteFailures, readbackFailures and boneFailures, the ones the tests call; each
+twin's names are the ones its test's failsNaming asks for (reference.ts NAMED).
+
+How each twin is computed, from the brief's definitions:
+- preskin_per_pass: one skinning row per pass that draws the character, named by the pass. The fixture's frame has
+  the prepass (ambient occlusion on), color (the brief: color and object ID are one pass with two targets), the
+  sun's 3 cascades and the 2 shadowed spots' map faces: 7 encoded passes, so 70,000 vertices for one time, not the
+  criterion's 80,000 (which counts object ID as its own pass). The count check fails either way. The face index
+  is written as 0 here; the test asks only for the prefixes cascade. and local.<spot ID>.
+- preskin_previous_palette: each drawn frame's pre-skin is the f64 skinning at the previously drawn frame's time;
+  the first frame its own. The CPU evaluation is the f64 skinning at the frame's own time.
+- unkeyed_joints_identity: shoulder and elbow (joints no channel keys) take the identity local transform.
+- channels_by_position: the clip's one channel targets node 2 (wrist); read as a position in the skin's joints
+  list [elbow, wrist, shoulder] it reaches node 0, the shoulder, and the wrist keeps its node rotation.
+The bounds and animation checks under preskin_per_pass are not a twin failure: the criterion wants them to read
+byte for byte what the program reads, which the first AC11 test asserts.
+
+AC11 #526.338d5225, the count on the pass-count frame (no motion blur, one evaluated time)
+the program as the criterion states it: 0 failures; under 8 blur samples: 0 failures
+preskin_per_pass: 1 failure; names prepass, color, cascade., local.spot_a., local.spot_b.: all named
+  frame 6: 70000 vertices of walker went through the palette, 10000 wanted for 1 evaluated time; the encoded draws and dispatches that blend it: prepass (10000), color (10000), cascade.0 (10000), cascade.1 (10000), cascade.2 (10000), local.spot_a.0 (10000), local.spot_b.0 (10000)
+
+AC11 #526.338d5225, the readback over the plan 0, 1, 2, 3, 15, 16, 17, 6, 7, 8, 9, 21, 22, 23, 11, 12, 13, 4, 5, 19 at 24 fps
+the program as the criterion states it: 0 failures
+preskin_previous_palette: 19 failures; names seeked: all named
+  frame 1 (played, t = 0.0417 s): the pre-skinned buffer's vertex 7850 reads [0.1,0.0028178087294493254,-0.09147570708092367], the CPU skinned it to [0.10089975600743642,-0.003913254195837823,0.05385167885095349] (off by 0.14532738593187716 m; 10000 vertices over 0.00001 m)
+  frame 2 (played, t = 0.0833 s): the pre-skinned buffer's vertex 7850 reads [0.10089975600743642,-0.003913254195837823,0.05385167885095349], the CPU skinned it to [0.10652427663517867,0.01223479045950397,0.19652731535794088] (off by 0.1426756365069874 m; 10000 vertices over 0.00001 m)
+  frame 3 (played, t = 0.1250 s): the pre-skinned buffer's vertex 9992 reads [-0.09759848609095641,0.01821191515512731,0.07459093657639922], the CPU skinned it to [-0.10340464930569036,0.00042747687069299295,-0.06644357549111315] (off by 0.14103451206751239 m; 10000 vertices over 0.00001 m)
+  frame 15 (seeked from frame 3, t = 0.6250 s): the pre-skinned buffer's vertex 7850 reads [0.11656480230310455,0.050369908442481195,0.3328137435847096], the CPU skinned it to [0.10340464930569036,0.00042747687069299295,-0.06644357549111315] (off by 0.39925731907582274 m; 10000 vertices over 0.00001 m)
+  frame 16 (played, t = 0.6667 s): the pre-skinned buffer's vertex 7850 reads [0.10340464930569036,0.00042747687069299295,-0.06644357549111315], the CPU skinned it to [0.10979484873263579,-0.006778200832914874,-0.17135030386649772] (off by 0.10490672837538456 m; 10000 vertices over 0.00001 m)
+  frame 17 (played, t = 0.7083 s): the pre-skinned buffer's vertex 7850 reads [0.10979484873263579,-0.006778200832914874,-0.17135030386649772], the CPU skinned it to [0.11763306055072102,0.0005641457663958099,-0.2763808598451123] (off by 0.10503055597861458 m; 10000 vertices over 0.00001 m)
+  … 13 more
+  the seeked frames among them: frame 15 (seeked from frame 3, t = 0.6250 s); frame 6 (seeked from frame 17, t = 0.2500 s); frame 21 (seeked from frame 9, t = 0.8750 s); frame 11 (seeked from frame 23, t = 0.4583 s); frame 4 (seeked from frame 13, t = 0.1667 s); frame 19 (seeked from frame 5, t = 0.7917 s)
+
+AC12 #526.d5f99fad, the chain's bones at 20 frames of 10 fps
+the program as the criterion states it: 0 failures
+unkeyed_joints_identity: 60 failures; names arm#shoulder, arm#elbow: all named
+  arm#shoulder at frame 0 (t = 0.00 s): its world [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] by 1
+  arm#elbow at frame 0 (t = 0.00 s): its world [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] by 1
+  arm#wrist at frame 0 (t = 0.00 s): its world [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,0,0,1,1] is off the f64 reference [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,1,1,1,1] by 1
+  arm#shoulder at frame 1 (t = 0.10 s): its world [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] by 1
+  arm#elbow at frame 1 (t = 0.10 s): its world [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] by 1
+  arm#wrist at frame 1 (t = 0.10 s): its world [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,0,0,1,1] is off the f64 reference [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,1,1,1,1] by 1
+  … 54 more
+channels_by_position: 60 failures; names arm#shoulder, arm#wrist: all named
+  arm#shoulder at frame 0 (t = 0.00 s): its world [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,1,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] by 0.28562471933392614
+  arm#elbow at frame 0 (t = 0.00 s): its world [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,0.7328367,0.9550772,0.128263,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] by 0.28562471933392614
+  arm#wrist at frame 0 (t = 0.00 s): its world [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,0.9203521,0.8760447,1.10734,1] is off the f64 reference [0.9452311,0.2856247,-0.1579771,0,-0.2671633,0.9550772,0.128263,0,0.1875154,-0.0790325,0.979077,0,1,1,1,1] by 0.12395533377010692
+  arm#shoulder at frame 1 (t = 0.10 s): its world [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,1,0,0,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1] by 0.43807575336761617
+  arm#elbow at frame 1 (t = 0.10 s): its world [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,0.6056485,0.8936042,0.2143792,1] is off the f64 reference [1,0,0,0,0,1,0,0,0,0,1,0,1,1,0,1] by 0.43807575336761617
+  arm#wrist at frame 1 (t = 0.10 s): its world [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,0.9007615,0.7958232,1.164825,1] is off the f64 reference [0.8702846,0.4380758,-0.2251541,0,-0.3943515,0.8936042,0.2143792,0,0.2951129,-0.097781,0.9504458,0,1,1,1,1] by 0.20417682695286532
+  … 54 more

@@ -16,42 +16,26 @@
 //! register operators, arrays, a table and fixtures, not kinds.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver, TableValue};
-use deep_canvas::schedule::{OpError, Outside, Val, View};
+use deep_canvas::document::entries_in;
+use deep_canvas::registry::{Manifest, Module, Registrar, TableValue};
+use deep_canvas::schedule::core_ops::{Datum, Edits, Fields, StatusBase, Transform};
+use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Outside, Val, View};
 use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
-use crate::look::Status;
-use crate::scene::{self, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec};
+use counter::counter;
+use look_tokens::type_of;
+pub use look_tokens::{look_tokens, theme_of, tokens, THEME_TOKEN, TYPE_TOKEN};
+use points::points_board;
 
-fn manifest(name: &str, deps: &[&str]) -> Manifest {
-    Manifest {
-        name: name.into(),
-        version: Semver {
-            major: 1,
-            minor: 0,
-            patch: 0,
-        },
-        core: Range::parse("*").expect("a range"),
-        depends_on: deps
-            .iter()
-            .map(|d| {
-                (
-                    d.to_string(),
-                    Dependency {
-                        range: Range::parse("^1").expect("a range"),
-                        optional: false,
-                    },
-                )
-            })
-            .collect(),
-        feature: name.into(),
-        license: "Apache-2.0".into(),
-        implements: format!("{name}@1"),
-    }
-}
+use crate::look::Status;
+use crate::placed_items::{drawn_fields, placed_items};
+use crate::relations;
+use crate::scene::{
+    self, object_or_empty, Frame, Mark, Palette, Record, Refused, Rgb, Shown, StatusMark, TextSpec,
+};
 
 fn refused(r: Refused) -> OpError {
     OpError::new(r.code, r.path)
@@ -78,18 +62,20 @@ fn record_of(outside: &Outside) -> Record {
     record
 }
 
-fn shown_json(s: &Shown) -> Value {
-    json!({"bound": s.bound, "text": s.text, "stale": s.stale, "age": s.age, "changes_at": s.changes_at})
+/// An item's fields as the document writes them, built here from `core.fields` with motion's
+/// edits applied.
+fn fields_of(v: &mut View<'_>) -> Result<Value, OpError> {
+    let fields = v
+        .typed::<Fields>("core.fields")?
+        .ok_or_else(|| missing(v))?;
+    Ok(fields.to_json())
 }
 
-fn shown_of(v: &Value) -> Option<Shown> {
-    Some(Shown {
-        bound: v.get("bound")?.as_str()?.to_string(),
-        text: v.get("text")?.as_str()?.to_string(),
-        stale: v.get("stale")?.as_bool()?,
-        age: v.get("age").and_then(Value::as_i64),
-        changes_at: v.get("changes_at").and_then(Value::as_i64),
-    })
+/// Each item's world transform: where its relations placed it (#221), else the core's.
+fn worlds_of<'a>(v: &mut View<'a>) -> Result<BTreeMap<&'a str, Val>, OpError> {
+    let mut worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
+    worlds.extend(v.every("marks2d.at")?);
+    Ok(worlds)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -98,31 +84,76 @@ fn shown_of(v: &Value) -> Option<Shown> {
 /// The text module.
 pub fn text() -> Module {
     Module {
-        manifest: manifest("text", &[]),
+        manifest: Manifest::first("text", &[], &[]),
         register: register_text,
     }
 }
 
-/// A text's shaped run, with the spec it was shaped from.
+/// A text's shaped run, with the spec it was shaped from. The run is the shaped-run cache's
+/// (#856), shared by every document that shows the same text.
 #[derive(Debug)]
 pub struct Run {
     pub spec: TextSpec,
-    pub shaped: Shaped,
+    pub shaped: Arc<Shaped>,
+}
+
+mod atlas_frame;
+mod counter;
+mod decimation;
+mod item;
+mod look_tokens;
+mod points;
+mod runs;
+use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
+pub use item::item_json;
+pub(crate) use item::{item_as_written, of_items};
+
+/// The text module's shapers: a fixed count, never one taken from the machine, so texts shaping
+/// on several of the scheduler's threads don't wait on one (#857). Each holds only the bundled
+/// fonts, so any of them shapes a spec to the same glyphs.
+struct Shapers(Vec<Mutex<Shaper>>);
+
+/// How many shapers the text module holds: the most threads a live view's class sets.
+const SHAPERS: usize = 4;
+
+impl Shapers {
+    /// A free shaper, else the first once it is.
+    fn lock(&self) -> Option<MutexGuard<'_, Shaper>> {
+        self.0
+            .iter()
+            .find_map(|s| s.try_lock().ok())
+            .or_else(|| self.0[0].lock().ok())
+    }
 }
 
 fn fonts() -> TableValue {
-    Arc::new(Mutex::new(Shaper::new()))
+    Arc::new(Shapers(
+        (0..SHAPERS).map(|_| Mutex::new(Shaper::new())).collect(),
+    ))
 }
 
 fn register_text(r: &mut Registrar) {
     r.built_table("text.fonts", fonts);
+    crate::copy::register(r);
+    // #443: a shaped run's glyph outlines, text's entry in the core's `outline.source@1`.
+    r.outline_source(
+        "text",
+        json!({"form": "text", "fixture": crate::outline_sources::text_fixture()}),
+        crate::outline_sources::text_fill,
+    );
     r.array("text.counter", "shown", "item", "text", "items");
     r.array("text.run", "run", "item", "text", "items");
     r.array("text.animated", "units", "item", "time", "items");
     r.operator(
         "counter",
         "items",
-        &["core.lowered", "refs", "reading", "view(locale)"],
+        &[
+            "core.fields",
+            "refs",
+            "reading",
+            "view(locale)",
+            "text.copy",
+        ],
         &["text.counter"],
     )
     .applies(is_bound_text)
@@ -135,10 +166,11 @@ fn register_text(r: &mut Registrar) {
             "text.counter",
             "view(locale)",
             "table:text.fonts",
+            "look",
         ],
         &["text.run"],
     )
-    .applies(is_text)
+    .applies(|doc, id, item| is_text(doc, id, item) && crate::pixel::font_of(item).is_none())
     .run(shape);
     r.operator(
         "animate",
@@ -159,6 +191,7 @@ fn register_text(r: &mut Registrar) {
         "status",
         "extract",
         &[
+            "look",
             "refs",
             "reading",
             "core.world",
@@ -198,7 +231,7 @@ fn register_text(r: &mut Registrar) {
     r.code(
         "format_notation",
         "A bound value's format in a notation the text module doesn't write.",
-        "Use the notation fixed, compact, percent or duration.",
+        "Use the notation fixed, compact, percent, duration or clock.",
         false,
     );
     r.fixture("counter", counter_board(), Some(counter_record()))
@@ -223,66 +256,46 @@ fn is_text(_: &Value, _: &str, item: &Value) -> bool {
 
 /// A text a bound value's text targets, or a counter.
 fn is_bound_text(doc: &Value, id: &str, item: &Value) -> bool {
+    if !is_text(doc, id, item) {
+        return false;
+    }
     let target = format!("items/{id}/params/text");
-    let bound = doc
-        .get("bound_values")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
+    let bound = entries_in(doc.get("bound_values"))
         .any(|(_, b)| b.get("target").and_then(Value::as_str) == Some(target.as_str()));
     let counter = item
         .get("params")
         .and_then(|p| p.get("text"))
         .and_then(|t| t.get("counter"))
-        .is_some();
+        .is_some()
+        || scene::copy_key(item).is_some();
     let template = scene::template_of(item).is_some();
-    is_text(doc, id, item) && (bound || counter || template)
+    bound || counter || template || crate::copy::is_keyed(doc, id, item)
 }
 
 fn is_animated(doc: &Value, id: &str, item: &Value) -> bool {
+    let params = item.get("params");
     is_text(doc, id, item)
-        && item
-            .get("params")
+        && (params
             .and_then(|p| p.get("animators"))
             .and_then(Value::as_array)
             .is_some_and(|a| !a.is_empty())
-}
-
-/// What a bound value or counter shows, its numbers in the view's locale.
-fn counter(v: &mut View<'_>) -> Result<(), OpError> {
-    let item = v.json("core.lowered")?.ok_or_else(|| missing(v))?;
-    let doc = v.document()?;
-    let record = record_of(v.outside()?);
-    let locale = v.locale()?;
-    let id = v.id().unwrap_or_default();
-    let empty = Map::new();
-    let shown = scene::bound_text(
-        doc.as_object().unwrap_or(&empty),
-        id,
-        &item,
-        &record,
-        locale,
-    )
-    .map_err(refused)?;
-    v.write(
-        "text.counter",
-        Val::json(shown.as_ref().map_or(Value::Null, shown_json)),
-    )
+            // #466: a reveal fades its units by the progress the frame evaluated.
+            || params.and_then(|p| p.get("reveal")).is_some_and(|r| !r.is_null()))
 }
 
 /// The item's text shaped once by the one shaper: what drawing and the fit check read.
 fn shape(v: &mut View<'_>) -> Result<(), OpError> {
-    let fields = v.json("core.fields")?.ok_or_else(|| missing(v))?;
-    let shown = v.json("text.counter")?.and_then(|s| shown_of(&s));
+    let fields = fields_of(v)?;
+    let shown = v
+        .typed::<Option<Shown>>("text.counter")?
+        .and_then(|s| (*s).clone());
     // The locale picks the shaping language; it keys every run, a label's included.
     let _ = v.locale()?;
     let id = v.id().unwrap_or_default();
-    let empty = Map::new();
-    let params = fields
-        .get("params")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
-    let spec = scene::text_spec(id, params, shown.as_ref()).map_err(refused)?;
+    let params = object_or_empty(fields.get("params"));
+    // #239: set in the look's type, as the live view sets it.
+    let ty = type_of(v.look()?);
+    let spec = scene::text_spec_in(id, params, shown.as_ref(), &ty).map_err(refused)?;
     // The size is an f32 (Text `text@1`: `size: f32`): one past its range is an infinity.
     if !(spec.size as f32).is_finite() {
         return Err(OpError::new(
@@ -290,84 +303,54 @@ fn shape(v: &mut View<'_>) -> Result<(), OpError> {
             format!("items/{id}/params/size"),
         ));
     }
-    let fonts = v.table::<Mutex<Shaper>>("text.fonts")?;
-    let Some(shaper_spec) = spec.shaper_spec() else {
-        return Err(OpError::new(
-            "out_of_range",
-            format!("items/{id}/params/font"),
-        ));
+    let fonts = v.table::<Shapers>("text.fonts")?;
+    let Some(shaper_spec) = spec.shaper_spec().map(|s| runs::scoped(s, v.scope())) else {
+        let fonts: Vec<&String> = ty.fonts.keys().collect();
+        let known = json!({"font": spec.font, "fonts": fonts});
+        return Err(OpError::new("out_of_range", format!("items/{id}/params/font")).with(known));
     };
     let shaped = fonts
         .lock()
-        .map_err(|_| OpError::new("shaper_poisoned", format!("items/{id}")))?
+        .ok_or_else(|| OpError::new("shaper_poisoned", format!("items/{id}")))?
         .shape(&shaper_spec);
-    let mut bytes = spec.text.clone().into_bytes();
-    for g in &shaped.glyphs {
-        bytes.extend_from_slice(&g.id.to_le_bytes());
-        bytes.extend_from_slice(&g.font.index.to_le_bytes());
-        bytes.extend_from_slice(&g.x.to_bits().to_le_bytes());
-        bytes.extend_from_slice(&g.y.to_bits().to_le_bytes());
-        bytes.extend_from_slice(&g.size.to_bits().to_le_bytes());
-    }
-    v.write("text.run", Val::typed(Run { spec, shaped }, bytes))
+    v.write("text.run", Val::typed(Run { spec, shaped }))
 }
 
-/// A text animator's coverage of each unit (its glyphs, in order), mapped to a lift and an
-/// opacity: `range` with its `offset` selects units, `falloff` softens its edges and `shape`
-/// eases them; `props.y` lifts and `props.opacity` fades a covered unit. Under reduced motion
-/// only opacity is kept, so units fade in place (Transport).
+/// A text animator's amount for each unit (its glyphs, in order), mapped to a lift and an
+/// opacity: the animator's selectors as the per-glyph layout reads them (#496: its range in
+/// Lottie's shapes, then noise and field selectors by their modes); `props.y` lifts and
+/// `props.opacity` fades a covered unit. Under reduced motion only opacity is kept, so units fade
+/// in place (Transport). The operator reads no clock: a noise or field selector is read at t = 0
+/// here, and moves in the per-glyph layout drawing reads (`animator::lay_out`).
 fn animate(v: &mut View<'_>) -> Result<(), OpError> {
-    let fields = v.json("core.fields")?.ok_or_else(|| missing(v))?;
+    let fields = fields_of(v)?;
     let run = v.typed::<Run>("text.run")?.ok_or_else(|| missing(v))?;
     let reduced = v.reduced_motion()?;
-    let units = run.shaped.glyphs.len();
-    let mut out: Vec<[f64; 2]> = vec![[0.0, 1.0]; units];
+    let t = 0;
+    let id = v.id().unwrap_or_default().to_string();
+    let mut out = vec![crate::animated::UNIT; run.shaped.glyphs.len()];
     let animators = fields
         .get("params")
         .and_then(|p| p.get("animators"))
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    for a in &animators {
-        let num = |v: Option<&Value>, d: f64| v.and_then(Value::as_f64).unwrap_or(d);
-        let range = a.get("range");
-        let offset = num(range.and_then(|r| r.get("offset")), 0.0);
-        let (from, to) = (
-            num(range.and_then(|r| r.get("from")), 0.0) + offset,
-            num(range.and_then(|r| r.get("to")), 1.0) + offset,
-        );
-        let falloff = num(range.and_then(|r| r.get("falloff")), 0.0);
-        let shape = a.get("shape").and_then(Value::as_str).unwrap_or("square");
+    for (k, a) in animators.iter().enumerate() {
+        let Value::Object(a) = a else {
+            return Err(OpError::new(
+                "bad_doc",
+                format!("items/{id}/params/animators/{k}"),
+            ));
+        };
+        let amounts = crate::animator::amounts(&id, k, a, &run.shaped, t).map_err(refused)?;
         let props = a.get("props");
-        let lift = num(props.and_then(|p| p.get("y")), 0.0);
+        let lift = props
+            .and_then(|p| p.get("y"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
         let fade = props.and_then(|p| p.get("opacity")).and_then(Value::as_f64);
-        for (i, unit) in out.iter_mut().enumerate() {
-            let s = (i as f64 + 0.5) / units.max(1) as f64;
-            let d = if s < from {
-                from - s
-            } else if s > to {
-                s - to
-            } else {
-                0.0
-            };
-            let mut w = if d == 0.0 {
-                1.0
-            } else if falloff > 0.0 {
-                (1.0 - d / falloff).max(0.0)
-            } else {
-                0.0
-            };
-            w = match shape {
-                "smooth" => w * w * (3.0 - 2.0 * w),
-                "square" => {
-                    if w > 0.0 {
-                        1.0
-                    } else {
-                        0.0
-                    }
-                }
-                _ => w,
-            };
+        for (unit, g) in out.iter_mut().zip(&run.shaped.glyphs) {
+            let w = amounts.get(g.grapheme).copied().unwrap_or(0.0);
             if !reduced {
                 unit[0] += w * lift;
             }
@@ -376,7 +359,11 @@ fn animate(v: &mut View<'_>) -> Result<(), OpError> {
             }
         }
     }
-    v.write("text.animated", Val::json(json!(out)))
+    // #466 (#2456): a reveal at the progress this frame evaluated, as a fade or a write draws it.
+    if let Some(Value::Object(params)) = fields.get("params") {
+        crate::animated::reveal(&mut out, params, &run.shaped, &id).map_err(refused)?;
+    }
+    v.write("text.animated", Val::typed(out))
 }
 
 fn counter_board() -> Value {
@@ -420,6 +407,23 @@ pub struct StatusDrawing {
     pub legend: Vec<LegendEntry>,
 }
 
+impl Canonical for StatusDrawing {
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.marks.len().encode(out);
+        for l in &self.marks {
+            let m = &l.mark;
+            (&m.item, &m.binding, m.slot as u8, m.state).encode(out);
+            (m.color, m.bounds, m.radius, &m.glyph, m.word).encode(out);
+            (m.ink, m.core, m.outline, l.label).encode(out);
+        }
+        self.legend.len().encode(out);
+        for e in &self.legend {
+            (e.state, &e.glyph, e.word, e.color).encode(out);
+            (e.ink, e.swatch, e.label).encode(out);
+        }
+    }
+}
+
 /// A status mark and the box its glyph and word draw in, in u.
 #[derive(Clone, Debug)]
 pub struct Labelled {
@@ -459,6 +463,7 @@ const LEGEND_ROW: f64 = 20.0;
 pub fn unmapped() -> Status {
     Status {
         colors: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
+        dark: crate::look::STATES.iter().map(|s| (*s, [128; 3])).collect(),
         glyphs: crate::look::STATES
             .iter()
             .map(|s| (*s, String::new()))
@@ -474,47 +479,36 @@ pub fn unmapped() -> Status {
 fn status(v: &mut View<'_>) -> Result<(), OpError> {
     let doc = v.document()?;
     let record = record_of(v.outside()?);
-    let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
-    let mut items = Map::new();
-    for (id, fields) in v.every("core.fields")? {
-        let Val::Json(fields) = fields else { continue };
-        let mut item = (*fields).clone();
-        if let (Some(map), Some(Val::Json(at))) = (item.as_object_mut(), worlds.get(id)) {
-            map.insert("at".into(), (**at).clone());
-        }
-        items.insert(id.to_string(), item);
-    }
-    let base = v.json("core.status")?.ok_or_else(|| missing(v))?;
-    let mut palette = Palette::new();
-    for (role, value) in base["roles"].as_object().into_iter().flatten() {
-        let c: Option<Vec<u8>> = value.as_array().and_then(|c| {
-            c.iter()
-                .map(|x| x.as_u64().and_then(|x| u8::try_from(x).ok()))
-                .collect()
-        });
-        if let Some(rgb) = c.and_then(|c| <[u8; 3]>::try_from(c.as_slice()).ok()) {
-            palette.insert(role.clone(), rgb);
-        }
-    }
-    let map = Status::from_json(&base["map"]);
+    let items = placed_items(v)?;
+    let base = v
+        .typed::<StatusBase>("core.status")?
+        .ok_or_else(|| missing(v))?;
+    let palette: Palette = base.roles.clone();
+    let map = base
+        .map
+        .as_ref()
+        .and_then(|m| m.as_typed::<Option<Status>>())
+        .and_then(|m| (*m).clone());
     let unmapped = unmapped();
     let status = map.as_ref().unwrap_or(&unmapped);
     let empty = Map::new();
     let doc = doc.as_object().unwrap_or(&empty);
-    let marks =
-        scene::status_marks(doc, &items, &record, Some(status), &palette).map_err(refused)?;
+    let theme = theme_of(v.look()?);
+    let mut marks = scene::status_marks(doc, &items, &record, (Some(status), theme), &palette)
+        .map_err(refused)?;
+    // In binding order, however the document lists its bindings: equal documents draw alike.
+    marks.sort_by(|a, b| a.binding.cmp(&b.binding));
     let height = doc
         .get("size")
         .and_then(|s| s.get(1))
         .and_then(Value::as_f64)
         .unwrap_or(0.0);
-    let fonts = v.table::<Mutex<Shaper>>("text.fonts")?;
+    let fonts = v.table::<Shapers>("text.fonts")?;
     let mut shaper = fonts
         .lock()
-        .map_err(|_| OpError::new("shaper_poisoned", "status_bindings"))?;
+        .ok_or_else(|| OpError::new("shaper_poisoned", "status_bindings"))?;
     let out = status_drawing(marks, map.as_ref(), &palette, height, &mut shaper);
-    let bytes = format!("{out:?}").into_bytes();
-    v.write("text.status", Val::typed(out, bytes))
+    v.write("text.status", Val::typed(out))
 }
 
 /// Status marks with the box their glyph and word draw in, shaped by `shaper`, and the legend:
@@ -554,13 +548,15 @@ pub fn status_drawing(
     let Some(status) = status else {
         return out;
     };
-    let states: Vec<&'static str> = crate::look::STATES
+    let states: Vec<(&'static str, Rgb)> = crate::look::STATES
         .iter()
-        .copied()
-        .filter(|s| out.marks.iter().any(|m| m.mark.state == *s))
+        .filter_map(|s| {
+            let mark = out.marks.iter().find(|m| m.mark.state == *s)?;
+            Some((*s, mark.mark.color))
+        })
         .collect();
     let ink = palette.get("ink").copied().unwrap_or([0; 3]);
-    for (i, state) in states.iter().enumerate() {
+    for (i, &(state, color)) in states.iter().enumerate() {
         let top = height - 8.0 - LEGEND_ROW * (states.len() - i) as f64;
         let glyph = status.glyphs[state].clone();
         let word = crate::look::word(state).unwrap_or(state);
@@ -574,7 +570,7 @@ pub fn status_drawing(
             state,
             glyph,
             word,
-            color: status.colors[state],
+            color,
             ink,
             swatch: [8.0, top + (LEGEND_ROW - SWATCH) / 2.0, SWATCH, SWATCH],
             label,
@@ -621,69 +617,76 @@ fn status_record() -> Value {
 // ------------------------------------------------------------------------------------------------
 // look
 
-/// The look module.
-pub fn look() -> Module {
-    Module {
-        manifest: manifest("look", &[]),
-        register: register_look,
+mod looks;
+pub use looks::*;
+
+/// Each role's color through the finish at the swatch's settings: decoded, exposed,
+/// white-balanced, tone-mapped, graded and encoded. The deband, ao and bloom are spatial, so a
+/// swatch of one color holds them as named, checked, and unchanged.
+fn finished(v: &mut View<'_>) -> Result<Palette, OpError> {
+    let id = v.id().unwrap_or_default().to_string();
+    let params = v.item()?.get("params").cloned().unwrap_or(Value::Null);
+    let bad = |field: &str| OpError::new("out_of_range", format!("items/{id}/params/{field}"));
+    let map = crate::finish::read_tone_map(params.get("tone_map")).map_err(|_| bad("tone_map"))?;
+    let grade = crate::finish::read_grade(params.get("grade")).map_err(|_| bad("grade"))?;
+    let exposure = match params.get("exposure").filter(|e| !e.is_null()) {
+        None => 1.0,
+        Some(e) => crate::finish::exposure_scale(e.as_f64().ok_or_else(|| bad("exposure"))?),
+    };
+    match params.get("deband").and_then(Value::as_str) {
+        None | Some("none" | "spatial") => {}
+        Some(_) => return Err(bad("deband")),
     }
+    if params
+        .get("deband_lsb")
+        .and_then(Value::as_f64)
+        .is_some_and(|l| !(0.0..=crate::finish::DEBAND_MAX_LSB).contains(&l))
+    {
+        return Err(bad("deband_lsb"));
+    }
+    let look = v
+        .typed::<LookValue>("look.palette")?
+        .ok_or_else(|| OpError::new("input_missing", "look.palette"))?;
+    Ok(look
+        .palette
+        .iter()
+        .map(|(role, c)| {
+            let linear = c.map(|x| crate::finish::srgb_decode(f64::from(x) / 255.0));
+            let out = crate::finish::finish(map, exposure, &grade, linear);
+            let rgb = out.map(|x| (crate::finish::srgb_encode(x) * 255.0).round() as u8);
+            (role.clone(), rgb)
+        })
+        .collect())
 }
 
-/// A look as the frame reads it: each role's color and the status map.
-#[derive(Debug)]
-pub struct LookValue {
-    pub palette: Palette,
-    pub status: Option<Status>,
+fn finish(v: &mut View<'_>) -> Result<(), OpError> {
+    let out = finished(v)?;
+    v.write("look.finish", Val::typed(out))
 }
 
-fn register_look(r: &mut Registrar) {
-    r.array("look.palette", "palette", "document", "shading", "items");
-    // The status map every status mark draws from, into the core's array (The status-color rule).
-    r.contribution(
-        "look.status",
-        "status",
-        "document",
-        "shading",
-        "items",
-        "core.status",
-    );
-    r.operator(
-        "palette",
-        "items",
-        &["look"],
-        &["look.palette", "look.status"],
-    )
-    .document()
-    .run(palette);
-    r.fixture("roles", roles_board(), None).sidecar(json!({
-        "checks": [{"kind": "document.determinism", "probe": "pixels", "render": "seek_vs_play"}],
-        "oracles": ["seek_play"],
-        "codes": ["unknown_kind"],
-        "twin": {"path": "items/ink/params/box", "value": [86, 40, 56, 40]},
-    }));
+/// The planted finish: one value of the first role a code higher.
+fn finish_off(v: &mut View<'_>) -> Result<(), OpError> {
+    let mut out = finished(v)?;
+    if let Some(c) = out.values_mut().next() {
+        c[0] = c[0].wrapping_add(1);
+    }
+    v.write("look.finish", Val::typed(out))
 }
 
 /// The clean look, resolved: its status map and roles, as the session's tokens start.
 pub fn clean() -> crate::look::Look {
     let def = crate::look::shipped("clean").expect("the clean look ships");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    crate::look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// The look's tokens: each role's color as `[r, g, b]`.
-pub fn tokens(palette: &Palette) -> BTreeMap<String, Value> {
-    palette
-        .iter()
-        .map(|(role, rgb)| (role.clone(), json!(rgb)))
-        .collect()
+    crate::look::resolve(&def, &crate::look::bundled()).expect("the clean look resolves")
 }
 
 /// The roles from the session's tokens, with the clean look's status map.
 fn palette(v: &mut View<'_>) -> Result<(), OpError> {
     let tokens = v.look()?;
     let mut palette = Palette::new();
-    let mut bytes = Vec::new();
-    for (role, value) in tokens {
+    for (role, value) in tokens
+        .iter()
+        .filter(|(role, _)| ![TYPE_TOKEN, THEME_TOKEN].contains(&role.as_str()))
+    {
         let rgb: Option<Rgb> = value.as_array().and_then(|c| {
             let c: Vec<u8> = c
                 .iter()
@@ -694,20 +697,24 @@ fn palette(v: &mut View<'_>) -> Result<(), OpError> {
         let Some(rgb) = rgb else {
             return Err(OpError::new("bad_look", format!("look: {role}")));
         };
-        bytes.extend_from_slice(role.as_bytes());
-        bytes.extend_from_slice(&rgb);
         palette.insert(role.clone(), rgb);
     }
     let status = clean().status;
-    bytes.extend_from_slice(format!("{status:?}").as_bytes());
-    let map = status.as_ref().map(Status::to_json).unwrap_or(Value::Null);
     v.write(
         "look.status",
-        Val::json(json!([{"op": "set", "path": ["map"], "value": map}])),
+        Val::typed(Edits::set(
+            &["map"],
+            Datum::Typed(Val::typed(status.clone())),
+        )),
     )?;
+    let ty = type_of(tokens);
     v.write(
         "look.palette",
-        Val::typed(LookValue { palette, status }, bytes),
+        Val::typed(LookValue {
+            palette,
+            status,
+            ty,
+        }),
     )
 }
 
@@ -736,16 +743,65 @@ fn roles_board() -> Value {
 /// scale once, its domain made nice and its ticks labelled, for what reads it.
 pub fn data() -> Module {
     Module {
-        manifest: manifest("data", &["marks2d"]),
-        register: register_data,
+        manifest: Manifest::first("data", &["marks2d"], &[]),
+        register: |r| register_data(r, decimate),
     }
 }
 
-fn register_data(r: &mut Registrar) {
+/// A planted implementation of data@1 (#399's `test-data-m4-drops-last`): declared bit and
+/// canonical, under its own name, whose m4 decimation drops each pixel column's last row, so the
+/// kit's bit part fails it and a release build refuses it.
+pub fn data_m4_drops_last() -> Module {
+    Module {
+        manifest: Manifest::first("data", &["marks2d"], &[]).implemented_by("data.m4_drops_last"),
+        register: |r| register_data(r, decimate_drops_last),
+    }
+}
+
+fn register_data(r: &mut Registrar, decimate: fn(&mut View<'_>) -> Result<(), OpError>) {
+    // #397: data, const and table columns, the data module's entries of the core's column view,
+    // each pure in t, so a seek equals a clean evaluation and no rows change between steps.
+    let rows = json!([1.5, 2.5]);
+    let fixture = json!({"frames": [rows, rows], "changed": [[], []],
+                         "seeks": [{"from": 1, "to": 0, "rows": rows}]});
+    for (name, form, types) in [
+        (
+            "data.data@1",
+            "{dtype, len, data}",
+            json!(["f64", "f32", "i64", "i32", "u32", "u16", "u8", "bool", "role", "str"]),
+        ),
+        ("data.const@1", "{const}", json!(["f64", "bool", "str"])),
+        (
+            "data.table@1",
+            "{from, column}",
+            json!(["i64", "f64", "str"]),
+        ),
+    ] {
+        r.entry(
+            deep_canvas::columns::REGISTRY,
+            name,
+            json!({"form": form, "types": types, "fixture": fixture}),
+            "R2",
+        );
+    }
     r.array("data.scale", "scale", "item", "geometry", "items");
     r.operator("scale", "items", &["core.fields"], &["data.scale"])
         .applies(is_scale)
         .run(scale);
+    // #399: each line series' decimation, the rows it keeps in its window, column by column.
+    r.array("data.decimated", "rows", "item", "geometry", "items");
+    r.operator("decimate", "items", &["core.fields"], &["data.decimated"])
+        .applies(is_line_series)
+        .run(decimate);
+    crate::arrays::register(r);
+    crate::find::register(r, points_board());
+    // #226: 3D axes' marks and their deform, through the core's fills.
+    crate::axes3d::register(r);
+    // #225: the vector field, its stream table and flow, and its `follow_stream` entry.
+    crate::vector_field::register(r);
+    crate::check::density::register(r);
+    // #2776: what each path does with the two kinds drawn as marks in 3D.
+    r.paths(include_str!("paths.json"));
     // A scale it can't read raises marks2d's `scale_type` or `bad_scale`, which mark sets and
     // axes raise through the same scale.
     r.fixture("points", points_board(), None).sidecar(json!({
@@ -754,41 +810,107 @@ fn register_data(r: &mut Registrar) {
         "codes": ["unknown_kind"],
         "twin": {"path": "items/x/params/domain", "value": [0, 20]},
     }));
+    // #399: a line of four rows in each of its three pixel columns, each column's first, min,
+    // max and last rows distinct, so m4 keeps all four.
+    r.fixture("race", race_board(), None).sidecar(json!({
+        "checks": [{"kind": "document.determinism", "probe": "pixels", "render": "seek_vs_play"}],
+        "oracles": ["seek_play"],
+        "codes": ["unknown_kind"],
+        "twin": {"path": "items/ys/params/range", "value": [190, 30]},
+    }));
+    crate::arrays::fixture(r, points_board());
+    r.fixture("decimated", decimated_board(), None)
+        .sidecar(json!({
+            "checks": [{"kind": "document.validate"}],
+            "oracles": ["analytic"],
+            "codes": [],
+        }));
 }
 
 fn is_scale(_: &Value, _: &str, item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some("scale@1")
 }
 
+/// A scale's nice domain, range and step, and its ticks with their labels (`data.scale`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScaleValue {
+    pub domain: [f64; 2],
+    pub range: [f64; 2],
+    pub step: f64,
+    pub ticks: Vec<(f64, String)>,
+}
+
+impl deep_canvas::schedule::Canonical for ScaleValue {
+    fn encode(&self, out: &mut Vec<u8>) {
+        deep_canvas::schedule::Canonical::encode(
+            &(&self.domain, &self.range, &self.step, &self.ticks),
+            out,
+        );
+    }
+}
+
 /// A scale's nice domain, range, step and labelled ticks.
 fn scale(v: &mut View<'_>) -> Result<(), OpError> {
-    let fields = v.json("core.fields")?.ok_or_else(|| missing(v))?;
+    let fields = fields_of(v)?;
     let id = v.id().unwrap_or_default();
     let s = crate::data::scale_of(id, &fields).map_err(refused)?;
-    let ticks: Vec<Value> = s.ticks().into_iter().map(|(t, l)| json!([t, l])).collect();
     v.write(
         "data.scale",
-        Val::json(json!({"domain": s.domain, "range": s.range, "step": s.step, "ticks": ticks})),
+        Val::typed(ScaleValue {
+            domain: s.domain,
+            range: s.range,
+            step: s.step,
+            ticks: s.ticks(),
+        }),
     )
 }
 
-fn points_board() -> Value {
+/// A race with its labels, a growing axis and a counter on `#period`: every part reads the bars'
+/// rows at t, so a frame played and a frame sought draw the same.
+fn race_board() -> Value {
+    let i32s = |v: &[i32]| {
+        let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+        json!({"dtype": "i32", "len": v.len(), "data": deep_canvas::base64::encode(&bytes)})
+    };
+    let at = "items/bars/params/transforms/0/periods/at";
     json!({
-        "format": 1, "profile": "board", "seed": 388, "title": "Points",
-        "description": "Two points placed through a linear scale, with its axis: the data module's fixture.",
+        "format": 1, "profile": "board", "seed": 167, "title": "Race",
+        "description": "Two periods of three keys, with labels, an axis and a year: the data module's race.",
         "size": [320, 200],
         "items": {
-            "x": {"id": "x", "kind": "scale@1", "name": "X", "order": "a0",
-                  "params": {"domain": [0, 10], "range": [20, 300]}},
-            // [2.0, 5.0] as little-endian f64.
-            "dots": {"id": "dots", "kind": "marks@1", "name": "Dots", "order": "a1",
-                     "params": {"mark": "point", "n": 2, "key": "k",
-                                "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                                            "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-                                "encode": {"x": {"column": "v", "scale": "x"}, "y": 80, "size": 8}}},
-            "axis": {"id": "axis", "kind": "axis@1", "name": "Axis", "order": "a2",
-                     "params": {"scale": "x", "side": "bottom"}, "at": {"pos": [0, 140, 0]}}
-        }
+            "slots": {"id": "slots", "kind": "scale@1", "name": "Slots", "order": "a0",
+                      "params": {"domain": [1, 4], "range": [20, 260], "nice": false}},
+            "ends": {"id": "ends", "kind": "scale@1", "name": "Ends", "order": "a1",
+                     "params": {"domain": [1, 4], "range": [80, 320], "nice": false}},
+            "ys": {"id": "ys", "kind": "scale@1", "name": "Values", "order": "a2",
+                   "params": {"domain": "periods", "range": [180, 20]}},
+            "bars": {"id": "bars", "kind": "marks@1", "name": "Bars", "order": "a3", "params": {
+                "mark": "bar", "n": 6, "key": "key",
+                "columns": {"year": i32s(&[2000, 2000, 2000, 2001, 2001, 2001]),
+                            "key": {"dtype": "str", "len": 6, "data": ["a", "b", "c", "a", "b", "c"]},
+                            "value": i32s(&[10, 20, 30, 40, 25, 15])},
+                "transforms": [{"periods": {"by": "year", "at": 2000}}, {"standing": {"by": "value"}}],
+                "encode": {"x": {"column": "standing", "scale": "slots"},
+                           "x2": {"column": "standing", "scale": "ends"},
+                           "y": {"column": "value", "scale": "ys"}},
+                "paint": {"fill": {"role": "ink"}}}},
+            "labels": {"id": "labels", "kind": "marks@1", "name": "Labels", "order": "a4", "params": {
+                "mark": "text", "rows_of": "bars",
+                "encode": {"x": {"column": "standing", "scale": "slots"},
+                           "y": {"column": "value", "scale": "ys"},
+                           "text": {"column": "value"}, "size": 11},
+                "paint": {"fill": {"role": "muted"}}}},
+            "axis": {"id": "axis", "kind": "axis@1", "name": "Axis", "order": "a5",
+                     "params": {"scale": "ys", "side": "left", "at": 16}},
+            "year": {"id": "year", "kind": "text@1", "name": "Year", "order": "a6",
+                     "params": {"text": {"counter": {"source": "items/bars#period/by", "tabular": true,
+                                                     "format": {"group": "none"}}},
+                                "size": 13, "box": {"w": 60, "h": 20}, "widest": "8888"}}
+        },
+        "channels": {"at": {"target": at, "type": "f32", "keys": {
+            "k0": {"t": "0s", "value": 2000, "interp": "linear"},
+            "k1": {"t": "1s", "value": 2001, "interp": "linear"}}}},
+        "transport": {"span": "1s"}
     })
 }
 
@@ -798,21 +920,143 @@ fn points_board() -> Value {
 /// The marks2d module.
 pub fn marks2d() -> Module {
     Module {
-        manifest: manifest("marks2d", &["text", "look"]),
+        manifest: Manifest::first("marks2d", &["text", "look"], &[]),
         register: register_marks2d,
     }
 }
 
-/// What the frame draws: the draw list, each text's shaped run and each animated text's units as
-/// `[lift, opacity]`. The status marks are the text module's (`text.status`).
+/// The marks2d module with a planted relation solve (#221), whose `constraint@1` entries' fixtures
+/// the constraint kit must refuse at the seal.
+pub fn marks2d_planted(planted: relations::Planted) -> Module {
+    Module {
+        register: match planted {
+            relations::Planted::None => register_marks2d,
+            relations::Planted::Iterates => {
+                |r| register_marks2d_with(r, relations::Planted::Iterates)
+            }
+            relations::Planted::PreviousPlace => {
+                |r| register_marks2d_with(r, relations::Planted::PreviousPlace)
+            }
+        },
+        ..marks2d()
+    }
+}
+
+/// What the frame draws: the draw list, each text's shaped run and each animated text's units
+/// ([`crate::animated::Unit`]). The status marks are the text module's (`text.status`).
 #[derive(Debug)]
 pub struct Drawing {
     pub frame: Frame,
-    pub runs: BTreeMap<String, Arc<Run>>,
-    pub animated: BTreeMap<String, Vec<[f64; 2]>>,
+    /// Each text's run and each animated text's units, shared with the next frame that replaces
+    /// marks in this one's list (#2660), never copied.
+    pub runs: Arc<BTreeMap<String, Arc<Run>>>,
+    pub animated: Arc<BTreeMap<String, Vec<crate::animated::Unit>>>,
+    /// The marks this frame put into its draw list: every mark when it built the list, the
+    /// changed items' when it replaced them in the last one (#896).
+    pub built: usize,
+    /// Each layer whose marks it replaced in place, for a view to upload those alone (#896).
+    pub damage: Vec<Damage>,
+    /// What the next frame replaces marks by; `None` when it builds the whole list.
+    pub basis: Option<Basis>,
+}
+
+/// The marks a frame replaced in one layer of the last frame's list: the layer's place, its key
+/// before, and each replaced mark's place in it.
+#[derive(Clone, Debug)]
+pub struct Damage {
+    pub layer: usize,
+    pub was: crate::key::ContentKey,
+    pub marks: Vec<usize>,
+}
+
+/// A frame's list as the next one replaces marks in it (#896): built from items each of which
+/// placed its own marks, from this envelope, with where each item's marks sit.
+#[derive(Clone, Debug)]
+pub struct Basis {
+    envelope: Key,
+    pub(crate) places: scene::Places,
+}
+
+/// A frame by its size, its ground and each layer's ID and content key, which covers every mark
+/// the layer draws.
+impl Canonical for Frame {
+    fn encode(&self, out: &mut Vec<u8>) {
+        (self.size, self.ground).encode(out);
+        self.layers.len().encode(out);
+        for l in &self.layers {
+            (&l.id, l.key.0).encode(out);
+        }
+    }
+}
+
+impl deep_canvas::schedule::Canonical for Drawing {
+    fn encode(&self, out: &mut Vec<u8>) {
+        deep_canvas::schedule::Canonical::encode(&(&self.frame, &*self.runs, &*self.animated), out);
+    }
 }
 
 fn register_marks2d(r: &mut Registrar) {
+    register_marks2d_with(r, relations::Planted::None);
+}
+
+fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
+    // #443: a path@1 item's outline, marks2d's entry in the core's `outline.source@1`.
+    r.outline_source(
+        "path",
+        json!({"form": "path", "fixture": crate::outline_sources::path_fixture()}),
+        crate::outline_sources::path_fill,
+    );
+    relations::register(r, planted, crate::board::marks());
+    // Each frame, every placed item's world position from its relations, solved in one order
+    // over the evaluated boxes; then each placed item's own transform there.
+    r.array("marks2d.places", "places", "document", "transform", "items");
+    r.operator(
+        "relations",
+        "items",
+        &[
+            "refs",
+            "core.world",
+            "core.transform",
+            "core.fields",
+            "text.run",
+            "text.counter",
+            "table:text.fonts",
+        ],
+        &["marks2d.places"],
+    )
+    .document()
+    .applies(has_relations)
+    .run(relations_op);
+    r.array("marks2d.at", "transform", "item", "transform", "items");
+    r.operator(
+        "place",
+        "items",
+        &["core.world", "marks2d.places"],
+        &["marks2d.at"],
+    )
+    .applies(is_placed)
+    .run(place_op);
+    // #223: a group's warp whose vars read time takes the frame's seconds into its fields, so the
+    // frame carries its paths through the formula at t; no other item reads t here.
+    r.contribution(
+        "marks2d.warp",
+        "fields",
+        "item",
+        "geometry",
+        "items",
+        "core.fields",
+    );
+    r.operator("warp", "items", &["self", "t"], &["marks2d.warp"])
+        .applies(|_, _, item| crate::warp::reads_time(item))
+        .run(warp_time);
+    atlas_frame::register(r);
+    crate::pixel::register(r);
+    r.code(
+        relations::CYCLE,
+        "Items placed by relation that read each other back, through relations or parents.",
+        "Place one item of the chain by something outside it, so no relation reads back.",
+        false,
+    );
     r.array(
         "marks2d.frame",
         "draw_list",
@@ -820,6 +1064,29 @@ fn register_marks2d(r: &mut Registrar) {
         "geometry",
         "extract",
     );
+    // #857: each R1 item's marks, built from the item alone on its own node, so a board's items
+    // build on the scheduler's pool; the frame places them.
+    r.array("marks2d.item", "placed", "item", "geometry", "extract");
+    r.operator(
+        "item",
+        "extract",
+        &[
+            "core.fields",
+            "core.world",
+            "marks2d.at",
+            "text.counter",
+            "look.palette",
+            "view(locale)",
+        ],
+        &["marks2d.item"],
+    )
+    .applies(|_, _, item| {
+        matches!(
+            item.get("kind").and_then(Value::as_str),
+            Some("rect@1" | "circle@1" | "path@1" | "text@1")
+        )
+    })
+    .run(item);
     r.operator(
         "frame",
         "extract",
@@ -827,26 +1094,33 @@ fn register_marks2d(r: &mut Registrar) {
             "refs",
             "reading",
             "core.world",
+            "marks2d.at",
             "core.fields",
             "text.counter",
             "text.run",
             "text.animated",
             "look.palette",
+            "marks2d.item",
+            "view(locale)",
         ],
         &["marks2d.frame"],
     )
     .document()
-    .run(frame);
+    // A light is no mark (#1634): the frame builds nothing from one, and costs nothing on it.
+    .applies(|_, _, item| {
+        !(item.get("kind").and_then(Value::as_str)).is_some_and(|k| k.starts_with("light."))
+    })
+    .run(crate::inert::frame);
     r.code(
         "bad_doc",
         "An item missing a field the marks module draws it from, or holding one it can't read.",
-        "Give the item the field its kind draws from, such as a box, a center or path data.",
+        "Write the field at this path in the form its kind reads: `box` is [x, y, width, height], `center` is [x, y] and `d` is SVG path data.",
         false,
     );
     r.code(
         "bad_paint",
         "A paint the marks module can't read: a role that isn't a name, or a malformed gradient or steps.",
-        "Write the paint as a role name, a gradient or steps the paint section defines.",
+        "Put `fill` and `stroke` inside `paint`, each naming a role, a gradient or steps, such as {\"fill\": {\"role\": \"accent\"}}.",
         false,
     );
     r.code(
@@ -912,13 +1186,25 @@ fn register_marks2d(r: &mut Registrar) {
     r.code(
         "asset_missing",
         "A mark set's column whose sidecar data no store inlined.",
-        "Store the sidecar file, or inline the column's data.",
+        "Store the file with deep_evidence and name the sha256 it answers, or inline the column's data.",
+        false,
+    );
+    r.code(
+        "bad_transform",
+        "A mark set's transform that isn't on the closed list, or a field of one it can't read.",
+        "Use periods, standing, reveal, emphasis, cluster, bin.hex or heat, with the columns and channels they name.",
+        false,
+    );
+    r.code(
+        "log_domain",
+        "A value at or below 0 reaches a log scale, which has no place for it.",
+        "Use a symlog scale, or leave the row out of the set.",
         false,
     );
     r.code(
         "scale_type",
         "A scale of a type the marks module doesn't map.",
-        "Use a linear or time scale.",
+        "Use a linear, log, symlog, time, ordinal, quantize, classes, matrix, quantile or natural scale.",
         false,
     );
     r.code(
@@ -942,111 +1228,484 @@ fn register_marks2d(r: &mut Registrar) {
     r.code(
         "bad_axis",
         "An axis with no scale, or on a side it can't take.",
-        "Name the axis's scale, and a side of bottom, top, left or right.",
+        "Name the axis's scale, and a side of bottom, top, left, right or zero.",
         false,
     );
-    r.fixture("board", marks_board(), None).sidecar(json!({
+    r.fixture("board", crate::board::marks(), None).sidecar(json!({
         "checks": [{"kind": "document.determinism", "probe": "pixels", "render": "seek_vs_play"}],
         "oracles": ["seek_play"],
         "codes": ["unknown_kind"],
         "twin": {"path": "items/box/params/box", "value": [22, 16, 80, 48]},
     }));
+    r.fixture("sliding", crate::board::sliding(), None)
+        .sidecar(json!({"codes": ["unknown_kind"]}));
+}
+
+fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
+    doc.get("items")
+        .and_then(Value::as_object)
+        .is_some_and(|items| items.values().any(relations::holds_relation))
+}
+
+/// Whether a relation moves `item`: its own, or an ancestor's, which carries it.
+fn is_placed(doc: &Value, _: &str, item: &Value) -> bool {
+    let items = doc.get("items").and_then(Value::as_object);
+    let mut at = scene::followed(item).map_or(Some(item), |of| items?.get(of));
+    for _ in 0..=items.map_or(0, Map::len) {
+        let Some(i) = at else { break };
+        if relations::holds_relation(i) {
+            return true;
+        }
+        at = i
+            .get("parent")
+            .and_then(Value::as_str)
+            .and_then(|p| items?.get(p));
+    }
+    false
+}
+
+/// Every placed item's world position, by ID.
+#[derive(Debug, PartialEq)]
+pub struct Places(pub BTreeMap<String, [f64; 3]>);
+
+impl Canonical for Places {
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.0.len().encode(out);
+        for (id, p) in &self.0 {
+            (id, p[0], p[1], p[2]).encode(out);
+        }
+    }
+}
+
+/// The boxes items take in the frame: marks2d's geometry, and each text's shaped run (a bound
+/// value's at its `widest`).
+struct Runs<'a> {
+    runs: BTreeMap<&'a str, Arc<Run>>,
+    bound: std::collections::BTreeSet<String>,
+    fonts: Arc<Shapers>,
+}
+
+impl Runs<'_> {
+    fn shaped(&self, id: &str, item: &Value) -> Option<Arc<Shaped>> {
+        let run = self.runs.get(id)?;
+        let widest = item
+            .get("params")
+            .and_then(|p| p.get("widest"))
+            .and_then(Value::as_str);
+        match widest {
+            Some(w) if self.bound.contains(id) => {
+                let spec = TextSpec {
+                    text: w.to_string(),
+                    ..run.spec.clone()
+                };
+                Some(self.fonts.lock()?.shape(&spec.shaper_spec()?))
+            }
+            _ => Some(Arc::clone(&run.shaped)),
+        }
+    }
+}
+
+impl relations::Bounds for Runs<'_> {
+    fn own(&mut self, id: &str, item: &Value, part: Option<&str>) -> Option<relations::Box4> {
+        let kind = item.get("kind").and_then(Value::as_str)?;
+        let params = object_or_empty(item.get("params"));
+        // #1966: a text's line or token, `<id>#line:n` or `<id>#tok:k`, in its shaped run.
+        if let Some(part) = part {
+            if kind != "text@1" {
+                return None;
+            }
+            let local = crate::lines::anchor_box(params, &*self.shaped(id, item)?, part)?;
+            return Some(relations::placed(local, relations::place_of(item, None)));
+        }
+        if kind == "text@1" {
+            let shaped = self.shaped(id, item)?;
+            let w = params
+                .get("box")
+                .and_then(|b| b.get("w"))
+                .and_then(Value::as_f64)
+                .unwrap_or(f64::from(shaped.width));
+            let local = [0.0, 0.0, w, f64::from(shaped.height)];
+            return Some(relations::placed(local, relations::place_of(item, None)));
+        }
+        let local = relations::own_box(kind, params)?;
+        Some(relations::placed(
+            local,
+            relations::place_of(item, Some(local)),
+        ))
+    }
+
+    fn baseline(&mut self, id: &str, item: &Value) -> Option<f64> {
+        let shaped = self.shaped(id, item)?;
+        let (scale, offset) = relations::place_of(item, None);
+        Some(offset[1] + scale[1] * f64::from(shaped.glyphs.first()?.y))
+    }
+}
+
+/// The relations solved over the frame's evaluated items (#221).
+fn relations_op(v: &mut View<'_>) -> Result<(), OpError> {
+    let doc = v.document()?;
+    let frame = relations::Frame::of(object_or_empty(Some(doc)));
+    // A relation reads its target where it draws: frames laid out first (#375), so an item
+    // placed beside a frame's child reads the child's laid-out box (#1162).
+    let mut items = placed_items(v)?;
+    scene::as_written(object_or_empty(Some(doc)), &mut items);
+    let mut items = scene::laid_out(object_or_empty(Some(doc)), &items)
+        .map_err(refused)?
+        .into_owned();
+    // Each item's own `at.pos`, before its parents: what a relation adds after it.
+    let offsets: BTreeMap<String, [f64; 2]> = v
+        .every("core.transform")?
+        .into_iter()
+        .filter_map(|(id, t)| {
+            let t = t.as_typed::<Transform>()?;
+            Some((id.to_string(), [t.pos[0], t.pos[1]]))
+        })
+        .collect();
+    let runs = v
+        .every("text.run")?
+        .into_iter()
+        .filter_map(|(id, r)| r.as_typed::<Run>().map(|r| (id, r)))
+        .collect();
+    let bound = v
+        .every("text.counter")?
+        .into_iter()
+        .filter(|(_, s)| s.as_typed::<Option<Shown>>().is_some_and(|s| s.is_some()))
+        .map(|(id, _)| id.to_string())
+        .collect();
+    let fonts = v.table::<Shapers>("text.fonts")?;
+    let at = |item: &Value| [0, 1, 2].map(|i| item["at"]["pos"][i].as_f64().unwrap_or(0.0));
+    let before: BTreeMap<String, [f64; 3]> =
+        items.iter().map(|(id, i)| (id.clone(), at(i))).collect();
+    let mut runs = Runs { runs, bound, fonts };
+    relations::place(
+        &mut items,
+        &offsets,
+        frame,
+        &mut runs,
+        &mut relations::Ops::default(),
+    )
+    .map_err(|r| OpError::new(r.code, r.path))?;
+    let place = |(id, item): (&String, &Value)| {
+        let was = before[id];
+        let source = scene::followed(item).and_then(|of| Some((at(items.get(of)?), before[of])));
+        let along =
+            |(now, then): ([f64; 3], [f64; 3])| [0, 1, 2].map(|i| was[i] + now[i] - then[i]);
+        let place = source.map_or_else(|| at(item), along);
+        (was != place).then(|| (id.clone(), place))
+    };
+    let places = items.iter().filter_map(place).collect();
+    v.write("marks2d.places", Val::typed(Places(places)))
+}
+
+/// A placed item's world transform at its place (#221).
+fn place_op(v: &mut View<'_>) -> Result<(), OpError> {
+    let id = v.id().unwrap_or_default();
+    let world = v.typed::<Transform>("core.world")?;
+    let places = v.typed::<Places>("marks2d.places")?;
+    let placed = match (world, places.as_ref().and_then(|p| p.0.get(id))) {
+        (Some(w), Some(pos)) => Transform { pos: *pos, ..*w },
+        (Some(w), None) => *w,
+        _ => return Ok(()),
+    };
+    v.write("marks2d.at", Val::typed(placed))
+}
+
+/// One item's marks, built from the item alone (#857); `None` for an item the frame builds
+/// itself.
+fn item(v: &mut View<'_>) -> Result<(), OpError> {
+    let id = v.id().unwrap_or("");
+    let fields = v.typed::<Fields>("core.fields")?;
+    let world = match v.typed::<Transform>("marks2d.at")? {
+        Some(placed) => Some(placed),
+        None => v.typed::<Transform>("core.world")?,
+    };
+    let shown = v
+        .typed::<Option<Shown>>("text.counter")?
+        .and_then(|s| (*s).clone());
+    // A text's marks move with the locale's formatting; it keys every item's marks, as shaping does.
+    let _ = v.locale()?;
+    let look = v
+        .typed::<LookValue>("look.palette")?
+        .ok_or_else(|| OpError::new("input_missing", "look"))?;
+    let builds_here = v.planted() != Some(crate::trim_twin::TRIM_KEEPS_LAST_FRAME_LENGTH);
+    let placed = fields.filter(|_| builds_here).and_then(|f| {
+        let item = item_json(&f, world.as_deref());
+        scene::item_placed(id, &item, (&look.palette, &look.ty), shown.as_ref())
+    });
+    v.write("marks2d.item", Val::typed(placed))
+}
+
+/// What a frame reads of the document beside its items: every other member, as written. The
+/// revision's own key of them stands in for hashing them again, with the ID, which it leaves out
+/// (#2660).
+fn envelope_of(v: &mut View<'_>, doc: &Value) -> Result<Key, OpError> {
+    let mut h = Hasher::new("marks2d.envelope");
+    if let Some(kept) = v.envelope()? {
+        let id = doc.get("id").and_then(Value::as_str).unwrap_or_default();
+        return Ok(h.key(&kept).text(id).finish());
+    }
+    for (k, v) in doc.as_object().into_iter().flatten() {
+        if k != "items" {
+            h.text(k).bytes(&canonical(v));
+        }
+    }
+    Ok(h.finish())
+}
+
+/// The last frame's draw list with the marks of the items whose own marks changed replaced in
+/// place (#896: "a changed item rebuilds and re-uploads only itself"), when that list was built
+/// from items that each placed their own marks, the envelope is the same and no text's run
+/// changed. `None` sends the frame to build the whole list, as it must give the same list.
+fn replaced(v: &mut View<'_>, envelope: Key) -> Result<Option<Drawing>, OpError> {
+    let Some(last) = v
+        .last("marks2d.frame")
+        .and_then(|d| d.as_typed::<Drawing>())
+    else {
+        return Ok(None);
+    };
+    let Some(basis) = last.basis.as_ref().filter(|b| b.envelope == envelope) else {
+        return Ok(None);
+    };
+    let Some(at) = basis.places.at.clone() else {
+        return Ok(None);
+    };
+    // The palette's ground, or the runs it carries.
+    if v.changed("look.palette")?.is_none() {
+        return Ok(None);
+    }
+    for name in ["text.run", "text.animated"] {
+        if v.changed(name)?.is_none_or(|ids| !ids.is_empty()) {
+            return Ok(None);
+        }
+    }
+    let Some(ids) = crate::in_place::changed_items(v)? else {
+        return Ok(None);
+    };
+    let mut frame = last.frame.clone();
+    let mut trees = basis.places.trees.clone();
+    let mut damage: Vec<Damage> = Vec::new();
+    let mut built = 0;
+    for id in ids {
+        let Some(&(li, first, count)) = at.get(id) else {
+            return Ok(None);
+        };
+        let placed = v.at("marks2d.item", id)?;
+        let Some(p) = placed
+            .as_ref()
+            .and_then(|p| p.as_typed::<Option<scene::Placed>>())
+        else {
+            return Ok(None);
+        };
+        let (li, first, count) = (li as usize, first as usize, count as usize);
+        let layer = &mut frame.layers[li];
+        let fits = |p: &scene::Placed| {
+            p.layer == layer.id && p.drawn.len() == count && p.keys.len() == count
+        };
+        let Some(p) = p.as_ref().as_ref().filter(|p| fits(p)) else {
+            return Ok(None);
+        };
+        let at_layer = match damage.iter().position(|d| d.layer == li) {
+            Some(k) => k,
+            None => {
+                damage.push(Damage {
+                    layer: li,
+                    was: layer.key,
+                    marks: Vec::new(),
+                });
+                damage.len() - 1
+            }
+        };
+        for k in 0..count {
+            check_font(&p.drawn[k])?;
+            layer.marks.set(first + k, Arc::clone(&p.drawn[k]));
+            trees[li].set(first + k, Key(p.keys[k].0));
+            damage[at_layer].marks.push(first + k);
+        }
+        built += count;
+    }
+    for d in &damage {
+        let layer = &mut frame.layers[d.layer];
+        layer.key = scene::layer_key(&layer.id, frame.size, 1.0, &trees[d.layer]);
+    }
+    Ok(Some(Drawing {
+        frame,
+        runs: Arc::clone(&last.runs),
+        animated: Arc::clone(&last.animated),
+        built,
+        damage,
+        basis: Some(Basis {
+            envelope,
+            places: scene::Places {
+                at: Some(at),
+                trees,
+            },
+        }),
+    }))
+}
+
+fn check_font(drawn: &scene::Drawn) -> Result<(), OpError> {
+    if let Mark::Text { item, spec, .. } = &drawn.mark {
+        if Role::parse(&spec.font).is_none() && spec.pixel().is_none() {
+            return Err(OpError::new(
+                "out_of_range",
+                format!("items/{item}/params/font"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// #223: each of a group's warp vars that reads `time` as the frame's seconds.
+fn warp_time(v: &mut View<'_>) -> Result<(), OpError> {
+    let item = v.item()?;
+    let seconds = v.t()? as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64;
+    let edits = entries_in(item.pointer("/params/warp/vars"))
+        .filter(|(_, v)| v.as_str() == Some("time"))
+        .map(|(name, _)| {
+            let path = ["params", "warp", "vars", name].map(str::to_string);
+            deep_canvas::schedule::core_ops::Edit::set(path.to_vec(), Datum::Num(seconds))
+        })
+        .collect();
+    v.write("marks2d.warp", Val::typed(Edits(edits)))
 }
 
 /// The frame's draw list from every item's evaluated fields and transform.
-fn frame(v: &mut View<'_>) -> Result<(), OpError> {
+pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     let doc = v.document()?;
+    let envelope = envelope_of(v, doc)?;
+    if let Some(drawing) = replaced(v, envelope)? {
+        return v.write("marks2d.frame", Val::typed(drawing));
+    }
     let record = record_of(v.outside()?);
-    let worlds: BTreeMap<&str, Val> = v.every("core.world")?.into_iter().collect();
+    // Each item's transform, looked up only for the items the frame builds itself.
+    let worlds = worlds_of(v)?;
+    let world = |id: &str| worlds.get(id).and_then(|w| w.as_typed::<Transform>());
+    let built = |id: &str, f: &Fields| item_as_written(f, world(id).as_deref(), &doc["items"][id]);
+    let fields = drawn_fields(v, doc)?;
+    // Each item's own marks, in item order as the fields are; an item out of that order is built
+    // by the frame, which draws it the same.
+    let prebuilt: Vec<(&str, Arc<Option<scene::Placed>>)> = v
+        .every("marks2d.item")?
+        .into_iter()
+        .filter_map(|(id, p)| p.as_typed::<Option<scene::Placed>>().map(|p| (id, p)))
+        .collect();
+    let mut prebuilt = prebuilt.iter().peekable();
+    // An item in a collection or naming a layer the document lacks, and one that is a parent,
+    // draws in a scope other items set or is refused: the frame builds those itself.
+    let members: std::collections::BTreeSet<&str> = doc["collections"]
+        .as_object()
+        .into_iter()
+        .flat_map(|c| c.values())
+        .flat_map(|c| c["members"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    let layers = doc["layers"].as_object();
     let mut items = Map::new();
-    for (id, fields) in v.every("core.fields")? {
-        let Val::Json(fields) = fields else { continue };
-        let mut item = (*fields).clone();
-        if let (Some(map), Some(Val::Json(at))) = (item.as_object_mut(), worlds.get(id)) {
-            map.insert("at".into(), (**at).clone());
-        }
-        items.insert(id.to_string(), item);
-    }
-    let mut bound = BTreeMap::new();
-    for (id, s) in v.every("text.counter")? {
-        if let Val::Json(j) = &s {
-            if let Some(shown) = shown_of(j) {
-                bound.insert(id.to_string(), shown);
+    let mut held: Vec<(&str, &Fields, &scene::Placed)> = Vec::new();
+    for (id, f) in &fields {
+        let own = prebuilt.next_if(|(i, _)| i == id).map(|(_, p)| p);
+        match own.and_then(|p| p.as_ref().as_ref()) {
+            Some(p)
+                if !members.contains(id) && layers.is_some_and(|l| l.contains_key(&p.layer)) =>
+            {
+                held.push((id, f, p));
+            }
+            _ => {
+                items.insert(id.to_string(), built(id, f));
             }
         }
     }
-    let mut runs = BTreeMap::new();
-    for (id, r) in v.every("text.run")? {
-        if let Val::Any(any, _) = r {
-            if let Ok(run) = any.downcast::<Run>() {
-                runs.insert(id.to_string(), run);
-            }
+    // A prebuilt item has no parent, so every parent's child is among the items built here.
+    let parents: std::collections::BTreeSet<String> = items
+        .values()
+        .filter_map(|i| i.get("parent").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    let mut placed: Vec<(&str, &scene::Placed)> = Vec::new();
+    for (id, f, p) in held {
+        if parents.contains(id) {
+            items.insert(id.to_string(), built(id, f));
+        } else {
+            placed.push((id, p));
         }
     }
-    let mut animated = BTreeMap::new();
-    for (id, a) in v.every("text.animated")? {
-        if let Val::Json(j) = a {
-            let units: Vec<[f64; 2]> = serde_json::from_value((*j).clone()).unwrap_or_default();
-            animated.insert(id.to_string(), units);
-        }
-    }
+    crate::fields::spread(&mut items).map_err(refused)?;
+    let mut bound = of_items(v, "text.counter", &items, |s| {
+        (*s.as_typed::<Option<Shown>>()?).clone()
+    })?;
+    let runs = of_items(v, "text.run", &items, |r| r.as_typed::<Run>())?;
+    let animated = of_items(v, "text.animated", &items, |a| {
+        Some((*a.as_typed::<Vec<crate::animated::Unit>>()?).clone())
+    })?;
     let look = v
         .typed::<LookValue>("look.palette")?
         .ok_or_else(|| OpError::new("input_missing", "look"))?;
     let empty = Map::new();
     let doc = doc.as_object().unwrap_or(&empty);
-    let frame =
-        scene::frame_with(doc, &items, &look.palette, 1.0, &bound, &record).map_err(refused)?;
-    // Each text mark's font names a role the shaper bundles.
+    // A text on a mark set's anchor reads rows its own operator doesn't see.
+    for (id, item) in items.iter().filter(|(_, i)| scene::reads_anchor(i)) {
+        if let Some(shown) =
+            scene::text_at(doc, &items, id, item, &record, v.locale()?).map_err(refused)?
+        {
+            bound.insert(id.clone(), shown);
+        }
+    }
+    // #223's twin: a flow that finds its stream table by a vector field's kind.
+    let planted = match v.planted() {
+        Some(crate::warp::FLOW_BY_KIND) => scene::Planted::WarpFlowByKind,
+        Some(crate::trim_twin::TRIM_KEEPS_LAST_FRAME_LENGTH) => {
+            scene::Planted::TrimKeepsLastFrameLength
+        }
+        p => crate::atlas::planted(p, &mut items),
+    };
+    let (frame, basis) = match scene::frame_prebuilt(
+        doc,
+        &items,
+        (&look.palette, &look.ty),
+        1.0,
+        &bound,
+        &record,
+        &placed,
+        planted,
+    )
+    .map_err(refused)?
+    {
+        // A list of items that each placed their own marks is one the next frame can
+        // replace marks in.
+        Some((frame, places)) => (
+            frame,
+            items.is_empty().then_some(Basis { envelope, places }),
+        ),
+        // A paint spanning boxes reads every item's: the frame builds them all.
+        None => {
+            let built = fields.iter().map(|(id, f)| (id.to_string(), built(id, f)));
+            let mut all: Map<String, Value> = built.collect();
+            crate::fields::spread(&mut all).map_err(refused)?;
+            let frame = scene::frame_with(
+                doc,
+                &all,
+                (&look.palette, &look.ty),
+                1.0,
+                &bound,
+                &record,
+                planted,
+            )
+            .map_err(refused)?;
+            (frame, None)
+        }
+    };
     for drawn in frame.layers.iter().flat_map(|l| &l.marks) {
-        if let Mark::Text { item, spec, .. } = &drawn.mark {
-            if Role::parse(&spec.font).is_none() {
-                return Err(OpError::new(
-                    "out_of_range",
-                    format!("items/{item}/params/font"),
-                ));
-            }
-        }
+        check_font(drawn)?;
     }
-    let mut bytes = format!("{frame:?}{animated:?}").into_bytes();
-    for (id, run) in &runs {
-        bytes.extend_from_slice(id.as_bytes());
-        for g in &run.shaped.glyphs {
-            bytes.extend_from_slice(&g.id.to_le_bytes());
-            bytes.extend_from_slice(&g.x.to_bits().to_le_bytes());
-            bytes.extend_from_slice(&g.y.to_bits().to_le_bytes());
-        }
-    }
+    let built = frame.layers.iter().map(|l| l.marks.len()).sum();
     v.write(
         "marks2d.frame",
-        Val::typed(
-            Drawing {
-                frame,
-                runs,
-                animated,
-            },
-            bytes,
-        ),
+        Val::typed(Drawing {
+            frame,
+            runs: Arc::new(runs),
+            animated: Arc::new(animated),
+            built,
+            damage: Vec::new(),
+            basis,
+        }),
     )
-}
-
-fn marks_board() -> Value {
-    json!({
-        "format": 1, "profile": "board", "seed": 387, "title": "Marks",
-        "description": "A box, a ring, a path and a label on a ground: the marks2d module's fixture.",
-        "size": [320, 200],
-        "items": {
-            "ground": {"id": "ground", "kind": "rect@1", "name": "Ground", "order": "a0",
-                       "params": {"box": [0, 0, 320, 200], "paint": {"fill": {"role": "ground"}}}},
-            "box": {"id": "box", "kind": "rect@1", "name": "Box", "order": "a1",
-                    "params": {"box": [16, 16, 80, 48], "radius": 6, "paint": {"fill": {"role": "ink"}}}},
-            "ring": {"id": "ring", "kind": "circle@1", "name": "Ring", "order": "a2",
-                     "params": {"center": [160, 60], "r": 30, "inner_r": 20, "paint": {"fill": {"role": "muted"}}}},
-            "line": {"id": "line", "kind": "path@1", "name": "Line", "order": "a3",
-                     "params": {"d": "M 16 140 L 300 120", "paint": {"stroke": {"role": "ink", "width": 2}}}},
-            "cap": {"id": "cap", "kind": "text@1", "name": "Caption", "order": "a4",
-                    "params": {"text": "Marks", "font": "body", "size": 13, "box": {"w": 120, "h": 20}},
-                    "at": {"pos": [16, 170, 0]}}
-        }
-    })
 }

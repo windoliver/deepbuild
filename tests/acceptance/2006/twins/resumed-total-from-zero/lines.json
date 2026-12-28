@@ -1,0 +1,13 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "      const grown = before ? minus(running, before) : last;"
+      ],
+      "wrong": [
+        "      const grown = minus(running, before ?? zero());",
+        "      void last;"
+      ]
+    }
+  ]
+}

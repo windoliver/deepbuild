@@ -1,0 +1,26 @@
+[
+  {
+    "name": "quoted-chalk.png",
+    "bytes": 92545,
+    "sha256": "a9098d523f7d40f7a0f7b5e5fd4f48b88d09871f379d1a41a0b063bab3d7faa3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "quoted-clean.png",
+    "bytes": 93181,
+    "sha256": "dd8ddf15802b2f892a7102df0cc22404de82acba139a135fb07ebc7a7c96efe1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "quoted-dark_math.png",
+    "bytes": 92360,
+    "sha256": "c0614eb2b540acb3eb7c29d2f50bf8a5d538f6a9adafd75f59d10ac0770ae32d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "quoted-notebook_pencil.png",
+    "bytes": 92847,
+    "sha256": "8b4eb2d61a76c6445acf47309ba08ba40ab9db0deb675e513a666011082038b4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

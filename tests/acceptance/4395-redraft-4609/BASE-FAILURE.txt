@@ -1,0 +1,14 @@
+#4395 criterion 1, latency clause (#4395.951dacbc), blind redraft 4609: the run at the base.
+
+Base: 9ed09eace, a checkout detached there. Machine: a loaded Mac, thermal state "fair", 1-minute load 99 to 260.
+
+Setup: npm ci; npm run build --workspaces --if-present; cargo build -p deep-hook; cargo build -p deep-evidence.
+
+Run: node --test tests/acceptance/4395-redraft-4609/budget.test.mjs   (about 790 s, of which seeding 100,000 events is about 145 s)
+
+Result: skipped, INCONCLUSIVE (not a pass, not a fail). The record seeded to exactly 100,000 events, 5,000 claim.made and
+2,000 ask.created over 30 days; the hub started on it; both functional checks held.
+  inbox.read    p95 per run (ms): 1637.4, 1294.7, 769.1, 929.8, 673.1 against 2
+  sessions.read p95 per run (ms): 28.5, 54.8, 89.2, 46.9, 52.6 against 2
+  every run left 0 cores idle (under one core: loaded); thermal state "fair", not "nominal".
+The readings are the machine's load, not the hub's: they say nothing of the budget. The slow-reads twin was not run here.

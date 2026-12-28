@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/job-kinds.ts": [
+    {
+      "find": [
+        "  const { default: _default, ...rest } = schema;"
+      ],
+      "wrong": [
+        "  const { default: _default, exclusiveMinimum: _above, exclusiveMaximum: _below, ...rest } = schema;"
+      ]
+    }
+  ]
+}

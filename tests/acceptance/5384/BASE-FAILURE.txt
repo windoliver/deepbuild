@@ -1,0 +1,117 @@
+Base run of tests/acceptance/5384 by the blind job, on the Mac (darwin-arm64, Node v22.22.1), 2026-12-11T20:55Z.
+Checkout HEAD 27723e6bd2; scripts/budget-window.mjs and tests/acceptance/1116, 1874 are identical to base d02519501c (git diff empty).
+Paths, host name and temp folders redacted.
+
+==> node scripts/throttle.mjs test --wait 10 -- node --test --test-concurrency=1 tests/acceptance/5384/window.test.mjs
+TAP version 13
+# Subtest: \#5384.ac7f178c a budget window that passes a commit whose issue is headed `\#\# Acceptance criteria` ticks the box the trace lane proved and closes the issue, as for `\#\#\# Acceptance criteria`
+not ok 1 - \#5384.ac7f178c a budget window that passes a commit whose issue is headed `\#\# Acceptance criteria` ticks the box the trace lane proved and closes the issue, as for `\#\#\# Acceptance criteria`
+  ---
+  duration_ms: 28055.111875
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5384/window.test.mjs:64:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the window didn't tick the box the trace lane proved, as main does under `### Acceptance criteria`, and only that box
+    records:
+    {"lane":"budget-window 985ee77bd531de9b69eab7e993d6f8e4599ce95a","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"bdbd8e7a631bac0795b4235e895e39f5cc61bb3f","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[108.72779199999968,107.13875000000007,108.65854200000103,109.62195799999972,111.70466699999997],"margin":0.05}},"sides":{"change":{"p50Ms":111.66808300000048,"p95Ms":131.6489590000001,"peakBytes":43941888,"instructions":[2344920622,2343794020,2345307187,2344085793,2343868558,2349344436,2341179873,2343977470,2339790664,2339853411,2340177820,2339887200,2340936025,2341074421,2341744700,2340475890,2344548667,2348925721,2348018202,2345862303]},"base":{"p50Ms":112.41529199999968,"p95Ms":154.8020000000015,"peakBytes":43892736,"instructions":[2343129839,2350150545,2347950281,2345465364,2345777396,2340498849,2339913210,2340992128,2340060723,2340013541,2339940009,2348923430,2342603903,2343035033,2345049399,2341206550,2340252789,2346285606,2348271865,2348538570]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":5646}],"commit":"985ee77bd531de9b69eab7e993d6f8e4599ce95a","base":"1260bf917dd3d1436b35a25de21c8e1217389f62","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":111.70466699999997}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"bdbd8e7a631bac0795b4235e895e39f5cc61bb3f","tests":[{"id":"<the fixture #9539 criterion ID>","state":"PASS"}]}
+    {"lane":"budget-window 1260bf917dd3d1436b35a25de21c8e1217389f62","state":"PASS","host":"<host>","platform":"darwin-arm64","tree":"d212af662825be3904849c4e826f3ece8eeafdcb","tests":[{"id":"fixture-bench","state":"PASS","limits":{"p50Ms":{"status":"PASS","limit":60000,"runs":[134.9799580000008,140.74374999999964,132.44666599999982,176.00308300000052,178.72408300000006],"margin":0.05}},"sides":{"change":{"p50Ms":133.09983300000022,"p95Ms":170.67112499999985,"peakBytes":43909120,"instructions":[2349822852,2356227325,2340516261,2341506523,2340796347,2341573372,2340242444,2341303411,2339672831,2340798889,2351884776,2350215140,2349253153,2345015326,2353130726,2357861736,2360650704,2358691031,2356259690,2350689759]},"base":{"p50Ms":137.62662499999988,"p95Ms":182.3740830000006,"peakBytes":43892736,"instructions":[2350194663,2343836254,2341439257,2343284587,2342024760,2343046962,2344698105,2340953691,2341532781,2340123988,2347629561,2354948614,2350076540,2355041086,2351470971,2357454179,2357582646,2359316415,2356402394,2349813232]}},"loads":[{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2},{"start":2,"end":2}],"ms":7372}],"commit":"1260bf917dd3d1436b35a25de21c8e1217389f62","base":"7bf8e02324510079dbf553651015e0240d4a6042","unmeasured":[],"notReached":[],"lowered":[],"noCeiling":{"count":0,"tasks":[]},"slack":[{"id":"fixture-bench","metric":"p50Ms","limit":60000,"reading":178.72408300000006}],"noWork":{"count":1,"tasks":["fixture-bench"]},"falls":[]}
+    {"lane":"trace","state":"PASS","tree":"d212af662825be3904849c4e826f3ece8eeafdcb","tests":[{"id":"<the fixture #9538 criterion ID>","state":"PASS"}]}
+    gh calls:
+    ["issue","view","9538","--json","state,body"]
+    ["issue","view","9539","--json","state,body"]
+    ["issue","edit","9539","--body","A fixture issue for the budget window.\n\n### What happens\nThe fixture changes nothing a person sees.\n\n### Acceptance criteria\n\n- [x] The fixture's other behaviour holds\n  - Proved by the trace lane's record `bdbd8e7a631bac0795b4235e895e39f5cc61bb3f-trace.json`\n- [ ] `fixture-bench` stays within its p50 budget on a reference Mac\n\n### Proof\n- [ ] A line under the next heading, which no task names and no trace proves\n"]
+    ["issue","close","9539","--comment","The budget window measured 985ee77bd531de9b69eab7e993d6f8e4599ce95a against its merge base 1260bf917dd3d1436b35a25de21c8e1217389f62: every budget passed, and a task names each criterion left open."]
+    throttle log:
+    {"at":"2026-12-11T20:54:03.023Z","event":"granted","class":"timed","grant":"top-level","id":"86580773efe972ab","pid":90797,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-PnxFM7/mac","waited":6605}
+    {"at":"2026-12-11T20:54:03.024Z","event":"window-open","id":"86580773efe972ab","pid":90797}
+    {"at":"2026-12-11T20:54:03.526Z","event":"window-close","id":"86580773efe972ab","pid":90797}
+    {"at":"2026-12-11T20:54:03.527Z","event":"released","class":"timed","id":"86580773efe972ab","pid":90797}
+    {"at":"2026-12-11T20:54:08.780Z","event":"granted","class":"timed","grant":"top-level","id":"22db85da5552a129","pid":91904,"index":1,"load":2,"cores":12,"wait":5,"checkout":"<tmp>/deep-1116-PnxFM7/mac","waited":5043}
+    {"at":"2026-12-11T20:54:08.781Z","event":"window-open","id":"22db85da5552a129","pid":91904}
+    {"at":"2026-12-11T20:54:23.626Z","event":"window-close","id":"22db85da5552a129","pid":91904}
+    {"at":"2026-12-11T20:54:23.641Z","event":"released","class":"timed","id":"22db85da5552a129","pid":91904}
+    samples: 96
+    exit 0
+    stdout:
+    NOTE budget-window: no task of 1260bf917dd3d1436b35a25de21c8e1217389f62 could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-PnxFM7/mac/scripts/affected.mjs
+    PASS budget-window: 1260bf917dd3d1436b35a25de21c8e1217389f62 against 7bf8e02324510079dbf553651015e0240d4a6042, 1 tasks run, 0 not reached
+    NOTE budget-window: no task of 985ee77bd531de9b69eab7e993d6f8e4599ce95a could be placed, so each runs: Cannot find package 'typescript' imported from <tmp>/deep-1116-PnxFM7/mac/scripts/affected.mjs
+    PASS budget-window: 985ee77bd531de9b69eab7e993d6f8e4599ce95a against 1260bf917dd3d1436b35a25de21c8e1217389f62, 1 tasks run, 0 not reached
+    PASS budget-window: 2 commits measured up to 985ee77bd531de9b69eab7e993d6f8e4599ce95a
+    
+    stderr:
+    
+    + actual - expected
+    
+      'A fixture issue for the budget window.\n' +
+        '\n' +
+        '## What happens\n' +
+        'The fixture changes nothing a person sees.\n' +
+        '\n' +
+        '## Acceptance criteria\n' +
+        '\n' +
+    +   "- [ ] The fixture's other behaviour holds\n" +
+    -   "- [x] The fixture's other behaviour holds\n" +
+    -   "  - Proved by the trace lane's record `d212af662825be3904849c4e826f3ece8eeafdcb-trace.json`\n" +
+        '- [ ] `fixture-bench` stays within its p50 budget on a reference Mac\n' +
+        '\n' +
+        '## Proof\n' +
+        '- [ ] A line under the next heading, which no task names and no trace proves\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    A fixture issue for the budget window.
+    
+    ## What happens
+    The fixture changes nothing a person sees.
+    
+    ## Acceptance criteria
+    
+    - [x] The fixture's other behaviour holds
+      - Proved by the trace lane's record `d212af662825be3904849c4e826f3ece8eeafdcb-trace.json`
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ## Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  actual: |-
+    A fixture issue for the budget window.
+    
+    ## What happens
+    The fixture changes nothing a person sees.
+    
+    ## Acceptance criteria
+    
+    - [ ] The fixture's other behaviour holds
+    - [ ] `fixture-bench` stays within its p50 budget on a reference Mac
+    
+    ## Proof
+    - [ ] A line under the next heading, which no task names and no trace proves
+    
+  operator: 'strictEqual'
+  stack: |-
+    settled (file://<checkout>/tests/acceptance/5384/window.test.mjs:59:10)
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5384/window.test.mjs:65:3)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: \#5384.85ede062 an issue headed `\#\#\# Acceptance criteria` reads as on main: the proved box ticked, the criteria read up to the next heading, the issue closed
+ok 2 - \#5384.85ede062 an issue headed `\#\#\# Acceptance criteria` reads as on main: the proved box ticked, the criteria read up to the next heading, the issue closed
+  ---
+  duration_ms: 1.891583
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 28230.671208
+exit 1

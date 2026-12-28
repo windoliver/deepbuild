@@ -1,0 +1,21 @@
+{
+  "packages/hub/src/forge.ts": [
+    {
+      "find": [
+        "      const end = bodyEnd(i + m[0].length - 1, m[3]!, m[1] === '-', m[2] !== '');"
+      ],
+      "wrong": [
+        "      const end = m[2] !== '' ? undefined : bodyEnd(i + m[0].length - 1, m[3]!, m[1] === '-', m[2] !== '');"
+      ]
+    },
+    {
+      "find": [
+        "      pending = { tag: m[3]!, dash: m[1] === '-', quoted: m[2] !== '' };"
+      ],
+      "wrong": [
+        "      if (m[2] !== '') return false;",
+        "      pending = { tag: m[3]!, dash: m[1] === '-', quoted: m[2] !== '' };"
+      ]
+    }
+  ]
+}

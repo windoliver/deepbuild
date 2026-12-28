@@ -1,0 +1,19 @@
+{
+  "packages/hub/src/plant.ts": [
+    {
+      "find": [
+        "export function plantOf(value: string | undefined): Plant | undefined {",
+        "  if (!value) return undefined;",
+        "  if (!PLANTS.includes(value)) throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);",
+        "  return value as Plant;",
+        "}"
+      ],
+      "wrong": [
+        "export function plantOf(_value: string | undefined): Plant | undefined {",
+        "  void PLANTS;",
+        "  return 'asks-every-registry-run';",
+        "}"
+      ]
+    }
+  ]
+}

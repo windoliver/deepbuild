@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/view.rs": [
+    {
+      "find": [
+        "        && graph.nodes.iter().any(|n| n.group.is_some());"
+      ],
+      "wrong": [
+        "        || graph.nodes.iter().any(|n| n.group.is_some());"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "hub-sandbox-idle",
+  "command": [
+    "node",
+    "benchmarks/hub.mjs",
+    "sandbox-idle"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "report.startsPerSecond": 10.5
+  },
+  "initialReason": "Issue #2676 first measurement (#2676.cde360b5): the merge base has no such task. hub.mjs sandbox-idle installs one sandboxed package that does nothing, starts the hub on a 30-day home under the process-start counter, and counts the processes the hub and its children start over 60 s after a 15 s settle. The issue drafts the limit at 10.5 a second, and the base read 19.39 a second at b4a2049e. First reading at load 41 to 48 on the reference Mac: 9.84 starts a second, all of them the sandbox helper, with the package still running at the end. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2676.cde360b5"
+  ]
+}

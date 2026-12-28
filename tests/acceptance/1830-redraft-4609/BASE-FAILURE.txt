@@ -1,0 +1,552 @@
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609
+
+ ❯ ac3-judge.test.ts (2 tests | 2 failed) 567ms
+   × AC3 #1830.7a035631 the redrafted judge suite, judging each run by its idle, passes on this machine, loaded or not, and on planted machines of 2 cores at load 300 and 256 cores at load 0.1 248ms
+   × AC3 #1830.7a035631 a copy of the redrafted judge suite passes beside the real judgeLimit and fails beside a planted judgeLimit that ignores idle and decides by the load 318ms
+ ❯ ac2-timing.test.ts (1 test | 1 failed) 3181ms
+   × AC2 #1830.c69ecf39 on a fit reference Mac, #311's redrafted AC12 reads PASS with runs inside its limit and FAIL with runs over it whatever the load, INCONCLUSIVE with half a core idle, naming the run and its idle, and the original reads INCONCLUSIVE, saying the cores weren't read 3180ms
+ ❯ ac1-lint.test.ts (5 tests | 1 failed) 8950ms
+   × AC1 #1830.c80971bc a planted judgeLimit call that gives loads and no idle is a FAIL line naming idle with its file and line, beside the calls that give no loads, each still named "judgeLimit gives no loads" 413ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-lint.test.ts > AC1 #1830.c80971bc a planted judgeLimit call that gives loads and no idle is a FAIL line naming idle with its file and line, beside the calls that give no loads, each still named "judgeLimit gives no loads"
+AssertionError: the lint names idle for exactly the planted calls that give loads and no idle:
+exit 1
+stdout:
+FAIL loads: tests/acceptance/9830/findings/by-name.test.ts:10: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/by-name.test.ts:15: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/lane.mts:8: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/lane.mts:9: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/through-module.mjs:9: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/through-module.mjs:13: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/through-variable.js:10: judgeLimit gives no loads
+FAIL loads: tests/acceptance/9830/findings/through-variable.js:11: judgeLimit gives no loads
+  Fix: its verdict reads INCONCLUSIVE on every machine. Read os.loadavg()[0] at each run's start and end and pass them as loads, one { start, end } per run; a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).
+
+stderr:
+: expected [] to deeply equal [ …(5) ]
+
+- Expected
++ Received
+
+- [
+-   "tests/acceptance/9830/idle/by-name.test.ts:12",
+-   "tests/acceptance/9830/idle/by-name.test.ts:13",
+-   "tests/acceptance/9830/idle/through-module.mjs:11",
+-   "tests/acceptance/9830/idle/through-module.mjs:8",
+-   "tests/acceptance/9830/idle/through-module.mjs:9",
+- ]
++ []
+
+ ❯ ac1-lint.test.ts:62:123
+     60|   expect(idle.noLoads).toEqual([]);
+     61|   const { result, fails, noIdle, passes, output } = lint(at);
+     62|   expect([...noIdle].sort(), `the lint names idle for exactly the plan…
+       |                                                                                                                           ^
+     63|   expect([...fails].sort(), `the calls that give no loads keep their o…
+     64|   expect(result.status, output).toBe(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac2-timing.test.ts > AC2 #1830.c69ecf39 on a fit reference Mac, #311's redrafted AC12 reads PASS with runs inside its limit and FAIL with runs over it whatever the load, INCONCLUSIVE with half a core idle, naming the run and its idle, and the original reads INCONCLUSIVE, saying the cores weren't read
+AssertionError: each call gives one idle reading per run, with half a core idle:
+exit 0
+stdout:
+JSON report written to <tmp>/deep-1830-4609-2by42J/report.json
+
+stderr:
+(node:47777) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:47837) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+judged:
+{"input":{"limit":20,"runs":[7.625,7.666,7.125,7.917,7.5],"fingerprint":{"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"nominal","macosBuild":"26B8119"},"loads":[{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5}]},"runs":[7.625,7.666,7.125,7.917,7.5],"result":{"status":"PASS","limit":20,"runs":[7.625,7.666,7.125,7.917,7.5],"margin":0.05}}
+{"input":{"limit":20,"runs":[7.625,7.666,7.125,7.917,7.5],"fingerprint":{"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"nominal","macosBuild":"26B8119"},"loads":[{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5},{"start":0.5,"end":0.5}]},"runs":[7.625,7.666,7.125,7.917,7.5],"result":{"status":"PASS","limit":20,"runs":[7.625,7.666,7.125,7.917,7.5],"margin":0.05}}: expected +0 to be 5 // Object.is equality
+
+- Expected
++ Received
+
+- 5
++ 0
+
+ ❯ givesIdle ac2-timing.test.ts:74:103
+
+ ❯ ac2-timing.test.ts:95:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac3-judge.test.ts > AC3 #1830.7a035631 the redrafted judge suite, judging each run by its idle, passes on this machine, loaded or not, and on planted machines of 2 cores at load 300 and 256 cores at load 0.1
+AssertionError: no test fails on this machine (18 cores, load 9.296875):
+exit 1
+stdout:
+TAP version 13
+# Subtest: on the reference Mac, five runs all within the limit pass
+ok 1 - on the reference Mac, five runs all within the limit pass
+  ---
+  duration_ms: 5.75025
+  type: 'test'
+  ...
+# Subtest: on the reference Mac, five runs all over the limit by more than the 5% floor fail
+ok 2 - on the reference Mac, five runs all over the limit by more than the 5% floor fail
+  ---
+  duration_ms: 0.156583
+  type: 'test'
+  ...
+# Subtest: on the reference Mac, five runs all over the limit by more than their spread fail
+ok 3 - on the reference Mac, five runs all over the limit by more than their spread fail
+  ---
+  duration_ms: 0.135417
+  type: 'test'
+  ...
+# Subtest: a mixed set is INCONCLUSIVE with all five runs attached
+ok 4 - a mixed set is INCONCLUSIVE with all five runs attached
+  ---
+  duration_ms: 0.220958
+  type: 'test'
+  ...
+# Subtest: the 5% floor decides: all five over the limit but within 5% is INCONCLUSIVE, not FAIL
+ok 5 - the 5% floor decides: all five over the limit but within 5% is INCONCLUSIVE, not FAIL
+  ---
+  duration_ms: 0.095209
+  type: 'test'
+  ...
+# Subtest: the spread decides: all five over the limit and over 5%, but not over the 13% spread, is INCONCLUSIVE, not FAIL
+ok 6 - the spread decides: all five over the limit and over 5%, but not over the 13% spread, is INCONCLUSIVE, not FAIL
+  ---
+  duration_ms: 0.058375
+  type: 'test'
+  ...
+# Subtest: a set where any one run alone would pass or fail is INCONCLUSIVE: the lane judges all five
+ok 7 - a set where any one run alone would pass or fail is INCONCLUSIVE: the lane judges all five
+  ---
+  duration_ms: 0.110833
+  type: 'test'
+  ...
+# Subtest: fewer than five runs never pass and never fail
+ok 8 - fewer than five runs never pass and never fail
+  ---
+  duration_ms: 0.082417
+  type: 'test'
+  ...
+# Subtest: a missing or broken reading among the five never passes
+ok 9 - a missing or broken reading among the five never passes
+  ---
+  duration_ms: 0.124542
+  type: 'test'
+  ...
+# Subtest: model alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 10 - model alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.269833
+  type: 'test'
+  ...
+# Subtest: chip alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 11 - chip alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.077208
+  type: 'test'
+  ...
+# Subtest: memory alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 12 - memory alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.133042
+  type: 'test'
+  ...
+# Subtest: battery power alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 13 - battery power alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.129959
+  type: 'test'
+  ...
+# Subtest: Low Power Mode on alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 14 - Low Power Mode on alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.073667
+  type: 'test'
+  ...
+# Subtest: thermal state fair alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 15 - thermal state fair alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.044625
+  type: 'test'
+  ...
+# Subtest: thermal state serious alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 16 - thermal state serious alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.066959
+  type: 'test'
+  ...
+# Subtest: thermal state critical alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 17 - thermal state critical alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.047417
+  type: 'test'
+  ...
+# Subtest: the recorded fingerprint of another Mac makes a budget INCONCLUSIVE, while the reference Mac's counts
+ok 18 - the recorded fingerprint of another Mac makes a budget INCONCLUSIVE, while the reference Mac's counts
+  ---
+  duration_ms: 0.065708
+  type: 'test'
+  ...
+# Subtest: a fingerprint missing any field, the macOS build included, never passes or fails
+ok 19 - a fingerprint missing any field, the macOS build included, never passes or fails
+  ---
+  duration_ms: 0.304833
+  type: 'test'
+  ...
+# Subtest: a memory budget counts only on the reference Mac, under the same five-run rule
+ok 20 - a memory budget counts only on the reference Mac, under the same five-run rule
+  ---
+  duration_ms: 0.27125
+  type: 'test'
+  ...
+# Subtest: property (seed 0x568): over 1000 integer five-run sets, the status and margin follow the rule in any order
+ok 21 - property (seed 0x568): over 1000 integer five-run sets, the status and margin follow the rule in any order
+  ---
+  duration_ms: 8.236041
+  type: 'test'
+  ...
+# Subtest: AC3 \#1830.7a035631 with two cores idle in each run, a passing set reads PASS and a failing set FAIL whatever load is given beside them
+not ok 22 - AC3 \#1830.7a035631 with two cores idle in each run, a passing set reads PASS and a failing set FAIL whatever load is given beside them
+  ---
+  duration_ms: 0.841458
+  type: 'test'
+  location: '~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:208:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    loads {"start":200,"end":200} in each run, idle 2000, runs 90,92,95,91,99: {"status":"INCONCLUSIVE","limit":100,"runs":[90,92,95,91,99],"margin":0.09,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 200 at a run's start or end is above the 18 cores"}
+    + actual - expected
+    
+    + 'INCONCLUSIVE'
+    - 'PASS'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'PASS'
+  actual: 'INCONCLUSIVE'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:213:12)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+# Subtest: AC3 \#1830.7a035631 a run with under one core idle makes a budget INCONCLUSIVE beside an idle load, naming the run and its idle: a passing set and a failing set are readings, with all five attached
+not ok 23 - AC3 \#1830.7a035631 a run with under one core idle makes a budget INCONCLUSIVE beside an idle load, naming the run and its idle: a passing set and a failing set are readings, with all five attached
+  ---
+  duration_ms: 0.235375
+  type: 'test'
+  location: '~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:219:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    run 1 left 800 thousandths of a core idle, runs 90,92,95,91,99: {"status":"PASS","limit":100,"runs":[90,92,95,91,99],"margin":0.09}
+    + actual - expected
+    
+    + 'PASS'
+    - 'INCONCLUSIVE'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'INCONCLUSIVE'
+  actual: 'PASS'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:227:14)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+# Subtest: AC3 \#1830.7a035631 a call with no idle, or idle that can't be read, makes a budget INCONCLUSIVE saying the cores weren't read: it never passes or fails
+not ok 24 - AC3 \#1830.7a035631 a call with no idle, or idle that can't be read, makes a budget INCONCLUSIVE saying the cores weren't read: it never passes or fails
+  ---
+  duration_ms: 0.271208
+  type: 'test'
+  location: '~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:237:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    idle null, runs 90,92,95,91,99: {"status":"PASS","limit":100,"runs":[90,92,95,91,99],"margin":0.09}
+    + actual - expected
+    
+    + 'PASS'
+    - 'INCONCLUSIVE'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'INCONCLUSIVE'
+  actual: 'PASS'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1830-4609/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:244:14)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 21
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.326458
+
+stderr:
+: expected 3 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 3
+
+ ❯ passes ac3-judge.test.ts:21:62
+     19|
+     20| function passes(run: ReturnType<typeof nodeTest>, where: string): void…
+     21|   expect(run.fail, `no test fails ${where}:\n${run.output}`).toBe(0);
+       |                                                              ^
+     22|   expect(run.cancelled, `no test is cancelled ${where}:\n${run.output}…
+     23|   expect(run.skipped + run.todo, `no test is skipped ${where}:\n${run.…
+ ❯ ac3-judge.test.ts:39:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac3-judge.test.ts > AC3 #1830.7a035631 a copy of the redrafted judge suite passes beside the real judgeLimit and fails beside a planted judgeLimit that ignores idle and decides by the load
+AssertionError: no test fails in a scratch checkout beside the real scripts/benchmark.mjs:
+exit 1
+stdout:
+TAP version 13
+# Subtest: on the reference Mac, five runs all within the limit pass
+ok 1 - on the reference Mac, five runs all within the limit pass
+  ---
+  duration_ms: 5.27825
+  type: 'test'
+  ...
+# Subtest: on the reference Mac, five runs all over the limit by more than the 5% floor fail
+ok 2 - on the reference Mac, five runs all over the limit by more than the 5% floor fail
+  ---
+  duration_ms: 0.189166
+  type: 'test'
+  ...
+# Subtest: on the reference Mac, five runs all over the limit by more than their spread fail
+ok 3 - on the reference Mac, five runs all over the limit by more than their spread fail
+  ---
+  duration_ms: 0.081541
+  type: 'test'
+  ...
+# Subtest: a mixed set is INCONCLUSIVE with all five runs attached
+ok 4 - a mixed set is INCONCLUSIVE with all five runs attached
+  ---
+  duration_ms: 0.179958
+  type: 'test'
+  ...
+# Subtest: the 5% floor decides: all five over the limit but within 5% is INCONCLUSIVE, not FAIL
+ok 5 - the 5% floor decides: all five over the limit but within 5% is INCONCLUSIVE, not FAIL
+  ---
+  duration_ms: 0.103
+  type: 'test'
+  ...
+# Subtest: the spread decides: all five over the limit and over 5%, but not over the 13% spread, is INCONCLUSIVE, not FAIL
+ok 6 - the spread decides: all five over the limit and over 5%, but not over the 13% spread, is INCONCLUSIVE, not FAIL
+  ---
+  duration_ms: 0.066917
+  type: 'test'
+  ...
+# Subtest: a set where any one run alone would pass or fail is INCONCLUSIVE: the lane judges all five
+ok 7 - a set where any one run alone would pass or fail is INCONCLUSIVE: the lane judges all five
+  ---
+  duration_ms: 0.179834
+  type: 'test'
+  ...
+# Subtest: fewer than five runs never pass and never fail
+ok 8 - fewer than five runs never pass and never fail
+  ---
+  duration_ms: 0.084583
+  type: 'test'
+  ...
+# Subtest: a missing or broken reading among the five never passes
+ok 9 - a missing or broken reading among the five never passes
+  ---
+  duration_ms: 0.087041
+  type: 'test'
+  ...
+# Subtest: model alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 10 - model alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.2245
+  type: 'test'
+  ...
+# Subtest: chip alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 11 - chip alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.118542
+  type: 'test'
+  ...
+# Subtest: memory alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 12 - memory alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.083167
+  type: 'test'
+  ...
+# Subtest: battery power alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 13 - battery power alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.086916
+  type: 'test'
+  ...
+# Subtest: Low Power Mode on alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 14 - Low Power Mode on alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.051625
+  type: 'test'
+  ...
+# Subtest: thermal state fair alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 15 - thermal state fair alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.0405
+  type: 'test'
+  ...
+# Subtest: thermal state serious alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 16 - thermal state serious alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.024625
+  type: 'test'
+  ...
+# Subtest: thermal state critical alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+ok 17 - thermal state critical alone makes a budget INCONCLUSIVE: a passing set and a failing set are readings, with all five attached and the reason named
+  ---
+  duration_ms: 0.029959
+  type: 'test'
+  ...
+# Subtest: the recorded fingerprint of another Mac makes a budget INCONCLUSIVE, while the reference Mac's counts
+ok 18 - the recorded fingerprint of another Mac makes a budget INCONCLUSIVE, while the reference Mac's counts
+  ---
+  duration_ms: 0.081084
+  type: 'test'
+  ...
+# Subtest: a fingerprint missing any field, the macOS build included, never passes or fails
+ok 19 - a fingerprint missing any field, the macOS build included, never passes or fails
+  ---
+  duration_ms: 0.137708
+  type: 'test'
+  ...
+# Subtest: a memory budget counts only on the reference Mac, under the same five-run rule
+ok 20 - a memory budget counts only on the reference Mac, under the same five-run rule
+  ---
+  duration_ms: 0.153
+  type: 'test'
+  ...
+# Subtest: property (seed 0x568): over 1000 integer five-run sets, the status and margin follow the rule in any order
+ok 21 - property (seed 0x568): over 1000 integer five-run sets, the status and margin follow the rule in any order
+  ---
+  duration_ms: 7.524084
+  type: 'test'
+  ...
+# Subtest: AC3 \#1830.7a035631 with two cores idle in each run, a passing set reads PASS and a failing set FAIL whatever load is given beside them
+not ok 22 - AC3 \#1830.7a035631 with two cores idle in each run, a passing set reads PASS and a failing set FAIL whatever load is given beside them
+  ---
+  duration_ms: 0.776083
+  type: 'test'
+  location: '<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:208:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    loads {"start":200,"end":200} in each run, idle 2000, runs 90,92,95,91,99: {"status":"INCONCLUSIVE","limit":100,"runs":[90,92,95,91,99],"margin":0.09,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 200 at a run's start or end is above the 18 cores"}
+    + actual - expected
+    
+    + 'INCONCLUSIVE'
+    - 'PASS'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'PASS'
+  actual: 'INCONCLUSIVE'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:213:12)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+# Subtest: AC3 \#1830.7a035631 a run with under one core idle makes a budget INCONCLUSIVE beside an idle load, naming the run and its idle: a passing set and a failing set are readings, with all five attached
+not ok 23 - AC3 \#1830.7a035631 a run with under one core idle makes a budget INCONCLUSIVE beside an idle load, naming the run and its idle: a passing set and a failing set are readings, with all five attached
+  ---
+  duration_ms: 0.135625
+  type: 'test'
+  location: '<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:219:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    run 1 left 800 thousandths of a core idle, runs 90,92,95,91,99: {"status":"PASS","limit":100,"runs":[90,92,95,91,99],"margin":0.09}
+    + actual - expected
+    
+    + 'PASS'
+    - 'INCONCLUSIVE'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'INCONCLUSIVE'
+  actual: 'PASS'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:227:14)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+# Subtest: AC3 \#1830.7a035631 a call with no idle, or idle that can't be read, makes a budget INCONCLUSIVE saying the cores weren't read: it never passes or fails
+not ok 24 - AC3 \#1830.7a035631 a call with no idle, or idle that can't be read, makes a budget INCONCLUSIVE saying the cores weren't read: it never passes or fails
+  ---
+  duration_ms: 0.102333
+  type: 'test'
+  location: '<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:237:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    idle null, runs 90,92,95,91,99: {"status":"PASS","limit":100,"runs":[90,92,95,91,99],"margin":0.09}
+    + actual - expected
+    
+    + 'PASS'
+    - 'INCONCLUSIVE'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'INCONCLUSIVE'
+  actual: 'PASS'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<tmp>/deep-1830-4609-zFbXDC/tests/acceptance/1830-redraft-4609/judge/judge-suite.mjs:244:14)
+    async Test.run (node:internal/test_runner/test:1454:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+  ...
+1..24
+# tests 24
+# suites 0
+# pass 21
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 127.2335
+
+stderr:
+: expected 3 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 3
+
+ ❯ passes ac3-judge.test.ts:21:62
+     19|
+     20| function passes(run: ReturnType<typeof nodeTest>, where: string): void…
+     21|   expect(run.fail, `no test fails ${where}:\n${run.output}`).toBe(0);
+       |                                                              ^
+     22|   expect(run.cancelled, `no test is cancelled ${where}:\n${run.output}…
+     23|   expect(run.skipped + run.todo, `no test is skipped ${where}:\n${run.…
+ ❯ ac3-judge.test.ts:48:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 22 passed (26)
+   Start at  19:35:13
+   Duration  13.91s (tests 100%)
+

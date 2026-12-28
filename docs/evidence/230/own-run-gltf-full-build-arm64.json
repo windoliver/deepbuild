@@ -1,0 +1,7 @@
+{
+  "code": "not_3d",
+  "why": "a glTF export writes a 3D scene, and this document has none",
+  "outcome": "refused",
+  "core": "core@0.0.0",
+  "set_digest": "a1bb93637e24b32a7328d9d81112d59a9a970807ebee74284405f6be0e0445c2"
+}

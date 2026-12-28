@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu with cargo into this checkout's target/ and draws on this Mac's GPU, and its last test runs tests/acceptance/458/views/rect/, which builds and draws the same way", "timed": [], "slow": ["unplaced.test.ts"] }

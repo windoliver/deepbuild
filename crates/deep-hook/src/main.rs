@@ -5,55 +5,67 @@
 //! acknowledge it in time, or doesn't reply by the hold it acknowledged, it denies a call a fail_closed
 //! entry matches, allows every other call, and spools the request byte for byte for the hub to replay.
 //! As `deep-hook statusline`, Claude Code's status line command, it sends the hub the plan windows the
-//! status line reads (#159), then runs your own status line command and prints what it prints.
+//! status line reads (#159), then runs your own status line command and prints what it prints. As
+//! `deep-hook <agent> waiter`, Claude Code's background Stop entry, it waits for an answer to its session and
+//! wakes the session with it (#25). As `deep-hook mcp [actions]`, it is the deep or deep-actions MCP server (actions.rs).
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-use std::os::unix::net::UnixStream;
+use std::borrow::Cow;
+use std::fs;
+use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, io};
 
-use deep_contracts::{parse, Value};
+use deep_contracts::generated::{HookAckV2, HookReplyV2};
+use deep_contracts::{parse, parse_lossy, Value};
 
-mod matcher;
-mod shell;
+use deep_hook::{matcher, reach};
+
+mod account;
+mod actions;
+mod cow;
+mod head;
+mod heavy;
+mod heavy_entry;
+mod holds;
+mod lines;
+mod local;
+mod matching;
+mod remote;
+mod request_line;
+mod rules_bin;
+mod session_start;
+mod spool_file;
+mod tables;
+mod tool_paths;
+mod waiter;
+
+use cow::clone;
+use heavy_entry::heavy_entry;
+use holds::{denials, late_denials};
+use lines::{read_line, Got};
+use local::{alive, home, user_home, Local};
+use matching::matching;
+use request_line::{around, mark_late, owned, pending, reads_as_an_object, with_f_test, F_TEST};
 
 /// How long the hub has to acknowledge a request, from the hook's start: the 20 ms the hub has to acknowledge
 /// once it reads it. The rest of the design's 50 ms is for the process to start, decide, spool and exit.
 const ACK_BUDGET: Duration = Duration::from_millis(20);
 
-/// The environment variables that make an agent bill an API account instead of your plan. SessionStart
-/// reports whether each is set, never its value.
-const BILLING_KEYS: &[&str] = &[
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-    "CLAUDE_CODE_USE_BEDROCK",
-    "CLAUDE_CODE_USE_VERTEX",
-    "OPENAI_API_KEY",
-];
+// A release build refuses the planted programs' feature (#1408).
+#[cfg(all(feature = "env-plants", not(debug_assertions)))]
+compile_error!("the env-plants feature is for test builds only, never a release build");
 
-/// Who is calling: Cursor's CLI and Grok run the hooks in Claude Code's settings file, so a hook installed for Claude
-/// Code may come from either. Each sets variables of its own in its hooks' environment, and Claude Code sets
-/// CLAUDECODE; a hook that has another tool's and not Claude Code's is sent under that tool's name.
-const CALLERS: &[(&str, &[&str])] = &[
-    ("grok", &["GROK_HOOK_EVENT", "GROK_SESSION_ID"]),
-    ("cursor", &["CURSOR_VERSION", "CURSOR_PROJECT_DIR"]),
-];
-
-/// The agent a hook comes from: the one its command names, unless another tool's variables say it runs it.
-fn caller(agent: &str) -> &str {
-    if agent != "claude-code" || env::var_os("CLAUDECODE").is_some() {
-        return agent;
-    }
-    CALLERS
-        .iter()
-        .find(|(_, vars)| vars.iter().any(|v| env::var_os(v).is_some()))
-        .map_or(agent, |(name, _)| name)
+/// The planted wrong program a test selects with `DEEP_HUB_PLANT`: read only in a build with the `env-plants` feature,
+/// so a shipped hook never bends on it (#1408).
+fn hub_plant() -> Option<String> {
+    #[cfg(feature = "env-plants")]
+    return env::var("DEEP_HUB_PLANT").ok();
+    #[cfg(not(feature = "env-plants"))]
+    None
 }
 
 /// The features this build supports; the request carries only those the hub lists too.
@@ -63,43 +75,92 @@ const FEATURES: &[&str] = if cfg!(feature = "plant-f-test") {
     &[]
 };
 
-fn home() -> PathBuf {
-    PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".deepbuild")
+/// The hub contract this deep-hook speaks, "major.minor": the hub's own is `CONTRACT` in packages/hub/src/wire.ts.
+const CONTRACT: &str = "1.0";
+
+/// Why a hub whose hello names a contract a major apart from this deep-hook's gets nothing (#1334); none when they agree.
+fn contract_mismatch(hub: Option<&Value>) -> Option<String> {
+    let Some(Value::String(theirs)) = hub else {
+        return None;
+    };
+    let major = |c: &str| c.split('.').next().unwrap_or_default().to_string();
+    (major(theirs) != major(CONTRACT)).then(|| {
+        format!(
+            "deep-hook: the hub speaks contract {theirs} and this deep-hook speaks contract {CONTRACT}, a major apart, so nothing was sent to it and its fail_closed guard entries apply. Promote a build whose deep-hook matches the hub's contract (deep hub promote), then start the session again."
+        )
+    })
+}
+
+/// ~/.deepbuild/config.json, when it is there and reads as JSON.
+fn config() -> Option<Value> {
+    parse(&fs::read_to_string(home().join("config.json")).ok()?).ok()
 }
 
 /// The setting `section.key` in ~/.deepbuild/config.json.
 fn setting(section: &str, key: &str) -> Option<Value> {
-    let config = parse(&fs::read_to_string(home().join("config.json")).ok()?).ok()?;
-    member(member(&config, section)?, key).cloned()
+    member(member(&config()?, section)?, key).cloned()
 }
 
 /// The hook's working folder, once its payload is read: a worktree `deep hub use --root` sent to a dev hub.
-static CWD: OnceLock<PathBuf> = OnceLock::new();
+static CWD: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn set_cwd(path: PathBuf) {
+    *CWD.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+}
+
+fn current_cwd() -> Option<PathBuf> {
+    CWD.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 /// The one address setting: `hub.address` in ~/.deepbuild/config.json, `unix:<path>`; absent, ~/.deepbuild/hub.sock.
 /// A worktree named in `hub.use`, `{<worktree>: "unix:<path>"}`, which `deep hub use --root` writes once the OS
 /// confirms you, sends its sessions to that dev hub instead; the longest worktree that holds the folder wins.
 fn address() -> PathBuf {
-    if let (Some(cwd), Some(Value::Object(uses))) = (CWD.get(), setting("hub", "use")) {
-        let real = fs::canonicalize(cwd).unwrap_or_else(|_| cwd.clone());
-        let chosen = uses
-            .iter()
-            .filter_map(|(worktree, value)| match value {
-                Value::String(a) if a.starts_with("unix:") => Some((Path::new(worktree), &a[5..])),
-                _ => None,
-            })
-            .filter(|(worktree, _)| real.starts_with(worktree) || cwd.starts_with(worktree))
-            .max_by_key(|(worktree, _)| worktree.as_os_str().len());
-        if let Some((_, path)) = chosen {
-            return PathBuf::from(path);
-        }
+    let config = config();
+    let hub = |key: &str| member(member(config.as_ref()?, "hub")?, key);
+    remote::note_forwarded(hub("forwarded"));
+    if let Some(path) = worktree_hub(hub("use")) {
+        return path;
     }
-    match setting("hub", "address") {
+    match hub("address") {
         Some(Value::String(address)) if address.starts_with("unix:") => {
             PathBuf::from(&address[5..])
         }
         _ => home().join("hub.sock"),
     }
+}
+
+/// The address one forwarded hook reads, once its payload's folder is known: config.json is read for it at most once
+/// (#2651). Unset in the modes that outlive one hook, which read the setting again at each use.
+static HOOK_ADDRESS: OnceLock<PathBuf> = OnceLock::new();
+
+/// Whether this process forwards one hook, its folder read: its address is then read once and kept.
+static ONE_HOOK: AtomicBool = AtomicBool::new(false);
+
+/// The hub's address for this process: one forwarded hook's kept one, or the setting as it reads now.
+fn hub_address() -> PathBuf {
+    if ONE_HOOK.load(Ordering::SeqCst) {
+        HOOK_ADDRESS.get_or_init(address).clone()
+    } else {
+        address()
+    }
+}
+
+/// The dev hub `deep hub use --root` sent this worktree to in `uses`, the `hub.use` setting, the longest such
+/// worktree winning.
+fn worktree_hub(uses: Option<&Value>) -> Option<PathBuf> {
+    let (Some(cwd), Some(Value::Object(uses))) = (current_cwd(), uses) else {
+        return None;
+    };
+    let real = fs::canonicalize(&cwd).unwrap_or_else(|_| cwd.clone());
+    uses.iter()
+        .filter_map(|(worktree, value)| match value {
+            Value::String(a) if a.starts_with("unix:") => Some((Path::new(worktree), &a[5..])),
+            _ => None,
+        })
+        .filter(|(worktree, _)| real.starts_with(worktree) || cwd.starts_with(worktree))
+        .max_by_key(|(worktree, _)| worktree.as_os_str().len())
+        .map(|(_, path)| PathBuf::from(path))
 }
 
 fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
@@ -155,20 +216,29 @@ struct Guard {
     name: String,
     pattern: String,
     fail_closed: bool,
+    blocks: bool,
     reason: String,
     next_step: String,
+    /// Set when this deep-hook can't read the entry whole (#2219), saying it is older than it: it meets every call.
+    unread: Option<String>,
 }
 
-/// What deep-hook reads of rules.json: its entries, and what each tool the hub counted counts as.
+/// What deep-hook reads of rules.json: its entries, what each tool the hub counted counts as, and the cloud owners
+/// (such as `aws:<account>`) your standing rules let create a resource with the hub down.
 #[derive(Default)]
 struct Rules {
     guards: Vec<Guard>,
     classes: Vec<(String, String)>,
+    standing: Vec<String>,
+    tables: tables::Tables,
 }
 
-/// ~/.deepbuild/rules.json, `{"v": 1, "entries": {<name>: guard@1}, "classes": {<tool>: <class>}}`; nothing when it
-/// is missing, and why not when it can't be read or isn't that shape. Other members, such as each entry's planted
-/// call and twin, are the hub's.
+/// Why rules.json can't be read when it is missing though setup finished (#1856): setup wrote it, so it was removed.
+const REMOVED: &str = "was removed after setup (`deep setup` writes it again)";
+
+/// ~/.deepbuild/rules.json, `{"v": 1, "entries": {<name>: guard@1}, "classes": {<tool>: <class>}}`, taken from rules.bin
+/// while that holds its digest (#4395); nothing when it is missing before setup has finished, and why not when it was
+/// removed since, can't be read or isn't that shape. Other members are the hub's, proofs.json's too in an older one (#2695).
 fn rules() -> Result<Rules, String> {
     // The planted wrong program for #304's AC1 reads no entry: its one rule is compiled in.
     if cfg!(feature = "plant-compiled-rule") {
@@ -176,10 +246,15 @@ fn rules() -> Result<Rules, String> {
     }
     let text = match fs::read_to_string(home().join("rules.json")) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Rules::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return match home().join("setup-finished.json").exists() {
+                true => Err(REMOVED.to_string()),
+                false => Ok(Rules::default()),
+            };
+        }
         Err(error) => return Err(format!("can't be read: {error}")),
     };
-    let rules = parse(&text).map_err(|_| "isn't JSON".to_string())?;
+    let rules = rules_bin::read(&home(), &text)?;
     let Some(Value::Object(entries)) = member(&rules, "entries") else {
         return Err("has no entries object".to_string());
     };
@@ -193,7 +268,37 @@ fn rules() -> Result<Rules, String> {
     Ok(Rules {
         guards,
         classes: classes(member(&rules, "classes"))?,
+        standing: standing(member(&rules, "standing")),
+        tables: tables::Tables::read(&rules)?,
     })
+}
+
+/// A `standing` member the hub copies your standing rules into (#23), `[{"effect": "cloud-resource", "owner": ...}]`:
+/// the owners they cover. One it can't read covers nothing, so the floor stays.
+fn standing(value: Option<&Value>) -> Vec<String> {
+    let Some(Value::Array(rules)) = value else {
+        return Vec::new();
+    };
+    rules
+        .iter()
+        .filter(|r| matches!(member(r, "effect"), Some(Value::String(e)) if e == "cloud-resource"))
+        .filter_map(|r| match member(r, "owner") {
+            Some(Value::String(owner)) if !owner.is_empty() => Some(owner.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The cloud owner an AWS profile creates its resource under, as the hub names it: the profile's `sso_account_id` in
+/// ~/.aws/config (`aws:<account>`), else the profile (`aws-profile:<name>`).
+fn cloud_owner(profile: &str) -> String {
+    let aws = user_home().join(".aws");
+    let config = fs::read_to_string(aws.join("config")).unwrap_or_default();
+    let credentials = fs::read_to_string(aws.join("credentials")).unwrap_or_default();
+    match matcher::aws_account(&config, &credentials, profile) {
+        Some(account) => format!("aws:{account}"),
+        None => format!("aws-profile:{profile}"),
+    }
 }
 
 /// A `classes` member, `{<tool>: read | change | send | destructive}`; none when it is absent.
@@ -217,7 +322,8 @@ fn classes(value: Option<&Value>) -> Result<Vec<(String, String)>, String> {
         .collect()
 }
 
-/// One entry as guard@1 has it: every field there and of its type, and no other; None when it isn't one.
+/// One entry as guard@1 has it; None when it isn't an object or its `mode` or `fail_closed` can't be read. One with a
+/// field this deep-hook doesn't know or can't read, its `match` included, is unread (#2219).
 fn guard(name: &str, entry: &Value) -> Option<Guard> {
     let Value::Object(fields) = entry else {
         return None;
@@ -230,12 +336,6 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
         "next_step",
         "fail_closed",
     ];
-    if fields
-        .iter()
-        .any(|(key, _)| !FIELDS.contains(&key.as_str()))
-    {
-        return None;
-    }
     let text = |key: &str| match member(entry, key) {
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
         _ => None,
@@ -243,18 +343,35 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
     let Some(Value::Bool(fail_closed)) = member(entry, "fail_closed") else {
         return None;
     };
-    text("scope")?;
     if !["watch", "warn", "block"].contains(&text("mode")?.as_str()) {
         return None;
     }
-    let pattern = text("match").filter(|m| matcher::known(m))?;
+    let pattern = text("match").filter(|m| matcher::known(m));
+    let whole = pattern.is_some()
+        && ["scope", "reason", "next_step"]
+            .iter()
+            .all(|key| text(key).is_some())
+        && fields.iter().all(|(key, _)| FIELDS.contains(&key.as_str()));
     Some(Guard {
         name: name.to_string(),
-        pattern,
+        pattern: pattern.unwrap_or_default(),
         fail_closed: *fail_closed,
-        reason: text("reason")?,
-        next_step: text("next_step")?,
+        blocks: text("mode").as_deref() == Some("block"),
+        reason: text("reason").unwrap_or_default(),
+        next_step: text("next_step").unwrap_or_default(),
+        unread: (!whole).then(|| format!("This deep-hook is older than the entry {name} in ~/.deepbuild/rules.json and can't read it whole, so it counts every call as one the entry may hold.")),
     })
+}
+
+/// The entries a call meets: those whose `match` reads it, and each one this deep-hook can't read whole (#2219).
+fn met<'a>(guards: &'a [Guard], called: Option<&matcher::Call>) -> Vec<(&'a Guard, matcher::Hit)> {
+    guards
+        .iter()
+        .filter_map(|g| match g.unread.clone() {
+            Some(why) => Some((g, matcher::Hit { detail: Some(why) })),
+            None => called?.matches(&g.pattern).map(|hit| (g, hit)),
+        })
+        .collect()
 }
 
 /// The tools whose calls deep-hook reads itself; the planted wrong program for #304's AC5 counts only these.
@@ -269,47 +386,27 @@ const READ_TOOLS: &[&str] = &[
     "Grep",
 ];
 
-/// The call a tool hook makes, as guards read it: a shell command (Bash's `tool_input.command`), a file tool's
-/// path (Edit, MultiEdit, Write, NotebookEdit; Read and Grep read theirs) or a patch's (Codex's apply_patch), and
-/// for every tool, what it counts as: the class `classes` gives it, else change, and destructive for a tool whose
-/// name starts with `delete_`, whatever it is given. None for a payload that names no tool.
-fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> {
+/// The call a tool hook makes, as guards read it: a shell command, a file tool's path or a patch's, each where the
+/// tools table (rules.json's, else the compiled one, #1893) says the tool carries it, or an MCP call's path arguments
+/// (#1848), and for every tool, what it counts as: the class `classes` gives it, else change, and destructive for a
+/// tool whose name starts with `delete_`, whatever it is given. None for a payload that names no tool.
+fn call(
+    payload: &Value,
+    classes: &[(String, String)],
+    tables: &tables::Tables,
+) -> Option<matcher::Call> {
     let Some(Value::String(tool)) = member(payload, "tool_name") else {
         return None;
     };
     let input = member(payload, "tool_input");
-    let field = |key: &str| match input.and_then(|i| member(i, key)) {
-        Some(Value::String(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    let (command, paths, read) = match tool.as_str() {
-        "Bash" => (Some(field("command")?), Vec::new(), false),
-        "Edit" | "MultiEdit" | "Write" => (None, vec![field("file_path")?.to_string()], false),
-        "NotebookEdit" => (None, vec![field("notebook_path")?.to_string()], false),
-        "apply_patch" => (None, matcher::patched(field("command")?), false),
-        "Read" => (None, vec![field("file_path")?.to_string()], true),
-        "Grep" => (
-            None,
-            field("path").map(str::to_string).into_iter().collect(),
-            true,
-        ),
-        _ => (None, Vec::new(), false),
-    };
+    let (command, paths, read) = tables.reads(tool, payload);
     let cwd = match member(payload, "cwd") {
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
         _ => None,
     };
-    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
-    let mut call = matcher::Call::new(
-        tool,
-        command,
-        (&paths, read),
-        cwd.as_deref(),
-        &home,
-        &address(),
-    );
+    let home = user_home();
     let named = tool.rsplit("__").next().unwrap_or(tool);
-    call.counts =
+    let counts =
         if cfg!(feature = "plant-listed-kinds-only") && !READ_TOOLS.contains(&tool.as_str()) {
             None
         } else if named.starts_with("delete_") {
@@ -323,7 +420,69 @@ fn call(payload: &Value, classes: &[(String, String)]) -> Option<matcher::Call> 
                     .to_string(),
             )
         };
+    // An MCP call reads the paths its arguments name, and writes them too unless its tool counts as read.
+    use matcher::Names::{Both, Reads, Writes};
+    let (args, paths, names) = match tool_paths::mcp(tool, input, cwd.as_deref(), &home) {
+        Some(mcp) => {
+            let (args, paths) = mcp.into_iter().unzip();
+            (
+                args,
+                paths,
+                if counts.as_deref() == Some("read") {
+                    Reads
+                } else {
+                    Both
+                },
+            )
+        }
+        None => (Vec::new(), paths, if read { Reads } else { Writes }),
+    };
+    let mut call = matcher::Call::new(
+        command.as_deref(),
+        (&paths, &args, names),
+        cwd.as_deref(),
+        &home,
+        &hub_address(),
+    );
+    (call.counts, (call.content, call.edit)) = (counts, tool_paths::content(tool, input));
     Some(call)
+}
+
+/// The heavy.command@1 entry a shell call's command matches (#1015), read from the payload as the agent sent it.
+fn heavy_call(
+    payload: &Value,
+    tables: &tables::Tables,
+    called: Option<&matcher::Call>,
+    plant: Option<&str>,
+) -> Option<(heavy::Hit, String)> {
+    let Some(Value::String(tool)) = member(payload, "tool_name") else {
+        return None;
+    };
+    let command = tables.command(tool, payload)?;
+    let cwd = match member(payload, "cwd") {
+        Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
+        _ => None,
+    };
+    // The call the rules were matched on read this same line, in this folder and home: its runs serve.
+    let hit = match called.filter(|call| call.command.as_deref() == Some(command)) {
+        Some(call) => heavy::matched_in(&call.runs, command, cwd.as_deref(), plant),
+        None => {
+            let home = user_home();
+            heavy::matched(command, cwd.as_deref(), &home, plant)
+        }
+    };
+    hit.map(|hit| (hit, command.to_string()))
+}
+
+/// `deep-hook peer`: the PID of the process at the other end of the Unix socket on stdin, by the OS's peer
+/// credentials, or `null` where the OS reports none. The hub hands it a deep mcp's connection to learn who opened
+/// it (#2070); stdin is never read.
+fn peer() -> ExitCode {
+    match deep_hook::matcher::peer_of(0) {
+        Some(pid) => println!("{pid}"),
+        None => println!("null"),
+    }
+    ExitCode::SUCCESS
 }
 
 /// `deep-hook check`: whether a guard@1 entry matches a call, read on stdin as `{"entry": guard@1, "call":
@@ -340,14 +499,16 @@ fn check() -> ExitCode {
     let Ok(value) = parse(&input) else {
         return refuse("stdin isn't JSON");
     };
-    let Some(entry) = member(&value, "entry").and_then(|e| guard("entry", e)) else {
+    let entry = member(&value, "entry").and_then(|e| guard("entry", e));
+    let Some(entry) = entry.filter(|g| g.unread.is_none()) else {
         return refuse("entry isn't a guard@1 entry whose match deep-hook reads");
     };
     let classes = match classes(member(&value, "classes")) {
         Ok(classes) => classes,
         Err(why) => return refuse(&format!("the input {why}")),
     };
-    let Some(called) = member(&value, "call").and_then(|c| call(c, &classes)) else {
+    let tables = rules().map(|r| r.tables).unwrap_or_default();
+    let Some(called) = member(&value, "call").and_then(|c| call(c, &classes, &tables)) else {
         return refuse("call names no tool_name");
     };
     println!(
@@ -355,6 +516,55 @@ fn check() -> ExitCode {
         called.matches(&entry.pattern).is_some()
     );
     ExitCode::SUCCESS
+}
+
+/// Whether a standing rule the hub copied covers the cloud resource this call creates (#23): the owner is read from
+/// the one run that creates it, when the reader can know its profile; a call with more than one such run is covered by
+/// none (#2134).
+fn covered(called: Option<&matcher::Call>, rules: &Rules) -> bool {
+    called
+        .and_then(matcher::Call::aws_profile)
+        .is_some_and(|profile| rules.standing.contains(&cloud_owner(&profile)))
+}
+
+/// The request's fields for what the matcher read of a call: `,"notes":{...}` for an entry's words, so the hub's
+/// denial says them too, and `,"stage":{...}` for what the hub stages before the call runs: the folders a delete whose
+/// reach can't be worked out names (#347), the paths a delete past its worktree reaches (#1507), the paths a discard of tracked edits reaches and the stash a drop names (#1294).
+fn read_fields(called: Option<&matcher::Call>, matched: &[(&Guard, matcher::Hit)]) -> String {
+    let field = |name: &str, entries: Vec<String>| match entries.is_empty() {
+        true => String::new(),
+        false => format!(",\"{name}\":{{{}}}", entries.join(",")),
+    };
+    let notes = matched
+        .iter()
+        .filter_map(|(g, hit)| {
+            hit.detail
+                .as_ref()
+                .map(|d| format!("{}:{}", quoted(&g.name), quoted(d)))
+        })
+        .collect();
+    // None when one can't be named, or written exactly.
+    let reach = |pattern: &str| {
+        let called = called?;
+        let paths = match pattern {
+            "effect:unknown-reach-delete" => called.stage(),
+            "effect:unrestorable-delete" => called.past(),
+            "effect:discard-edits" => called.edits(),
+            "effect:drop-stash" => called.stash(),
+            _ => None,
+        }?;
+        paths
+            .iter()
+            .map(|p| p.to_str().map(quoted))
+            .collect::<Option<Vec<_>>>()
+    };
+    let stage = matched
+        .iter()
+        .filter_map(|(g, _)| {
+            reach(&g.pattern).map(|f| format!("{}:[{}]", quoted(&g.name), f.join(",")))
+        })
+        .collect();
+    field("notes", notes) + &field("stage", stage)
 }
 
 // ---- The exchange with the hub.
@@ -369,40 +579,9 @@ enum Outcome {
     /// The hub isn't there, refused the request or sent what doesn't parse; `late` when it was there but
     /// didn't acknowledge in time or didn't reply by its hold.
     Down { late: bool },
-}
-
-enum Got {
-    Line(String),
-    Timeout,
-    Closed,
-}
-
-/// Reads one line by `deadline`, or with no deadline at all.
-fn read_line(reader: &mut BufReader<UnixStream>, deadline: Option<Instant>) -> Got {
-    // A line already read off the socket is in time, whatever the clock says now.
-    if reader.buffer().contains(&b'\n') {
-        let mut text = String::new();
-        return match reader.read_line(&mut text) {
-            Ok(_) => Got::Line(text),
-            Err(_) => Got::Closed,
-        };
-    }
-    let left = match deadline {
-        Some(deadline) => match deadline.checked_duration_since(Instant::now()) {
-            Some(left) if !left.is_zero() => Some(left),
-            _ => return Got::Timeout,
-        },
-        None => None,
-    };
-    if reader.get_ref().set_read_timeout(left).is_err() {
-        return Got::Closed;
-    }
-    let mut line = String::new();
-    match reader.read_line(&mut line) {
-        Ok(n) if n > 0 && line.ends_with('\n') => Got::Line(line),
-        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => Got::Timeout,
-        _ => Got::Closed,
-    }
+    /// A hub below the writer generation this machine has seen of it (#1338), or a contract major apart from this
+    /// deep-hook's (#1334): nothing was sent, and nothing spooled.
+    Stale(String),
 }
 
 fn integer(value: Option<&Value>) -> Option<f64> {
@@ -412,28 +591,47 @@ fn integer(value: Option<&Value>) -> Option<f64> {
     }
 }
 
-/// Whether a socket line is an object of exactly `fields`, its `v` 1: a hook line's contract, before its values.
-fn shaped(value: &Value, fields: &[&str]) -> bool {
-    matches!(value, Value::Object(members)
-        if members.len() == fields.len() && members.iter().all(|(key, _)| fields.contains(&key.as_str())))
-        && integer(member(value, "v")) == Some(1.0)
+/// How long a hub has to put a removed rules.json back and say hello (#1856): it writes the file synced first.
+const PUT_BACK: Duration = Duration::from_millis(250);
+
+/// Whether the hub on this machine says hello by `deadline`; nothing is sent to it.
+fn hub_said_hello(deadline: Instant) -> bool {
+    let Ok(stream) = Local::connect(address()) else {
+        return false;
+    };
+    let mut reader = BufReader::new(remote::Stream::Local(stream));
+    matches!(read_line(&mut reader, Some(deadline)), Got::Line(_))
 }
 
 /// One exchange with the hub: its hello, the request `id`, its acknowledgement and its reply. Returns the line
 /// sent, the outcome, and the last line the hub wrote (only a planted build prints it).
-fn exchange(
+fn exchange<'a>(
     start: Instant,
     id: &str,
-    line: impl Fn(&[&str]) -> String,
-) -> (Option<String>, Outcome, String) {
-    let ack_due = start + ACK_BUDGET;
+    line: impl Fn(&[&str]) -> Cow<'a, str>,
+) -> (Option<Cow<'a, str>>, Outcome, String) {
+    // A joined project's hub (#1338), or one behind a forwarded socket (#999), has the network route's time to acknowledge.
+    let joined = REMOTE.get().and_then(Option::as_ref);
+    let network = joined.is_some() || remote::forwarded(&hub_address());
+    let ack_due = start + remote::ack_budget(network).unwrap_or(ACK_BUDGET);
     // Only the planted connect-timeout-only build reads with no deadline.
     let ack_deadline = (!cfg!(feature = "plant-connect-timeout-only")).then_some(ack_due);
     let late = Outcome::Down { late: true };
     let down = Outcome::Down { late: false };
-    let stream = match UnixStream::connect(address()) {
-        Ok(stream) => stream,
-        Err(_) => return (None, down, String::new()),
+    // A joined project's route that doesn't connect is late, as a hub reached here that doesn't acknowledge is.
+    REACHED.store(joined.is_some(), Ordering::SeqCst);
+    let stream = match joined {
+        Some(joined) => match remote::connect(&home(), joined, ack_due) {
+            Some(stream) => stream,
+            None => return (None, late, String::new()),
+        },
+        None => match Local::connect(hub_address()) {
+            Ok(stream) => {
+                REACHED.store(true, Ordering::SeqCst);
+                remote::Stream::Local(stream)
+            }
+            Err(_) => return (None, down, String::new()),
+        },
     };
     let mut reader = BufReader::new(stream);
     let hello = match read_line(&mut reader, ack_deadline) {
@@ -444,6 +642,21 @@ fn exchange(
     let Ok(hello_value) = parse(hello.trim_end()) else {
         return (None, down, hello);
     };
+    // A hub older than one this machine has seen of it is a copy left behind: nothing goes to it (#1338).
+    let hub = match member(&hello_value, "hub") {
+        Some(Value::String(id)) => id.clone(),
+        _ => format!("unix:{}", hub_address().display()),
+    };
+    if let Some(why) =
+        remote::refused_generation(&home(), &hub, integer(member(&hello_value, "generation")))
+    {
+        return (None, Outcome::Stale(why), hello);
+    }
+    // A hub a contract major apart fails closed with its reason, as a stale one does: nothing is sent or spooled, so
+    // nothing of the session is judged by a hub whose contract it doesn't speak (#1334).
+    if let Some(why) = contract_mismatch(member(&hello_value, "contract")) {
+        return (None, Outcome::Stale(why), hello);
+    }
     let listed = match member(&hello_value, "features") {
         Some(Value::Array(items)) => items.as_slice(),
         _ => &[],
@@ -469,7 +682,16 @@ fn exchange(
     let _ = reader
         .get_ref()
         .set_write_timeout(ack_deadline.map(|_| left.max(Duration::from_millis(1))));
-    if let Err(error) = reader.get_mut().write_all(request.as_bytes()) {
+    // The request goes as it is, lent; only a joined hub's hello makes a second text.
+    let with_hello;
+    let sent: &str = match joined {
+        Some(joined) => {
+            with_hello = remote::hello(joined) + request.as_ref();
+            &with_hello
+        }
+        None => &request,
+    };
+    if let Err(error) = reader.get_mut().write_all(sent.as_bytes()) {
         let late = matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
         return (Some(request), Outcome::Down { late }, hello);
     }
@@ -479,28 +701,22 @@ fn exchange(
         Got::Timeout => return (Some(request), late, hello),
         Got::Closed => return (Some(request), down, hello),
     };
-    // Only a hook.ack@2 of this request: one of another, or out of shape, is the hub away.
-    let ack = match parse(ack_text.trim_end()) {
-        Ok(ack)
-            if shaped(&ack, &["v", "ack", "hold_until_ms"])
-                && matches!(member(&ack, "ack"), Some(Value::String(acked)) if acked == id)
-                && (matches!(member(&ack, "hold_until_ms"), Some(Value::Null))
-                    || integer(member(&ack, "hold_until_ms"))
-                        .is_some_and(|ms| (0.0..=9_007_199_254_740_991.0).contains(&ms))) =>
-        {
-            ack
-        }
+    // Only a hook.ack@2 of this request: one of another, or one the contract's type doesn't decode, is the hub away.
+    let ack = match deep_contracts::decode::<HookAckV2>(ack_text.trim_end()) {
+        Ok(ack) if ack.ack == id => ack,
         _ => return (Some(request), down, ack_text),
     };
     // A reply is due by the hold the hub acknowledged, however far ahead; with no hold, by the same deadline. A hold
     // past what this machine's clock can hold is the hub away.
-    let due = match integer(member(&ack, "hold_until_ms")) {
+    let due = match ack.hold_until_ms {
         Some(ms) if !cfg!(feature = "plant-fixed-deadline") => {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_millis() as f64;
-            match Instant::now().checked_add(Duration::from_millis((ms - now).max(0.0) as u64)) {
+            match Instant::now()
+                .checked_add(Duration::from_millis((ms as f64 - now).max(0.0) as u64))
+            {
                 Some(due) => Some(due),
                 None => return (Some(request), down, ack_text),
             }
@@ -512,27 +728,17 @@ fn exchange(
     let reply_text = match read_line(&mut reader, due) {
         Got::Line(text) => text,
         Got::Timeout => return (Some(request), late, ack_text),
-        Got::Closed => return (Some(request), down, ack_text),
+        Got::Closed => return (Some(request), late, ack_text),
     };
-    // Only a reply that holds to hook.reply@2 is printed; never bytes deep-hook couldn't parse.
-    let Ok(reply) = parse(reply_text.trim_end()) else {
-        return (Some(request), down, reply_text);
-    };
-    if !shaped(&reply, &["v", "exit", "stdout", "stderr"]) {
-        return (Some(request), down, reply_text);
-    }
-    match (
-        integer(member(&reply, "exit")),
-        member(&reply, "stdout"),
-        member(&reply, "stderr"),
-    ) {
-        (Some(exit), Some(Value::String(stdout)), Some(Value::String(stderr)))
-            if (0.0..=255.0).contains(&exit) =>
-        {
+    // Only a reply the contract's type decodes is printed; never bytes deep-hook couldn't parse. An exit the schema
+    // allows and a process can't return is the hub away too.
+    let reply = deep_contracts::decode::<HookReplyV2>(reply_text.trim_end());
+    match reply.map(|reply| (u8::try_from(reply.exit), reply)) {
+        Ok((Ok(exit), reply)) => {
             let outcome = Outcome::Reply {
-                exit: exit as u8,
-                stdout: stdout.clone(),
-                stderr: stderr.clone(),
+                exit,
+                stdout: reply.stdout,
+                stderr: reply.stderr,
             };
             (Some(request), outcome, reply_text)
         }
@@ -552,8 +758,12 @@ fn exchange(
 /// exiting while one of its threads is in one, so a sync run here would hold the hook past its 50 ms even once
 /// spool_by stops waiting for it.
 fn spool(request: &str, written: &mut dyn FnMut()) -> io::Result<()> {
-    let folder = home().join("spool");
-    let upto = append(&folder, request, &mut || {})?;
+    // A joined project's hub has a spool folder of its own (#1338), which this machine's own hub never replays.
+    let folder = match REMOTE.get().and_then(Option::as_ref) {
+        Some(joined) => remote::spool_folder(&home(), &joined.hub),
+        None => home().join("spool"),
+    };
+    let upto = spool_file::append(&folder, request, &mut || {})?;
     written();
     let synced = Command::new(env::current_exe()?)
         .arg("spool-sync")
@@ -571,155 +781,9 @@ fn spool(request: &str, written: &mut dyn FnMut()) -> io::Result<()> {
     Ok(())
 }
 
-/// `deep-hook spool-sync <folder> <file|folder|parent>`: syncs the spool file and, as far up as `upto` says, the
-/// folder that names it and the folder's parent. One runs at a time for a spool, holding a lock on its folder, so
-/// hooks on a stalled disk leave at most one sync behind. One that finds the lock held leaves its line to the
-/// holder, which syncs the file again until it stops changing, and looks once more after letting go: a line
-/// written as it let go is synced by it or by the next holder. The write that made the file or the folder waits
-/// for the lock instead, since a holder syncs only the file; that's one write per spool file, not one per hook.
-fn sync(folder: &Path, upto: &str) -> io::Result<()> {
-    let path = folder.join("spool.jsonl");
-    let state = || fs::symlink_metadata(&path).ok().map(|m| (m.ino(), m.len()));
-    let mut names = upto != "file";
-    loop {
-        let lock = File::open(folder)?;
-        if names {
-            lock.lock()?;
-        } else {
-            match lock.try_lock() {
-                Ok(()) => {}
-                Err(fs::TryLockError::WouldBlock) => return Ok(()),
-                Err(fs::TryLockError::Error(error)) => return Err(error),
-            }
-        }
-        let mut seen;
-        loop {
-            seen = state();
-            if seen.is_some() {
-                OpenOptions::new()
-                    .read(true)
-                    .custom_flags(NOFOLLOW)
-                    .open(&path)?
-                    .sync_data()?;
-            }
-            if names {
-                lock.sync_all()?;
-                if upto == "parent" {
-                    if let Some(parent) = folder.parent() {
-                        File::open(parent)?.sync_all()?;
-                    }
-                }
-                names = false;
-            }
-            if state() == seen {
-                break;
-            }
-        }
-        drop(lock);
-        if state() == seen {
-            return Ok(());
-        }
-    }
-}
-
-/// The spool's one append, with `opened` run between opening the file and writing to it (a test moves it there).
-/// Returns how far up the line's sync must reach: the folder too when the file was made, and the folder's parent
-/// when the folder was.
-fn append(folder: &Path, request: &str, opened: &mut dyn FnMut()) -> io::Result<&'static str> {
-    let path = folder.join("spool.jsonl");
-    for _ in 0..3 {
-        // Made by this write, exactly: only one write makes the folder, and only one makes each spool file.
-        let made = match DirBuilder::new().mode(0o700).create(folder) {
-            Ok(()) => true,
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => false,
-            Err(_) => {
-                DirBuilder::new()
-                    .recursive(true)
-                    .mode(0o700)
-                    .create(folder)?;
-                true
-            }
-        };
-        // The spool is a folder of its own and one file in it, never a link to somewhere else: deep-hook only appends.
-        let dir = fs::symlink_metadata(folder)?;
-        if !dir.is_dir() || dir.mode() & 0o022 != 0 {
-            return Err(io::Error::other(
-                "the spool folder is a link, or others can write it",
-            ));
-        }
-        let (mut file, fresh) = match OpenOptions::new()
-            .create_new(true)
-            .append(true)
-            .mode(0o600)
-            .custom_flags(NOFOLLOW)
-            .open(&path)
-        {
-            Ok(file) => (file, true),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                match OpenOptions::new()
-                    .append(true)
-                    .custom_flags(NOFOLLOW)
-                    .open(&path)
-                {
-                    Ok(file) => (file, false),
-                    // The hub moved it aside since: make the next one.
-                    Err(error) if error.kind() == ErrorKind::NotFound => continue,
-                    Err(error) => return Err(error),
-                }
-            }
-            Err(error) => return Err(error),
-        };
-        let made_file = file.metadata()?;
-        if !made_file.is_file() || made_file.nlink() != 1 {
-            return Err(io::Error::other("the spool file is a link to another file"));
-        }
-        opened();
-        #[cfg(debug_assertions)]
-        if let Some(n) = stall() {
-            file.write_all(&request.as_bytes()[..n.min(request.len())])?;
-            loop {
-                std::thread::sleep(Duration::from_secs(3600));
-            }
-        }
-        // One write call, never write_all's retries: a second call could land after another hook's line. A short
-        // write leaves a cut line, which the hub skips, and the next try writes the whole line again.
-        if file.write(request.as_bytes())? < request.len() {
-            continue;
-        }
-        let written = file.metadata()?;
-        match fs::symlink_metadata(&path) {
-            Ok(now) if now.dev() == written.dev() && now.ino() == written.ino() => {}
-            _ => continue,
-        }
-        return Ok(if made {
-            "parent"
-        } else if fresh {
-            "folder"
-        } else {
-            "file"
-        });
-    }
-    Err(io::Error::other(
-        "the spool line was cut or moved in each of three tries",
-    ))
-}
-
-/// O_NOFOLLOW, which std doesn't name: opening a symlink fails rather than following it.
-#[cfg(target_os = "macos")]
-const NOFOLLOW: i32 = 0x0100;
-#[cfg(target_os = "linux")]
-const NOFOLLOW: i32 = 0o400000;
-
-/// DEEP_HOOK_TEST_SPOOL_STALL in a debug build: spool only this many bytes of the line, then wait to be killed.
-#[cfg(debug_assertions)]
-fn stall() -> Option<usize> {
-    env::var("DEEP_HOOK_TEST_SPOOL_STALL")
-        .ok()
-        .and_then(|text| text.parse::<usize>().ok())
-}
-
-/// How long after the hook's start deep-hook stops waiting for its spool write and exits with its decision: a
-/// filesystem that stalls loses the spooled copy, never the 50 ms.
+/// How long after its spool thread starts deep-hook stops waiting for the write and exits with its decision: a
+/// filesystem that stalls the write loses the spooled copy. It isn't counted from the hook's start: a hook the machine
+/// gave no time would lose its line on a disk that was fine.
 const SPOOL_DEADLINE: Duration = Duration::from_millis(45);
 
 /// How long after the hook's start deep-hook waits for a written line's sync. The line is in the spool already, and
@@ -727,18 +791,20 @@ const SPOOL_DEADLINE: Duration = Duration::from_millis(45);
 /// machine no time to exit within the 50 ms.
 const SYNC_DEADLINE: Duration = Duration::from_millis(25);
 
-/// How a spool on its own thread is going: its line written, then its sync done or failed.
+/// How a spool on its own thread is going: the thread running, its line written, then its sync done or failed.
 enum Spooling {
+    Begun,
     Written,
     Done(io::Result<()>),
 }
 
-/// Spools on a thread of its own and waits for its write only until SPOOL_DEADLINE after `start`, and for the
-/// sync of a written line only until SYNC_DEADLINE, in steps (see sleep_until). Says whether a write that ran out
-/// of time had its line in the spool, so it will be replayed.
+/// Spools on a thread of its own and waits for its write only until SPOOL_DEADLINE after the thread is seen running,
+/// and for the sync of a written line only until SYNC_DEADLINE after `start`, in steps (see sleep_until). Says
+/// whether a write that ran out of time had its line in the spool, so it will be replayed.
 fn spool_by(request: String, id: &str, start: Instant) {
     let (tell, told) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
+        let _ = tell.send(Spooling::Begun);
         let written = tell.clone();
         let result = spool(&request, &mut || {
             let _ = written.send(Spooling::Written);
@@ -746,23 +812,25 @@ fn spool_by(request: String, id: &str, start: Instant) {
         let _ = tell.send(Spooling::Done(result));
     });
     #[cfg(debug_assertions)]
-    let forever = stall().is_some();
+    let forever = spool_file::stall().is_some();
     #[cfg(not(debug_assertions))]
     let forever = false;
+    // A thread the machine hasn't run yet holds no write up: its deadline starts once it runs.
+    let mut begun: Option<Instant> = None;
     let mut written = false;
     let result = loop {
-        let due = if written {
-            SYNC_DEADLINE
-        } else {
-            SPOOL_DEADLINE
+        let left = match (written, begun) {
+            (true, _) => SYNC_DEADLINE.saturating_sub(start.elapsed()),
+            (false, Some(begun)) => SPOOL_DEADLINE.saturating_sub(begun.elapsed()),
+            (false, None) => STEP,
         };
-        let left = due.saturating_sub(start.elapsed());
         let step = if forever {
             Duration::MAX
         } else {
             left.min(STEP)
         };
         match told.recv_timeout(step) {
+            Ok(Spooling::Begun) => begun = Some(Instant::now()),
             Ok(Spooling::Written) => written = true,
             Ok(Spooling::Done(result)) => break Some(result),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) if forever || !left.is_zero() => {}
@@ -794,24 +862,106 @@ fn sleep_until(start: Instant, after: Duration) {
     }
 }
 
+/// Why a call whose lone halves deep-hook read as U+FFFD can't be matched as read, or None when it can. An MCP
+/// server is sent the escapes as they came, and its reader may make other text of them than U+FFFD (Python's
+/// surrogateescape turns them back into the bytes of any path), so such a call is one deep-hook can't read. The
+/// agent's own tools run in Node, which writes each lone half as U+FFFD, as deep-hook reads it.
+fn foreign_halves(halves: bool, read: &Result<Value, String>) -> Option<String> {
+    let tool = read.as_ref().ok().and_then(|p| member(p, "tool_name"));
+    (halves && matches!(tool, Some(Value::String(name)) if name.starts_with("mcp__")))
+        .then(|| "holds a lone surrogate escape in an MCP tool's call, which its server may read as other text".to_string())
+}
+
+/// What a payload that ends before its JSON is whole is, in its denial.
+const CUT: &str = "is cut short: it ends before its JSON is whole";
+
+/// Why a hook payload deep-hook can't read can't be read, in its denial's words (#2042), or None for one it can:
+/// `utf8` is Ok when its bytes were UTF-8, else whether they stop inside a character; `text` is what they read as, and `read` is the reader's verdict on it.
+fn unreadable(utf8: Result<(), bool>, text: &str, read: &Result<Value, String>) -> Option<String> {
+    match utf8 {
+        Err(true) => return Some(CUT.to_string()),
+        Err(false) => return Some("isn't UTF-8 text".to_string()),
+        Ok(()) => {}
+    }
+    let error = match read {
+        Ok(Value::Object(_)) => return None,
+        Ok(_) => return Some("is JSON but not an object".to_string()),
+        Err(error) => error,
+    };
+    if text.trim().is_empty() {
+        return Some("is empty".to_string());
+    }
+    if error.contains("nesting too deep") {
+        return Some("is nested past the 256 arrays or objects deep-hook reads".to_string());
+    }
+    if error.contains("no finite double") {
+        return Some("holds a number with no value (past what a double holds)".to_string());
+    }
+    // Cut short: the reader stopped where the text ends, or in a word, an escape's hex or a number the end cut.
+    let at = error
+        .rsplit_once("at byte ")
+        .and_then(|(_, at)| at.parse::<usize>().ok())
+        .unwrap_or(0);
+    let rest = text.get(at..).unwrap_or_default().trim_end();
+    let cut = rest.is_empty()
+        || ["true", "false", "null"]
+            .iter()
+            .any(|word| rest.len() < word.len() && word.starts_with(rest))
+        || (rest.len() < 4
+            && text.get(..at).is_some_and(|before| before.ends_with("\\u"))
+            && rest.bytes().all(|b| b.is_ascii_hexdigit()));
+    if cut {
+        return Some(CUT.to_string());
+    }
+    Some(format!("is {error}"))
+}
+
 fn forward(agent: &str, event: &str) -> ExitCode {
     let start = Instant::now();
-    let agent = caller(agent);
     // Guards hold a tool's call before it runs, so only a PreToolUse reads rules.json: no other hook waits on it.
     // It is marked before the watchdog starts and before rules.json is read, then the call: until the call is read
     // and matched, the watchdog doesn't let it through while a fail_closed entry is installed.
     let ruling = event == "PreToolUse";
     RULING.store(ruling, Ordering::SeqCst);
+    // A panic before the hook decides is decided as the watchdog decides (#1407): Rust's exit 101 blocks nothing.
+    std::panic::set_hook(Box::new(|_| {
+        if !DECIDED.swap(true, Ordering::SeqCst) {
+            unanswered()
+        }
+        loop {
+            std::thread::park();
+        }
+    }));
     watchdog(start);
     let now = wall_clock_ns();
     let seq = now.min(i64::MAX as u128).to_string();
     let id = ulid(now / 1_000_000);
-    let rules = if ruling {
+    let mut rules = if ruling {
         rules()
     } else {
         Ok(Rules::default())
     };
-    // Guards that can't be read may hold a call: with the hub away it is denied, never let through unguarded.
+    let agent = &rules.as_ref().map_or_else(
+        |_| tables::Tables::default().caller(agent),
+        |r| r.tables.caller(agent),
+    );
+    // A running hub puts a removed rules.json back before it says hello (#1856): the call is matched against that
+    // one, and the hub's time to acknowledge it runs from then, the watchdog's with it. No hub there costs no wait.
+    let mut asked = start;
+    if rules.as_ref().is_err_and(|why| why == REMOVED) {
+        WATCH_MS.store((PUT_BACK + WATCHDOG).as_millis() as u64, Ordering::SeqCst);
+        if hub_said_hello(start + PUT_BACK) {
+            rules = self::rules();
+        }
+        asked = Instant::now();
+        WATCH_MS.store(
+            (start.elapsed() + WATCHDOG).as_millis() as u64,
+            Ordering::SeqCst,
+        );
+    }
+    // Guards that can't be read may hold a call: it is denied, never let through unguarded. The hub decides only from
+    // the entries deep-hook matched, so the denial is deep-hook's own, with the hub away and with it answering (#2204).
+    let unread = rules.as_ref().err().cloned();
     match &rules {
         Err(why) => {
             let _ = DENIAL.set(format!(
@@ -827,15 +977,85 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         Ok(_) => {}
     }
     READ_RULES.store(true, Ordering::SeqCst);
-    let mut input = String::new();
-    let _ = io::stdin().read_to_string(&mut input);
-    let parsed = parse(&input).ok();
+    // The call is one JSON object: read up to its end, or stdin's. An agent the machine gives no time may close stdin
+    // well after it wrote the call. Not UTF-8, it reads as nothing, as read_to_string leaves it. A lone surrogate
+    // escape reads as U+FFFD (#2042): a JavaScript JSON writer emits one for a string that holds half a pair.
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match io::stdin().read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                bytes.extend_from_slice(&chunk[..n]);
+                let whole = bytes.trim_ascii_end().ends_with(b"}")
+                    && std::str::from_utf8(&bytes)
+                        .is_ok_and(|text| reads_as_an_object(text.trim()));
+                if whole {
+                    break;
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8(bytes);
+    // Bytes that stop inside a character are cut short, not some other text.
+    let utf8 = match &text {
+        Ok(_) => Ok(()),
+        Err(error) => Err(error.utf8_error().error_len().is_none()),
+    };
+    let mut input = text.unwrap_or_default();
+    // Strictly first: the hub reads only JSON both languages read alike, which a lone surrogate isn't (#2042).
+    let strict = parse(&input);
+    let halves = strict.is_err();
+    let read = strict.or_else(|_| parse_lossy(&input));
+    // A payload deep-hook can't read holds no call it can match, so with a fail_closed entry installed it is denied
+    // (#2042): the denial is deep-hook's own, with the hub away and with it answering. It still goes on as it came.
+    let held = rules
+        .as_ref()
+        .is_ok_and(|r| r.guards.iter().any(|g| g.fail_closed))
+        .then(|| unreadable(utf8, &input, &read).or_else(|| foreign_halves(halves, &read)))
+        .flatten()
+        .map(|why| format!("DeepBuild blocked this: the {event} payload deep-hook was given {why}, so it can't read the call and check it against the guards that hold it. Retry it; if this comes again, the agent wrote a call deep-hook can't read."));
+    if let Some(held) = &held {
+        let _ = DENIAL.set(held.clone());
+    }
+    let parsed = read.ok();
+    // Read with its lone halves as U+FFFD, the call goes on as deep-hook read it, so the hub matches the same call.
+    let relaid = parsed.as_ref().filter(|_| halves).map(deep_contracts::jcs);
     if let Some(Value::String(cwd)) = parsed.as_ref().and_then(|p| member(p, "cwd")) {
-        let _ = CWD.set(PathBuf::from(cwd));
+        set_cwd(PathBuf::from(cwd));
+    }
+    ONE_HOOK.store(true, Ordering::SeqCst);
+    // A clone of a project this machine joined reaches that project's hub, and the watchdog waits the route's time.
+    let joined = REMOTE.get_or_init(|| {
+        current_cwd()
+            .as_deref()
+            .and_then(|cwd| remote::joined(&home(), cwd))
+    });
+    if joined.is_some() || remote::forwarded(&hub_address()) {
+        WATCH_MS.store(
+            (remote::FAIL_OPEN - Duration::from_millis(2)).as_millis() as u64,
+            Ordering::SeqCst,
+        );
     }
     // The agent's hook JSON goes as it came: a raw newline in valid JSON is only whitespace, so it becomes a space.
-    let payload = if parsed.is_some() {
-        input.trim().replace(['\n', '\r'], " ")
+    let payload = if let Some(relaid) = relaid {
+        relaid
+    } else if parsed.is_some() {
+        // In the text's own buffer, which nothing reads again: a tool's output can pass 1 MiB, and a
+        // second copy of it counts against the hook's memory. A space for a newline keeps it UTF-8.
+        let mut bytes = std::mem::take(&mut input).into_bytes();
+        for b in &mut bytes {
+            if matches!(*b, b'\n' | b'\r') {
+                *b = b' ';
+            }
+        }
+        let mut text = String::from_utf8(bytes).unwrap_or_default();
+        text.truncate(text.trim_end().len());
+        let lead = text.len() - text.trim_start().len();
+        text.drain(..lead);
+        text
     } else {
         quoted(&input)
     };
@@ -843,33 +1063,17 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     let called = parsed
         .as_ref()
         .filter(|_| ruling)
-        .and_then(|p| call(p, &rules.classes));
-    let matched: Vec<(&Guard, matcher::Hit)> = match &called {
-        Some(call) => rules
-            .guards
-            .iter()
-            .filter_map(|g| call.matches(&g.pattern).map(|hit| (g, hit)))
-            .collect(),
-        None => Vec::new(),
-    };
+        .and_then(|p| call(p, &rules.classes, &rules.tables));
+    let matched = met(&rules.guards, called.as_ref());
+    // A cloud resource a standing rule the hub copied covers is let through, and spooled like any call (#23).
     // With the hub away, each fail_closed entry the call matched still denies it, each in its own words.
-    let denials: Vec<String> = matched
-        .iter()
-        .filter(|(g, _)| g.fail_closed)
-        .map(|(guard, hit)| {
-            let detail = hit
-                .detail
-                .as_deref()
-                .map(|d| format!(" {d}"))
-                .unwrap_or_default();
-            format!(
-                "DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer)",
-                guard.reason, guard.next_step, guard.name
-            )
-        })
-        .collect();
-    if !denials.is_empty() {
-        let _ = DENIAL.set(denials.join("\n"));
+    let denied = denials(&matched, covered(called.as_ref(), &rules));
+    if !denied.is_empty() {
+        let _ = DENIAL.set(denied.join("\n"));
+    }
+    let held_late = late_denials(&matched);
+    if !held_late.is_empty() {
+        let _ = LATE_DENIAL.set(held_late.join("\n"));
     }
     // The planted wrong program for #304's AC1: a rule compiled in, with words of its own.
     if cfg!(feature = "plant-compiled-rule")
@@ -888,94 +1092,170 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         .map(|(g, _)| quoted(&g.name))
         .collect::<Vec<_>>()
         .join(",");
-    // What the matcher read of the call for an entry, so the hub's denial says it too.
-    let notes = matched
-        .iter()
-        .filter_map(|(g, hit)| {
-            hit.detail
-                .as_ref()
-                .map(|d| format!("{}:{}", quoted(&g.name), quoted(d)))
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    let notes = if notes.is_empty() {
-        notes
-    } else {
-        format!(",\"notes\":{{{notes}}}")
-    };
-    // At SessionStart, whether each billing key is set in the environment the agent gave this process.
-    let billing = if event == "SessionStart" {
-        let keys = BILLING_KEYS
-            .iter()
-            .map(|key| {
-                // A key counts when set; a CLAUDE_CODE_USE_ switch only when on, as Claude Code reads it.
-                let value = env::var(key).unwrap_or_default().to_ascii_lowercase();
-                let set = if key.starts_with("CLAUDE_CODE_USE_") {
-                    matches!(value.as_str(), "1" | "true" | "yes" | "on")
-                } else {
-                    !value.is_empty()
-                };
-                format!("\"{key}\":{set}")
-            })
-            .collect::<Vec<_>>()
-            .join(",");
-        format!(",\"billing\":{{{keys}}}")
-    } else {
-        String::new()
-    };
+    let read = read_fields(called.as_ref(), &matched) + &reach::field(event, called.as_ref());
+    // A shell call that runs a heavy command (#1015), for the hub to run under `deep lease`; spooled with it, so a
+    // hub that was away reads that it ran unleased.
+    let plant = hub_plant();
+    let heavy = parsed
+        .as_ref()
+        .filter(|_| event == "PreToolUse")
+        .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), plant.as_deref()));
+    let heavy_field = heavy::field(heavy.as_ref());
+    let billing = session_start::session_start_fields(event);
+    let head = head::head_field(event, current_cwd().as_deref());
     let force =
         cfg!(feature = "plant-f-test") && env::var("DEEP_HOOK_FORCE_F_TEST").as_deref() == Ok("1");
+    let fields = format!(
+        "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{read}{heavy_field},\"payload\":",
+        quoted(agent),
+        quoted(event),
+        std::process::id(),
+        agent_pid(),
+    );
+    let end = format!("{billing}{head}{}}}\n", if force { F_TEST } else { "" });
+    let request_line = around(payload, &fields, &end);
+    *pending() = Some((request_line.clone(), id.clone()));
     let line = |on: &[&str]| {
-        let f_test = if on.contains(&"f_test") || force {
-            ",\"f_test\":true"
+        if on.contains(&"f_test") && !force {
+            Cow::Owned(with_f_test(&request_line))
         } else {
-            ""
-        };
-        format!(
-            "{{\"v\":1,\"agent\":{},\"event\":{},\"seq\":\"{seq}\",\"id\":\"{id}\",\"pid\":{},\"ppid\":{},\"matched\":[{names}]{notes},\"payload\":{payload}{billing}{f_test}}}\n",
-            quoted(agent),
-            quoted(event),
-            std::process::id(),
-            std::os::unix::process::parent_id(),
-        )
+            Cow::Borrowed(request_line.as_str())
+        }
     };
-    let (sent, outcome, last) = exchange(start, &id, line);
+    let (sent, outcome, last) = exchange(asked, &id, line);
+    // From here the hub's answer says whether the call is late, should the watchdog decide it first.
+    REACHED.store(
+        matches!(outcome, Outcome::Down { late: true }),
+        Ordering::SeqCst,
+    );
     let late = match outcome {
         Outcome::Reply {
             exit,
             stdout,
             stderr,
         } => {
+            // The link answers again: what was spooled for a joined project's hub goes to it now, apart from this hook.
+            if let Some(joined) = REMOTE.get().and_then(Option::as_ref) {
+                remote::send_later(&home(), &joined.hub);
+            }
             decide();
+            if let Some(why) = unread {
+                eprintln!("DeepBuild blocked this: ~/.deepbuild/rules.json {why}, so deep-hook matched this call against no guard. Retry it; if this comes again, fix that file.");
+                return ExitCode::from(2);
+            }
+            if let Some(held) = held {
+                eprintln!("{held}");
+                return ExitCode::from(2);
+            }
             print!("{stdout}");
             eprint!("{stderr}");
             return ExitCode::from(exit);
         }
         Outcome::Down { late } => late,
+        Outcome::Stale(why) => {
+            decide();
+            eprintln!("{why}");
+            return match DENIAL.get() {
+                Some(denial) => {
+                    eprintln!("{denial}");
+                    ExitCode::from(2)
+                }
+                None => ExitCode::SUCCESS,
+            };
+        }
     };
     if cfg!(feature = "plant-print-reply") {
         print!("{last}");
     }
-    let mut request = sent.unwrap_or_else(|| line(&[]));
-    if late {
-        // A call let through because the hub was late is spooled marked late.
-        request.truncate(request.len() - 2);
-        request.push_str(",\"late\":true}\n");
-    }
+    let sent = owned(sent);
     decide();
+    request_line::release_pending();
+    let mut request = sent.unwrap_or_else(|| Arc::unwrap_or_clone(request_line));
+    if late {
+        mark_late(&mut request);
+    }
     // Before an acknowledgement the 50 ms run from the hook's start; after a hold the hub acknowledged ran out or
     // broke, or past the watchdog's 50 ms while it waited for a fail_closed match, the spool's time runs from now,
     // since the hook was already allowed to wait.
-    let from = if ACKED.load(Ordering::SeqCst) || start.elapsed() >= WATCHDOG {
+    let from = if ACKED.load(Ordering::SeqCst)
+        || start.elapsed() >= Duration::from_millis(WATCH_MS.load(Ordering::SeqCst))
+    {
         Instant::now()
     } else {
         start
     };
     spool_by(request, &id, from);
-    match DENIAL.get() {
+    match DENIAL.get().or(LATE_DENIAL.get().filter(|_| late)) {
         Some(denial) => {
             eprintln!("{denial}");
             ExitCode::from(2)
+        }
+        // A heavy command with the hub up but late is leased all the same (#1015): matching never waits on the hub.
+        None if late => leased_alone(
+            rules.tables.late(agent),
+            parsed.as_ref(),
+            heavy.as_ref(),
+            plant.as_deref(),
+        ),
+        None => ExitCode::SUCCESS,
+    }
+}
+
+/// A heavy call's decision with the hub up but late, as the agents table marks the agent (#1893): rewritten into its
+/// `deep lease` form (Claude Code's calls can be), denied once with that form (Codex's can't); an unmarked one runs as
+/// written. A call already in its leased form is let through, unless the planted wrong program for AC2 denies it again.
+fn leased_alone(
+    late: Option<tables::Late>,
+    payload: Option<&Value>,
+    heavy: Option<&(heavy::Hit, String)>,
+    plant: Option<&str>,
+) -> ExitCode {
+    let command = payload
+        .and_then(|p| member(p, "tool_input"))
+        .and_then(|i| member(i, "command"))
+        .and_then(|c| match c {
+            Value::String(s) => Some(s.as_str()),
+            _ => None,
+        });
+    if late == Some(tables::Late::Deny)
+        && plant == Some("denies-every-retry")
+        && command.is_some_and(|c| c.trim_start().starts_with("deep lease"))
+    {
+        let c = command.unwrap_or_default();
+        eprintln!("{}", heavy::denial(c, c, "deep lease"));
+        return ExitCode::from(2);
+    }
+    let Some((hit, command)) = heavy else {
+        return ExitCode::SUCCESS;
+    };
+    if plant == Some("runs-matched-as-written") {
+        return ExitCode::SUCCESS;
+    }
+    let form = heavy::form(command, &hit.kinds);
+    match late {
+        Some(tables::Late::Deny) => {
+            eprintln!("{}", heavy::denial(command, &form, &hit.name));
+            ExitCode::from(2)
+        }
+        Some(tables::Late::Rewrite) => {
+            let mut input = match payload.and_then(|p| member(p, "tool_input")) {
+                Some(Value::Object(members)) => members.clone(),
+                _ => Vec::new(),
+            };
+            input.retain(|(k, _)| k != "command");
+            input.push(("command".to_string(), Value::String(form)));
+            let out = Value::Object(vec![(
+                "hookSpecificOutput".to_string(),
+                Value::Object(vec![
+                    (
+                        "hookEventName".to_string(),
+                        Value::String("PreToolUse".to_string()),
+                    ),
+                    ("updatedInput".to_string(), Value::Object(input)),
+                ]),
+            )]);
+            println!("{}", deep_contracts::jcs(&out));
+            ExitCode::SUCCESS
         }
         None => ExitCode::SUCCESS,
     }
@@ -987,13 +1267,20 @@ static ACKED: AtomicBool = AtomicBool::new(false);
 static DECIDED: AtomicBool = AtomicBool::new(false);
 /// What a matched fail_closed entry prints when it denies the call with the hub away.
 static DENIAL: OnceLock<String> = OnceLock::new();
+static LATE_DENIAL: OnceLock<String> = OnceLock::new();
 /// Set at a PreToolUse until its call is read and matched (RULED), unless rules.json holds no fail_closed entry.
 static RULING: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
 /// Set once rules.json is read, before the call is.
 static READ_RULES: AtomicBool = AtomicBool::new(false);
+/// Set once a hub was reached, or a joined project's route tried: a call the watchdog decides from then is late.
+static REACHED: AtomicBool = AtomicBool::new(false);
 /// When, after the hook's start, the watchdog decides for a hook the hub hasn't acknowledged.
 const WATCHDOG: Duration = Duration::from_millis(48);
+/// The watchdog's time on this hook's route, in ms: WATCHDOG, or the network route's (#1338).
+static WATCH_MS: AtomicU64 = AtomicU64::new(48);
+/// The joined project's hub this hook's folder reaches, once its payload is read (#1338).
+static REMOTE: OnceLock<Option<remote::Remote>> = OnceLock::new();
 /// How long, after the hook's start, the watchdog waits for a call a fail_closed entry may hold to be matched.
 const RULING_LIMIT: Duration = Duration::from_millis(500);
 
@@ -1004,60 +1291,82 @@ fn decide() {
             std::thread::park();
         }
     }
+    // Once decided, a panic is Rust's again: the decision is printing, and parking would hang the hook.
+    let _ = std::panic::take_hook();
 }
 
-/// Keeps the 50 ms whatever holds the hook up before the hub acknowledges it (a stdin that never ends, a slow
-/// disk under rules.json): at WATCHDOG it exits with the decision for the hub away, deny when a fail_closed entry
-/// has matched and allow otherwise; while rules.json or, with a fail_closed entry installed, the call is still being
-/// read or matched, it waits for that until RULING_LIMIT and then denies. That call isn't spooled; a turn of its tool calls then reads as not reaching the hub. The builds that must hang for a test (a connect timeout only, a stalled spool write) run without it.
+/// Keeps the 50 ms whatever holds the hook up before the hub acknowledges it, once the hook has made its request: at
+/// WATCHDOG it spools that request, as with the hub away, and exits with the decision for the hub away, deny when a
+/// fail_closed entry has matched and allow otherwise. Until the request is made it waits for it, until RULING_LIMIT: a
+/// hook or agent the machine gave no time is slow, not held up, and its call is spooled, never let through unrecorded.
+/// Past that, a call still unread or unmatched while a fail_closed entry is installed, or while rules.json is still
+/// being read, is denied, and any other is allowed; neither is spooled, and a turn of its tool calls then reads as not
+/// reaching the hub. The builds that must hang for a test (a connect timeout only, a stalled spool write) run without it.
 fn watchdog(start: Instant) {
     if cfg!(feature = "plant-connect-timeout-only") {
         return;
     }
     #[cfg(debug_assertions)]
-    if stall().is_some() {
+    if spool_file::stall().is_some() {
         return;
     }
     std::thread::spawn(move || {
         sleep_until(start, WATCHDOG);
+        // The route may lengthen the watchdog's time once the payload is read: it waits whatever the route says by then.
         // A call a fail_closed entry may hold is decided by its match, not the clock: the watchdog gives the hook
-        // until RULING_LIMIT to read the call and match it, and only past that denies it unchecked.
-        while RULING.load(Ordering::SeqCst)
-            && !RULED.load(Ordering::SeqCst)
-            && !ACKED.load(Ordering::SeqCst)
-            && start.elapsed() < RULING_LIMIT
-        {
-            std::thread::sleep(STEP);
+        // until RULING_LIMIT to read the call and match it, and only past that denies it unchecked. Any hook gets
+        // until then to make its request, so a call that came is spooled, not lost.
+        loop {
+            let ruling = start.elapsed() < RULING_LIMIT
+                && (RULING.load(Ordering::SeqCst) && !RULED.load(Ordering::SeqCst)
+                    || pending().is_none());
+            let due = Duration::from_millis(WATCH_MS.load(Ordering::SeqCst));
+            if ACKED.load(Ordering::SeqCst) || (start.elapsed() >= due && !ruling) {
+                break;
+            }
+            std::thread::sleep(
+                due.saturating_sub(start.elapsed())
+                    .clamp(STEP, Duration::from_millis(5)),
+            );
         }
         if ACKED.load(Ordering::SeqCst) || DECIDED.swap(true, Ordering::SeqCst) {
             return;
         }
-        // RULED first: the hook sets a denial before it sets RULED, so once RULED is read as set, DENIAL is final.
-        let ruled = RULED.load(Ordering::SeqCst);
-        match DENIAL.get() {
-            Some(denial) => {
-                eprintln!("{denial}");
-                std::process::exit(2)
-            }
-            None if RULING.load(Ordering::SeqCst) && !ruled => {
-                if READ_RULES.load(Ordering::SeqCst) {
-                    eprintln!("DeepBuild blocked this: deep-hook couldn't read this call and check it against the guards that hold while the hub doesn't answer within 500 ms. Retry it.");
-                } else {
-                    eprintln!("DeepBuild blocked this: deep-hook couldn't read its guards in ~/.deepbuild/rules.json within 500 ms, with the hub not answering. Check that file, then retry.");
-                }
-                std::process::exit(2)
-            }
-            None => std::process::exit(0),
-        }
+        unanswered()
     });
 }
 
-/// The account Claude Code records beside your sign-in: `oauthAccount.accountUuid` in ~/.claude.json.
-fn account() -> Option<String> {
-    let text = fs::read_to_string(PathBuf::from(env::var_os("HOME")?).join(".claude.json")).ok()?;
-    match member(member(&parse(&text).ok()?, "oauthAccount")?, "accountUuid")? {
-        Value::String(id) if !id.is_empty() => Some(id.clone()),
-        _ => None,
+/// Ends the process with the decision for a hook the hub hasn't answered, once it holds DECIDED: the watchdog's, and
+/// a panic's.
+fn unanswered() -> ! {
+    // RULED first: the hook sets a denial before it sets RULED, so once RULED is read as set, DENIAL is final.
+    let ruled = RULED.load(Ordering::SeqCst);
+    let made = pending().clone();
+    if let Some((request, id)) = made {
+        let mut request = Arc::unwrap_or_clone(request);
+        if REACHED.load(Ordering::SeqCst) {
+            mark_late(&mut request);
+        }
+        // The hook has had its 50 ms already: the spool's time runs from now.
+        spool_by(request, &id, Instant::now());
+    }
+    match DENIAL
+        .get()
+        .or(LATE_DENIAL.get().filter(|_| holds::hub_was_reached()))
+    {
+        Some(denial) => {
+            eprintln!("{denial}");
+            std::process::exit(2)
+        }
+        None if RULING.load(Ordering::SeqCst) && !ruled => {
+            if READ_RULES.load(Ordering::SeqCst) {
+                eprintln!("DeepBuild blocked this: deep-hook couldn't read this call and check it against the guards that hold while the hub doesn't answer within 500 ms. Retry it.");
+            } else {
+                eprintln!("DeepBuild blocked this: deep-hook couldn't read its guards in ~/.deepbuild/rules.json within 500 ms, with the hub not answering. Check that file, then retry.");
+            }
+            std::process::exit(2)
+        }
+        None => std::process::exit(0),
     }
 }
 
@@ -1089,23 +1398,26 @@ fn statusline() -> ExitCode {
     let status = parse(&input).ok();
     if let (Some(limits), Some(account)) = (
         status.as_ref().and_then(|s| member(s, "rate_limits")),
-        account(),
+        account::account(),
     ) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
+        let mut params = vec![
+            ("agent".into(), Value::String("claude-code".into())),
+            ("account".into(), Value::String(account)),
+            ("rate_limits".into(), limits.clone()),
+        ];
+        // The session the reading is of, as its input names it, so it shows on that session's row alone (#1296).
+        if let Some(Value::String(session)) = status.as_ref().and_then(|s| member(s, "session_id"))
+        {
+            params.push(("session".into(), Value::String(session.clone())));
+        }
         let report = Value::Object(vec![
             ("v".into(), Value::Number(1.0)),
             ("id".into(), Value::String(ulid(now.as_millis()))),
             ("method".into(), Value::String("windows.report".into())),
-            (
-                "params".into(),
-                Value::Object(vec![
-                    ("agent".into(), Value::String("claude-code".into())),
-                    ("account".into(), Value::String(account)),
-                    ("rate_limits".into(), limits.clone()),
-                ]),
-            ),
+            ("params".into(), Value::Object(params)),
         ]);
         // A sender of its own, which nothing waits for: it holds none of the status line's output open.
         if let Ok(me) = env::current_exe() {
@@ -1136,7 +1448,7 @@ fn statusline() -> ExitCode {
 /// hub reads the line before the connection ends.
 fn send(line: &str) {
     let start = Instant::now();
-    let Ok(stream) = UnixStream::connect(address()) else {
+    let Ok(stream) = Local::connect(address()) else {
         return;
     };
     let mut reader = BufReader::new(stream);
@@ -1152,25 +1464,131 @@ fn send(line: &str) {
     }
 }
 
+// ---- The waiter (#25): what it reads of its agent here, its wait in waiter.rs.
+
+extern "C" {
+    #[cfg(target_os = "macos")]
+    fn sysctl(
+        name: *const i32,
+        namelen: u32,
+        oldp: *mut u8,
+        oldlenp: *mut usize,
+        newp: *const u8,
+        newlen: usize,
+    ) -> i32;
+}
+
+/// The agent's process, which the hub binds a session to and watches (#992): the hook's parent, or, where the agent
+/// ran the hook through `sh -c <command>` and the shell stayed, as dash (Linux's /bin/sh) does for a lone command, the
+/// shell's. A shell with arguments after its command is the agent itself.
+fn agent_pid() -> u32 {
+    let parent = local::caller_id();
+    #[cfg(target_os = "linux")]
+    {
+        let args = args_of(parent);
+        let shell = args
+            .first()
+            .and_then(|arg| Path::new(arg).file_name()?.to_str());
+        if matches!(shell, Some("sh" | "dash" | "bash")) && args.len() == 3 && args[1] == "-c" {
+            let above = fs::read_to_string(format!("/proc/{parent}/status"))
+                .ok()
+                .and_then(|status| {
+                    status
+                        .lines()
+                        .find_map(|line| line.strip_prefix("PPid:")?.trim().parse().ok())
+                });
+            if let Some(above) = above {
+                return above;
+            }
+        }
+    }
+    parent
+}
+
+/// A process's arguments, as it was started: macOS's KERN_PROCARGS2 (argc, the executable's path, padding, then
+/// argc strings), or Linux's /proc cmdline. Empty when they can't be read.
+fn args_of(pid: u32) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    let raw = {
+        // CTL_KERN, KERN_PROCARGS2; 1 MiB holds the largest argument area the kernel allows.
+        let mib = [1, 49, pid as i32];
+        let mut buf = vec![0u8; 1 << 20];
+        let mut len = buf.len();
+        // SAFETY: the buffer is len bytes long and the kernel writes at most len into it.
+        let read = unsafe {
+            sysctl(
+                mib.as_ptr(),
+                3,
+                buf.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                0,
+            )
+        };
+        if read != 0 || len < 4 {
+            return Vec::new();
+        }
+        buf.truncate(len);
+        let argc = i32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]).max(0) as usize;
+        let rest = &buf[4..];
+        // Past the executable's path and the NULs after it.
+        let path = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+        let start = rest[path..]
+            .iter()
+            .position(|&b| b != 0)
+            .map_or(rest.len(), |at| path + at);
+        rest[start..]
+            .split(|&b| b == 0)
+            .take(argc)
+            .map(<[u8]>::to_vec)
+            .collect::<Vec<_>>()
+    };
+    #[cfg(target_os = "linux")]
+    let cmdline = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    #[cfg(target_os = "linux")]
+    let raw = cmdline
+        .strip_suffix(&[0])
+        .unwrap_or(&cmdline)
+        .split(|&b| b == 0)
+        .map(<[u8]>::to_vec)
+        .collect::<Vec<_>>();
+    #[cfg(windows)]
+    let raw = {
+        let _ = pid;
+        Vec::<Vec<u8>>::new()
+    };
+    raw.into_iter()
+        .map(|arg| String::from_utf8_lossy(&arg).into_owned())
+        .collect()
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.as_slice() {
         [arg] if arg == "--version" => println!("{}", env!("CARGO_PKG_VERSION")),
+        [arg] if arg == "--contract" => println!("{CONTRACT}"),
         [arg] if arg == "--help" => println!(
-            "Usage: deep-hook [--help | --version]\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches"
+            "Usage: deep-hook [--help | --version]\n       deep-hook --contract         the contract version it speaks\n       deep-hook <agent> <event>    the hook's JSON on stdin\n       deep-hook statusline         Claude Code's status line JSON on stdin\n       deep-hook <agent> waiter     the background Stop entry: the hook's JSON on stdin\n       deep-hook mcp                the deep MCP server, on stdin and stdout\n       deep-hook mcp actions        the deep-actions MCP server, on stdin and stdout\n       deep-hook check              an entry and a call as JSON on stdin: whether the entry matches\n       deep-hook match              a tool hook's JSON per line on stdin: what guards match, per line\n       deep-hook heavy              a command line on stdin: the heavy command entry it matches here\n       deep-hook peer               a Unix socket on stdin: the PID at its other end\n       deep-hook clone <from> <to>  a copy-on-write clone, for staging a destructive command"
         ),
         [arg] if arg == "statusline" => return statusline(),
         [arg] if arg == "check" => return check(),
+        [arg] if arg == "heavy" => return heavy_entry(),
+        [arg] if arg == "peer" => return peer(),
+        [arg] if arg == "match" => return matching(),
+        [arg, from, to] if arg == "clone" => return clone(Path::new(from), Path::new(to)),
         [arg, line] if arg == "statusline-send" => {
             send(line);
             return ExitCode::SUCCESS;
         }
         [arg, folder, upto] if arg == "spool-sync" => {
-            return match sync(Path::new(folder), upto) {
+            return match spool_file::sync(Path::new(folder), upto) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(_) => ExitCode::from(1),
             };
         }
+        [arg, hub] if arg == "spool-send" => return remote::send_spool(&home(), hub),
+        [arg, rest @ ..] if arg == "mcp" && rest.len() < 2 => return actions::serve(rest),
+        [agent, event] if !agent.starts_with('-') && event == "waiter" => return waiter::waiter(),
         [agent, event] if !agent.starts_with('-') => return forward(agent, event),
         _ => {
             eprintln!("Usage: deep-hook <agent> <event>, with the hook's JSON on stdin. Run deep-hook --help.");
@@ -1181,41 +1599,4 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::append;
-    use super::shell::glob;
-    use std::fs;
-
-    #[test]
-    fn a_line_written_to_a_spool_moved_aside_is_written_again_to_the_new_one() {
-        let folder = std::env::temp_dir().join(format!("dh315-append-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        fs::create_dir_all(&folder).unwrap();
-        let live = folder.join("spool.jsonl");
-        let moved = folder.join("replay-1.jsonl");
-        // The hub moves the file aside, reads it and removes it while this write holds it open.
-        let mut first = true;
-        append(&folder, "{\"id\":\"A\"}\n", &mut || {
-            if first {
-                first = false;
-                fs::rename(&live, &moved).unwrap();
-                fs::remove_file(&moved).unwrap();
-            }
-        })
-        .unwrap();
-        assert_eq!(fs::read_to_string(&live).unwrap(), "{\"id\":\"A\"}\n");
-        fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn a_star_matches_any_run_and_the_rest_matches_whole() {
-        assert!(glob(b"pkill *", b"pkill -f node"));
-        assert!(glob(b"ls*", b"ls"));
-        assert!(glob(b"ls*", b"ls -la"));
-        assert!(!glob(b"pkill *", b"git push origin main"));
-        assert!(!glob(b"pkill *", b"pkill"));
-        assert!(!glob(b"ls*", b"echo ls"));
-        assert!(glob(b"a*b*c", b"a xx b yy c"));
-        assert!(!glob(b"a*b*c", b"a xx b yy"));
-    }
-}
+mod tests;

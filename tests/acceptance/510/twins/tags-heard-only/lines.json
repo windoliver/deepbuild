@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/heard.rs": [
+    {
+      "find": [
+        "    let e = Expected::plain(&heard::without_tags(expected, &tags), &names);"
+      ],
+      "wrong": [
+        "    let e = Expected::plain(expected, &names);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+# TLC on SchedulerFairnessAndHOL.tla, 2026-12-02 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SchedulerFairnessAndHOL.tla
+
+## SchedulerFairnessAndHOL.cfg
+Model checking completed. No error has been found.
+8775 states generated, 1854 distinct states found, 0 states left on queue.
+
+## SchedulerFairnessAndHOL.no-aging.cfg
+Error: Invariant BoundedWorktreeWait is violated.
+3386 states generated, 1005 distinct states found, 418 states left on queue.
+
+## SchedulerFairnessAndHOL.no-backfill.cfg
+Error: Invariant NoMemoryQueueHOL is violated.
+81 states generated, 58 distinct states found, 41 states left on queue.
+
+## SchedulerFairnessAndHOL.no-reserve.cfg
+Error: Invariant HeadRunsOnceItFits is violated.
+261 states generated, 118 distinct states found, 72 states left on queue.
+
+## SchedulerFairnessAndHOL.arrival-turns.cfg
+Error: Invariant NoCanvasWriterFloodHOL is violated.
+1110 states generated, 314 distinct states found, 121 states left on queue.
+
+## SchedulerFairnessAndHOL.no-coalesce.cfg
+Error: Invariant OneWaitingPerWriter is violated.
+321 states generated, 147 distinct states found, 86 states left on queue.
+
+# TLC on ExtensionSecretsAndSends.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> ExtensionSecretsAndSends.tla
+
+## ExtensionSecretsAndSends.cfg
+Model checking completed. No error has been found.
+206377 states generated, 43648 distinct states found, 0 states left on queue.
+
+## ExtensionSecretsAndSends.no-lock.cfg
+Error: Invariant NoticeAtMostOnce is violated.
+1987 states generated, 629 distinct states found, 520 states left on queue.
+
+## ExtensionSecretsAndSends.memory-cap.cfg
+Error: Invariant NoticeCapHolds is violated.
+19715 states generated, 5744 distinct states found, 3424 states left on queue.
+
+## ExtensionSecretsAndSends.no-recheck.cfg
+Error: Invariant NoSendAfterGrantRevoked is violated.
+9169 states generated, 2881 distinct states found, 1871 states left on queue.
+
+## ExtensionSecretsAndSends.no-filter.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+254 states generated, 204 distinct states found, 181 states left on queue.
+
+## ExtensionSecretsAndSends.no-pin.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+246 states generated, 119 distinct states found, 98 states left on queue.
+
+# TLC on RollbackAndDeterministicSim.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RollbackAndDeterministicSim.tla
+
+## RollbackAndDeterministicSim.cfg
+Model checking completed. No error has been found.
+5336 states generated, 2677 distinct states found, 0 states left on queue.
+
+## RollbackAndDeterministicSim.no-resize.cfg
+Error: Invariant SafeCheckpointMergeOnGrow is violated.
+996 states generated, 969 distinct states found, 36 states left on queue.
+
+## RollbackAndDeterministicSim.no-truncate.cfg
+Error: Invariant NoPhantomRollbackOccurrences is violated by the initial state:
+
+## RollbackAndDeterministicSim.no-v128.cfg
+Error: Invariant CompleteStateHashing is violated by the initial state:
+
+# TLC on CpuJobPoolAndPressure.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> CpuJobPoolAndPressure.tla
+
+## CpuJobPoolAndPressure.cfg
+Model checking completed. No error has been found.
+4191116 states generated, 729284 distinct states found, 0 states left on queue.
+
+## CpuJobPoolAndPressure.refill-when-idle.cfg
+Error: Invariant ZeroPermanentTokenLeak is violated.
+1740 states generated, 626 distinct states found, 332 states left on queue.
+
+## CpuJobPoolAndPressure.take-all.cfg
+Error: Invariant NoGreedyAllTokenStarvation is violated.
+9 states generated, 9 distinct states found, 5 states left on queue.
+
+## CpuJobPoolAndPressure.sync-sysctl.cfg
+Error: Invariant ZeroSyncEventLoopSysctl is violated.
+11 states generated, 11 distinct states found, 7 states left on queue.
+
+# TLC on HostMemoryAndSoakBounds.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> HostMemoryAndSoakBounds.tla
+
+## HostMemoryAndSoakBounds.cfg
+Model checking completed. No error has been found.
+17458 states generated, 6696 distinct states found, 0 states left on queue.
+
+## HostMemoryAndSoakBounds.whole-buffer.cfg
+Error: Invariant BoundedScrubWindow is violated.
+614 states generated, 320 distinct states found, 145 states left on queue.
+
+## HostMemoryAndSoakBounds.no-carry.cfg
+Error: Invariant WindowedScrubEqualsWhole is violated.
+2714 states generated, 1450 distinct states found, 443 states left on queue.
+
+## HostMemoryAndSoakBounds.unbounded-map.cfg
+Error: Invariant BoundedSoakMaps is violated.
+456 states generated, 326 distinct states found, 146 states left on queue.
+
+# TLC on AppListAndEventFoldCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools Version 2.19.
+# Each model ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -deadlock -workers 1 -config <cfg> <tla>, from the model's folder
+
+## AppListAndEventFoldCost.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:25.
+Model checking completed. No error has been found.
+12807 states generated, 3504 distinct states found, 0 states left on queue.
+
+## planted/AppListAndEventFoldCostRebuild.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:26.
+Error: Invariant NoReverseEventScanPerRow is violated.
+/\ rowsRebuiltPerEvent = 1000
+/\ eventsScannedPerRow = 256
+4 states generated, 4 distinct states found, 2 states left on queue.
+
+# TLC on DirtyAndLayoutCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> DirtyAndLayoutCost.tla
+
+## DirtyAndLayoutCost.cfg
+Model checking completed. No error has been found.
+46351 states generated, 27613 distinct states found, 0 states left on queue.
+
+## DirtyAndLayoutCost.full-diff.cfg
+Error: Invariant DirtyDiffIsODirty is violated.
+80 states generated, 77 distinct states found, 71 states left on queue.
+
+## DirtyAndLayoutCost.fresh-tree.cfg
+Error: Invariant LayoutIsRetained is violated.
+78 states generated, 78 distinct states found, 73 states left on queue.
+
+## DirtyAndLayoutCost.clone-items.cfg
+Error: Invariant ZeroFullMapClones is violated.
+78 states generated, 78 distinct states found, 73 states left on queue.
+
+## DirtyAndLayoutCost.skip-text.cfg
+Error: Invariant RetainedMatchesFresh is violated.
+363 states generated, 322 distinct states found, 254 states left on queue.
+
+# TLC on RenderShadowAndFusionCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RenderShadowAndFusionCost.tla
+
+## RenderShadowAndFusionCost.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:07.
+Model checking completed. No error has been found.
+10064 states generated, 10038 distinct states found, 0 states left on queue.
+
+## RenderShadowAndFusionCost.vec.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:09.
+Error: Invariant ZeroShadowClipHeapAllocs is violated.
+8 states generated, 8 distinct states found, 4 states left on queue.
+
+## RenderShadowAndFusionCost.redraw.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:10.
+Error: Invariant StaticShadowCachedOnCameraOnly is violated.
+11 states generated, 11 distinct states found, 3 states left on queue.
+
+## RenderShadowAndFusionCost.stale.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:11.
+Error: Invariant ShadowMapMatchesScene is violated.
+13 states generated, 13 distinct states found, 5 states left on queue.
+
+## RenderShadowAndFusionCost.base.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:12.
+Error: Invariant FusedPostChain is violated.
+71 states generated, 45 distinct states found, 1 states left on queue.
+
+## RenderShadowAndFusionCost.drop-seed.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:13.
+Error: Invariant EachMemberKeepsItsSeed is violated.
+56 states generated, 37 distinct states found, 15 states left on queue.
+
+## RenderShadowAndFusionCost.misread-depth.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:14.
+Error: Invariant DepthReadsDepth is violated.
+74 states generated, 48 distinct states found, 1 states left on queue.
+
+# TLC on GraphAndMotionEvalCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> GraphAndMotionEvalCost.tla
+
+## GraphAndMotionEvalCost.cfg
+Model checking completed. No error has been found.
+5239 states generated, 3347 distinct states found, 0 states left on queue.
+
+## GraphAndMotionEvalCost.per-constraint.cfg
+Error: Invariant LinearMotionEval is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## GraphAndMotionEvalCost.full-relayout.cfg
+Error: Invariant IncrementalGraphLayout is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## GraphAndMotionEvalCost.rechain.cfg
+Error: Invariant PanReusesZoomBucket is violated.
+19 states generated, 19 distinct states found, 15 states left on queue.
+
+## GraphAndMotionEvalCost.key-without-avoid.cfg
+Error: Invariant PlacementMatchesCold is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.

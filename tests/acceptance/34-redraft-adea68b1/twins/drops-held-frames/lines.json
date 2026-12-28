@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "      s.held.push(text);"
+      ],
+      "wrong": []
+    }
+  ]
+}

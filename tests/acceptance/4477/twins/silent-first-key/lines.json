@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "    if (manifest.publisher_key !== undefined && from.approval && this.keys[id] === undefined) {"
+      ],
+      "wrong": [
+        "    if (manifest.publisher_key !== undefined && this.keys[id] === undefined) {"
+      ]
+    }
+  ]
+}

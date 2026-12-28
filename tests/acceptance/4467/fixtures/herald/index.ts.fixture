@@ -1,0 +1,22 @@
+const NEWS = 'ext.herald.news';
+const strict = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+
+export default async function (deep: any): Promise<void> {
+  deep.registerAction('ext.herald.announce', {
+    declares: 'change',
+    changes: [],
+    input: strict({ subscription: { type: 'string' }, keys: { type: 'array', items: { type: 'string' } }, together: { type: 'boolean' } }),
+  }, async (input: { subscription: string; keys: string[]; together: boolean }) => {
+    const sendOne = async (key: string) => {
+      try {
+        return { key, sent: String(await deep.notices.send({ kind: NEWS, subscription: input.subscription, key, readings: [] })) };
+      } catch (e: any) {
+        return { key, refused: String(e?.message ?? e) };
+      }
+    };
+    const results: { key: string; sent?: string; refused?: string }[] = [];
+    if (input.together) results.push(...(await Promise.all(input.keys.map(sendOne))));
+    else for (const key of input.keys) results.push(await sendOne(key));
+    return { output: { results }, report: { verified: true, checked: 'each notice call answered' } };
+  });
+}

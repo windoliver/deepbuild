@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/fixtures.rs": [
+    {
+      "find": ["                let interfaces = self.verify_interfaces(piece_v, lib).map_err(refused)?;"],
+      "wrong": ["                let interfaces = json!([]);"]
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+#2142's acceptance tests at the base, 6f374693a (main), on this Mac, 2026-11-30 to 2026-12-01.
+Each run: the seven [[test]] entries of README.md (Run them) added to the two crates' Cargo.toml for the run and removed
+after; built with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 DEEP_LEASE_WAIT=90 through scripts/lease
+(which said "no deep on PATH and no built CLI at packages/cli/dist, so ... runs under the throttle's grant with no
+lease"), toolchain 1.99.1. Every target builds with no warning except tangent_sign.rs, which doesn't build at the base
+(its hook is missing; see AC3). Test output is as printed; long lines are kept whole.
+
+=== deep-canvas-scene3d: cargo test --locked -p deep-canvas-scene3d --no-run --test acceptance_2142_fast_path_print
+    --test acceptance_2142_range_auto --test acceptance_2142_glb_borrow --test acceptance_2142_dead_export
+    Finished `test` profile [unoptimized] target(s) in 1m 28s
+
+--- AC1 fast_path_print.rs: FAILS in print, as "Today they differ in print at every such time" says
+$ target/debug/deps/acceptance_2142_fast_path_print-f76031dcd3bdf567 --nocapture
+running 1 test
+
+thread 'ac1_each_frame_under_a_stepping_grain_equals_the_whole_evaluation' (34854372) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/2142/fast_path_print.rs:60:13:
+assertion `left == right` failed: orbit false, frame 17: Frames::at's print (grain step 0) differs from the whole evaluation's (grain step 6)
+  left: Frame { seed: 0, grain_step: 0, wear_step: 0, screen_step: 0, flicker: 0.0, weave: [0.0, 0.0], offsets: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]], tracking_step: 0, tracking_seed: 0, tracking: 0.0, roll: 0.0 }
+ right: Frame { seed: 0, grain_step: 6, wear_step: 0, screen_step: 0, flicker: 0.0, weave: [0.0, 0.0], offsets: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]], tracking_step: 0, tracking_seed: 0, tracking: 0.0, roll: 0.0 }
+test ac1_each_frame_under_a_stepping_grain_equals_the_whole_evaluation ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+--- AC4 range_auto.rs: FAILS, range auto keeps the 800 lm range, as "Today the first is the 800 lm range" says
+$ target/debug/deps/acceptance_2142_range_auto-72f848f7d1e3f62b --nocapture
+running 1 test
+
+thread 'ac4_from_file_with_range_auto_takes_the_files_lumens_as_no_range_does' (34854603) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/2142/range_auto.rs:67:5:
+range auto gives 288.10122117027396 m and no range gives 644.2139149374342 m (an 800 lm lamp reaches 288.10122117027396 m, a 4000 lm lamp 644.2139149374341 m)
+test ac4_from_file_with_range_auto_takes_the_files_lumens_as_no_range_does ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+(The issue's 35.7 m and 79.8 m were read at another branch's threshold; the ratio, sqrt(5), is the same here:
+644.21 / 288.10 = 2.236.)
+
+--- AC6 glb_borrow.rs: FAILS, the binary chunk is copied once
+$ target/debug/deps/acceptance_2142_glb_borrow-a480e1c7ebf11cc9 --nocapture
+running 1 test
+
+thread 'ac6_reading_a_binary_files_thirty_primitives_copies_its_binary_chunk_zero_times' (34854655) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/2142/glb_borrow.rs:182:5:
+assertion `left == right` failed: reading the mesh of 30 primitives (120 accessors) made 1 allocations of at least the binary chunk's 4198504 bytes: the chunk was copied 1 times
+  left: 1
+ right: 0
+test ac6_reading_a_binary_files_thirty_primitives_copies_its_binary_chunk_zero_times ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+(Not the issue's "once per accessor": at the base `buffer` already returns a Cow borrowed for the binary chunk, so no
+accessor read copies it. The one copy left is `split`'s `bin = body.to_vec()`, once per `mesh` call, so the criterion's
+"copied zero times" does not hold at the base. The mesh checks before the count, the file's positions, uv0 and indices
+and the data URI twin, pass at the base.)
+
+--- AC7 dead_export.rs: FAILS on the word search, as "Today the definition is the one hit" says
+$ scripts/lease target/debug/deps/acceptance_2142_dead_export-75358150df1ef29b --nocapture
+running 1 test
+
+thread 'ac7_the_word_is_nowhere_in_the_tree_and_the_crate_builds_with_no_unused_import' (35898343) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/2142/dead_export.rs:74:5:
+a word search for unit_ev100 finds 1 hits: [
+    "crates/deep-canvas-scene3d/src/look.rs:175:pub fn unit_ev100() -> f64 {",
+]
+test ac7_the_word_is_nowhere_in_the_tree_and_the_crate_builds_with_no_unused_import ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+AC7's second half, planted twins of look.rs (edited in the worktree for the run, restored after; the same binary):
+- the function and its doc comment deleted, `use deep_canvas::ops;` kept: FAILS on the unused import
+    deep-canvas-scene3d builds with 1 unused imports: [
+        "crates/deep-canvas-scene3d/src/look.rs:8:5: warning: unused import: `deep_canvas::ops`",
+    ]
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 351.83s
+  (the first cargo check in target/acceptance-2142 checks every dependency: 352 s under load)
+- the function, its doc comment and the import deleted, as the issue's scope says: PASSES
+    test ac7_the_word_is_nowhere_in_the_tree_and_the_crate_builds_with_no_unused_import ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.67s
+
+=== deep-scene3d-render: cargo test --locked -p deep-scene3d-render --no-fail-fast --test acceptance_2142_proxy_hash
+    --test acceptance_2142_proxy_store
+
+--- AC2 proxy_hash.rs: FAILS, the two levels' hashes are equal, as "Today they are equal" says
+running 1 test
+thread 'ac2_one_mesh_and_hash_proxied_at_two_ratios_gives_two_level_hashes' (42632588) panicked at crates/deep-scene3d-render/../../tests/acceptance/2142/proxy_hash.rs:70:5:
+assertion `left != right` failed: the ratio 0.5 level's hash 0xfae710cefa2452c1 equals the ratio 0.25 level's hash 0xfae710cefa2452c1 for the one source hash 0xabb55f96a32452c0
+  left: 18079437710248137409
+ right: 18079437710248137409
+test ac2_one_mesh_and_hash_proxied_at_two_ratios_gives_two_level_hashes ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+(The equal source hashes and the two levels' different triangle counts, checked before, hold at the base.)
+
+--- AC5 proxy_store.rs: FAILS, the store holds 100, as "Today it holds 100" says
+running 1 test
+thread 'ac5_a_hundred_proxies_of_a_hundred_hashes_leave_at_most_64_in_the_store' (42632881) panicked at crates/deep-scene3d-render/../../tests/acceptance/2142/proxy_store.rs:66:5:
+after 100 proxies of 100 different hashes the proxy store holds 100 entries, not between 1 and 64
+test ac5_a_hundred_proxies_of_a_hundred_hashes_leave_at_most_64_in_the_store ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+--- AC3 tangent_sign.rs at the base: DOES NOT BUILD, the hook README.md names is missing
+$ cargo test --locked -p deep-scene3d-render --no-run --test acceptance_2142_tangent_sign
+error[E0432]: unresolved imports `deep_scene3d_render::geometry`, `deep_scene3d_render::vertices`
+ --> crates/deep-scene3d-render/../../tests/acceptance/2142/tangent_sign.rs:5:27
+  |
+5 | use deep_scene3d_render::{geometry, vertices};
+  |                           ^^^^^^^^  ^^^^^^^^ no `vertices` in the root
+  |                           |
+  |                           no `geometry` in the root
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `deep-scene3d-render` (test "acceptance_2142_tangent_sign") due to 1 previous error
+
+--- AC3 tangent_sign.rs at the base with the hook alone (`geometry` made pub and
+    `pub use crate::mesh::{geometry, vertices};` in lib.rs, applied for the run and reverted after):
+    FAILS with the two signs the issue's "Today ..." sentence names: the box, the bottom cap and generated tangents
+    along +dP/dv, the cylinder's side, its top cap and the sphere against it
+    Finished `test` profile [unoptimized] target(s) in 3m 22s
+running 1 test
+
+thread 'ac3_every_mesh_gives_the_bitangent_one_sign_against_dp_dv' (41807046) panicked at crates/deep-scene3d-render/../../tests/acceptance/2142/tangent_sign.rs:162:5:
+dot(cross(n, t) * w, dP/dv) takes both signs: box face [-1, 0, 0]: 6 along +dP/dv, 0 against; box face [0, -1, 0]: 6 along +dP/dv, 0 against; box face [0, 0, -1]: 6 along +dP/dv, 0 against; box face [0, 0, 1]: 6 along +dP/dv, 0 against; box face [0, 1, 0]: 6 along +dP/dv, 0 against; box face [1, 0, 0]: 6 along +dP/dv, 0 against; cylinder bottom cap: 144 along +dP/dv, 0 against; cylinder side: 0 along +dP/dv, 288 against; cylinder top cap: 0 along +dP/dv, 144 against; generated: 48 along +dP/dv, 0 against; sphere: 0 along +dP/dv, 6912 against
+test ac3_every_mesh_gives_the_bitangent_one_sign_against_dp_dv ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Not run: no planted right program for AC1 to AC6 (only AC7 has one); the base failures above are each test's wrong
+program. No clippy run over the new targets.

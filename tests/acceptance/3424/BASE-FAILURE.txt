@@ -1,0 +1,51 @@
+Acceptance tests for #3424 at the base commit 78ec768d5 (origin/main; no implementation of #3424).
+
+Run by the implementing session on the Spark (Linux), 2026-12-02, unit i3424b on its test grant (GO i3424b):
+a detached worktree at 78ec768d5 with this folder extracted from f3c941928, node_modules linked to the PR tree
+(only packages/checks-journey differs, which the suite imports by relative path) and every other package's dist
+copied. Node v24.22.0, Vitest 5.0.5.
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/3424 --no-file-parallelism
+
+Result: 13 of 13 tests fail. Every failure names the journey: no layout reading is recorded at the base.
+
+     × #3424.5cf8fce5 the Pay button outside the narrow viewport leaves a requirement naming no width at PASS 6316ms
+     × #3424.5cf8fce5 the same finding fails the requirement that the checkout works at phone width with FAIL, on an assertion naming the pay step 0ms
+     × #3424.5cf8fce5 a planted gate that fails the claim with no requirement naming a width fails, naming the requirement it made up 1ms
+     × #3424.37cef72c the narrow reading names the pay step, the Pay button and its box at x 500 outside the 390 px viewport 5980ms
+     × #3424.9afde3df the shop with Pay at 500 px wide and wrapped under the cart at narrow width reads no finding at any of the four profiles 5947ms
+     × #3424.9afde3df a planted reader that reports every control right of 390 px fails, naming the wrapped shop 5878ms
+     × #3424.0e95e455 #333 on #111 reads a contrast finding of ratio 1.49 in both dark runs and none in either light run 5899ms
+     × #3424.0e95e455 body text at 4.5:1 on #111 reads no contrast finding in any run 5821ms
+     × #3424.00300aa0 Add tea and Pay overlapping by 12 px are named together in one overlap finding at both narrow runs, and at neither 1280 run 5947ms
+     × #3424.00300aa0 the two buttons stacked with a gap at narrow width are named in no overlap finding 5868ms
+     × #3424.52e9db87 the four runs carry four distinct keys, each with an environment profile naming its size and theme 5895ms
+     × #3424.52e9db87 a planted runner that reuses the 1280 light key across profiles fails, naming a narrow or dark profile 5858ms
+     × #3424.4e4bee7c the checkout with no Pay button fails at 1280 x 720 light, reads null and starts no further shop process 9795ms
+ FAIL  contrast.test.ts > #3424.0e95e455 body text of ink #333 on a dark fill of #111 reads a contrast finding with its ratio in the dark runs and none in the light ones, and its twin at 4.5:1 reads none > #3424.0e95e455 #333 on #111 reads a contrast finding of ratio 1.49 in both dark runs and none in either light run
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  contrast.test.ts > #3424.0e95e455 body text of ink #333 on a dark fill of #111 reads a contrast finding with its ratio in the dark runs and none in the light ones, and its twin at 4.5:1 reads none > #3424.0e95e455 body text at 4.5:1 on #111 reads no contrast finding in any run
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  failed.test.ts > #3424.4e4bee7c a journey that failed at its fixed profile records no reading and starts no replay > #3424.4e4bee7c the checkout with no Pay button fails at 1280 x 720 light, reads null and starts no further shop process
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  gate.test.ts > #3424.5cf8fce5 with no requirement naming a width a finding leaves the verdict as it was, with one that the checkout works at phone width it fails with FAIL on an assertion, and a gate that fails with no such requirement fails naming the requirement it made up > #3424.5cf8fce5 the Pay button outside the narrow viewport leaves a requirement naming no width at PASS
+ FAIL  gate.test.ts > #3424.5cf8fce5 with no requirement naming a width a finding leaves the verdict as it was, with one that the checkout works at phone width it fails with FAIL on an assertion, and a gate that fails with no such requirement fails naming the requirement it made up > #3424.5cf8fce5 the same finding fails the requirement that the checkout works at phone width with FAIL, on an assertion naming the pay step
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  gate.test.ts > #3424.5cf8fce5 with no requirement naming a width a finding leaves the verdict as it was, with one that the checkout works at phone width it fails with FAIL on an assertion, and a gate that fails with no such requirement fails naming the requirement it made up > #3424.5cf8fce5 a planted gate that fails the claim with no requirement naming a width fails, naming the requirement it made up
+AssertionError: expected 'a layout reading is recorded for the …' to match /with no requirement naming a width/
+ FAIL  keys.test.ts > #3424.52e9db87 a result at 1280 wide in light never carries to a narrow or dark run: the four runs have four keys, and a runner that reuses one fails naming the profile > #3424.52e9db87 the four runs carry four distinct keys, each with an environment profile naming its size and theme
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  keys.test.ts > #3424.52e9db87 a result at 1280 wide in light never carries to a narrow or dark run: the four runs have four keys, and a runner that reuses one fails naming the profile > #3424.52e9db87 a planted runner that reuses the 1280 light key across profiles fails, naming a narrow or dark profile
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  outside.test.ts > #3424.37cef72c a shop whose pay control sits 500 px from the left passes at 1280 wide, and its narrow reading names the pay step, the control and its box as outside the viewport > #3424.37cef72c the narrow reading names the pay step, the Pay button and its box at x 500 outside the 390 px viewport
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  outside.test.ts > #3424.9afde3df the same shop with the control wrapped under the cart reads no finding at any profile, and a reader reporting every control right of 390 px fails naming the twin > #3424.9afde3df the shop with Pay at 500 px wide and wrapped under the cart at narrow width reads no finding at any of the four profiles
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  outside.test.ts > #3424.9afde3df the same shop with the control wrapped under the cart reads no finding at any profile, and a reader reporting every control right of 390 px fails naming the twin > #3424.9afde3df a planted reader that reports every control right of 390 px fails, naming the wrapped shop
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  overlap.test.ts > #3424.00300aa0 two buttons that overlap by 12 px at the narrow width are named together, and stacked with a gap neither is > #3424.00300aa0 Add tea and Pay overlapping by 12 px are named together in one overlap finding at both narrow runs, and at neither 1280 run
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ FAIL  overlap.test.ts > #3424.00300aa0 two buttons that overlap by 12 px at the narrow width are named together, and stacked with a gap neither is > #3424.00300aa0 the two buttons stacked with a gap at narrow width are named in no overlap finding
+AssertionError: a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be 'function' // Object.is equality
+ Test Files  6 failed (6)
+      Tests  13 failed (13)

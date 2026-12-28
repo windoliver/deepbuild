@@ -1,0 +1,32 @@
+{
+  "format": 1, "profile": "figure", "title": "Lights: turn all five on",
+  "description": "An array with a count: lit holds five lights in one write, each press flips its light and both neighbours, and a driver reads each element by its index. All five lit wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "l1": {"kind": "press", "class": "document", "label": "Light 1", "role": "button", "keys": {"1": 1}},
+    "l2": {"kind": "press", "class": "document", "label": "Light 2", "role": "button", "keys": {"2": 1}},
+    "l3": {"kind": "press", "class": "document", "label": "Light 3", "role": "button", "keys": {"3": 1}},
+    "l4": {"kind": "press", "class": "document", "label": "Light 4", "role": "button", "keys": {"4": 1}},
+    "l5": {"kind": "press", "class": "document", "label": "Light 5", "role": "button", "keys": {"5": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Toggle the lights until all are on."}},
+    "lamp1": {"id": "lamp1", "kind": "rect@1", "name": "Lamp 1", "order": "a1", "params": {"box": [28, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "lamp2": {"id": "lamp2", "kind": "rect@1", "name": "Lamp 2", "order": "a2", "params": {"box": [80, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "lamp3": {"id": "lamp3", "kind": "rect@1", "name": "Lamp 3", "order": "a3", "params": {"box": [132, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "lamp4": {"id": "lamp4", "kind": "rect@1", "name": "Lamp 4", "order": "a4", "params": {"box": [184, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "lamp5": {"id": "lamp5", "kind": "rect@1", "name": "Lamp 5", "order": "a5", "params": {"box": [236, 70, 40, 40], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "6beab33e9c573f44d2c846ca2763acf830ae20b8c437af5adabcbbc4292b3eca", "reads": ["l1", "l2", "l3", "l4", "l5"], "writes": {"lit": {"type": "i32", "count": 5}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "lamp1_lit": {"target": "items/lamp1/adjust/opacity", "expr": "0.2 + 0.8 * l", "vars": {"l": "game.lit[0]"}},
+    "lamp2_lit": {"target": "items/lamp2/adjust/opacity", "expr": "0.2 + 0.8 * l", "vars": {"l": "game.lit[1]"}},
+    "lamp3_lit": {"target": "items/lamp3/adjust/opacity", "expr": "0.2 + 0.8 * l", "vars": {"l": "game.lit[2]"}},
+    "lamp4_lit": {"target": "items/lamp4/adjust/opacity", "expr": "0.2 + 0.8 * l", "vars": {"l": "game.lit[3]"}},
+    "lamp5_lit": {"target": "items/lamp5/adjust/opacity", "expr": "0.2 + 0.8 * l", "vars": {"l": "game.lit[4]"}}
+  },
+  "assets": {"game_program": {"sha256": "6beab33e9c573f44d2c846ca2763acf830ae20b8c437af5adabcbbc4292b3eca", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

@@ -1,0 +1,10 @@
+Base run at 1c55869618: not run. No test grant came in the wait.
+
+Queued at 2026-12-10 23:17 PST (07:17 UTC), base first and then the twin, in one throttle request:
+  node scripts/throttle.mjs test --wait 60 -- sh -c "node --test --test-concurrency=1 tests/acceptance/2676-redraft-c/seen.test.mjs; TWIN_2676C=timers-stopped node --test --test-concurrency=1 tests/acceptance/2676-redraft-c/seen.test.mjs"
+At 2026-12-10 23:51 PST (07:51 UTC) it had still had no grant: the machine's test slots were starved (one held by a
+9-hour soak, 20 requests queued, 1-minute load 57 to 85). Committed then, at the coordinator's word, with neither
+test nor twin run and nothing printed. It was never run bare.
+
+So these are unproven at the base: that deep off exits 0 past the confirmation stand-in (DEEP_HUB_TEST_CONFIRM), the
+base's own readings for each event, and that the timers-stopped twin fails naming the ask.

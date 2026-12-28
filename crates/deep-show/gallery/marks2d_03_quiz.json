@@ -1,0 +1,27 @@
+{
+  "format": 1, "profile": "figure", "title": "Quiz: three statements, yes or no",
+  "description": "Four text@1 items share one box, and a driver on each one's opacity shows only the line the rules are on. Y and N answer, a wrong answer starts again, and three right answers win.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "yes": {"kind": "press", "class": "document", "role": "button", "label": "Yes", "keys": {"y": 1}},
+    "no": {"kind": "press", "class": "document", "role": "button", "label": "No", "keys": {"n": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Mark each statement true or false."}},
+    "line0": {"id": "line0", "kind": "text@1", "name": "Line 1", "order": "a1", "at": {"pos": [40, 80, 0]}, "params": {"font": "body", "size": 16, "box": {"w": 240, "h": 24}, "text": "Fish live in water."}, "adjust": {"opacity": 1}},
+    "line1": {"id": "line1", "kind": "text@1", "name": "Line 2", "order": "a2", "at": {"pos": [40, 80, 0]}, "params": {"font": "body", "size": 16, "box": {"w": 240, "h": 24}, "text": "The sun is cold."}, "adjust": {"opacity": 0}},
+    "line2": {"id": "line2", "kind": "text@1", "name": "Line 3", "order": "a3", "at": {"pos": [40, 80, 0]}, "params": {"font": "body", "size": 16, "box": {"w": 240, "h": 24}, "text": "Ice is frozen water."}, "adjust": {"opacity": 0}},
+    "line3": {"id": "line3", "kind": "text@1", "name": "Line 4", "order": "a4", "at": {"pos": [40, 80, 0]}, "params": {"font": "body", "size": 16, "box": {"w": 240, "h": 24}, "text": "Every answer was right."}, "adjust": {"opacity": 0}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "8ba8aabc606dfb525664d23426715c16aff80effb5243c4723847ddd0a1d2b65", "reads": ["yes", "no"], "writes": {"question": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "line0_shown": {"target": "items/line0/adjust/opacity", "expr": "max(0, 1 - abs(q - 0))", "vars": {"q": "game.question[0]"}},
+    "line1_shown": {"target": "items/line1/adjust/opacity", "expr": "max(0, 1 - abs(q - 1))", "vars": {"q": "game.question[0]"}},
+    "line2_shown": {"target": "items/line2/adjust/opacity", "expr": "max(0, 1 - abs(q - 2))", "vars": {"q": "game.question[0]"}},
+    "line3_shown": {"target": "items/line3/adjust/opacity", "expr": "max(0, 1 - abs(q - 3))", "vars": {"q": "game.question[0]"}}
+  },
+  "assets": {"game_program": {"sha256": "8ba8aabc606dfb525664d23426715c16aff80effb5243c4723847ddd0a1d2b65", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

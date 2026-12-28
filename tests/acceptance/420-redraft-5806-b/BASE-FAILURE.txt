@@ -1,0 +1,46 @@
+Base 1675e699fe, 2026-12-16, deep-show built from this checkout's target/debug.
+node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/420-redraft-5806-b sweep.test.ts
+Result: 1 failed, 2 passed. The planted twin test (slab_size_as_shading through the scenario's planted key) passed: its sweep failed exactly 'slab@1 params/size differs'.
+The sweep failed on five paths the base cannot hold: light.sun@1's receivers and casters (refused as unknown fields), and point, spot and area lights' distribution (scene3d.lights refuses it, asset_missing).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/elated-shirley-fdb1a7/agent-ab0fb067a989ceb51/tests/acceptance/420-redraft-5806-b
+
+ ❯ sweep.test.ts (3 tests | 1 failed) 71291ms
+   ❯ #420.34e8fe7a every schema path's dirty class holds against a clean rebuild (3)
+     × #420.34e8fe7a a patch changing only one path of a scene3d or building kind, then one frame, equals a clean rebuild by hash 52210ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  sweep.test.ts > #420.34e8fe7a every schema path's dirty class holds against a clean rebuild > #420.34e8fe7a a patch changing only one path of a scene3d or building kind, then one frame, equals a clean rebuild by hash
+AssertionError: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "light.sun@1 params/receivers: unswept the fixture at \"all\" was not presented: [{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"it\"],\"path\":\"items/it/params/receivers\",\"actual\":\"all\",\"what\":\"light.sun@1.2 does not define `receivers`\",\"fix\":\"`receivers` is a field of light.area@1 or light.point@1 or light.spot@1: give the item that kind, or remove the field.\",\"close\":[{\"name\":\"light.area@1\",\"defines\":\"receivers\"},{\"name\":\"light.point@1\",\"defines\":\"receivers\"},{\"name\":\"light.spot@1\",\"defines\":\"receivers\"}]}]",
++   "light.sun@1 params/casters: unswept the fixture at \"all\" was not presented: [{\"check\":\"document.validate\",\"code\":\"unknown_field\",\"severity\":\"error\",\"ids\":[\"it\"],\"path\":\"items/it/params/casters\",\"actual\":\"all\",\"what\":\"light.sun@1.2 does not define `casters`\",\"fix\":\"`casters` is a field of light.area@1 or light.point@1 or light.spot@1: give the item that kind, or remove the field.\",\"close\":[{\"name\":\"light.area@1\",\"defines\":\"casters\"},{\"name\":\"light.point@1\",\"defines\":\"casters\"},{\"name\":\"light.spot@1\",\"defines\":\"casters\"}]}]",
++   "light.point@1 params/distribution: unswept the fixture at \"561cf4384cfbfa48befdd68f280d154608b49baeec7ba98e850aabfc6f770036\" was not presented: [{\"check\":\"document.validate\",\"code\":\"asset_missing\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/it/params/distribution\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"See the issue.\"}]",
++   "light.spot@1 params/distribution: unswept the fixture at \"561cf4384cfbfa48befdd68f280d154608b49baeec7ba98e850aabfc6f770036\" was not presented: [{\"check\":\"document.validate\",\"code\":\"asset_missing\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/it/params/distribution\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"See the issue.\"}]",
++   "light.area@1 params/distribution: unswept the fixture at \"561cf4384cfbfa48befdd68f280d154608b49baeec7ba98e850aabfc6f770036\" was not presented: [{\"check\":\"document.validate\",\"code\":\"asset_missing\",\"severity\":\"error\",\"ids\":[],\"path\":\"items/it/params/distribution\",\"actual\":null,\"what\":\"scene3d.lights can't evaluate this\",\"fix\":\"See the issue.\"}]",
++ ]
+
+ ❯ sweep.test.ts:37:70
+     35|     const outcomes = await sweep(bin, cases);
+     36|     expect(outcomes.length).toBe(cases.length);
+     37|     expect(outcomes.filter((o) => o.verdict !== 'equal').map(named)).t…
+       |                                                                      ^
+     38|   }, TIMEOUT);
+     39|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  13:20:18
+   Duration  71.59s (tests 100%)
+
+exit 1

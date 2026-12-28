@@ -1,0 +1,12 @@
+import { describe, it, test } from 'vitest';
+
+test('plain', () => {});
+test.only('chosen', () => {});
+describe('group', () => {
+  it('left', () => {});
+  it('picked', { only: true }, () => {});
+  describe.only('inner', () => {
+    test('carried', () => {});
+    test.concurrent('concurrent', () => {});
+  });
+});

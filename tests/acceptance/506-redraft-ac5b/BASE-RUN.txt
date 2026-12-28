@@ -1,0 +1,44 @@
+Base: fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), 2026-12-13, this suite as committed.
+deep-show was built first under scripts/lease (cargo build --locked --bin deep-show --no-default-features --features full, 16 min 22 s); the test built it again from that target/ and copied it out.
+
+Command:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/506-redraft-ac5b
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-ad9a21251d7125161/tests/acceptance/506-redraft-ac5b
+
+ ❯ close-button.test.ts (1 test | 1 failed) 4784ms
+   ❯ AC5 #506.f7b7c9cf a card over 3D closes from the keyboard (1)
+     × AC5 #506.f7b7c9cf the card's close button is reached by Tab and closes the card on Enter 2824ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  close-button.test.ts > AC5 #506.f7b7c9cf a card over 3D closes from the keyboard > AC5 #506.f7b7c9cf the card's close button is reached by Tab and closes the card on Enter
+AssertionError: after Enter on the close button the view equals the room without the card within one code value; 19357 pixels differ, first ["(240, 126) 214,214,215 vs 212,212,213","(241, 126) 214,214,215 vs 212,212,213","(242, 126) 214,214,215 vs 212,212,213","(243, 126) 214,214,215 vs 212,212,213","(244, 126) 214,214,215 vs 212,212,213","(245, 126) 214,214,215 vs 212,212,213"]; Enter's reply: {"serial":2,"state":{"view":{"filter":null,"isolate":null,"time":null,"compare":null,"playhead":null},"hidden":[],"changed":null,"lens":null,"stale_if_changed":[],"camera":{"position":[0,1.5,5],"target":[0,0.9,0],"azimuth":0,"elevation":6.84277341263094,"distance":5.035871324805669,"fov":50,"view_width":4.6965307284800835,"zoom":1,"user":{"azimuth":0,"elevation":0,"zoom":1,"pan":[0,0,0]}},"rect":[0,0,640,360],"full_screen":false,"buttons":[{"verb":"canvas.full_screen","rect":[600,8,32,32]}],"selection":[],"details":null,"focus":"card-close","hover":null,"following":null,"level":[],"palette":{"open":false,"query":""}},"picks":0,"commits":[{"gesture":2}],"appended":[{"t":0,"seq":0,"control":"card-close","value":false,"writer":"you","serial":2}],"core":"core@0.0.0","set_digest":"6a36b28650cb0: expected 19357 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 19357
+
+ ❯ close-button.test.ts:42:221
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:02:12
+   Duration  5.06s (tests 98%, transform 1%)
+
+exit 1
+
+What it shows: FAIL at the base, on "closes the card on Enter".
+- Tab reaches the close button: the first Tab puts the scope's focus on card-close (Enter's reply shows "focus":"card-close"), and the second run's check of the focus after the Tabs passed.
+- Before Enter the card draws: the check that at least half the card's pixels differ from the room without it passed.
+- Enter on the focused close button appends {control: card-close, value: false, writer: you} at t 0, but the panel's view after it still differs from the room without the card at 19,357 pixels, the card's 160 x 120 px rect from (240, 126) and its edge: the card still draws.
+
+Why, from scratch runs at the same base that are not part of the suite (removed afterwards): the view after Enter was byte for byte the PNG before Enter; the same card document with "visible": false written on the card overlay drew a view byte for byte equal to the room without the card; and the same toggle with class view also left the card drawn after Enter. So the base hides an overlay frame whose visible is off, and its Enter turns the focused toggle over, but the toggle's value never reaches the path it binds (items/card/visible) in the panel's view, so the card stays open.

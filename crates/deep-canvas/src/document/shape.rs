@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 
 use crate::canon::{canonical_bytes, sha256_hex, CanonError, Shape, Width};
-use crate::kinds::{parse_kind, registry, Param, Registry};
+use crate::kinds::{parse_kind, registry, Param, Registry, Version};
 
 use super::requires::derived_kinds;
 use super::{kind_text, member, AT_VECTORS, ID_MAPS};
@@ -73,7 +73,10 @@ pub struct DocShape<'a> {
 
 impl<'a> DocShape<'a> {
     pub fn new(doc: &'a Value, registry: &'a Registry) -> Self {
-        let kinds = json!(derived_kinds(doc, registry));
+        Self::with_kinds(doc, registry, json!(derived_kinds(doc, registry)))
+    }
+
+    pub(crate) fn with_kinds(doc: &'a Value, registry: &'a Registry, kinds: Value) -> Self {
         DocShape {
             doc,
             registry,
@@ -85,9 +88,58 @@ impl<'a> DocShape<'a> {
     /// The registered param `name` of the item `id`'s kind, at the major the item names.
     fn param(&self, id: &str, name: &str) -> Option<&Param> {
         let item = member(self.doc, "items").and_then(|items| member(items, id))?;
-        let (kind, major) = parse_kind(kind_text(item)?)?;
-        let entry = self.registry.entry(&kind)?;
-        entry.version(major)?.param(name)
+        self.param_of(item, name)
+    }
+
+    fn param_of(&self, item: &Value, name: &str) -> Option<&Param> {
+        version_of(self.registry, item)?.param(name)
+    }
+}
+
+fn version_of<'k>(kinds: &'k Registry, item: &Value) -> Option<&'k Version> {
+    let (kind, major) = parse_kind(kind_text(item)?)?;
+    kinds.entry(&kind)?.version(major)
+}
+
+pub fn keeps_written_order(kinds: &Registry, item: &Value) -> bool {
+    let params = version_of(kinds, item).map(|v| &v.params);
+    params.is_some_and(|all| all.iter().any(|p| p.keeps_written_order))
+}
+
+pub(crate) struct ItemShape<'s, 'a> {
+    pub doc: &'s DocShape<'a>,
+    pub item: &'s Value,
+}
+
+impl Shape for ItemShape<'_, '_> {
+    fn width(&self, path: &[&str]) -> Width {
+        match path {
+            ["items", _, "params", name] => match self.doc.param_of(self.item, name) {
+                Some(p) if p.ty == crate::kinds::ParamType::F32 => Width::F32,
+                _ => Width::F64,
+            },
+            _ => self.doc.width(path),
+        }
+    }
+
+    fn default_at(&self, path: &[&str]) -> Option<&Value> {
+        match path {
+            ["items", _, "params", name] => self.doc.param_of(self.item, name).map(|p| &p.default),
+            _ => self.doc.default_at(path),
+        }
+    }
+
+    fn keeps_written_order(&self, path: &[&str]) -> bool {
+        param_at(path)
+            .and_then(|(_, name)| self.doc.param_of(self.item, name))
+            .is_some_and(|p| p.keeps_written_order)
+    }
+}
+
+fn param_at<'p>(path: &[&'p str]) -> Option<(&'p str, &'p str)> {
+    match path {
+        ["items", id, "params", name] => Some((id, name)),
+        _ => None,
     }
 }
 
@@ -114,6 +166,7 @@ impl Shape for DocShape<'_> {
             ["items", _, "role"] => Some(&d.decoration),
             ["items", _, "visible"] | ["items", _, "pickable"] => Some(&d.true_),
             ["items", _, "at"] => Some(&d.empty_object),
+            ["items", _, "broken_out"] => Some(&d.empty_list),
             ["items", _, "at", "pos"] | ["items", _, "at", "rot"] | ["items", _, "at", "pivot"] => {
                 Some(&d.zero3)
             }
@@ -143,6 +196,12 @@ impl Shape for DocShape<'_> {
             [map] if ID_MAPS.contains(map) => Some(&d.empty_object),
             _ => None,
         }
+    }
+
+    fn keeps_written_order(&self, path: &[&str]) -> bool {
+        param_at(path)
+            .and_then(|(id, name)| self.param(id, name))
+            .is_some_and(|p| p.keeps_written_order)
     }
 }
 

@@ -1,0 +1,100 @@
+#2298's acceptance suite on the base, 76c7deb945f173527b3ea59b064cae47690b689d (origin/main), where nothing of #2298 exists.
+
+Run once on 2026-11-29, 22:46:09Z to 22:46:54Z, on a 20-core Windows 11 ARM64 machine with Node v24.18.0 and cargo 1.99.1,
+after npm ci, from the root of a clean checkout of the base with this folder added. Windows gives no load average
+(os.loadavg() reads 0 there); nothing else of this job ran beside it.
+
+  node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/2298/*.test.mjs
+
+Result: 16 tests, 5 pass, 11 fail, exit 1, 45 s. The 11 are every tagged test, each failing at an assertion of the
+suite's own (AssertionError, code ERR_ASSERTION) because the feature is missing: the repo rules print no licenses line,
+scripts/repo-rules.json has no licenses key, scripts/lanes.mjs has no advisories step and scripts/fetch-lock.json pins no
+snapshot. The 5 that pass are plants.test.mjs, which runs each judge on its planted wrong program and carries no
+criterion ID. Stack traces and the assertion fields are left out, so no local path appears below; the checkout is
+written <checkout>, the temporary folder <tmp> and every home folder ~.
+
+== The run, with each test's time ==
+
+✖ #2298.84ee5732 AC1: in a fixture workspace a locked crate under GPL-3.0-only fails the license reading, which names the crate, its version and the expression; under MIT OR GPL-3.0-only it passes; under MIT AND GPL-3.0-only it fails (1496.402ms)
+✖ #2298.84ee5732 AC1: over generated expressions, joined by OR, by AND or by a slash, with WITH and parentheses, the license reading fails a crate exactly when the allow list cannot satisfy its expression (1657.0392ms)
+✖ #2298.84ee5732 AC1, from the Scope: a locked crate with no license field fails the license reading, named, and so does one that names a license file in place of an expression (1514.1685ms)
+✖ #2298.84ee5732 AC1: on this checkout the repo rules, which the lint lane runs, read the licenses with the thirteen allowed, the two development-only ones and the exception rows, pass, and print the crates and npm packages the locks hold, the count of distinct expressions and each exception row used (11096.9057ms)
+✖ #2298.60dc3cf1 AC2: a GPL crate two levels below a crate the rules list fails the license reading, which names it and the chain that pulls it in (1584.929ms)
+✖ #2298.890f54b1 AC3: a crate under MPL-2.0 passes by dev_allow when only a dev-dependency reaches it; reached through a normal dependency, a build dependency or only on another target it fails, naming the chain, and passes with an exception row that names its version; the row fails as stale, named, once the lock moves to another version (1532.7276ms)
+✖ #2298.76c82258 AC4: against a fixture snapshot the advisories step fails a lock at 1.1.0, naming the package, 1.1.0, the advisory ID and 1.2.0; passes a lock at 1.2.0 and at 1.10.0; passes with an ignore row, which it prints; fails an ignore row whose ID matches nothing in the lock as stale; and prints an advisory that says only that a package has no maintainer without failing (178.6522ms)
+✖ #2298.76c82258 AC4: over generated versions the advisories step fails a locked crate or npm package exactly when its version is below the first fixed one, each part compared as a number (181.115ms)
+✖ #2298.69c686df AC5: as the release preflight runs it, the advisories step reads BLOCKED, naming the row, when a snapshot is absent from the cache, and BLOCKED, naming the date, when a snapshot was committed 15 days before the run; at 14 days it runs; and no check of the local preflight runs it (178.0587ms)
+✖ #2298.bab2e4ed AC6: on a reference Mac the license reading adds under 2 s to the repo rules the lint lane runs, read as their time on this checkout less the time of the merge base's repo rules over the same checkout (11073.9846ms)
+✖ #2298.bab2e4ed AC6: on a reference Mac the advisories step takes under 30 s on this checkout, run as the release preflight runs it against the snapshots in this machine's cache (172.416ms)
+✔ the planted reader that passes any expression containing an allowed name passes the AND case, and there alone the expressions judge fails it (2369.4967ms)
+✔ the planted reader that reads only the direct rows of deps passes the fixture workspace, and the transitive judge fails it (586.6322ms)
+✔ the planted reader that applies dev_allow to every package passes the normal case, and the development-only judge fails it there and never on the dev-dependency (4714.2681ms)
+✔ the planted matcher that compares versions as text reads 1.10.0 as below 1.2.0, and there alone the matches judge fails it (2879.1511ms)
+✔ the planted step that reads PASS with no snapshot fails the snapshots judge where a snapshot is absent, and nowhere else (2318.8749ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 5
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45067.8755
+
+== Why each failed ==
+
+
+test at tests/acceptance/2298/ac1-expressions.test.mjs:7:1
+✖ #2298.84ee5732 AC1: in a fixture workspace a locked crate under GPL-3.0-only fails the license reading, which names the crate, its version and the expression; under MIT OR GPL-3.0-only it passes; under MIT AND GPL-3.0-only it fails
+  AssertionError [ERR_ASSERTION]: GPL-3.0-only: no FAIL licenses line names da2298-subject 0.3.0 and GPL-3.0-only:
+  no line starts with a state and "licenses: " (exit 1, 21 lines printed)
+
+test at tests/acceptance/2298/ac1-expressions.test.mjs:12:1
+✖ #2298.84ee5732 AC1: over generated expressions, joined by OR, by AND or by a slash, with WITH and parentheses, the license reading fails a crate exactly when the allow list cannot satisfy its expression
+  AssertionError [ERR_ASSERTION]: seed 2298: no line starts with a state and "licenses: " (exit 1, 21 lines printed)
+
+test at tests/acceptance/2298/ac1-expressions.test.mjs:17:1
+✖ #2298.84ee5732 AC1, from the Scope: a locked crate with no license field fails the license reading, named, and so does one that names a license file in place of an expression
+  AssertionError [ERR_ASSERTION]: no license field: no FAIL licenses line names da2298-subject 0.3.0:
+  no line starts with a state and "licenses: " (exit 1, 21 lines printed)
+
+test at tests/acceptance/2298/ac1-main.test.mjs:10:1
+✖ #2298.84ee5732 AC1: on this checkout the repo rules, which the lint lane runs, read the licenses with the thirteen allowed, the two development-only ones and the exception rows, pass, and print the crates and npm packages the locks hold, the count of distinct expressions and each exception row used
+  AssertionError [ERR_ASSERTION]: scripts/repo-rules.json has no licenses key
+
+test at tests/acceptance/2298/ac2-transitive.test.mjs:6:1
+✖ #2298.60dc3cf1 AC2: a GPL crate two levels below a crate the rules list fails the license reading, which names it and the chain that pulls it in
+  AssertionError [ERR_ASSERTION]: two levels below a listed crate: no FAIL licenses line names da2298-leaf 2.1.0 and GPL-3.0-only:
+  no line starts with a state and "licenses: " (exit 1, 21 lines printed)
+
+test at tests/acceptance/2298/ac3-development-only.test.mjs:6:1
+✖ #2298.890f54b1 AC3: a crate under MPL-2.0 passes by dev_allow when only a dev-dependency reaches it; reached through a normal dependency, a build dependency or only on another target it fails, naming the chain, and passes with an exception row that names its version; the row fails as stale, named, once the lock moves to another version
+  AssertionError [ERR_ASSERTION]: a dev-dependency: the license reading doesn't pass:
+  no line starts with a state and "licenses: " (exit 1, 21 lines printed)
+
+test at tests/acceptance/2298/ac4-advisories.test.mjs:6:1
+✖ #2298.76c82258 AC4: against a fixture snapshot the advisories step fails a lock at 1.1.0, naming the package, 1.1.0, the advisory ID and 1.2.0; passes a lock at 1.2.0 and at 1.10.0; passes with an ignore row, which it prints; fails an ignore row whose ID matches nothing in the lock as stale; and prints an advisory that says only that a package has no maintainer without failing
+  AssertionError [ERR_ASSERTION]: the step: scripts/lanes.mjs's releaseLanes holds no step named advisories with a command
+  the step: scripts/fetch-lock.json has no row whose URL names rustsec/advisory-db at a commit, the snapshot of the advisory database for Rust crates
+  the step: scripts/fetch-lock.json has no row whose URL names github/advisory-database at a commit, the snapshot of the advisory database that covers npm packages
+
+test at tests/acceptance/2298/ac4-advisories.test.mjs:11:1
+✖ #2298.76c82258 AC4: over generated versions the advisories step fails a locked crate or npm package exactly when its version is below the first fixed one, each part compared as a number
+  AssertionError [ERR_ASSERTION]: scripts/lanes.mjs's releaseLanes holds no step named advisories with a command
+  scripts/fetch-lock.json has no row whose URL names rustsec/advisory-db at a commit, the snapshot of the advisory database for Rust crates
+  scripts/fetch-lock.json has no row whose URL names github/advisory-database at a commit, the snapshot of the advisory database that covers npm packages
+
+test at tests/acceptance/2298/ac5-snapshots.test.mjs:6:1
+✖ #2298.69c686df AC5: as the release preflight runs it, the advisories step reads BLOCKED, naming the row, when a snapshot is absent from the cache, and BLOCKED, naming the date, when a snapshot was committed 15 days before the run; at 14 days it runs; and no check of the local preflight runs it
+  AssertionError [ERR_ASSERTION]: the step: scripts/lanes.mjs's releaseLanes holds no step named advisories with a command
+  the step: scripts/fetch-lock.json has no row whose URL names rustsec/advisory-db at a commit, the snapshot of the advisory database for Rust crates
+  the step: scripts/fetch-lock.json has no row whose URL names github/advisory-database at a commit, the snapshot of the advisory database that covers npm packages
+
+test at tests/acceptance/2298/budgets.test.mjs:10:1
+✖ #2298.bab2e4ed AC6: on a reference Mac the license reading adds under 2 s to the repo rules the lint lane runs, read as their time on this checkout less the time of the merge base's repo rules over the same checkout
+  AssertionError [ERR_ASSERTION]: the repo rules make no license reading on this checkout (no PASS or FAIL licenses line, or an INVALID or BLOCKED one), so there is nothing to time
+
+test at tests/acceptance/2298/budgets.test.mjs:24:1
+✖ #2298.bab2e4ed AC6: on a reference Mac the advisories step takes under 30 s on this checkout, run as the release preflight runs it against the snapshots in this machine's cache
+  AssertionError [ERR_ASSERTION]: scripts/lanes.mjs's releaseLanes holds no step named advisories with a command
+  scripts/fetch-lock.json has no row whose URL names rustsec/advisory-db at a commit, the snapshot of the advisory database for Rust crates
+  scripts/fetch-lock.json has no row whose URL names github/advisory-database at a commit, the snapshot of the advisory database that covers npm packages

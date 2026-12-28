@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file but budget.test.ts builds and runs deep-logic and deep-show from this checkout's target/ when no DEEP_BIN_DIR is given; budget.test.ts holds the budget window's tasks that time step_ceilings and logic.budget", "timed": ["budget.test.ts"] }

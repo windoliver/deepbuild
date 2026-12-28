@@ -1,0 +1,12 @@
+{
+  "crates/deep-marks-raster/src/lib.rs": [
+    {
+      "find": [
+        "                let shaped = self.shaper.shape(&Spec {"
+      ],
+      "wrong": [
+        "                let shaped = Shaper::new().shape(&Spec {"
+      ]
+    }
+  ]
+}

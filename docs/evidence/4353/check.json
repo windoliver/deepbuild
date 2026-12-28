@@ -1,0 +1,95 @@
+{
+ "room": {
+  "px": 1.5,
+  "deg": 2
+ },
+ "sides": {
+  "base": "merge base 8d10937f7",
+  "change": "this change"
+ },
+ "fall": {
+  "base": {
+   "faller mass output, kg": 0,
+   "faller y at 1 s, m": 10,
+   "point y at 1 s, m": 10,
+   "point angular at 1 s, deg/s": [
+    0,
+    0,
+    0
+   ],
+   "spinner angular z at 1 s, deg/s": 114.59,
+   "spinner turned at 1 s, deg": 57.42
+  },
+  "change": {
+   "faller mass output, kg": 2,
+   "faller y at 1 s, m": 5.0848,
+   "point y at 1 s, m": 5.0848,
+   "point angular at 1 s, deg/s": [
+    0,
+    0,
+    0
+   ],
+   "spinner angular z at 1 s, deg/s": 114.59,
+   "spinner turned at 1 s, deg": 57.42
+  }
+ },
+ "chain": {
+  "base": {
+   "gimbal y at 1 s, m": -0.2636,
+   "shaped twin gimbal y at 1 s, m": -0.2863,
+   "gimbal most off the shaped twin, mm": 356.7
+  },
+  "change": {
+   "gimbal y at 1 s, m": -0.2863,
+   "shaped twin gimbal y at 1 s, m": -0.2863,
+   "gimbal most off the shaped twin, mm": 0
+  }
+ },
+ "flat": {
+  "base": {
+   "faller y at 1 s, m": 10
+  },
+  "change": {
+   "faller y at 1 s, m": 5.0848
+  }
+ },
+ "refusal": {
+  "base": {
+   "3D, no mass": [],
+   "2D, no mass": []
+  },
+  "change": {
+   "3D, no mass": [
+    "physics.missing_field at bodies/faller/mass"
+   ],
+   "2D, no mass": [
+    "physics.missing_field at bodies/faller/mass"
+   ]
+  }
+ },
+ "held to the other side": {
+  "base frames held to the change bake": {
+   "fall place, px": 262.15,
+   "spinner turn, deg": 0.29,
+   "gimbal place, px": 77.85
+  },
+  "change frames held to the base bake": {
+   "fall place, px": 262.15,
+   "spinner turn, deg": 0.29,
+   "gimbal place, px": 77.8
+  }
+ },
+ "frames off their own bake": {
+  "base": {
+   "fall place, px": 0.83,
+   "spinner turn, deg": 0.29,
+   "gimbal place, px": 0.38
+  },
+  "change": {
+   "fall place, px": 0.83,
+   "spinner turn, deg": 0.29,
+   "gimbal place, px": 0.1
+  }
+ },
+ "failures": []
+}

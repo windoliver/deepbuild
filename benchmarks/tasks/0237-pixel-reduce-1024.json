@@ -1,0 +1,16 @@
+{
+  "id": "pixel-reduce-1024",
+  "command": [
+    "node",
+    "benchmarks/pixel-reduce.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2423 first measurement (#2423.df230c78): the merge base has no flat reduce. The drawing job's reduce, as meshgen's hosted tool calls it with pixel.from flat, of a 1,024 × 1,024 flat result (24 discs of dawn16 colors on clear ground, softened by a 3-tap box blur across and down, noised ±2 a channel) for a 64 × 64 ask: decoding the PNG, mapping each pixel to the palette in OKLab, the cells' majority with coverage, both lone-pixel passes and encoding the frame. One warm-up, then five timed runs, each the median of at least five reduces over at least 150 ms; reduce_ms is held to 100 ms by the reference-Mac rule in pixel-reduce.mjs judge. One reading on the PR's Mac at load 168 on AC power, thermal state fair: 47 to 110 ms, INCONCLUSIVE off the reference conditions. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "reduce_ms": 100
+  },
+  "criteria": [
+    "#2423.df230c78"
+  ]
+}

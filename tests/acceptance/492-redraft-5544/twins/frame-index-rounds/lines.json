@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-motion/src/present.rs": [
+    {
+      "find": [
+        "        d.div_euclid(i128::from(deep_canvas::grammar::FLICKS_PER_SECOND) * i128::from(q)) as i64"
+      ],
+      "wrong": [
+        "        (d + i128::from(deep_canvas::grammar::FLICKS_PER_SECOND) * i128::from(q) / 2).div_euclid(i128::from(deep_canvas::grammar::FLICKS_PER_SECOND) * i128::from(q)) as i64"
+      ]
+    }
+  ]
+}

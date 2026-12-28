@@ -72,7 +72,7 @@ pub fn allocate(app: &mut App, call: &Value) -> Value {
     };
     // The planted count: width × height × bytes per texel × samples, a formula over the descriptor.
     let formula = app.planted == Some(Planted::FormulaCount);
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         memory::drain(&device);
         let before = memory::allocated(&device);
@@ -140,7 +140,7 @@ pub fn release(app: &mut App, call: &Value) -> Value {
     let Some(writer) = call["writer"].as_str().map(str::to_string) else {
         return refused("bad_input", "release is {writer}");
     };
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         memory::drain(&device);
         let before = memory::allocated(&device);

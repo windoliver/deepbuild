@@ -1,0 +1,20 @@
+[
+  {
+    "name": "cut-line.png",
+    "bytes": 356383,
+    "sha256": "c2fd39ed6abf6712a8dad2b91f6efb002d9997df2d1f166b23edb2769859cfbf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "folded.png",
+    "bytes": 344225,
+    "sha256": "2107ecc473fe1d5acd915135b74b37eedb2b68027d6d950d9f7291dffdb1d5d0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "opened.png",
+    "bytes": 472823,
+    "sha256": "99c0e582fc5cd6eefe92c66186a110083e78f93ac799c38c3aa756430cea8274",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

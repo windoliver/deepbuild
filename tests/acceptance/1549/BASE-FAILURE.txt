@@ -1,0 +1,54 @@
+Base 850a2d2bf1, macOS, run on 2026-12-11.
+
+scroll.rs (cargo test target acceptance_1549_scroll of deep-shell)
+
+  scripts/lease cargo test --locked -p deep-shell --test acceptance_1549_scroll --no-run
+    (the first try got no build grant in 30 min; the second, with DEEP_LEASE_WAIT=150, built it with no warning)
+  node scripts/throttle.mjs test --wait 150 -- cargo test --locked -p deep-shell --test acceptance_1549_scroll -- --nocapture
+
+  running 5 tests
+  test result: FAILED. 4 passed; 1 failed; finished in 7.14s
+
+  Criterion 1 #1549.42088bb0
+  a_div_uniform_list_and_list_with_fractional_line_heights_hold_each_rows_baseline_minus_top_at_scales_1_1_25_and_2_over_500_fractional_wheels
+    FAILED, for the issue's reason, at the first wheel, in each of the three containers. The base adds the raw
+    fractional offset to the rows: the row's quad top moves by 0.138 device px while its glyphs stay on whole pixel 13.
+    It stops at the first failing scale, so scales 1.25 and 2 were not reached.
+      div at scale 1: row 0's baseline minus row top read 13.000 device px at offset 0.000 px and 13.138 device px at offset -0.138 px, after 1 of 500 wheels
+      uniform_list at scale 1: row 0's baseline minus row top read 13.000 device px at offset 0.000 px and 13.138 device px at offset -0.138 px, after 1 of 500 wheels
+      list at scale 1: row 0's baseline minus row top read 13.000 device px at offset 0.000 px and 13.138 device px at offset -0.138 px, after 1 of 500 wheels
+
+  Criterion 1, planted twin
+  a_planted_unsnapped_offset_fails_the_baseline_check_naming_the_row_and_offset
+    ok. The test-local column that paints its raw stored offset fails the check, naming the row and offset:
+      a test column painting its raw stored offset at scale 1: row 0's baseline minus row top read 13.000 device px at offset 0.000 px and 13.138 device px at offset -0.138 px, after 1 of 500 wheels
+
+  Criterion 2 #1549.10607a09
+  twenty_wheels_of_0_1_px_move_a_div_uniform_list_and_list_2_px_within_one_device_px
+    ok. Passes at the base, which never snaps the offset, so 20 wheels of 0.1 px move each container 2 px. It guards
+    against a change that snaps the stored offset.
+
+  Criterion 2, planted twin
+  a_planted_snap_of_the_stored_offset_moves_0_px_and_fails_the_twenty_wheel_check
+    ok. The test-local column that snaps its stored offset fails the check with a move of 0:
+      a test column snapping its stored offset at scale 1: 20 wheels of 0.1 px moved the content 0.000 px, not 2 px within one device px
+
+  Right program
+  a_column_snapping_only_its_painted_offset_passes_both_checks
+    ok. The test-local column that snaps only its painted offset holds every row's baseline minus top at scales 1,
+    1.25 and 2 over the 500 wheels, and moves 2 px over 20 wheels of 0.1 px.
+
+shown.test.mjs
+
+  node scripts/throttle.mjs test --wait 150 -- node --test tests/acceptance/1549/shown.test.mjs
+    (the run, cargo build of deep-drive included, took 2,271 s on a loaded machine)
+
+  Criterion 3 #1549.be8d15e1
+  #1549.be8d15e1 the check run records the lists arm's rows of text scrolled slowly at scale 1 into target/acceptance/1549 and reads PASS only from a recorded taste call on exactly that recording
+    fails INCONCLUSIVE, as it must with no taste call. deep-drive built, launched the lists arm at scale 1, row 5 of
+    each list moved 70 pt within a device px by see, and the recording was taken: an animated PNG of 204 frames at
+    480 x 320, 6.3 MB.
+      #1549.be8d15e1: the recording for the taste call:
+        target/acceptance/1549/slow-scroll-scale-1.png  c47880fccbf04d1fc1c560ba5d2d3552f453384a6ee88bed03bfe6b74948f8f1
+      Error: INCONCLUSIVE: no taste call is recorded: attach the recording to the PR, show it in the session and record the call in tests/acceptance/1549/TASTE.json (README: The taste call)
+        target/acceptance/1549/slow-scroll-scale-1.png  c47880fccbf04d1fc1c560ba5d2d3552f453384a6ee88bed03bfe6b74948f8f1; this is not a pass

@@ -1,0 +1,28 @@
+Issue #4370: pictures drawn before and after the decoder swap, on the reference Mac (macOS arm64).
+
+Before: deep-canvas-render built at 0b176dd78 (main, merged into this branch), decoding through image 0.25.
+After: deep-canvas-render built on this branch, decoding through deep-pixels (png 0.18, zune-jpeg 0.5).
+Both: cargo build --locked --release --bin deep-canvas-render.
+
+1-decoders-base-vs-pr.png: `raster` at zoom 2 of twelve tracked pictures, one per class: JPEG with EXIF
+orientation 3, colour JPEG, grey PNG, RGBA PNG, RGB PNG with gAMA, RGBA PNG with iCCP, palette PNG at bit
+depth 4 and 8, grey+alpha PNG, two APNGs (first frame) and plain RGB PNG.
+  4,492,800 pixels, 0 differ. Both kept 13 files in the store.
+
+2-grid-settled-base-vs-pr.png: `live` (GPUI offscreen Metal) of #1486's 1,000-picture grid at the
+reference window [-116,0,1512,982], zoom 2, settled frame.
+  5,939,136 pixels, 0 differ.
+
+4-grid-scroll-base-vs-pr.mp4: the same `live` run's 60 move frames, scrolling 20 pt a step.
+  60 of 60 frames pixel-identical when paired by step; 4,600 tile appearances with their picture on each
+  side, 0 tiles empty after being shown.
+
+3-planted-decoders.png: `raster` at zoom 2 of a stripe pattern shrunk to a quarter and a ramp PNG with gAMA,
+this branch's real decoder against its two plants.
+  real vs before:          405,504 pixels, 0 differ.
+  applies_image_gamma:     183,244 differ, max delta 76 (the ramp darkens).
+  skips_linear_light:       40,960 differ, max delta 60 (the shrunk stripes darken).
+
+Judgment (owner's delegation): the after pictures are the before pictures. The EXIF JPEG draws upright
+(macOS ImageIO with its transform agrees: light at the top), palettes and grey keep their colours, alpha
+edges match, and both plants show the fault they name.

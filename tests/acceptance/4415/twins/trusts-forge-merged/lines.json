@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing.ts": [
+    {
+      "find": [
+        "    const read = this.o.plant === 'trusts-forge-merged' ? judged.tree : await must(checkout, ['rev-parse', `${main}^{tree}`]);"
+      ],
+      "wrong": [
+        "    const read = judged.tree;"
+      ]
+    }
+  ]
+}

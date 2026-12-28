@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks/run.rs": [
+    {
+      "find": [
+        "        done.push((b, ran));"
+      ],
+      "wrong": [
+        "        done.push((b, Done { fuel: spent, ..ran }));"
+      ]
+    }
+  ]
+}

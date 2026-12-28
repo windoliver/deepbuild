@@ -1,0 +1,16 @@
+const PARAMS = {
+  type: 'object',
+  properties: { prompt: { type: 'string', maxLength: 800 } },
+  required: ['prompt'],
+  additionalProperties: false,
+};
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJob('mesh', {
+    schema: { params: PARAMS, inputs: {} },
+    outputs: { mesh: { media: 'model/gltf-binary' }, record: { media: 'application/json' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: [{ name: 'empty-prompt', params: { prompt: '' }, inputs: {}, expect: { record: '{}' } }] },
+  });
+}

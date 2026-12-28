@@ -1,0 +1,14 @@
+[
+  {
+    "name": "app-imported-map.png",
+    "bytes": 198402,
+    "sha256": "200144501e8885847c3adb5c6b4feb9a32b2aa9b3f7550f40349a7c6cbfba853",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "flips-compared.png",
+    "bytes": 85454,
+    "sha256": "2e047f688092d05d7cdad384e6f071da502ad21ccc8f8544e94e31462ec82d16",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

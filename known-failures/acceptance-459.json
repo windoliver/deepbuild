@@ -1,0 +1,32 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/459-redraft-names/twins.test.ts › AC5 #459.fe53bb18 each of the seven oracle-lane fixtures has a planted twin that fails › AC5 #459.fe53bb18 the shipped suite lists the seven by name, each over its own document with a planted twin, and against a stub that matches ours each one's own run passes while every twin fails",
+      "note": "",
+      "reason": "retired by #460: its criterion 3 (#460.3601ec2d) gives white-room five planted twins that edit the frame ({name, frame}, no document path), so this test's check that every twin is {name, path, value} fails first, naming crush-darkest-tenth; since #460 a perceptual fixture's final frame is judged only once deep-oracle has reproduced the mean FLIP's own test expects on FLIP's reference pair (#460.6de900ca), which is read from the fetch cache under HOME; this test runs the lane with a fresh temporary HOME, so the row reads BLOCKED flip_check with its fetch ask, and with the cache warm the first run reads BLOCKED no_baseline with one ask until you decide a baseline (#460.18317793, #460.0c979c83), never PASS, where this test requires each of the seven to read PASS on its first run. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5495 (2026-12-11): retire #459's assertion that a perceptual fixture's first oracle run in a fresh world reads PASS; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/459-redraft-names/reference.test.ts › AC7 #459.c07210fc a CPU reference counts as an oracle only once it reproduces a stated fixture and its own twin fails › AC7 #459.c07210fc a CPU reference that reproduces the point-and-sun fixture, whose twins fail, counts: its white-room comparisons compare and pass",
+      "note": "",
+      "reason": "retired by #460: since #460 a perceptual fixture's final frame is judged only once deep-oracle has reproduced the mean FLIP's own test expects on FLIP's reference pair (#460.6de900ca), which is read from the fetch cache under HOME; this test runs the lane with a fresh temporary HOME, so the row reads BLOCKED flip_check with its fetch ask, and with the cache warm the first run reads BLOCKED no_baseline with one ask until you decide a baseline (#460.18317793, #460.0c979c83), never PASS, where this test requires white-room to read PASS on its first run. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5495 (2026-12-11): retire #459's assertion that a perceptual fixture's first oracle run in a fresh world reads PASS; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/459-redraft-names/qualification.test.ts › AC16 #459.3ee74a7a a runner's comparisons count only once it has reproduced the three light fixtures › AC16 #459.3ee74a7a a stub that fails the spot fixture and matches ours on the white room has that comparison reported as a reading naming the spot fixture, the report keeps it open, and the same stub with all three light fixtures reproduced compares as before",
+      "note": "",
+      "reason": "retired by #460: since #460 a perceptual fixture's final frame is judged only once deep-oracle has reproduced the mean FLIP's own test expects on FLIP's reference pair (#460.6de900ca), which is read from the fetch cache under HOME; this test runs the lane with a fresh temporary HOME, so the row reads BLOCKED flip_check with its fetch ask, where this test requires white-room to read an INCONCLUSIVE reading against the unqualified stub; and with the cache warm the first run reads BLOCKED no_baseline with one ask until you decide a baseline (#460.18317793, #460.0c979c83), never PASS, where this test requires white-room to read PASS once the stub is qualified. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5495 (2026-12-11): retire #459's assertion that a perceptual fixture's first oracle run in a fresh world reads PASS; the merge of the PR that adds this entry approves it",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/459-redraft-names/reference.test.ts › AC7 #459.c07210fc a CPU reference counts as an oracle only once it reproduces a stated fixture and its own twin fails › AC7 #459.c07210fc a planted reference that copies our output matches every comparison and is reported as a reading naming the fixture it hasn't reproduced, never PASS",
+      "note": "",
+      "reason": "retired by #460: since #460 a perceptual fixture's final frame is judged only once deep-oracle has reproduced the mean FLIP's own test expects on FLIP's reference pair (#460.6de900ca), which is read from the fetch cache under HOME; this test runs the lane with a fresh temporary HOME, so the row reads BLOCKED flip_check with its fetch ask, where this test requires white-room to read an INCONCLUSIVE reading; it reads BLOCKED, still never PASS. It still runs, so its run reads LISTED",
+      "approval": "#460's criterion 8 (#460.6de900ca), which contradicts this test in a fresh HOME; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

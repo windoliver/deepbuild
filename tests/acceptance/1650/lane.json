@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "timing: the OS's crash reporter writes each crashed fixture's report about a second after the crash and the hub waits 10 s for it, AC3's two crashes must land within one second, AC10's sample is taken in the last moments of a 5 s deadline, and memory.test.ts holds up to 1 GiB of written memory a run; a loaded machine misses these windows"
+}

@@ -1,0 +1,9 @@
+
+ RUN  v5.0.5 ~/mac-runs/d2880r7
+
+
+ Test Files  1 passed | 1 skipped (2)
+      Tests  2 passed | 6 skipped (8)
+   Start at  08:27:11
+   Duration  321.25s (tests 100%)
+

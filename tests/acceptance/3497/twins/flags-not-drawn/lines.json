@@ -1,0 +1,20 @@
+{
+  "crates/deep-app/src/rows.rs": [
+    {
+      "find": [
+        "            Some(flag) => format!(\"{name} · {}: {}\", flag.code, flag.text),"
+      ],
+      "wrong": [
+        "            Some(_) => name,"
+      ]
+    },
+    {
+      "find": [
+        "            flag: (row.flag.as_ref()).map(|flag| (flag.code.clone(), flag.text.clone())),"
+      ],
+      "wrong": [
+        "            flag: None,"
+      ]
+    }
+  ]
+}

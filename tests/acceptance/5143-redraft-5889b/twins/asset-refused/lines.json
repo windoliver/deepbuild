@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/fixtures.rs": [
+    {
+      "find": [
+        "        Some(_) if !listed.is_empty() => return bad(format!(\"{path}/asset\")),"
+      ],
+      "wrong": [
+        "        Some(_) if listed.len() < usize::MAX => return bad(format!(\"{path}/asset\")),"
+      ]
+    }
+  ]
+}

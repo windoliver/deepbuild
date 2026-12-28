@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/compose.ts": [
+    {
+      "find": [
+        "  if (row.interface === use.interface && (namesAlone || ((row.minor ?? 0) >= (use.minor ?? 0) && row.digests?.[String(use.minor ?? 0)] === use.digest))) return null;"
+      ],
+      "wrong": [
+        "  if (row.interface === use.interface && (namesAlone || ((row.minor ?? 0) >= (use.minor ?? 0) && (row.digests === undefined || row.digests[String(use.minor ?? 0)] === use.digest)))) return null;"
+      ]
+    }
+  ]
+}

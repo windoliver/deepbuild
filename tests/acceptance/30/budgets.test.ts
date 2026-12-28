@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { environmentProblem, median, NODE, REPO } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASK = 'command-check-count';
 const BENCH = ['node', 'benchmarks/command-check.mjs'];
@@ -63,9 +64,9 @@ function judgeOverhead(runs: number[]): void {
 describe('AC12 #30.542330be counting tests run adds under 1% to the check\'s time, on the reference Mac, compared with the merge base', () => {
   it(`AC12 the perf lane has a ${TASK} task running ${BENCH.join(' ')}, a #30 first measurement, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === TASK);
     expect(task, `budgets.json has a task ${TASK}`).toBeDefined();
     expect(task!.command).toEqual(BENCH);

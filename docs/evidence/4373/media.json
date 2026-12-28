@@ -1,0 +1,20 @@
+[
+  {
+    "name": "checkout-before-after.png",
+    "bytes": 45149,
+    "sha256": "13bfeb8d8bb1331fa44012f2156744bc33ce778418e51f85aa3b8cd2649c9eb9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "checkout-video-before-after.gif",
+    "bytes": 67414,
+    "sha256": "8d61399b59ce68ed940decd71f46967e82535f51088ab1edbd99739804c67894",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "virtual-time.png",
+    "bytes": 33537,
+    "sha256": "27c51055abae002311bcef27d04acf515333d8b1d90470748565e489bfb8d953",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

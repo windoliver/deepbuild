@@ -1,0 +1,12 @@
+{
+  "packages/github/src/report.ts": [
+    {
+      "find": [
+        "    return `<figure><img alt=\"screenshot ${e.sha256.slice(0, 12)}\" src=\"${dataUri(mediaOf(e, bytes.get(e.sha256)!), bytes.get(e.sha256)!)}\"><figcaption><code>${e.sha256.slice(0, 12)}</code>${looked.length ? ` · ${looked.map(shown).join(', ')}` : ''}</figcaption></figure>`;"
+      ],
+      "wrong": [
+        "    return `<figure><img alt=\"screenshot ${e.sha256.slice(0, 12)}\" src=\"file://${e.path}\"><figcaption><code>${e.sha256.slice(0, 12)}</code>${looked.length ? ` · ${looked.map(shown).join(', ')}` : ''}</figcaption></figure>`;"
+      ]
+    }
+  ]
+}

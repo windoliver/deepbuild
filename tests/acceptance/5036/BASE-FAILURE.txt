@@ -1,0 +1,133 @@
+# BASE-FAILURE for tests/acceptance/5036 at base 1dd40ad06
+# machine: Mac18,1 Darwin arm64
+# load: { 30.18 25.51 20.35 }
+# node: v22.22.1
+# cargo: cargo 1.99.1 (5f94df478 2026-08-27)
+# checkout: <checkout> (a detached worktree at the base)
+# command: node --test --test-reporter=spec tests/acceptance/5036/*.test.mjs
+# why each fails at the base, where a row that started cargo has `cargo: true` and no `crates`, and compare counts it as reaching every crate:
+#   d651c7fe: compare crates/deep-show/src/lib.rs prints no NOT REACHED line for the cargo build -p deep-hook file (it counts it as reaching)
+#   54fcdb92: the same deep-show compare, the test's guard that the record narrows cargo at all, counts that file as reaching
+#   496d6234: compare crates/deep-tally/src/lib.rs counts the cargo build -p deep-hook file as reaching, the test's contrast for the open cargo test file
+#   4fc82bb7: the row of the two-command file has no list named crates ({binaries, cargo: true, files})
+
+✖ #5036.d651c7fe a test file that starts cargo build -p deep-hook has a row whose crates are deep-hook and its workspace dependency deep-wire, and compare counts it for deep-hook and not for deep-show (8203.133125ms)
+✖ #5036.54fcdb92 a change to deep-wire, which deep-hook depends on, counts the cargo build -p deep-hook file as reaching it, while a change to deep-show does not (3158.552666ms)
+✖ #5036.496d6234 a test file that starts cargo test with no package selection reads every crate, while the same record does not count cargo build -p deep-hook for an unrelated crate (3254.217375ms)
+✖ #5036.4fc82bb7 a test file that starts cargo build -p deep-hook, then cargo build -p deep-show, names both crates and deep-wire, and not deep-tally (1.119875ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14863.629458
+
+✖ failing tests:
+
+test at tests/acceptance/5036/crates.test.mjs:7:1
+✖ #5036.d651c7fe a test file that starts cargo build -p deep-hook has a row whose crates are deep-hook and its workspace dependency deep-wire, and compare counts it for deep-hook and not for deep-show (8203.133125ms)
+  AssertionError [ERR_ASSERTION]: tests/fixture-5036-hook.test.mjs built deep-hook and deep-wire only, and compare crates/deep-show/src/lib.rs counts it as reaching the change (no NOT REACHED line names it)
+  node scripts/reach.mjs compare crates/deep-show/src/lib.rs:
+  exit 0
+  stdout:
+  record: $TMPDIR/deep-1115-2eWLKp/home/.deepbuild/reach/f2250e5899ee31caed79d37f91a4b57cc25495bb.json
+  selected: 3
+  recorded as reaching: 3, of which 0 have no row and count as reaching
+  recorded as not reaching: 0
+  never reach the change, by the record: 0.0% of the selected
+  crates, run by cargo test and not counted: deep-show
+  
+  stderr:
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/5036/crates.test.mjs:10:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5036/crates.test.mjs:17:1
+✖ #5036.54fcdb92 a change to deep-wire, which deep-hook depends on, counts the cargo build -p deep-hook file as reaching it, while a change to deep-show does not (3158.552666ms)
+  AssertionError [ERR_ASSERTION]: the record doesn't narrow cargo at all: tests/fixture-5036-hook.test.mjs built deep-hook only, and compare crates/deep-show/src/lib.rs counts it as reaching the change
+  node scripts/reach.mjs compare crates/deep-show/src/lib.rs:
+  exit 0
+  stdout:
+  record: $TMPDIR/deep-1115-2eWLKp/home/.deepbuild/reach/f2250e5899ee31caed79d37f91a4b57cc25495bb.json
+  selected: 3
+  recorded as reaching: 3, of which 0 have no row and count as reaching
+  recorded as not reaching: 0
+  never reach the change, by the record: 0.0% of the selected
+  crates, run by cargo test and not counted: deep-show
+  
+  stderr:
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/5036/crates.test.mjs:20:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5036/crates.test.mjs:27:1
+✖ #5036.496d6234 a test file that starts cargo test with no package selection reads every crate, while the same record does not count cargo build -p deep-hook for an unrelated crate (3254.217375ms)
+  AssertionError [ERR_ASSERTION]: the record doesn't narrow cargo at all: tests/fixture-5036-hook.test.mjs built deep-hook and deep-wire only, and compare crates/deep-tally/src/lib.rs counts it as reaching the change
+  node scripts/reach.mjs compare crates/deep-tally/src/lib.rs:
+  exit 0
+  stdout:
+  record: $TMPDIR/deep-1115-2eWLKp/home/.deepbuild/reach/f2250e5899ee31caed79d37f91a4b57cc25495bb.json
+  selected: 3
+  recorded as reaching: 3, of which 0 have no row and count as reaching
+  recorded as not reaching: 0
+  never reach the change, by the record: 0.0% of the selected
+  crates, run by cargo test and not counted: deep-tally
+  
+  stderr:
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/5036/crates.test.mjs:30:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5036/crates.test.mjs:38:1
+✖ #5036.4fc82bb7 a test file that starts cargo build -p deep-hook, then cargo build -p deep-show, names both crates and deep-wire, and not deep-tally (1.119875ms)
+  AssertionError [ERR_ASSERTION]: the row of tests/fixture-5036-both.test.mjs, which started cargo, has no list of crates named crates: {
+   "binaries": [
+    "deep-hook",
+    "deep-show"
+   ],
+   "cargo": true,
+   "files": [
+    "tests/fixture-5036-both.test.mjs"
+   ]
+  }
+      at crateRow (file://<checkout>/tests/acceptance/5036/helpers.mjs:107:10)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/5036/crates.test.mjs:40:27)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1054:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

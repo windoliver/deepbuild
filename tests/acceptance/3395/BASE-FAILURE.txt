@@ -1,0 +1,54 @@
+#3395's acceptance tests at the base commit 2a80f9215503b7f0f1b6c4f3b46b7c67e44e67bd (main).
+
+Type-check: `npx tsc --noEmit -p tests/acceptance/3395` passes.
+
+== The suite at the base: INCONCLUSIVE, stopped at the hour ==
+
+The base run (README: Run them, with CARGO_TARGET_DIR=target, this tree's own) was queued once under
+`scripts/throttle.mjs test --wait 60` at 21:50. The grant came at about 22:17 and vitest started; its first file's
+`useGpu` began a cold debug build of deep-gpu in a target folder that held nothing. At 22:54, the hour AGENTS.md gives
+testing, cargo was still compiling dependencies (494 artefacts in target/debug/deps, load average 6 to 9), no test had
+started and no test had a result, so the run was stopped by its own task. No test passed. The merge base's own build
+(target/acceptance-3395-base) never started. This is not a run; how each test should fail at the base, by reading
+(not observed):
+
+  ac1 (2)  the 65 shares: the merge base misses (7% to 26% in the issue), and this checkout, the same program, misses the
+           same way: "at 90.5 px across the object-ID pass keeps …, not 23.44% within 4 points"; the twin: deep-gpu run
+           --planted mask_cutoff_fixed is refused, the name not parsing
+  ac2 (2)  the tilted squares (the issue: 4% to 13% at 96 px) and the shifted ones between texels miss 23.44% within 5
+           points; the twin: --planted mask_spread_by_level refused
+  ac3 (1)  "the move this checkout draws differs from the merge base's": the two lists of 61 shares are equal
+  ac4 (1)  "at 128 px the IDs differ from the merge base's": they are the same file; #3257's suite is not reached
+  ac5 (3)  "the six frames' IDs differ from the merge base's somewhere": they don't, in the first two tests; the twin:
+           --planted mask_hash_by_pixel refused
+  ac6 (2)  the merge base draws the KTX2 fence 43.75%, 0, 0 at 128, 64, 32 px as worked by hand, and so does this
+           checkout: "at 128 px the KTX2 fence keeps 43.75%, not 23.44% within 5 points"; the two cutoffs at 90 px miss
+           their shares between octaves (the issue: 11% for the fence at 90 px)
+  ac7 (1)  scripts/lanes.mjs lists the file in timed (this folder's lane.json); then "the mask field this checkout draws
+           differs from the merge base's": the same frame
+  ac8 (1)  "the pictures this checkout draws exactly as the merge base does": fence, leaf and move
+
+== What needs no build (node, on this Mac) ==
+
+The criteria's IDs, from the live issue body (trimmed, whitespace collapsed, `- [ ] ` dropped):
+
+  AC1 #3395.eb3a8586  AC2 #3395.4a3d0416  AC3 #3395.1a223ff7  AC4 #3395.aaac5cfc
+  AC5 #3395.b8a07ef1  AC6 #3395.7af5609b  AC7 #3395.35011c5a  AC8 #3395.93515142
+
+scripts/lanes.mjs reads lane.json: timed ['tests/acceptance/3395/ac7-budget.test.ts'], slow
+['tests/acceptance/3395/ac4-near.test.ts'], alone ['tests/acceptance/3395/'].
+
+The KTX2 fixture (helpers.ts `ktx2BoxFence`): `ktx create --encode uastc --uastc-quality 4 --levels 9` on the nine
+levels of #3257's boxChain(fence()) exits 0, 87,872 bytes, nine levels, a valid file (`ktx validate` exits 0). Each
+level read back with `ktx extract --level l --transcode rgba8 --raw` against the box chain, kept at cutoff 0.5:
+
+  level 0 256x256 kept 0.2344 (box 0.2344) max alpha difference 0
+  level 1 128x128 kept 0.4375 (box 0.4375) max alpha difference 0
+  level 2 64x64   kept 0.0000 (box 0.0000) max alpha difference 1
+  level 3 32x32   kept 0.0000 (box 0.0000) max alpha difference 0
+  levels 4 to 8   kept 0.0000 (box 0.0000) max alpha difference 0
+
+So the file carries the box chain whose one fixed cutoff keeps 43.75% and then none, as the criterion works it by hand.
+
+`node scripts/repo-rules.mjs`: PASS secrets (no line names this folder). `node scripts/public-text.mjs`: 0 studied names
+in the change (2 in open issues #4813 and #4443, not this folder's).

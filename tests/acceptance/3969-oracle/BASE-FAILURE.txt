@@ -1,0 +1,56 @@
+The #3969 Oracle lane at the base, 86b30fc9cad7315a9a779da81f631b8959d22a83 (origin/main when this job started).
+
+The base's deep-logic was built in <checkout> by the caller, under the machine's throttle (cargo build --locked --bin
+deep-logic --bin deep-show, debug, CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0). This job started no cargo command
+and the file built nothing: DEEP_BIN_DIR named a copy of that build's deep-logic outside <checkout>,
+
+  deep-logic   SHA-256 e19cd1dd76c9974ca53a6783edd3c22b40ceb5e8f9c47f09a4bf3a2724f379d1
+
+Node v24.22.0, an 18-core Mac shared with other sessions. The file was run once through the throttle, as delivered:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=… node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3969-oracle/placeholder-and-resource.test.mjs
+
+  placeholder-and-resource.test.mjs   2 tests, 2 fail   0.1 s   after a wait of 15 min   22:25, load 19
+
+Both tests fail at their own assertion, node:assert's AssertionError [ERR_ASSERTION] from must
+(tests/acceptance/3969/helpers.mjs:17). The base's deep-logic refuses a piece that holds an item of a kind it
+doesn't step (crates/deep-logic/src/piece/checks.rs, declarations), so each fails at its first reading of the bake:
+at the base no cell stands unloaded and no document is read back, and nothing of ours answers either upstream case.
+
+✖ #3969.896dc71a oracle, the upstream engine at ed1daf0bf001b61586d9930840f2f1394092c079,
+  tests/scene/test_instance_placeholder.cpp lines 105 to 132: an instance made from a placeholder is the packed scene
+  under the placeholder's name, and none stands before it is made (37.630792ms)
+  AssertionError [ERR_ASSERTION]: #3969.896dc71a oracle: a row of four cells walked east: deep-logic bakes a piece
+    whose cells item is a world.cells@1 (ok: true); it answered
+    {"ok":false,"code":"logic_refused","item":"cells","refusals":[{"rule":"kind","what":"only logic@1 items are
+    stepped here"}]}
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at readBake (tests/acceptance/3969/helpers.mjs:90:3)
+      at bakeOfTheRow (tests/acceptance/3969-oracle/placeholder-and-resource.test.mjs:31:10)
+      at tests/acceptance/3969-oracle/placeholder-and-resource.test.mjs:38:18
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+✖ #3969.896dc71a oracle, the upstream engine at ed1daf0bf001b61586d9930840f2f1394092c079,
+  tests/core/io/test_resource.cpp lines 532 to 574: a resource saved to the disk loads back with its name, its
+  metadata, its string and its child resource (15.932334ms)
+  AssertionError [ERR_ASSERTION]: #3969.896dc71a oracle: a row of four cells walked east: deep-logic bakes a piece
+    whose cells item is a world.cells@1 (ok: true); it answered
+    {"ok":false,"code":"logic_refused","item":"cells","refusals":[{"rule":"kind","what":"only logic@1 items are
+    stepped here"}]}
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at readBake (tests/acceptance/3969/helpers.mjs:90:3)
+      at bakeOfTheRow (tests/acceptance/3969-oracle/placeholder-and-resource.test.mjs:31:10)
+      at tests/acceptance/3969-oracle/placeholder-and-resource.test.mjs:54:18
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+A probe, not a test, run once outside the throttle: the piece without its cells item bakes on the same binary, 600
+steps with no trap, walk.pos the walker's at every step and 11 checkpoints; and by the #3969 suite's rule on that
+path, cell [2,0] first stands in the record of step 150 and [3,0] in that of step 450, the steps the tests read.
+
+No evidence about the base or the work: both tests on the throwaway guess at the change that
+../3969/BASE-FAILURE.txt describes. On the guess as the #3969 README describes it both pass. On the guess that never
+reads a document both fail (bytes 0, where the packed scene is 38 bytes and the saved resource 159). On the guess
+that reads the position the same step writes, the placeholder test fails ("the bake holds it active at step 149
+already"). The guess was deleted when the job ended.
+
+Not run: the file a second time; any case the README leaves, none of which is a pass.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts deep-show serve with real PTYs, a panel host and a record, built once from target/debug, beside #402 and #990 suites that do the same" }

@@ -1,0 +1,185 @@
+# #4579 acceptance suite on the base commit 7bce7b840, 2026-12-03, Node v24.22.0, macOS (Mac17,10), 1-minute load 25.
+# Commands, from the checkout's root, after npm ci, scripts/lease npm run build --workspaces and
+# scripts/lease cargo build --locked -p deep-hook:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4579/evidence-bench.test.ts tests/acceptance/4579/memory.test.ts \
+#     tests/acceptance/4579/window.test.ts tests/acceptance/4579/model.test.ts --reporter=verbose
+#   NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/4579/soak.test.ts -t keeps-every-hook --reporter=verbose
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/4579/tsconfig.json
+# <toolchain> is a JRE 21 and tla2tools.jar (TLC 2026.12.01.201816) kept outside the checkout. /usr/bin/time -l lines
+# other than real time, maximum resident set size and peak memory footprint are cut.
+# Each test that fails does so at its own assertion, for its criterion's reason; none on an import, a build or a timeout:
+#   #4579.0bc879cc  redact-8mb builds its input in memory: no 8 MB file holds the sink's input when the store opens.
+#   #4579.21915877  benchmarks/evidence.mjs has no task redact-8mb-baseline (both tests: the design check and the
+#                   planted whole-buffer store's check stop at the baseline's first run).
+#   #4579.e133b830  the planted half: the hub refuses DEEP_HUB_PLANT=keeps-every-hook ("names no planted program"), so
+#                   the verdict is BLOCKED, not FAIL. The design half was not run at base through vitest (see below).
+#   #4579.37d2f9df  formal/tla-perf/HostMemoryAndSoakBounds.tla and HostMemoryAndSoakBounds.whole-buffer.cfg don't exist.
+# Passes at base: #4579.bd24f0d1's property test. The base text() sink holds the whole input and scrubs it once at
+# close(), which is scrubText of the whole input by construction, so it passes for every cut. It was not weakened. Its
+# in-file planted twin, a sink that scrubs each 256 KiB window alone with no carry, fails the same property (the
+# second window.test.ts test passes because fc.check finds a counterexample).
+# soak.test.ts design half: not run at base through vitest. Run once by hand as
+#   node benchmarks/hub-soak.mjs --sessions 30 --events 100000 --root /tmp/soak-4579-base-XXXX
+# base hub-soak.mjs ignores --events and falls back to its 8-hour --duration; it was stopped by its PID after 90 s and
+# printed {"verdict":"BLOCKED","reasons":["the hub closed the connection"]}. In the test that run would end at the
+# test's 90-minute bound with no PASS verdict, so it fails; it cannot pass at base.
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/4579-blind
+ × tests/acceptance/4579/model.test.ts > #4579.37d2f9df TLC checks formal/tla-perf/HostMemoryAndSoakBounds.tla with HostMemoryAndSoakBounds.cfg and finds 0 violations of BoundedScrubWindow, WindowedScrubEqualsWhole, BoundedSoakMaps 4ms
+   → ~/.local/share/opencode/worktree/05ff91/4579-blind/formal/tla-perf/HostMemoryAndSoakBounds.tla exists: expected false to be true // Object.is equality
+ × tests/acceptance/4579/model.test.ts > #4579.37d2f9df each of HostMemoryAndSoakBounds.whole-buffer.cfg, .no-carry.cfg and .unbounded-map.cfg violates BoundedScrubWindow, WindowedScrubEqualsWhole and BoundedSoakMaps in turn 1ms
+   → ~/.local/share/opencode/worktree/05ff91/4579-blind/formal/tla-perf/HostMemoryAndSoakBounds.whole-buffer.cfg exists: expected false to be true // Object.is equality
+ × tests/acceptance/4579/evidence-bench.test.ts > #4579.0bc879cc node benchmarks/evidence.mjs redact-8mb has its 8 MB input in a file before the store opens, feeds the text sink that file in 64 KiB chunks, and stores bytes identical to scrubText of the whole input with the same run 488ms
+   → a file of 8 MB or more under the run's temporary folder holds the sink's whole input when the store opens; files found then: []: expected [] to include '6d718391aaa5716c556a9cc45e12aab473dbc…'
+ × tests/acceptance/4579/memory.test.ts > #4579.21915877 on macOS the median of 5 peak memory footprints of redact-8mb is at most 16 MiB above the median of 5 of redact-8mb-baseline 460ms
+   → /usr/bin/time -l node benchmarks/evidence.mjs redact-8mb-baseline exits 0:
+file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58
+if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);
+                            ^
+Error: Unknown task redact-8mb-baseline; one of: put-5mb, redact-8mb, retain-30d
+    at file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58:29
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+Node.js v24.22.0
+        0.04 real         0.03 user         0.00 sys
+            57262080  maximum resident set size
+            19434088  peak memory footprint
+: expected 1 to be +0 // Object.is equality
+ × tests/acceptance/4579/memory.test.ts > #4579.21915877 a planted store whose text() sink holds the whole input and scrubs it at close() reads more than 16 MiB above redact-8mb-baseline on the same check 396ms
+   → /usr/bin/time -l node benchmarks/evidence.mjs redact-8mb-baseline exits 0:
+file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58
+if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);
+                            ^
+Error: Unknown task redact-8mb-baseline; one of: put-5mb, redact-8mb, retain-30d
+    at file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58:29
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+Node.js v24.22.0
+        0.04 real         0.03 user         0.00 sys
+            57540608  maximum resident set size
+            19630672  peak memory footprint
+: expected 1 to be +0 // Object.is equality
+ ✓ tests/acceptance/4579/window.test.ts > #4579.bd24f0d1 the store's windowed text() sink stores the same bytes and SHA-256 as scrubText of the whole input for every way of cutting it into writes, with held values, base64 and URL forms, multi-line private keys and JSON secret fields straddling window and write boundaries 1118ms
+ ✓ tests/acceptance/4579/window.test.ts > #4579.bd24f0d1 a planted sink that scrubs each 256 KiB window alone, with no carry across windows, fails the same property 175ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4579/evidence-bench.test.ts > #4579.0bc879cc node benchmarks/evidence.mjs redact-8mb has its 8 MB input in a file before the store opens, feeds the text sink that file in 64 KiB chunks, and stores bytes identical to scrubText of the whole input with the same run
+AssertionError: a file of 8 MB or more under the run's temporary folder holds the sink's whole input when the store opens; files found then: []: expected [] to include '6d718391aaa5716c556a9cc45e12aab473dbc…'
+ ❯ tests/acceptance/4579/evidence-bench.test.ts:41:227
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+ FAIL  tests/acceptance/4579/memory.test.ts > #4579.21915877 on macOS the median of 5 peak memory footprints of redact-8mb is at most 16 MiB above the median of 5 of redact-8mb-baseline
+AssertionError: /usr/bin/time -l node benchmarks/evidence.mjs redact-8mb-baseline exits 0:
+file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58
+if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);
+                            ^
+Error: Unknown task redact-8mb-baseline; one of: put-5mb, redact-8mb, retain-30d
+    at file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58:29
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+Node.js v24.22.0
+        0.04 real         0.03 user         0.00 sys
+            57262080  maximum resident set size
+            19434088  peak memory footprint
+: expected 1 to be +0 // Object.is equality
+- Expected
++ Received
+- 0
++ 1
+ ❯ benchmarks/evidence.mjs:58:29
+ ❯ peakFootprint tests/acceptance/4579/memory.test.ts:22:110
+     20|   });
+     21|   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+     22|   expect(run.status, `/usr/bin/time -l node benchmarks/evidence.mjs ${…
+       |                                                                                                              ^
+     23|   const found = /(\d+)\s+peak memory footprint/.exec(run.stderr ?? '');
+     24|   expect(found, `/usr/bin/time -l reports a peak memory footprint for …
+ ❯ medianFootprints tests/acceptance/4579/memory.test.ts:35:20
+ ❯ tests/acceptance/4579/memory.test.ts:42:16
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+ FAIL  tests/acceptance/4579/memory.test.ts > #4579.21915877 a planted store whose text() sink holds the whole input and scrubs it at close() reads more than 16 MiB above redact-8mb-baseline on the same check
+AssertionError: /usr/bin/time -l node benchmarks/evidence.mjs redact-8mb-baseline exits 0:
+file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58
+if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);
+                            ^
+Error: Unknown task redact-8mb-baseline; one of: put-5mb, redact-8mb, retain-30d
+    at file://~/.local/share/opencode/worktree/05ff91/4579-blind/benchmarks/evidence.mjs:58:29
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+Node.js v24.22.0
+        0.04 real         0.03 user         0.00 sys
+            57540608  maximum resident set size
+            19630672  peak memory footprint
+: expected 1 to be +0 // Object.is equality
+- Expected
++ Received
+- 0
++ 1
+ ❯ benchmarks/evidence.mjs:58:29
+ ❯ peakFootprint tests/acceptance/4579/memory.test.ts:22:110
+     20|   });
+     21|   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
+     22|   expect(run.status, `/usr/bin/time -l node benchmarks/evidence.mjs ${…
+       |                                                                                                              ^
+     23|   const found = /(\d+)\s+peak memory footprint/.exec(run.stderr ?? '');
+     24|   expect(found, `/usr/bin/time -l reports a peak memory footprint for …
+ ❯ medianFootprints tests/acceptance/4579/memory.test.ts:35:20
+ ❯ tests/acceptance/4579/memory.test.ts:48:16
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+ FAIL  tests/acceptance/4579/model.test.ts > #4579.37d2f9df TLC checks formal/tla-perf/HostMemoryAndSoakBounds.tla with HostMemoryAndSoakBounds.cfg and finds 0 violations of BoundedScrubWindow, WindowedScrubEqualsWhole, BoundedSoakMaps
+AssertionError: ~/.local/share/opencode/worktree/05ff91/4579-blind/formal/tla-perf/HostMemoryAndSoakBounds.tla exists: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ tests/acceptance/4579/model.test.ts:41:46
+     39|   const spec = join(FOLDER, `${MODEL}.tla`);
+     40|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     41|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     42|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     43|   const text = readFileSync(spec, 'utf8');
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  tests/acceptance/4579/model.test.ts > #4579.37d2f9df each of HostMemoryAndSoakBounds.whole-buffer.cfg, .no-carry.cfg and .unbounded-map.cfg violates BoundedScrubWindow, WindowedScrubEqualsWhole and BoundedSoakMaps in turn
+AssertionError: ~/.local/share/opencode/worktree/05ff91/4579-blind/formal/tla-perf/HostMemoryAndSoakBounds.whole-buffer.cfg exists: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ tests/acceptance/4579/model.test.ts:59:46
+     57|   for (const [plant, invariant] of PLANTED) {
+     58|     const cfg = join(FOLDER, `${MODEL}.${plant}.cfg`);
+     59|     expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+       |                                              ^
+     60|     expect(readFileSync(cfg, 'utf8'), `${MODEL}.${plant}.cfg checks ${…
+     61|     const run = tlc(cfg);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  3 failed | 1 passed (4)
+      Tests  5 failed | 2 passed (7)
+   Start at  00:07:53
+   Duration  1.50s (tests 96%, transform 2%, import 1%, setup 1%)
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/4579-blind
+ ↓ tests/acceptance/4579/soak.test.ts > #4579.e133b830 node benchmarks/hub-soak.mjs --sessions 30 --events 100000 prints a JSON line whose rssBytes at the end is less than 5% above its reading once 20,000 events were sent, with verdict PASS
+ × tests/acceptance/4579/soak.test.ts > #4579.e133b830 with DEEP_HUB_PLANT=keeps-every-hook, a hub that keeps every hook request it handles in memory, the same soak's verdict is FAIL 244ms
+   → the planted hub's soak reads FAIL: {"verdict":"BLOCKED","reasons":["BLOCKED: the hub exited 1: file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169\n        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);\n              ^\n\nError: DEEP_HUB_PLANT=keeps-every-hook names no planted program\n    at plantOf (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169:15)\n    at Module.runHub (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/server.js:1613:19)\n    at hubCommand (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/hub-command.js:30:102)\n    at async file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/cli/dist/main.js:468:24\n\nNode.js v24.22.0\n","the hub exited 1: file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169\n        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);\n              ^\n\nError: DEEP_HUB_PLANT=keeps-every-hook names no planted program\n    at plantOf (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169:15)\n    at Module.runHub (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/server.js:1613:19)\n    at hubCommand (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/hub-command.js:30:102)\n    at async file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/cli/dist/main.js:468:24\n\nNode.js v24.22.0\n"]}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4579/soak.test.ts > #4579.e133b830 with DEEP_HUB_PLANT=keeps-every-hook, a hub that keeps every hook request it handles in memory, the same soak's verdict is FAIL
+AssertionError: the planted hub's soak reads FAIL: {"verdict":"BLOCKED","reasons":["BLOCKED: the hub exited 1: file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169\n        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);\n              ^\n\nError: DEEP_HUB_PLANT=keeps-every-hook names no planted program\n    at plantOf (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169:15)\n    at Module.runHub (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/server.js:1613:19)\n    at hubCommand (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/hub-command.js:30:102)\n    at async file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/cli/dist/main.js:468:24\n\nNode.js v24.22.0\n","the hub exited 1: file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169\n        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);\n              ^\n\nError: DEEP_HUB_PLANT=keeps-every-hook names no planted program\n    at plantOf (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/plant.js:169:15)\n    at Module.runHub (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/server.js:1613:19)\n    at hubCommand (file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/hub/dist/hub-command.js:30:102)\n    at async file://~/.local/share/opencode/worktree/05ff91/4579-blind/packages/cli/dist/main.js:468:24\n\nNode.js v24.22.0\n"]}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+Expected: "FAIL"
+Received: "BLOCKED"
+ ❯ tests/acceptance/4579/soak.test.ts:48:99
+     46|   const run = await soakOf100000Events('keeps-every-hook');
+     47|   expect(run.report, `the planted soak prints a JSON line with a verdi…
+     48|   expect(run.report!.verdict, `the planted hub's soak reads FAIL: ${JS…
+       |                                                                                                   ^
+     49| }, BOUND_MS + 120_000);
+     50|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  00:07:55
+   Duration  404ms (tests 96%, transform 2%, setup 2%, worker 1%, import 1%)
+tsc 0

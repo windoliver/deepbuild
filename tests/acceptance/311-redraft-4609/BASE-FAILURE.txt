@@ -1,0 +1,29 @@
+Base run, 73acb6798, 2026-12-03, once, on this worktree, at 6,000 rounds a run (the delegated ruling in README.md):
+
+NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/311-redraft-4609 --testTimeout=600000 --no-file-parallelism --disable-console-intercept --reporter=verbose
+
+Machine: Mac17,10, Apple M5 Max, 68719476736 B, macOS 26B8119, power ac, Low Power Mode false, thermal nominal (after: ac, false, nominal); 18 cores.
+
+#311 AC12 #311.5a2a5cc9 run 1: p95 6.29 µs (p50 1.29, max 1751.46) over 102000 validations in 233 ms; cores idle 6.63; 1-minute load 11.5 at its start, 11.5 at its end
+#311 AC12 #311.5a2a5cc9 run 2: p95 7.58 µs (p50 1.38, max 29839.00) over 102000 validations in 290 ms; cores idle 5.16; 1-minute load 11.5 at its start, 11.5 at its end
+#311 AC12 #311.5a2a5cc9 run 3: p95 6.88 µs (p50 1.33, max 1529.50) over 102000 validations in 250 ms; cores idle 7.35; 1-minute load 11.5 at its start, 11.5 at its end
+#311 AC12 #311.5a2a5cc9 run 4: p95 7.13 µs (p50 1.33, max 1376.46) over 102000 validations in 258 ms; cores idle 6.51; 1-minute load 11.5 at its start, 11.7 at its end
+#311 AC12 #311.5a2a5cc9 run 5: p95 7.67 µs (p50 1.38, max 2172.75) over 102000 validations in 267 ms; cores idle 4.74; 1-minute load 11.7 at its start, 11.7 at its end
+#311 AC12 #311.5a2a5cc9 p95 per run [6.29, 7.58, 6.88, 7.13, 7.67] µs against 20 µs; p50 [1.29, 1.38, 1.33, 1.33, 1.38]; max [1751.46, 29839.00, 1529.50, 1376.46, 2172.75]; idle [6627,5164,7354,6510,4739]; loads [{"start":11.548828125,"end":11.548828125},{"start":11.548828125,"end":11.548828125},{"start":11.548828125,"end":11.548828125},{"start":11.548828125,"end":11.66455078125},{"start":11.66455078125,"end":11.66455078125}]
+#311 AC12 #311.5a2a5cc9 PASS
+#311 AC12 #311.5a2a5cc9 PASS
+ ✓ budgets.test.ts > ... validating an event against its schema takes under 20 µs at p95 3782ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+
+What it reads: PASS under both fingerprints. Every run's idle is a number, 4.74 to 7.35 cores (4739 to 7354 thousandths), all at or above 1000, so under #4609's rule no run is loaded. The base judgeLimit doesn't read idle yet (it is #1555's): it judged on the loads, 11.5 to 11.7 under the 18 cores. Not a failure on the base: the base validator is within the limit, and the redraft changes the judge's inputs, not the program it times.
+
+Earlier, at 600 rounds (superseded): runs of 22 to 24 ms, idle [null,null,null,null,null], INCONCLUSIVE on thermal state "fair".
+
+Under the planted judge (tests/acceptance/1830/twins/judge-plant, register.mjs through NODE_OPTIONS and its vitest.config.mjs, JUDGE_PLANT_OVER=1, JUDGE_PLANT_LOG set), at 6,000 rounds, thermal nominal: the log held two calls through judge.mjs, each with idle [3705,3568,3239,2974,3954] beside loads; both read FAIL ("all five runs are over 20 by more than the 5.0% margin") and the test failed with:
+  → FAIL all five p95s [8.25, 8.17, 8.21, 8.25, 8.17] µs are over 20 µs by more than the 5.0% margin: expected 'FAIL' not to be 'FAIL'
+(The p95s in the message are the real readings; the plant moved them over the limit before judging.)
+
+node scripts/loads-lint.mjs: PASS loads.
+node node_modules/typescript/bin/tsc -p tests/acceptance/311-redraft-4609/tsconfig.json: clean, exit 0.

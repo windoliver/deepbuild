@@ -1,0 +1,23 @@
+{
+  "crates/deep-canvas-motion/src/curve.rs": [
+    {
+      "find": [
+        "        for _ in 0..BEZIER_STEPS {",
+        "            let f = self.x(s) - u;"
+      ],
+      "wrong": [
+        "        let mut steps = 0;",
+        "        for _ in 0..BEZIER_STEPS {",
+        "            let f = self.x(s) - u;",
+        "            if f.abs() < 1e-12 {",
+        "                break;",
+        "            }",
+        "            steps += 1;"
+      ]
+    },
+    {
+      "find": ["            steps: BEZIER_STEPS,"],
+      "wrong": ["            steps,"]
+    }
+  ]
+}

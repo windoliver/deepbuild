@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::schedule::{sha256_hex, Scheduler};
 use deep_canvas::show::WriterKind;
 use deep_canvas_marks::scene::{Fill, Mark};
@@ -31,60 +32,7 @@ pub enum Render {
     Blocked(&'static str),
     /// The frame can't be drawn: its code.
     Unfit(String),
-}
-
-/// The machine's GPU lease: one kit at a time draws on the GPU. Held until dropped.
-pub struct GpuLease(Option<PathBuf>);
-
-impl GpuLease {
-    pub fn take() -> GpuLease {
-        let dir = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join(".cache")
-            .join("deepbuild-gpu");
-        let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join("lease");
-        for _ in 0..600 {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&file)
-            {
-                Ok(mut f) => {
-                    use std::io::Write as _;
-                    let _ = write!(f, "{}", std::process::id());
-                    return GpuLease(Some(file));
-                }
-                Err(_) => {
-                    // A lease whose holder is gone was left by a killed run.
-                    let holder: Option<i32> = std::fs::read_to_string(&file)
-                        .ok()
-                        .and_then(|s| s.trim().parse().ok());
-                    let alive = holder.is_some_and(|pid| {
-                        std::process::Command::new("kill")
-                            .args(["-0", &pid.to_string()])
-                            .status()
-                            .is_ok_and(|s| s.success())
-                    });
-                    if !alive {
-                        let _ = std::fs::remove_file(&file);
-                        continue;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                }
-            }
-        }
-        GpuLease(None)
-    }
-}
-
-impl Drop for GpuLease {
-    fn drop(&mut self) {
-        if let Some(f) = &self.0 {
-            let _ = std::fs::remove_file(f);
-        }
-    }
+    Inconclusive(String),
 }
 
 /// The kinds whose items only a GPU pass fills, with the pass's shader.
@@ -102,16 +50,12 @@ fn passes(hub: &Hub<'_>) -> BTreeMap<String, &'static str> {
 /// Whether a document holds an item only a GPU pass fills.
 pub fn needs_gpu(hub: &Hub<'_>, doc: &Value) -> bool {
     let passes = passes(hub);
-    doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .any(|(_, i)| {
-            i["kind"]
-                .as_str()
-                .and_then(deep_canvas::kinds::parse_kind)
-                .is_some_and(|(full, _)| passes.contains_key(&full))
-        })
+    entries_in(doc.get("items")).any(|(_, i)| {
+        i["kind"]
+            .as_str()
+            .and_then(deep_canvas::kinds::parse_kind)
+            .is_some_and(|(full, _)| passes.contains_key(&full))
+    })
 }
 
 /// A fixture's frame at `t` on `backend`.
@@ -124,6 +68,13 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
             return Render::Blocked(if gpu_only { "gpu pixels" } else { "pixels" });
         }
         "vello_cpu" if gpu_only => return Render::Blocked("gpu pixels"),
+        // #2133, #3219: with no GPU lease held once the wait ended, a GPU case draws nothing.
+        "gpu" if super::lease::unleased() => return Render::Blocked("gpu lease"),
+        "gpu" => {
+            if let Some(why) = super::waits::ended(hub.scenario.module_planted.as_deref()) {
+                return Render::Inconclusive(why);
+            }
+        }
         _ => {}
     }
     let sealed = &hub.startup.sealed;
@@ -131,17 +82,11 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
     let ground = hub.look.light.get("ground").copied().unwrap_or([255; 3]);
     let evidence = hub.scenario.evidence.clone();
     let size = instance::fit(doc, 4096.0);
-    let kinds: BTreeMap<String, String> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let kinds: BTreeMap<String, String> = entries_in(doc.get("items"))
         .map(|(k, v)| (k.clone(), v["kind"].as_str().unwrap_or("").to_string()))
         .collect();
     let passes = passes(hub);
-    let boxes: BTreeMap<String, [f64; 4]> = doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
+    let boxes: BTreeMap<String, [f64; 4]> = entries_in(doc.get("items"))
         .filter_map(|(k, v)| {
             let b: Vec<f64> = v["params"]["box"]
                 .as_array()?
@@ -193,7 +138,10 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
         }
         match gpu::draw(size, ground, drawing.frame.size, &quads) {
             Ok(rgba) => Render::Pixels { rgba },
-            Err(_) => Render::Blocked("gpu pixels"),
+            Err(_) => match deep_gpu::wait::first_expired() {
+                Some(expired) => Render::Inconclusive(expired.to_string()),
+                None => Render::Blocked("gpu pixels"),
+            },
         }
     })
 }
@@ -201,7 +149,12 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
 /// The environment a backend renders in, as this run reports it: the scenario's OS and driver
 /// over the machine's.
 pub fn environment(hub: &Hub<'_>, backend: &str) -> (String, String) {
-    let env = &hub.scenario.environment;
+    environment_of(&hub.scenario.environment, backend)
+}
+
+/// The environment a backend renders in: `env`'s OS and driver over the machine's; with none,
+/// the machine's own, where its pixels are drawn (#1938).
+pub fn environment_of(env: &serde_json::Map<String, Value>, backend: &str) -> (String, String) {
     let os = env
         .get("os")
         .and_then(Value::as_str)
@@ -252,23 +205,28 @@ fn store_path(hub: &Hub<'_>) -> PathBuf {
 }
 
 fn load(path: &Path) -> Value {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| json!({"fixtures": {}, "decisions": []}))
+    super::read_json(path).unwrap_or_else(|| json!({"fixtures": {}, "decisions": []}))
 }
 
-fn save(path: &Path, store: &Value) {
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+/// The store to change and save back, empty when it has no file yet; `None` when its file is
+/// there and can't be read, since saving over it would drop every golden and decision it holds.
+fn load_whole(path: &Path) -> Option<Value> {
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Some(json!({"fixtures": {}, "decisions": []}))
+        }
+        Err(_) => None,
     }
-    let _ = std::fs::write(path, serde_json::to_vec_pretty(store).unwrap_or_default());
 }
 
-/// A fixture's frame on a backend, its digest, and the store's verdict on it.
-pub struct Judged {
-    pub verdict: &'static str,
-    pub reply: Value,
+/// Writes the store whole before it is named: a temporary file beside it, renamed over it.
+fn save(path: &Path, store: &Value) -> std::io::Result<()> {
+    let dir = path.parent().expect("the store has a folder");
+    std::fs::create_dir_all(dir)?;
+    let temp = dir.join(format!(".tmp-{}-store.json", std::process::id()));
+    std::fs::write(&temp, serde_json::to_vec_pretty(store)?)?;
+    std::fs::rename(&temp, path)
 }
 
 impl<'a> Hub<'a> {
@@ -293,7 +251,7 @@ impl<'a> Hub<'a> {
     }
 
     /// Judges a fixture's frame on `backend` against the store.
-    pub fn judge_golden(&self, f: &Entry, backend: &str) -> Judged {
+    pub fn judge_golden(&self, f: &Entry, backend: &str) -> Value {
         let (environment, fingerprint) = environment(self, backend);
         let commit = commit(self);
         let mut reply = json!({"verdict": "BLOCKED", "digest": null, "environment": environment,
@@ -304,27 +262,23 @@ impl<'a> Hub<'a> {
             Render::Blocked(probe) => {
                 reply["probe"] = json!(probe);
                 reply["reason"] = json!("probe");
-                return Judged {
-                    verdict: "BLOCKED",
-                    reply,
-                };
+                return reply;
             }
             Render::Unfit(code) => {
                 reply["verdict"] = json!("FAIL");
                 reply["reason"] = json!(code);
-                return Judged {
-                    verdict: "FAIL",
-                    reply,
-                };
+                return reply;
+            }
+            Render::Inconclusive(why) => {
+                reply["verdict"] = json!("INCONCLUSIVE");
+                reply["reason"] = json!(why);
+                return reply;
             }
         };
         let digest = sha256_hex(&pixels);
         reply["digest"] = json!(digest);
         let store = load(&store_path(self));
-        let entries: Vec<Value> = store["fixtures"][&f.name]["digests"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let entries: Vec<Value> = elements_in(store["fixtures"][&f.name].get("digests"))
             .filter(|d| d["backend"] == backend)
             .cloned()
             .collect();
@@ -372,7 +326,7 @@ impl<'a> Hub<'a> {
         };
         reply["verdict"] = json!(verdict);
         reply["reason"] = json!(reason);
-        Judged { verdict, reply }
+        reply
     }
 
     /// `{"call": "golden"}`.
@@ -380,14 +334,15 @@ impl<'a> Hub<'a> {
         let Some(f) = self.fixture_entry(fixture) else {
             return json!({"outcome": "refused", "code": "ref_unresolved", "fixture": fixture});
         };
-        let lease = (backend == "gpu").then(GpuLease::take);
-        let out = self.judge_golden(&f, backend).reply;
+        let lease =
+            (backend == "gpu").then(|| super::lease::kit(self.scenario.module_planted.as_deref()));
+        let out = self.judge_golden(&f, backend);
         drop(lease);
         out
     }
 
     /// Who a decision or a record comes from: the writer, and whether it is you.
-    fn decider(&self, via: Option<&Via>) -> (Value, bool) {
+    pub(crate) fn decider(&self, via: Option<&Via>) -> (Value, bool) {
         let Some(via) = via else {
             return (json!({"kind": "you", "id": "you"}), true);
         };
@@ -405,7 +360,8 @@ impl<'a> Hub<'a> {
         let Some(f) = self.fixture_entry(fixture) else {
             return json!({"outcome": "refused", "code": "ref_unresolved", "fixture": fixture});
         };
-        let lease = (backend == "gpu").then(GpuLease::take);
+        let lease =
+            (backend == "gpu").then(|| super::lease::kit(self.scenario.module_planted.as_deref()));
         let doc = stamped(&f.document);
         let rendered = render(self, &doc, backend, 0);
         drop(lease);
@@ -416,7 +372,9 @@ impl<'a> Hub<'a> {
         let (environment, fingerprint) = environment(self, backend);
         let (writer, _) = self.decider(via);
         let path = store_path(self);
-        let mut store = load(&path);
+        let Some(mut store) = load_whole(&path) else {
+            return json!({"outcome": "refused", "code": "store_unreadable"});
+        };
         let list = digests_mut(&mut store, &f.name);
         if !list.iter().any(|d| {
             d["digest"] == digest.as_str()
@@ -429,7 +387,9 @@ impl<'a> Hub<'a> {
                              "commit": commit(self), "recorded_by": writer}),
             );
         }
-        save(&path, &store);
+        if save(&path, &store).is_err() {
+            return json!({"outcome": "refused", "code": "store_unwritable"});
+        }
         json!({"outcome": "recorded", "digest": digest, "state": "untriaged"})
     }
 
@@ -450,10 +410,7 @@ impl<'a> Hub<'a> {
     /// The fixture whose expected value was set outside the implementation and whose check
     /// passes, for a golden of `f`'s kinds: its first oracle.
     fn first_oracle(&self, f: &Entry) -> Option<String> {
-        let kinds: Vec<String> = f.document["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let kinds: Vec<String> = entries_in(f.document.get("items"))
             .filter_map(|(_, i)| i["kind"].as_str().map(str::to_string))
             .collect();
         let manifest = Manifest::of(self);
@@ -462,15 +419,11 @@ impl<'a> Hub<'a> {
             .into_iter()
             .filter(|o| o.sidecar.get("expected_from").is_some() && o.name != f.name)
             .filter(|o| {
-                o.document["items"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .any(|(_, i)| {
-                        i["kind"]
-                            .as_str()
-                            .is_some_and(|k| kinds.iter().any(|x| x == k))
-                    })
+                entries_in(o.document.get("items")).any(|(_, i)| {
+                    i["kind"]
+                        .as_str()
+                        .is_some_and(|k| kinds.iter().any(|x| x == k))
+                })
             })
             .find(|o| {
                 o.checks()
@@ -487,7 +440,9 @@ impl<'a> Hub<'a> {
             return json!({"outcome": "refused", "code": "not_your_decision", "writer": writer});
         }
         let path = store_path(self);
-        let mut store = load(&path);
+        let Some(mut store) = load_whole(&path) else {
+            return json!({"outcome": "refused", "code": "store_unreadable"});
+        };
         let n = store["decisions"].as_array().map_or(0, Vec::len);
         let id = format!(
             "dec-{n:04}-{}",
@@ -613,7 +568,8 @@ impl<'a> Hub<'a> {
                 recorded.dedup();
                 return json!({"outcome": "refused", "code": "wrong_commit", "commit": now, "recorded": recorded});
             }
-            let lease = (backend == "gpu").then(GpuLease::take);
+            let lease = (backend == "gpu")
+                .then(|| super::lease::kit(self.scenario.module_planted.as_deref()));
             let mut fixtures = Vec::new();
             for (fixture, _) in &changed {
                 let Some(f) = self.fixture_entry(fixture) else {
@@ -647,6 +603,12 @@ impl<'a> Hub<'a> {
             // The corpus file keeps the decision beside the result it accepted.
             reply["fixtures"] = json!([format!("corpus/{name}")]);
             return reply;
+        } else if let Some((kind, d)) = ["switch", "keep", "drop"]
+            .into_iter()
+            .find_map(|k| Some((k, decision.get(k)?)))
+        {
+            // #191: the trial's record keeps the decision beside the goldens it moved.
+            return self.switch(kind, d, &id);
         } else {
             return refused("out_of_range");
         }
@@ -657,7 +619,9 @@ impl<'a> Hub<'a> {
             .as_array_mut()
             .expect("a list")
             .push(json!({"decision": id, "by": writer, "what": decision}));
-        save(&path, &store);
+        if save(&path, &store).is_err() {
+            return refused("store_unwritable");
+        }
         reply
     }
 }
@@ -675,4 +639,42 @@ fn digests_mut<'s>(store: &'s mut Value, fixture: &str) -> &'s mut Vec<Value> {
         slot["digests"] = json!([]);
     }
     slot["digests"].as_array_mut().expect("a list")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #138: a store read while it is saved again is the whole store, never one cut short.
+    #[test]
+    fn a_store_read_during_a_save_is_whole() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = std::env::temp_dir().join(format!("deep-138-save-{}", std::process::id()));
+        let path = dir.join("store.json");
+        let digests: Vec<Value> = (0..20_000)
+            .map(|i| json!({"digest": format!("{i:064x}"), "state": "untriaged"}))
+            .collect();
+        let store = json!({"fixtures": {"f": {"digests": digests}}, "decisions": []});
+        save(&path, &store).expect("saved");
+        assert_eq!(load_whole(&path).as_ref(), Some(&store));
+        let whole = std::fs::read(&path).expect("the store");
+        let saving = AtomicBool::new(true);
+        let (reads, cut_short) = std::thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let (mut reads, mut cut_short) = (0, 0);
+                while saving.load(Ordering::Relaxed) {
+                    reads += 1;
+                    cut_short += usize::from(std::fs::read(&path).ok().as_ref() != Some(&whole));
+                }
+                (reads, cut_short)
+            });
+            for _ in 0..60 {
+                save(&path, &store).expect("saved");
+            }
+            saving.store(false, Ordering::Relaxed);
+            reader.join().expect("the reader ends")
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(cut_short, 0, "of {reads} reads");
+    }
 }

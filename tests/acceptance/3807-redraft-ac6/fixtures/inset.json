@@ -1,0 +1,135 @@
+{
+  "format": 1,
+  "id": "inset-3807",
+  "profile": "scene",
+  "title": "A card with an inset on its front face",
+  "description": "A card with an inset on its front face: a #3807 acceptance fixture for the app's view count.",
+  "size": [
+    320,
+    240
+  ],
+  "camera": "cam",
+  "seed": 3807,
+  "transport": {
+    "span": "2s"
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1"
+    }
+  },
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "name": "cam",
+      "order": "a000",
+      "layer": "main",
+      "kind": "camera@1",
+      "params": {
+        "projection": "perspective",
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "orbit": {
+          "azimuth": 25,
+          "elevation": 20,
+          "distance": 7
+        },
+        "fov": 40,
+        "near": 0.1,
+        "far": 100
+      }
+    },
+    "sun": {
+      "id": "sun",
+      "name": "sun",
+      "order": "a001",
+      "layer": "main",
+      "kind": "light.sun@1",
+      "params": {
+        "illuminance": 3,
+        "color": [
+          1,
+          1,
+          1
+        ]
+      },
+      "at": {
+        "rot": [
+          -40,
+          25,
+          0
+        ]
+      }
+    },
+    "card": {
+      "id": "card",
+      "name": "card",
+      "order": "a002",
+      "layer": "main",
+      "kind": "mark.box@1",
+      "params": {
+        "size": [
+          2,
+          1.4,
+          0.2
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0.7,
+          0
+        ]
+      }
+    },
+    "label": {
+      "id": "label",
+      "name": "label",
+      "order": "a003",
+      "layer": "main",
+      "kind": "inset@1",
+      "params": {
+        "face": "card#front",
+        "size": [
+          1.6,
+          1
+        ],
+        "content": {
+          "ground": {
+            "kind": "rect@1",
+            "order": "a0",
+            "params": {
+              "box": [
+                0,
+                0,
+                400,
+                400
+              ],
+              "paint": {
+                "fill": {
+                  "role": "ink"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

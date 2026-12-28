@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/walk.rs": [
+    {
+      "find": ["        let tt = info.pointer(\"/extensions/KHR_texture_transform\");"],
+      "wrong": ["        let tt = info.pointer(\"/extensions/KHR_texture_transform\").filter(|t| t.get(\"texCoord\").is_some());"]
+    }
+  ]
+}

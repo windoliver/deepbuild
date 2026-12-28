@@ -1,0 +1,19 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "        .map(|n| match reached.insert(n) {",
+        "            true => Ok(n as usize),"
+      ],
+      "wrong": [
+        "        .map(|n| {",
+        "            let all = list.and_then(Value::as_array);",
+        "            let twice = all.is_some_and(|l| l.iter().filter(|c| c.as_u64() == Some(n)).count() > 1);",
+        "            (reached.insert(n) || twice, n)",
+        "        })",
+        "        .map(|(fresh, n)| match fresh {",
+        "            true => Ok(n as usize),"
+      ]
+    }
+  ]
+}

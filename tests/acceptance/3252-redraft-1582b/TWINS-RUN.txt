@@ -1,0 +1,5 @@
+Base f982cff48a, Dec 9 2026, the same run as BASE-RUN.txt: the twin is a test of its own in surfaces.test.ts.
+
+receipt-prints-ten (DEEP_HUB_PLANT, hub), #3252.509d46ea AC6
+  The planted hub's receipt prints 10 s under a 30 s setting. The three readings fail it with a finding that begins
+  "the receipt of <the ask>", which the test expects: it passed, so the twin failed as it should.

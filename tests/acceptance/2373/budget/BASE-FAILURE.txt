@@ -1,0 +1,9 @@
+Base 850a2d2bf1, Dec 11, macOS arm64: NOT RUN, no grant.
+
+The worktree had no node_modules, and `scripts/lease npm ci` got no build grant in 30 min, then none in 20 min
+(INCONCLUSIVE no grant), so there was no vitest and this command was never started:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2373/budget --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Read from the base, not run: benchmarks/tasks/ holds no task naming #2373.eaad7c69, so the test should fail at its
+first assertion (no pixel-snap-1024 or pixel-grid-readings task); with them it would read INCONCLUSIVE, never PASS.

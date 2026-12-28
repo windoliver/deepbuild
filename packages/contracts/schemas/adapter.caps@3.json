@@ -1,0 +1,92 @@
+{
+  "title": "adapter.caps@3",
+  "description": "What an adapter can do, every flag present: delivery and gates choose a route from these, never from the agent's name.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "type": "object",
+  "properties": {
+    "holdStop": {
+      "type": "boolean",
+      "description": "A stop can be held until checks finish."
+    },
+    "wakeIdle": {
+      "type": "boolean",
+      "description": "An idle session can be woken with an answer."
+    },
+    "steer": {
+      "type": "boolean",
+      "description": "Words can reach a running turn."
+    },
+    "followUp": {
+      "type": "boolean",
+      "description": "A follow-up can be queued for after the turn."
+    },
+    "answerPermission": {
+      "type": "boolean",
+      "description": "A permission request can be answered."
+    },
+    "nativeTools": {
+      "type": "boolean",
+      "description": "The agent's own tool calls are seen by kind."
+    },
+    "mcp": {
+      "type": "boolean",
+      "description": "MCP calls are seen with their server and tool."
+    },
+    "rewrite": {
+      "type": "boolean",
+      "description": "A command can be rewritten before it runs."
+    },
+    "editInput": {
+      "type": "boolean",
+      "description": "A permission reply may carry edited input."
+    },
+    "errorTurnHook": {
+      "type": "boolean",
+      "description": "A turn that ends in an error runs a hook."
+    },
+    "startTurn": {
+      "type": "boolean",
+      "description": "A hook can start a turn."
+    },
+    "versionFromProcess": {
+      "type": "boolean",
+      "description": "The agent's version is read from its running process, since its hooks don't name it."
+    },
+    "replyUnseen": {
+      "type": "boolean",
+      "description": "A hook's reply never shows in the session's transcript, so writing it to the hook is the only proof it was delivered."
+    },
+    "promptUnheld": {
+      "type": "boolean",
+      "description": "No hook holds the session's start or its prompt: words reach the agent another way, and the loop rule is watch-only for its sessions, since no prompt can be held."
+    },
+    "stopNotifies": {
+      "type": "boolean",
+      "description": "The agent's turn-end hook is a notification it doesn't wait on: every stop not watch-only is held for its line and a send-back, worked or not."
+    }
+  },
+  "required": [
+    "holdStop",
+    "wakeIdle",
+    "steer",
+    "followUp",
+    "answerPermission",
+    "nativeTools",
+    "mcp",
+    "rewrite",
+    "editInput",
+    "errorTurnHook",
+    "startTurn",
+    "versionFromProcess",
+    "replyUnseen",
+    "promptUnheld",
+    "stopNotifies"
+  ],
+  "additionalProperties": false,
+  "x-closure": {
+    "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+    "reopens": "a new major of adapter.caps that adds a flag",
+    "mark": "exhaustive"
+  }
+}

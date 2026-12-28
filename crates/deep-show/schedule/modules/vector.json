@@ -1,0 +1,36 @@
+{
+  "module": "vector",
+  "phases": {
+    "items": [
+      {
+        "operator": "vector.glyphs",
+        "module": "vector",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "vector.glyphs"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "vector.paint",
+        "module": "vector",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "vector.paint"
+        ],
+        "per": "item"
+      }
+    ]
+  },
+  "contributions": {
+    "core.glyphs": [
+      "vector.glyphs"
+    ]
+  }
+}

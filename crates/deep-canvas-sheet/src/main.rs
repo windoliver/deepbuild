@@ -4,6 +4,7 @@
 //! surface; `render` draws each cell of a sheet from its still through its treatment, with its
 //! cache key.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use deep_canvas_sheet::{
@@ -89,7 +90,7 @@ fn cell(c: &Value) -> Option<Cell> {
         _ => return None,
     }
     if let Some(t) = c.get("treatment") {
-        Treatment::read(t.as_str()?)?;
+        Treatment::named(t.as_str()?)?;
     }
     Some(Cell {
         id: c.get("id")?.as_str()?.to_string(),
@@ -121,7 +122,7 @@ fn render_line(input: &Map<String, Value>) -> Option<Value> {
     for c in input.get("sheet")?.get("cells")?.as_array()? {
         let id = cell(c)?.id;
         let treatment =
-            Treatment::read(c.get("treatment").and_then(Value::as_str).unwrap_or("none"))?;
+            Treatment::named(c.get("treatment").and_then(Value::as_str).unwrap_or("none"))?;
         let still = still(stills.get(&id)?)?;
         if pair(c.get("size"))? != [still.width, still.height] {
             // A cell renders at its exact size, never scaled.
@@ -244,17 +245,9 @@ fn main() {
         eprintln!("deep-sheet: usage: deep-sheet taste | view | render");
         std::process::exit(2);
     }
-    let stdin = io::stdin();
-    let mut reader = stdin.lock();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(_) => {}
-        }
+    let mut out = io::stdout().lock();
+    for buf in io::stdin().lock().split(b'\n') {
+        let Ok(buf) = buf else { break };
         let answer = match std::str::from_utf8(&buf) {
             Ok(text) => answer(command, text.trim_end_matches(['\n', '\r'])),
             Err(_) => bad_input(),

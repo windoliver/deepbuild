@@ -1,0 +1,11 @@
+{
+  "id": "archive-live",
+  "command": [
+    "node",
+    "benchmarks/archive.mjs",
+    "live"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #20 first measurement: the merge base has no transcript archive. One process writes ten 1 MB Claude Code transcripts, archives them, then for five minutes on its clock adds 12 lines a minute to each and runs one pass a minute, failing unless every newest copy reads back as its transcript, redacted; p50 includes Node's start. The issue's 1% of a core for 10 live sessions stays in tests/acceptance/20/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

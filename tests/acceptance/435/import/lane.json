@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: each file builds deep-gpu with cargo into the checkout's target folder, and ac14 starts a real hub that installs asset-tools and the private runner's plug-in and starts the private runner on 127.0.0.1", "timed": [], "slow": ["ac8-probe.test.ts", "ac9-import-ids.test.ts", "ac14-meshopt.test.ts"] }

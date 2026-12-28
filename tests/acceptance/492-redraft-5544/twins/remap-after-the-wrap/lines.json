@@ -1,0 +1,28 @@
+{
+  "crates/deep-canvas-motion/src/eval.rs": [
+    {
+      "find": [
+        "        let child = match t.remap {",
+        "            Some(r) if motion.remaps[r].clamp => motion.remaps[r].child(parent).max(0),",
+        "            Some(r) => motion.remaps[r].child(parent),",
+        "            None => parent,",
+        "        };"
+      ],
+      "wrong": [
+        "        let child = parent;"
+      ]
+    },
+    {
+      "find": [
+        "        let held = t.hold_at.map_or(local, |h| local.min(h));"
+      ],
+      "wrong": [
+        "        let local = match t.remap {",
+        "            Some(r) => motion.remaps[r].child(local).clamp(0, clip_span),",
+        "            None => local,",
+        "        };",
+        "        let held = t.hold_at.map_or(local, |h| local.min(h));"
+      ]
+    }
+  ]
+}

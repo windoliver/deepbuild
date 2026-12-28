@@ -1,0 +1,36 @@
+# #486 AC6 redraft (486-redraft-264c) run at the base bbd60b896c8e8d684a48565178d730f7cb6f6dd1
+# ("Merge pull request #5558 ..."), on macOS (Darwin, arm64, Metal), node v26.14.0, vitest 5.0.5, toolchain 1.99.1.
+#
+# Setup, each under its own grant:
+#   DEEP_LEASE_WAIT=600 scripts/lease npm ci                                                        -> exit 0
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 \
+#     scripts/lease cargo build --locked --bin deep-gpu                                              -> exit 0, 7m 49s
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/486-redraft-264c/tsconfig.json         -> exit 0
+#   node scripts/alone-lint.mjs                                                                     -> PASS alone (the folder is alone, reason binary)
+#
+# The run, once:
+#   PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 NO_COLOR=1 \
+#     node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/486-redraft-264c --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-264-b4a516/<worktree>/tests/acceptance/486-redraft-264c
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  22:46:08
+   Duration  51.73s (tests 100%)
+
+exit 0
+
+# Per test:
+#   PASS  AC6 #486.0887c8cd a material whose operator writes lobe outputs compiles its set at check: turning it on at
+#         frame 3 creates no pipeline, nor does any frame from the first, on the noop lane
+#         (the lacquer session was admitted and drew frame 3 with no created pipeline from its first drawn frame on;
+#         the same play under --planted warms_in_use_at_t0 created a pipeline listing lacquer_plate at frame 3)
+#   PASS  AC6 #486.0887c8cd in a white furnace, every lobe at full strength from outputs of value 1 stays at or under 1
+#         within 1%, drawn as the same lobes at full strength by their fields
+#         (the furnace document was admitted by live on the noop lane, then drawn on Metal)
+#
+# Not shown by this run: the fixtures under #264's rule, which this job could only read, not run; whether the base
+# already sums a material operator's declared cost into its class's GPU time was not checked. README ("How the
+# criterion is read") gives the fixtures' declared costs against the showpiece's 4 ms of operator GPU time.

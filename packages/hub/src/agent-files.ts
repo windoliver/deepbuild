@@ -3,11 +3,14 @@
 // link stays a link; read again before it is kept. Before setup's first write to a file its original bytes are kept
 // once, by hash, so undo puts them back where you haven't edited the file since.
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 type Obj = Record<string, unknown>;
 const sha = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
+
+/** A file's identity, size and time, so a change is read once; 'none' while it is missing. */
+export const statKey = (file: string): string => { try { const s = statSync(file); return `${s.ino}:${s.size}:${s.mtimeMs}`; } catch { return 'none'; } };
 
 /** A strict JSON object: the value, or why it won't do, naming a duplicate key by its path. */
 export function strictObject(text: string): { value: Obj } | { refused: string } {
@@ -95,9 +98,13 @@ export function target(file: string): string {
 export function writeThrough(file: string, text: string | Buffer): void {
   const real = target(file);
   mkdirSync(dirname(real), { recursive: true });
-  const next = join(dirname(real), `.${real.split('/').pop()}.deepbuild-${process.pid}.tmp`);
-  writeFileSync(next, text);
-  const fd = openSync(next, 'r');
+  const next = join(dirname(real), `.${basename(real)}.deepbuild-${process.pid}.tmp`);
+  // The file keeps its mode: a config can hold tokens. One that's new is yours alone.
+  const mode = existsSync(real) ? statSync(real).mode & 0o777 : 0o600;
+  rmSync(next, { force: true });
+  writeFileSync(next, text, { mode });
+  chmodSync(next, mode);
+  const fd = openSync(next, process.platform === 'win32' ? 'r+' : 'r');
   try { fsyncSync(fd); } finally { closeSync(fd); }
   if (!readFileSync(next).equals(Buffer.from(text))) {
     rmSync(next, { force: true });
@@ -112,7 +119,7 @@ export function writeThrough(file: string, text: string | Buffer): void {
 // ---- What setup changed, for undo: <root>/setup.json, with each file's bytes before its first write in <root>/originals.
 
 interface Changed { before: string | null; after: string }
-export interface SetupRecord { files: Record<string, Changed>; created: string[] }
+interface SetupRecord { files: Record<string, Changed>; created: string[] }
 const recordFile = (root: string) => join(root, 'setup.json');
 
 export function setupRecord(root: string): SetupRecord {
@@ -123,8 +130,9 @@ export function setupRecord(root: string): SetupRecord {
     return { files: {}, created: [] };
   }
 }
+/** Through a temporary file, as every agent file is, so a write cut short leaves the record before it. */
 export function saveRecord(root: string, record: SetupRecord): void {
-  writeFileSync(recordFile(root), `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
+  writeThrough(recordFile(root), `${JSON.stringify(record, null, 2)}\n`);
 }
 /** Keeps the file's bytes before setup's first write to it (once: a later setup keeps the first copy). */
 export function keepOriginal(root: string, record: SetupRecord, file: string): void {

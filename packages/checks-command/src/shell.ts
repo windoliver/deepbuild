@@ -2,56 +2,28 @@
 // program the read tracer can't see into, and a child that leaves the run's process group. Each is named, so the
 // run is uncounted naming it rather than claimed complete. The untraced and hidden-child rules follow check.kind@1's
 // reference runner (#314); the masks are the design's whole list.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { basename, delimiter, join, resolve, sep } from 'node:path';
+import { blanked, joinedLines, maskIn, segmentsOf, wordsOf } from '@deepbuild/gate';
 import type { Filter } from './listing.js';
 
-/**
- * The ways a command masks its tool's exit, each with the text named as the mask: a failure branch (`|| true`,
- * `|| :`, `|| echo`, `|| exit 0`), a pipe (the pipeline's exit is the last command's), an `exit N`, `set +e`, a
- * leading `!`, a `trap` that exits, a command left running with `&`, `make -i` or `-k`, `--if-present`,
- * `--passWithNoTests` and `continue-on-error`. A Makefile's or justfile's own masks are read only once the runner
- * reads the target a command runs.
- */
-const MASKS: RegExp[] = [
-  /\|\|\s*\S+(?:\s+\d+)?/, /(?<![|&])\|(?![|&])\s*\S+/, /(?<![-\w])exit\s+\d+/, /\bset\s+\+e\b/, /(?:^|[;&|(]\s*)(!)(?=\s)/, /\btrap\b[^;&|]*\bexit\b/,
-  /(?<![&>|])&(?![&>])/, /\bmake\b[^;&|]*\s-[A-Za-z]*[ik]\b/, /--if-present\b/, /--passWithNoTests\b/, /continue-on-error/,
-];
-/** The command with the text of each quoted span blanked, its length kept: what's inside quotes is a word's, not the shell's. */
-const blanked = (command: string): string => command.replace(/'[^']*'|"[^"]*"/g, (q) => `${q[0]}${'_'.repeat(q.length - 2)}${q[0]}`);
-/** The command's parts between the shell's separators (`at`), never split inside quotes. */
-function segmentsOf(command: string, at = /&&|\|\||[;|\n]/g): string[] {
-  const parts: string[] = [];
-  let from = 0;
-  for (const m of blanked(command).matchAll(at)) { parts.push(command.slice(from, m.index)); from = m.index + m[0].length; }
-  return [...parts, command.slice(from)];
-}
-/** Whole shell words, their quotes removed: `--testNamePattern="a b"` is one word. */
-const wordsOf = (text: string): string[] => [...text.matchAll(/(?:'[^']*'|"[^"]*"|[^\s'"]+)+/g)].map((m) => m[0].replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => a ?? b));
-
-/** The mask in a command, or null: also any command after the tool on `;` or a new line, whose exit is the run's. */
-export function maskIn(command: string): string | null {
-  const shell = blanked(command);
-  for (const m of MASKS) {
-    const hit = m.exec(shell);
-    if (hit) return (hit[1] ?? command.slice(hit.index, hit.index + hit[0].length)).trim();
-  }
-  const segments = segmentsOf(command, /;|\n/g).map((s) => s.trim()).filter(Boolean);
-  if (segments.length > 1) return `; ${wordsOf(segments[segments.length - 1]!)[0]}`;
-  return null;
-}
+export { maskIn };
 
 /** Shell words that run no program of their own and read no file. */
 const BUILTINS = new Set(['cd', 'true', 'false', 'echo', 'exit', 'export', 'test', '[', ':']);
 /** Shell words that start another program or read a file in the shell itself: no program by their own name. */
 const KEYWORDS = new Set(['exec', 'command', 'builtin', 'source', '.', 'time', 'if', 'while', 'until', 'for', 'case']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+export const WINDOWS = process.platform === 'win32';
+export const PROGRAM_ENDINGS = WINDOWS ? ['.exe', '.cmd', '.bat', ''] : [''];
+export const DOES_NOTHING_ON_WINDOWS = '@exit /b 0\r\n';
+const STANDS_FOR_A_PROGRAM = /^@"([^"%]+)" %\*\r\n$/;
+const nameOf = (path: string): string => (WINDOWS ? basename(path).toLowerCase().replace(/\.(exe|cmd|bat)$/, '') : path.split('/').pop() ?? path);
+const sameFile = (a: string, b: string): boolean => (WINDOWS ? a.toLowerCase() === b.toLowerCase() : a === b);
+const inside = (path: string, folder: string): boolean => sameFile(path, folder) || sameFile(path.slice(0, folder.length + 1), `${folder}${sep}`);
 function programPath(name: string, cwd: string, path: string): string | null {
-  if (name.includes('/')) {
-    const p = resolve(cwd, name);
-    return existsSync(p) ? p : null;
-  }
-  for (const dir of path.split(':').filter(Boolean)) if (existsSync(join(dir, name))) return join(dir, name);
+  const bases = name.includes('/') || (WINDOWS && name.includes(sep)) ? [resolve(cwd, name)] : path.split(delimiter).filter(Boolean).map((dir) => join(dir, name));
+  for (const base of bases) for (const ending of PROGRAM_ENDINGS) if (existsSync(`${base}${ending}`)) return `${base}${ending}`;
   return null;
 }
 const PYTHON = /^python(\d+(\.\d+)*)?$/;
@@ -70,36 +42,58 @@ function isolated(args: string[]): boolean {
 }
 /** A command that changes where Python finds its site setup, which the run's tracer is part of. */
 const PYTHON_SETUP = /\b(PYTHONPATH|PYTHONHOME)\b/;
-/** The system's programs that read no file whatever they're asked: pnpm lists processes with `ps`. */
-const READS_NOTHING = new Set(['/bin/ps']);
+/** The system's program that does nothing, exits 0 and prints nothing: what a base's command stand-in runs as (#874). */
+export const DOES_NOTHING = ['/usr/bin/true', '/bin/true'].find((p) => existsSync(p)) ?? '/usr/bin/true';
+/** The system's programs that read no file whatever they're asked: pnpm lists processes with `ps`; `true`, by its real file. */
+const READS_NOTHING = new Set(process.platform === 'win32' ? [join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'net.exe').toLowerCase()] : ['/bin/ps', DOES_NOTHING]);
+const readsNothing = (at: string): boolean => READS_NOTHING.has(process.platform === 'win32' ? at.toLowerCase() : at);
 /**
  * Which programs a command or a child counts as traced: Node and Python only where the run's variables reach them
  * (a process the Python tracer recorded says whether they do; a Python a Node process starts may get an
  * environment without them), `go test` only in the check's own command, and Node or Python only as files outside
  * `writable`, the folders the run can write, named so themselves: nothing the run made or linked can pass for either.
  */
-export interface Trust { node?: boolean; python?: boolean; go?: boolean; writable?: string[] }
+interface Trust { node?: boolean; python?: boolean; go?: boolean; writable?: string[] }
 /** The file a program's path comes to, by its own name, or null where the run could have made it. */
 const installed = (at: string, writable: string[]): string | null => {
   let real: string;
   try { real = realpathSync(at); } catch { return null; }
-  return writable.some((w) => real === w || real.startsWith(`${w}/`)) ? null : (real.split('/').pop() ?? real);
+  return writable.some((w) => inside(real, w)) ? null : nameOf(real);
 };
+const realOf = (at: string): string => { try { return realpathSync(at); } catch { return at; } };
+/** A file's first line as its first 200 bytes hold it, read as latin1: a `#!` line, or how a binary starts. Only those bytes are read. */
+export function firstLine(path: string): string {
+  const file = openSync(path, 'r');
+  try {
+    const head = Buffer.alloc(200);
+    return head.toString('latin1', 0, readSync(file, head, 0, 200, 0)).split('\n')[0] ?? '';
+  } finally {
+    closeSync(file);
+  }
+}
 /**
  * A program the run's tracers see into: Node, Python with its site setup, or a script one of them runs (its `#!`
  * line, through `env` or not), each as `trust` allows; or one that reads no file.
  */
 function traced(program: string, args: string[], cwd: string, path: string, trust: Required<Trust>, depth = 0): boolean {
-  const name = program.split('/').pop() ?? program;
+  const name = nameOf(program);
   const at = programPath(program, cwd, path);
   if (at === null) return false;
-  if (READS_NOTHING.has(at)) return true;
+  if (readsNothing(at) || readsNothing(realOf(at))) return true;
   // Node and Python by the name of the file they are, never by the name of a link to it.
   const real = installed(at, trust.writable);
+  if (WINDOWS && /\.(cmd|bat)$/i.test(at)) {
+    const text = readFileSync(at, 'utf8');
+    if (text === DOES_NOTHING_ON_WINDOWS) return true;
+    const stoodFor = STANDS_FOR_A_PROGRAM.exec(text)?.[1];
+    if (stoodFor !== undefined) return depth === 0 && traced(stoodFor, args, cwd, path, trust, depth + 1);
+    const npmsOwn = join(resolve(at, '..'), 'node_modules', 'npm', 'bin', `${name}-cli.js`);
+    return real !== null && depth === 0 && (name === 'npm' || name === 'npx') && existsSync(npmsOwn) && traced('node', [npmsOwn, ...args], cwd, path, trust, depth + 1);
+  }
   if (name === 'node' || real === 'node') return trust.node && real === 'node';
   let head = '';
   try {
-    head = readFileSync(at, 'latin1').slice(0, 200).split('\n')[0] ?? '';
+    head = firstLine(at);
   } catch { /* unreadable: untraced */ }
   if (!head.startsWith('#!')) return trust.python && real !== null && PYTHON.test(real) && !isolated(args);
   if (depth > 0) return false;
@@ -149,10 +143,64 @@ function pnpmShim(at: string): string | null {
   const dir = resolve(at, '..');
   return shim && !existsSync(join(dir, 'node')) ? resolve(dir, shim[1]!) : null;
 }
-/** The programs a command's segments start, in order. */
-export function programsIn(command: string): string[] {
-  return segmentsOf(command).map((segment) => wordsOf(segment).find((w) => !ASSIGNMENT.test(w)))
-    .filter((p): p is string => p !== undefined && !BUILTINS.has(p));
+/** The shells whose script, named as their one argument, is read as the command (`sh file`, `/bin/sh file`). */
+export const SCRIPT_SHELLS = new Set(['sh', 'bash', 'dash', 'zsh']);
+/** A shell script a command segment runs, and its command lines: the `#!` line, comments and blank lines left out. */
+interface Script { file: string; lines: string[] }
+/**
+ * The script a segment runs as `sh file`, read from the checkout, or null: a shell given options or more than the
+ * file, or a file that can't be read, is a program of its own, which the tracers can't see into. The hub's drafted
+ * checks (#303) are such scripts, each a shell line or two around the tool it runs.
+ */
+export function scriptOf(segment: string, cwd: string): Script | null {
+  const words = wordsOf(segment).filter((w) => !ASSIGNMENT.test(w));
+  const [shell, file, ...rest] = words;
+  if (!shell || !file || rest.length || !SCRIPT_SHELLS.has(shell.split('/').pop() ?? shell) || file.startsWith('-')) return null;
+  let text: string;
+  try { text = readFileSync(resolve(cwd, file), 'utf8'); } catch { return null; }
+  const lines = joinedLines(text).split('\n').map((l) => l.trimStart().replace(/(?<!\\)\s+$/, '')).map((l) => (l.startsWith('#') ? '' : l));
+  return { file, lines };
+}
+/** The programs a command's segments start, in order; a script a segment runs adds its own after the shell's. */
+export function programsIn(command: string, cwd?: string): string[] {
+  return segmentsOf(command).flatMap((segment) => {
+    const program = wordsOf(segment).find((w) => !ASSIGNMENT.test(w));
+    const script = cwd === undefined ? null : scriptOf(segment, cwd);
+    return [...(program !== undefined && !BUILTINS.has(program) ? [program] : []), ...(script ? programsIn(script.lines.join('\n')) : [])];
+  });
+}
+/** The package managers whose `<pm> test` or `<pm> run <name>` runs a script of the checkout's package.json. */
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+/**
+ * The package.json script a segment runs, as `npm test` or `npm run <name>` (pnpm, yarn and bun alike), read from
+ * the checkout, with its `pre` and `post` scripts, which run with it; null for any other segment.
+ */
+function packageScriptOf(segment: string, cwd: string): Script | null {
+  const [pm, verb, name] = wordsOf(segment).filter((w) => !ASSIGNMENT.test(w));
+  if (!pm || !PACKAGE_MANAGERS.has(pm.split('/').pop() ?? pm) || !verb) return null;
+  const script = verb === 'test' || verb === 't' ? 'test' : (verb === 'run' || verb === 'run-script') && name && !name.startsWith('-') ? name : null;
+  if (!script) return null;
+  let scripts: unknown;
+  try { scripts = (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: unknown }).scripts; } catch { return null; }
+  if (!scripts || typeof scripts !== 'object') return null;
+  const lines = [`pre${script}`, script, `post${script}`].map((n) => (scripts as Record<string, unknown>)[n]).filter((l): l is string => typeof l === 'string');
+  return lines.length ? { file: `package.json's ${script} script`, lines } : null;
+}
+/**
+ * The command's mask, or a mask in the script it runs, named with the file (the core's one rule, on each): null for
+ * none. A script is read through what it runs in turn, a package.json script included (`sh check.sh` running
+ * `npm test` whose script is `vitest run || true`), a few levels deep.
+ */
+export function maskOf(command: string, cwd: string, depth = 0): string | null {
+  const own = maskIn(command);
+  if (own !== null) return own;
+  if (depth >= 4) return null;
+  for (const segment of segmentsOf(command)) {
+    const script = scriptOf(segment, cwd) ?? packageScriptOf(segment, cwd);
+    const mask = script && maskOf(script.lines.join('\n'), cwd, depth + 1);
+    if (mask) return `${mask} in ${script.file}`;
+  }
+  return null;
 }
 /**
  * The values a command gives the options that choose tests by name (`-t`, `--testNamePattern`, node:test's
@@ -174,10 +222,20 @@ export function filtersIn(command: string): Filter[] {
   });
   return filters;
 }
+/** The filters the scripts a command runs give their tools, each with the script's file: read through them as masks are (`maskOf`). */
+export function scriptFilters(command: string, cwd: string, depth = 0): (Filter & { file: string })[] {
+  if (depth >= 4) return [];
+  return segmentsOf(command).flatMap((segment) => {
+    const script = scriptOf(segment, cwd) ?? packageScriptOf(segment, cwd);
+    if (!script) return [];
+    const text = script.lines.join('\n');
+    return [...filtersIn(text).map((f) => ({ ...f, file: script.file })), ...scriptFilters(text, cwd, depth + 1)];
+  });
+}
 /** The program the command starts with, a plain name or path, when the shell can't find it on `path`: the command can't start. */
 export function absent(command: string, cwd: string, path: string): string | null {
   const first = wordsOf(segmentsOf(command)[0] ?? '').find((w) => !ASSIGNMENT.test(w));
-  if (first === undefined || !/^[\w.+@/-]+$/.test(first) || BUILTINS.has(first) || KEYWORDS.has(first)) return null;
+  if (first === undefined || !/^[\w.+@/-]+$/.test(first) || BUILTINS.has(first) || KEYWORDS.has(first) || (WINDOWS && SCRIPT_SHELLS.has(first))) return null;
   return programPath(first, cwd, path) === null ? first : null;
 }
 /** `go test`, whose reads no tracer sees: the run can fail on its report, but can't pass (see the runner). */
@@ -187,7 +245,7 @@ export const GO_TEST = /(?:^|&&|\|\||[;|\n])\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)
  * here-document, a substitution), or a program other than Node, Python or a script either runs (see `traced`).
  * `go test` in the check's own command (`go`) is the runner's to judge; started by a child, it's untraced.
  */
-export function untraced(command: string, cwd: string, path: string, trust: Trust = {}): string | null {
+export function untraced(command: string, cwd: string, path: string, trust: Trust = {}, depth = 0): string | null {
   const allowed = { node: true, python: true, go: true, writable: [cwd], ...trust };
   const shell = blanked(command);
   if (/(^|[^<>])<(?![<>&])/.test(shell) || /<<</.test(shell) || /<<(?![<])/.test(shell)) return 'shell input <';
@@ -199,6 +257,14 @@ export function untraced(command: string, cwd: string, path: string, trust: Trus
     const at = words.findIndex((w) => !ASSIGNMENT.test(w));
     const program = words[at];
     if (!program || BUILTINS.has(program) || (allowed.go && program === 'go' && words[at + 1] === 'test')) continue;
+    // A script the shell runs is read as the command: its lines must be traced, each named with the file. A script a
+    // script runs is a program the tracers can't see into: nothing is read twice over.
+    const script = depth === 0 ? scriptOf(segment, cwd) : null;
+    if (script) {
+      const hidden = untraced(script.lines.join('\n'), cwd, path, trust, depth + 1);
+      if (hidden !== null) return `${hidden} in ${script.file}`;
+      continue;
+    }
     if (!traced(program, words.slice(at + 1), cwd, path, allowed)) return `program ${program}`;
   }
   return null;
@@ -217,10 +283,10 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', '/bin/sh', '/bin/bash', '/b
  * command's own would); `untraced …` for a program the tracers can't see into; null for a Node or Python child.
  */
 export function hiddenChild(spawned: Spawned, cwd: string, path: string, node: string, writable: string[] = [cwd]): string | null {
-  const program = spawned.file.split('/').pop() ?? spawned.file;
+  const program = nameOf(spawned.file);
   if (spawned.detached) return `detached ${program}`;
   const fromPython = spawned.traced !== undefined;
-  if (!fromPython && spawned.file === node) return null;
+  if (!fromPython && sameFile(spawned.file, node)) return null;
   const trust = { node: !fromPython || spawned.traced === true, python: spawned.traced === true, go: false, writable };
   let command: string | null = null;
   if (spawned.shell) command = [spawned.file, ...spawned.args].join(' ');
@@ -228,6 +294,10 @@ export function hiddenChild(spawned: Spawned, cwd: string, path: string, node: s
     const at = spawned.args.indexOf('-c');
     if (at < 0) return `untraced program ${program}`;
     command = spawned.args[at + 1] ?? '';
+  } else if (WINDOWS && program === 'cmd') {
+    const at = spawned.args.findIndex((arg) => arg.toLowerCase() === '/c');
+    if (at < 0) return `untraced program ${program}`;
+    command = spawned.args.slice(at + 1).join(' ').replace(/^"(.*)"$/s, '$1');
   }
   const mask = command === null ? null : maskIn(command);
   if (mask !== null) return mask;

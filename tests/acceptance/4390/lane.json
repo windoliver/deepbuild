@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: Rust integration tests of deep-scene3d-render, each file its own cargo test binary built in the shared target dir, drawing on this Mac's GPU (Metal); no file here is a vitest file, so none is timed or slow" }

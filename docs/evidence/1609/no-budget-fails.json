@@ -1,0 +1,39 @@
+{
+ "format": "pacing.report@1",
+ "mode": "reference",
+ "claim": "FAIL",
+ "why": "needs-you has no pacing budget in <scratch>/no-needs-you.json",
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memory_bytes": 68719476736,
+  "build": "26B8119",
+  "power": "ac",
+  "low_power": false,
+  "thermal": "fair",
+  "reference": true,
+  "floor": false
+ },
+ "load": {
+  "idle_cores": null,
+  "cores": 18,
+  "idle_floor": 1,
+  "load_1m": 33.36
+ },
+ "refresh_ms": null,
+ "journeys": [
+  {
+   "name": "needs-you",
+   "claim": "FAIL",
+   "why": "needs-you has no pacing budget in <scratch>/no-needs-you.json",
+   "budget": null,
+   "runs": [],
+   "late_per_s": null,
+   "longest_ms": null,
+   "late": [],
+   "pipelines": [],
+   "work": []
+  }
+ ],
+ "asks": []
+}

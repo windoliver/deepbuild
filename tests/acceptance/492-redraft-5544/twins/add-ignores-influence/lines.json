@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-motion/src/blend.rs": [
+    {
+      "find": [
+        "                *s += weight * (c - r);"
+      ],
+      "wrong": [
+        "                *s += c - r;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "checkpoint.mp4",
+    "bytes": 2405185,
+    "sha256": "469448872348f41ba86de61ad38a72ead6e90cc3d7819275fb7b3ad3fa527da6",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-1.png",
+    "bytes": 607651,
+    "sha256": "46a6d71d4435852cf80db760e2a5f632cce9b9cd6a94f3faabf209937cb9a570",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-2.png",
+    "bytes": 506443,
+    "sha256": "59a8af7a5e90607214962c4058ded9ef1bf2ce83da6b6b79cb0e2e82be05cd91",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-3.png",
+    "bytes": 274428,
+    "sha256": "496b92bbbc770bb7cd3ff4ccc2df83306f4b1dff7864d52643ad97dcbde88d09",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-4.png",
+    "bytes": 463425,
+    "sha256": "08870de538f1811a9530e04e147e89c918e57d16cbac0910534d7a722e57b692",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-5.png",
+    "bytes": 465830,
+    "sha256": "e534e68da9d2d05d17ef65e5a13983d0efb3af375d1ba2bbe7973042610c12a9",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-6.png",
+    "bytes": 276996,
+    "sha256": "9c4da45ca70249a7af411a7a127ee12864369aa0f3863db805d901a6063a38a2",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  },
+  {
+    "name": "step-7.png",
+    "bytes": 306032,
+    "sha256": "49fad6e810e7642190209cdc74bda34e9d253ce9c0215b6c0ae92f6b37f04064",
+    "commit": "f7789a42f82547ac3d5f0922293c29a64891a5ff"
+  }
+]

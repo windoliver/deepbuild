@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub/schedule_options.rs": [
+    {
+      "find": [
+        "        runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),"
+      ],
+      "wrong": [
+        "        runs_every_node: false,"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,366 @@
+The suite run once at the base, f96670c4b, before any implementation (README: Run them). All 18 tests fail: every document is refused at check with bad_transform (the match transform does not exist), and every planted run is answered bad_input (the planted names do not exist).
+
+
+ RUN  v5.0.5 /private/tmp/deep-900.bFJrK9/work/tests/acceptance/900
+
+ ❯ ac06-logic-reads-bytes.test.ts (4 tests | 4 failed) 7774ms
+   ❯ AC6 #900.fa41ce74 a logic item reads the query's bytes while the match reads the input track (4)
+     × AC6 #900.fa41ce74 a logic item that also reads q gets "chang" as #542 gives it: u32 5, the bytes, zero bytes, at the step at or after the commit 4289ms
+     × AC6 #900.fa41ce74 the match reads the query from the input track at t, so a seek back gives what playing gave 296ms
+     × AC6 #900.fa41ce74 a document whose match names a logic array as its query is refused at check, naming the match 285ms
+     × AC6 #900.fa41ce74 a planted check that lets a match's query name a logic array fails, naming the match 227ms
+ ❯ ac08-taste.test.ts (1 test | 1 failed) 5341ms
+   ❯ AC8 #900.76102d4f the check run's pictures of the find box, its results and the card, and the one taste call on them (1)
+     × AC8 #900.76102d4f the check run takes the screenshots and the recording from the app at the reference window, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS 3730ms
+ ❯ ac07-budget.test.ts (1 test | 1 failed) 5286ms
+   ❯ AC7 #900.10b92785 ranking 5,000 rows over three columns, per entry, on the reference Mac (1)
+     × AC7 #900.10b92785 ranking 5,000 rows over three columns takes under 1 ms per entry, against the same rows whose query gets no entry 3951ms
+ ❯ ac04-pick-and-goto.test.ts (3 tests | 3 failed) 5620ms
+   ❯ AC4 #900.6cf0f8c4 picking the second result writes its key, and camera.goto on the pick flies to the row (3)
+     × AC4 #900.6cf0f8c4 picking the second result, Changsha, writes its key on the input track as one pick entry 4040ms
+     × AC4 #900.6cf0f8c4 camera.goto on that pick eases over 0.4 s and then centers the view on the row within 0.5 px 228ms
+     × AC4 #900.6cf0f8c4 with reduced motion camera.goto cuts to the row 228ms
+ ❯ ac02-ranking.test.ts (4 tests | 4 failed) 8028ms
+   ❯ AC2 #900.3ba19106 "chang" by prefix, then contains, then cut at top (4)
+     × AC2 #900.3ba19106 "chang" with prefix returns exactly the rows whose folded names or aliases start with it, in the fixture's order 3849ms
+     × AC2 #900.3ba19106 "chang" with contains adds the rows that contain it after the rows that start with it 222ms
+     × AC2 #900.3ba19106 top 3 draws three rows and the result list announces three through a polite live region, naming no row past top 232ms
+     × AC2 #900.3ba19106 a planted ranking that sorts by name alone fails, naming the query and its order 214ms
+ ❯ ac03-seek-equals-play.test.ts (2 tests | 2 failed) 6903ms
+   ❯ AC3 #900.5f0a111a five typed entries rank at their flicks, and a seek gives what playing gives (2)
+     × AC3 #900.5f0a111a the rank column at each of "c", "ch", "cha", "chan" and "chang"'s flick equals the fixture's 3807ms
+     × AC3 #900.5f0a111a seeking to the third entry, from the fifth, gives the same evaluated data as playing to it 218ms
+ ❯ ac05-card.test.ts (1 test | 1 failed) 5040ms
+   ❯ AC5 #900.c1bc9912 a card set matched exactly by the pick lists one place's rows (1)
+     × AC5 #900.c1bc9912 over 30 places × 4 periods, the card shows Changsha's 4 rows and no other 3850ms
+ ❯ ac01-fold.test.ts (2 tests | 2 failed) 5586ms
+   ❯ AC1 #900.c463b712 one pinned fold finds Xi'an by its romanized, punctuated, full-width and Han names (2)
+     × AC1 #900.c463b712 each of "changan", "Chang'an", "ＣＨＡＮＧ'ＡＮ" and "长安" ranks Xi'an first, through its aliases 3953ms
+     × AC1 #900.c463b712 a planted fold that keeps punctuation misses "changan" and fails, naming the query 209ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-fold.test.ts > AC1 #900.c463b712 one pinned fold finds Xi'an by its romanized, punctuated, full-width and Han names > AC1 #900.c463b712 each of "changan", "Chang'an", "ＣＨＡＮＧ'ＡＮ" and "长安" ranks Xi'an first, through its aliases
+AssertionError: AC1 the four spellings of Chang'an as entries of q is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ rankedAtEntries helpers.ts:291:3
+ ❯ foldFailures ac01-fold.test.ts:10:18
+ ❯ ac01-fold.test.ts:16:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+ FAIL  ac01-fold.test.ts > AC1 #900.c463b712 one pinned fold finds Xi'an by its romanized, punctuated, full-width and Han names > AC1 #900.c463b712 a planted fold that keeps punctuation misses "changan" and fails, naming the query
+AssertionError: AC1 the four spellings of Chang'an as entries of q (planted fold_keeps_punctuation): deep-show run answers the scenario ok (it takes the planted fold_keeps_punctuation); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:153:233
+
+ ❯ rankedAtEntries helpers.ts:290:13
+ ❯ foldFailures ac01-fold.test.ts:10:18
+ ❯ ac01-fold.test.ts:20:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  ac02-ranking.test.ts > AC2 #900.3ba19106 "chang" by prefix, then contains, then cut at top > AC2 #900.3ba19106 "chang" with prefix returns exactly the rows whose folded names or aliases start with it, in the fixture's order
+AssertionError: AC2 prefix is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ typeChang ac02-ranking.test.ts:23:3
+ ❯ ac02-ranking.test.ts:32:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  ac02-ranking.test.ts > AC2 #900.3ba19106 "chang" by prefix, then contains, then cut at top > AC2 #900.3ba19106 "chang" with contains adds the rows that contain it after the rows that start with it
+AssertionError: AC2 contains is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ typeChang ac02-ranking.test.ts:23:3
+ ❯ ac02-ranking.test.ts:36:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  ac02-ranking.test.ts > AC2 #900.3ba19106 "chang" by prefix, then contains, then cut at top > AC2 #900.3ba19106 top 3 draws three rows and the result list announces three through a polite live region, naming no row past top
+AssertionError: AC2 prefix, top 3 is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ typeChang ac02-ranking.test.ts:23:3
+ ❯ ac02-ranking.test.ts:40:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  ac02-ranking.test.ts > AC2 #900.3ba19106 "chang" by prefix, then contains, then cut at top > AC2 #900.3ba19106 a planted ranking that sorts by name alone fails, naming the query and its order
+AssertionError: AC2 prefix (planted rank_by_name): deep-show run answers the scenario ok (it takes the planted rank_by_name); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:153:233
+
+ ❯ typeChang ac02-ranking.test.ts:22:13
+ ❯ ac02-ranking.test.ts:56:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  ac03-seek-equals-play.test.ts > AC3 #900.5f0a111a five typed entries rank at their flicks, and a seek gives what playing gives > AC3 #900.5f0a111a the rank column at each of "c", "ch", "cha", "chan" and "chang"'s flick equals the fixture's
+AssertionError: AC3 the five entries of q is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ rankedAtEntries helpers.ts:291:3
+ ❯ ac03-seek-equals-play.test.ts:33:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  ac03-seek-equals-play.test.ts > AC3 #900.5f0a111a five typed entries rank at their flicks, and a seek gives what playing gives > AC3 #900.5f0a111a seeking to the third entry, from the fifth, gives the same evaluated data as playing to it
+AssertionError: AC3 a seek from the fifth entry back to the third is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ runTo ac03-seek-equals-play.test.ts:23:3
+ ❯ ac03-seek-equals-play.test.ts:38:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  ac04-pick-and-goto.test.ts > AC4 #900.6cf0f8c4 picking the second result writes its key, and camera.goto on the pick flies to the row > AC4 #900.6cf0f8c4 picking the second result, Changsha, writes its key on the input track as one pick entry
+AssertionError: AC4 the pick is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ pickAndGo ac04-pick-and-goto.test.ts:27:3
+ ❯ ac04-pick-and-goto.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  ac04-pick-and-goto.test.ts > AC4 #900.6cf0f8c4 picking the second result writes its key, and camera.goto on the pick flies to the row > AC4 #900.6cf0f8c4 camera.goto on that pick eases over 0.4 s and then centers the view on the row within 0.5 px
+AssertionError: AC4 the goto is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ pickAndGo ac04-pick-and-goto.test.ts:27:3
+ ❯ ac04-pick-and-goto.test.ts:45:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  ac04-pick-and-goto.test.ts > AC4 #900.6cf0f8c4 picking the second result writes its key, and camera.goto on the pick flies to the row > AC4 #900.6cf0f8c4 with reduced motion camera.goto cuts to the row
+AssertionError: AC4 the goto with reduced motion is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ pickAndGo ac04-pick-and-goto.test.ts:27:3
+ ❯ ac04-pick-and-goto.test.ts:54:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  ac05-card.test.ts > AC5 #900.c1bc9912 a card set matched exactly by the pick lists one place's rows > AC5 #900.c1bc9912 over 30 places × 4 periods, the card shows Changsha's 4 rows and no other
+AssertionError: AC5 the card fixture is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ ac05-card.test.ts:15:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  ac06-logic-reads-bytes.test.ts > AC6 #900.fa41ce74 a logic item reads the query's bytes while the match reads the input track > AC6 #900.fa41ce74 a logic item that also reads q gets "chang" as #542 gives it: u32 5, the bytes, zero bytes, at the step at or after the commit
+AssertionError: AC6 the echo is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ typeWithEcho ac06-logic-reads-bytes.test.ts:40:3
+ ❯ ac06-logic-reads-bytes.test.ts:75:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  ac06-logic-reads-bytes.test.ts > AC6 #900.fa41ce74 a logic item reads the query's bytes while the match reads the input track > AC6 #900.fa41ce74 the match reads the query from the input track at t, so a seek back gives what playing gave
+AssertionError: AC6 the match beside the echo is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ typeWithEcho ac06-logic-reads-bytes.test.ts:40:3
+ ❯ ac06-logic-reads-bytes.test.ts:93:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  ac06-logic-reads-bytes.test.ts > AC6 #900.fa41ce74 a logic item reads the query's bytes while the match reads the input track > AC6 #900.fa41ce74 a document whose match names a logic array as its query is refused at check, naming the match
+AssertionError: AC6 the match whose query is the text control q, beside the logic item reading it is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ refusalFailures ac06-logic-reads-bytes.test.ts:63:3
+ ❯ ac06-logic-reads-bytes.test.ts:109:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  ac06-logic-reads-bytes.test.ts > AC6 #900.fa41ce74 a logic item reads the query's bytes while the match reads the input track > AC6 #900.fa41ce74 a planted check that lets a match's query name a logic array fails, naming the match
+AssertionError: AC6 the match reading q and the match reading a logic array (planted match_query_through_logic): deep-show run answers the scenario ok (it takes the planted match_query_through_logic); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:153:233
+
+ ❯ refusalFailures ac06-logic-reads-bytes.test.ts:62:13
+ ❯ ac06-logic-reads-bytes.test.ts:113:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  ac07-budget.test.ts > AC7 #900.10b92785 ranking 5,000 rows over three columns, per entry, on the reference Mac > AC7 #900.10b92785 ranking 5,000 rows over three columns takes under 1 ms per entry, against the same rows whose query gets no entry
+AssertionError: AC7 5000 rows matched by q is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/places/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ ac07-budget.test.ts:47:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  ac08-taste.test.ts > AC8 #900.76102d4f the check run's pictures of the find box, its results and the card, and the one taste call on them > AC8 #900.76102d4f the check run takes the screenshots and the recording from the app at the reference window, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: AC8 the find box in the reference window is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:174:93
+    172| export const errorsOf = (reply: JsonObject): JsonObject[] => (Array.is…
+    173| export function presented(reply: JsonObject, what: string): void {
+    174|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    175|   expect(errorsOf(reply), `${what} is presented with no error`).toEqua…
+    176| }
+ ❯ ac08-taste.test.ts:37:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+
+ Test Files  8 failed (8)
+      Tests  18 failed (18)
+   Start at  09:22:01
+   Duration  50.96s (tests 99%)
+
+exit 1

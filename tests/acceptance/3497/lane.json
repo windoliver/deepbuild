@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test runs the plain words lane as scripts/lanes.mjs lists it, which builds deep-replica's deep-plain-words with cargo and draws its run headless from target/, as tests/acceptance/3496 does" }

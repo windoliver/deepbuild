@@ -1,0 +1,102 @@
+{
+  "base": "7ad09163a64d90e3558b127e459dc37e302cd9a1",
+  "device": "Apple M6",
+  "frames": {
+    "effects.strokes": [
+      "58a4bd12170e7067",
+      "3ecc9d4f0eb3236e",
+      "8ebb57d3ac8db9f4",
+      "8ebb57d3ac8db9f4",
+      "797eb1ce18fea80b",
+      "53501487f6f7a2d2",
+      "9ac3eabaf2071953",
+      "9ac3eabaf2071953",
+      "9f6e95ea153992b3",
+      "452c37167a83e2e9"
+    ],
+    "effects.particles": [
+      "8fb2692aa004cd35",
+      "2113126cbe43df26",
+      "33e23efe71210f2d",
+      "33e23efe71210f2d",
+      "7bca18a559f10506",
+      "bb74b0108ea13e9c",
+      "75da45b0cc034b3d",
+      "75da45b0cc034b3d",
+      "2a02636597ec33f5",
+      "8fd814e2bb3ad346"
+    ],
+    "particles closed form": [
+      "71834dc8aa3dd789",
+      "77d09da09c793acc",
+      "668cbbd77ee0d629",
+      "668cbbd77ee0d629",
+      "49f5d85d96286cc3",
+      "1883fd22b1d5ea00",
+      "cbe59bb1a6d66ec3",
+      "cbe59bb1a6d66ec3",
+      "0d766aa658cf7b93",
+      "bd6cf12cb5f5fc57"
+    ],
+    "op.tally": [
+      "ef3eeebb01132325",
+      "f12eed9fe953c325",
+      "427da7e400b2f325",
+      "427da7e400b2f325",
+      "f936d0a6c1128325",
+      "5ca444e380af3325",
+      "3bf607f0b53c9325",
+      "3bf607f0b53c9325",
+      "0c855b30325dc325",
+      "289a400353c2d325"
+    ],
+    "op.flood": [
+      "8aa632b1de55a325",
+      "93abeec016b22325",
+      "f55c6e0e558f2325",
+      "f55c6e0e558f2325",
+      "b63524b65cbd2325",
+      "fbab79de30622325",
+      "8b4d1b8f4075a325",
+      "8b4d1b8f4075a325",
+      "4f19245d48f5a325",
+      "079cf2659ecd2325"
+    ],
+    "op.march": [
+      "74bc1ac825b26b25",
+      "410e9721a159eb25",
+      "1dd276d0764eb725",
+      "1dd276d0764eb725",
+      "a9154805130f0525",
+      "aa2f2926351b0525",
+      "662683aeb4300b25",
+      "662683aeb4300b25",
+      "f9507d73d3f7b125",
+      "32575d1336824725"
+    ],
+    "op.soft": [
+      "5ec8e5d6dc622325",
+      "e9368fa403252325",
+      "a2c4b30a30f32325",
+      "a2c4b30a30f32325",
+      "c4b2c6ec8f3f2325",
+      "e037f3fb8f5aa325",
+      "235c48c20a8d2325",
+      "235c48c20a8d2325",
+      "d5aea76bb1b8a325",
+      "c4d0e0fc11b8a325"
+    ],
+    "every pass together": [
+      "aef0672be8b58a3c",
+      "9163728e87e36024",
+      "9f74db744e9c80ed",
+      "9f74db744e9c80ed",
+      "4ff9a3fcb33f1fb1",
+      "0af536639cbbdb83",
+      "1028ef7e12e5f741",
+      "1028ef7e12e5f741",
+      "b2421cf463b7c088",
+      "d5fd03c81cd892d0"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/pads.rs": [
+    {
+      "find": [
+        "        (FULL_PULL * raw.min(1.0)).round() as i32"
+      ],
+      "wrong": [
+        "        FULL_PULL as i32"
+      ]
+    }
+  ]
+}

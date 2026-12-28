@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "doc-4372-scene",
+  "profile": "scene",
+  "title": "A 3D scene with an unknown rig",
+  "description": "Two writers' boxes under a camera and a sun, beside an item of a 3D kind this build doesn't know.",
+  "size": [640, 360],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1" } },
+  "layers": {
+    "alpha-main": { "writer": "agent:thread-alpha", "title": "Alpha", "order": "a0" },
+    "bravo-main": { "writer": "agent:thread-bravo", "title": "Bravo", "order": "a1" }
+  },
+  "items": {
+    "cam": { "id": "cam", "kind": "camera@1", "layer": "alpha-main", "name": "cam", "order": "a0", "params": { "projection": "perspective", "position": [0, 4, 8], "target": [0, 0, 0], "fov": 45 } },
+    "sun": { "id": "sun", "kind": "light.sun@1", "layer": "alpha-main", "name": "sun", "order": "a1", "params": { "illuminance": 3, "color": [1, 1, 1], "shadow": false }, "at": { "rot": [-60, 20, 0] } },
+    "clay": { "id": "clay", "kind": "material@1", "layer": "alpha-main", "name": "clay", "order": "a2", "params": { "base_color": [0.7, 0.5, 0.35, 1], "roughness": 0.6 } },
+    "alpha.box": { "id": "alpha.box", "kind": "mark.box@1", "layer": "alpha-main", "name": "Alpha box", "order": "a3", "material": "clay", "params": { "size": [1, 1, 1] }, "at": { "pos": [-1, 0.5, 0] } },
+    "bravo.box": { "id": "bravo.box", "kind": "mark.box@1", "layer": "bravo-main", "name": "Bravo box", "order": "a0", "material": "clay", "params": { "size": [1, 1, 1] }, "at": { "pos": [1, 0.5, 0] } },
+    "bravo.rig": {
+      "order": "a0G", "kind": "acme.rig3d@3", "id": "bravo.rig", "layer": "bravo-main", "name": "Rig",
+      "params": { "bones": [{ "name": "root", "parent": null, "rest": [0, 0, 0, 1] }, { "rest": [0.1, 0, 0, 0.995], "parent": "root", "name": "arm" }], "solver": { "iterations": 8, "tolerance": 0.0001 }, "tint": [0.2, 0.4, 0.6] },
+      "at": { "pos": [0, 1.25, -1], "rot": [0, 45, 0], "scale": [1, 1, 1] }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/wiki-learning.ts": [
+    {
+      "find": [
+        "    const { after, everyMs } = o.settings();"
+      ],
+      "wrong": [
+        "    const { after, everyMs } = o.settings();",
+        "    for (const until = Date.now() + 30; Date.now() < until;) continue;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        !changed.any(|handle| self.names(handle))"
+      ],
+      "wrong": [
+        "        !changed.any(|handle| self.names(handle) && !handle.starts_with(\"reading:\"))"
+      ]
+    },
+    {
+      "find": [
+        "        self.record = std::sync::Arc::new(record);"
+      ],
+      "wrong": [
+        "        let mut record = record;",
+        "        for (handle, held) in self.record.iter() {",
+        "            if handle.starts_with(\"reading:\") && self.names(handle) && record.contains_key(handle) {",
+        "                let held = RecordObject {",
+        "                    session: held.session.clone(),",
+        "                    state: held.state.clone(),",
+        "                    value: held.value,",
+        "                    as_of: held.as_of,",
+        "                };",
+        "                record.insert(handle.clone(), held);",
+        "            }",
+        "        }",
+        "        self.record = std::sync::Arc::new(record);"
+      ]
+    }
+  ]
+}

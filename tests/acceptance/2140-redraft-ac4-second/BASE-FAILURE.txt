@@ -1,0 +1,94 @@
+#2140 AC4 (#2140.ee6595b6) blind suite, run once at the base, ebd6c3edf (main, "Merge pull request #4260"), with nothing
+changed but this folder. Mac17,10, load averages 13.99 21.73 20.46 just after the run. The checkout's root and the
+temporary folders are kept as they are; none is under the home folder, which would be written as ~.
+
+Build: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-canvas-render
+    Finished `dev` profile [unoptimized] target(s) in 3m 33s
+deep-canvas-render sha256 bbac9ce29f927c0ff6b97f76fb468ddf6043ecdbcb821be629bea503577a48ef
+
+Run: DEEP_BIN_DIR="$PWD/target/debug" NO_COLOR=1 scripts/lease npx vitest run --root tests/acceptance/2140-redraft-ac4-second --reporter=default
+
+Result: 2 failed, 1 passed. Both failures are the criterion's: the base starts a decode-worker-live child on the file
+the asset names, by an absolute path and by a path out of the store. The third test passes at the base, as intended:
+it shows that the same movie, named by its hash, plays and does start a worker, and that the start logger sees that worker.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npx vitest run --root tests/acceptance/2140-redraft-ac4-second --reporter=default` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-b/tests/acceptance/2140-redraft-ac4-second
+
+ ❯ asset-name.test.ts (3 tests | 2 failed) 1466ms
+   ❯ AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash (3)
+     × AC4 #2140.ee6595b6 an image item whose asset is an absolute path to a real movie is refused and starts no decode-worker-live child 1018ms
+     × AC4 #2140.ee6595b6 an image item whose asset is a relative path out of the store to a real movie is refused and starts no decode-worker-live child 209ms
+     ✓ AC4 #2140.ee6595b6 the same movie named by its hash in the store plays, and its decode-worker-live child is started on the store file 236ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  asset-name.test.ts > AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash > AC4 #2140.ee6595b6 an image item whose asset is an absolute path to a real movie is refused and starts no decode-worker-live child
+AssertionError: session whose item names the movie by its absolute path: no decode-worker-live child is started; started [["/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-b/target/debug/deep-canvas-render","decode-worker-live","/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-MvmCnu/private.mp4","320","240"]]: expected [ { pid: 59277, argv: [ …(5) ] } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "argv": [
++       "/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-b/target/debug/deep-canvas-render",
++       "decode-worker-live",
++       "/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-MvmCnu/private.mp4",
++       "320",
++       "240",
++     ],
++     "pid": 59277,
++   },
++ ]
+
+ ❯ expectRefusedWithNoWorker asset-name.test.ts:27:97
+     25|   const run = sessionWithStartLog(bin, logger, dir, boardNaming(name, …
+     26|   const workers = workerStarts(run);
+     27|   expect(workers, `${what}: no ${WORKER} child is started; started ${d…
+       |                                                                                                 ^
+     28|   const answer = run.answer;
+     29|   expect(isObject(answer) && answer['ok'] === false, `${what}: the ans…
+ ❯ asset-name.test.ts:36:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  asset-name.test.ts > AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash > AC4 #2140.ee6595b6 an image item whose asset is a relative path out of the store to a real movie is refused and starts no decode-worker-live child
+AssertionError: session whose item names the movie by ../private.mp4 from the store: no decode-worker-live child is started; started [["/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-b/target/debug/deep-canvas-render","decode-worker-live","/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-MvmCnu/store/../private.mp4","320","240"]]: expected [ { pid: 59323, argv: [ …(5) ] } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "argv": [
++       "/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-b/target/debug/deep-canvas-render",
++       "decode-worker-live",
++       "/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-MvmCnu/store/../private.mp4",
++       "320",
++       "240",
++     ],
++     "pid": 59323,
++   },
++ ]
+
+ ❯ expectRefusedWithNoWorker asset-name.test.ts:27:97
+     25|   const run = sessionWithStartLog(bin, logger, dir, boardNaming(name, …
+     26|   const workers = workerStarts(run);
+     27|   expect(workers, `${what}: no ${WORKER} child is started; started ${d…
+       |                                                                                                 ^
+     28|   const answer = run.answer;
+     29|   expect(isObject(answer) && answer['ok'] === false, `${what}: the ans…
+ ❯ asset-name.test.ts:40:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  13:38:00
+   Duration  1.64s (tests 95%, transform 4%, import 1%)
+

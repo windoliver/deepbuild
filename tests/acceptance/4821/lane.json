@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: redraft.test.mjs runs the blind redraft of 4395-redraft-ac1's latency tests, which seed a 30-day record, start a hub of their own on it and time its inbox.read and sessions.read calls judged with each run's loads and idle cores, so another suite beside it would take the cores they time", "timed": ["redraft.test.mjs"] }

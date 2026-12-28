@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/status.ts": [
+    {
+      "find": [
+        "    match: (f) => (f.claim && f.claim.outcome === null ? { why: f.claim.untasked ? say('says_done_no_task', f.claim.untasked) : say('says_done'), since: f.claim.made.ts, waits_on: f.claim.untasked ? 'agent' : 'its checks', facts: [f.claim.made] } : undefined) },"
+      ],
+      "wrong": [
+        "    match: (f) => (f.claim && f.claim.outcome === null ? { why: say('says_done'), since: f.claim.made.ts, waits_on: f.claim.untasked ? 'agent' : 'its checks', facts: [f.claim.made] } : undefined) },"
+      ]
+    }
+  ]
+}

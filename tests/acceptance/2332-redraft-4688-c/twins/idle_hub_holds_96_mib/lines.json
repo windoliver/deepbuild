@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "  process.umask(0o077);"
+      ],
+      "wrong": [
+        "  process.umask(0o077);",
+        "  Object.assign(globalThis, { idleBallast: Buffer.alloc(96 * 1024 * 1024, 1) });"
+      ]
+    }
+  ]
+}

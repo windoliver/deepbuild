@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "                    && e.opacity > 0.5"
+      ],
+      "wrong": [
+        "                    && e.opacity > 0."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+#1806's acceptance tests on the base 6f374693a, with only this folder added, Dec 1 2026 (UTC), Node 24.22.0, toolchain
+1.99.1, on an 18-core Mac shared with other sessions (1-minute load 36 to 95 during the runs). The workspaces were built
+from this checkout. Home folders are written ~, temp folders <tmp>.
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1806 --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+Run 1 ran every file: 10 files, 20 tests, all failed, 4548 s, about an hour of it waiting for one build grant and the
+builds. change.test.ts then changed (its taste call's card is presented only after the check's run started, since the
+base's card is read once and one presented before the run never shows it) and press.test.ts changed (it waits for the
+card's value in the replica's real clock, which `see` doesn't move); Run 2 ran those two files only. Every other file is
+cited from Run 1.
+
+Per criterion:
+
+  AC1  #1806.fc6572f5 FAILS for its reason: the defaulted taste call's page draws no Undo, so nothing in the app calls the
+       hub's undo. Its plant test stops at the clean precondition.
+  AC2  #1806.c8f1990a FAILS for its reason: 5 s after the answer its page draws no question-card, so no receipt.
+  AC3  #1806.218e465d FAILS for its reason: the check finished and the card was never presented again; it still reads
+       armed with the stale row "look at: unit, still running".
+  AC4  #1806.2c23cbcc FAILS for its reason: 2 h on, across midnight, the line "Default: Blue header · at tomorrow 04:00"
+       is a day off.
+  AC5  #1806.c76fff8a FAILS for its reason: the row "Approve: runs 1 of 1 steps · 1 can't be undone" comes after Allow.
+  AC6  #1806.36e47986 FAILS for its reasons: box-send ("Say no") is in the tree with no words, and nothing reads
+       "1 step" ("runs 1 of 1 steps").
+  AC7  #1806.28a2fce5 FAILS for its reason: the card reads Protocol("the hub closed the connection") and no plain words.
+  AC8  #1806.dd8dcf48 FAILS for its reason: the record holds no usage row after one presentation, one refused press and
+       one answer.
+  AC9  #1806.95342ba1 FAILS for its reason: after the Terminal view closed its poll read the grid 19 times in 5 s.
+  AC10 #1806.32f4ec9d INCONCLUSIVE: p95 844.7 ms against 100 ms, read at a 1-minute load of 95.2 on 18 cores, so the
+       reading doesn't count either way (README, Readings 9). Not a pass.
+  AC11 #1806.9233b91a FAILS for its reason: once deep inbox answered it, the ask's page draws no question-card.
+  AC12 #1806.9a2ae893 BLOCKED: the process the tests ran under has no Screen Recording permission, so no picture was
+       taken. Not run on the real window. It would be INCONCLUSIVE until TASTE.json holds a call in any case.
+
+No criterion passed on the base. Each plant test fails at its clean precondition ("the clean run already fails"), as
+on any base that lacks the feature; no plant exists on the base.
+
+== Run 1: every file, the builds included
+
+ × receipt.test.ts > #1806 AC2 #1806.c8f1990a > #1806.c8f1990a after an answer on the card, its receipt is still in the tree 5 s later with no input, though another ask is open 4405831ms
+     → the receipt of ask:01M8R3QFQ8J98KB8SNTQ8FWFAF ("Which store keeps the release notes?", answered Plain files on its card at log_pos 19) isn't in the tree 5 s after the answer with no input: its page draws no question-card: expected [ Array(1) ] to deeply equal []
+ × receipt.test.ts > #1806 AC2 #1806.c8f1990a > #1806.c8f1990a a planted shell that removes the card when its ask closes (shell-drops-closed-card) fails, naming the receipt 1ms
+     → the clean run already fails, so the plant can't be told from it: the receipt of ask:01M8R3QFQ8J98KB8SNTQ8FWFAF ("Which store keeps the release notes?", answered Plain files on its card at log_pos 19) isn't in the tree 5 s after the answer with no input: its page draws no question-card: expected [ Array(1) ] to deeply equal []
+ × receipt.test.ts > #1806 AC11 #1806.9233b91a > #1806.9233b91a a card on your page whose ask is answered from deep shows who answered, when and with what, and stays until you move 7520ms
+     → ask:01M8R3SCCDSRHQCZ6B681XVYY0 ("Which store keeps the release notes?"), answered Plain files from deep inbox at 06:43 UTC: its page draws no question-card: expected [ Array(1) ] to deeply equal []
+ × receipt.test.ts > #1806 AC11 #1806.9233b91a > #1806.9233b91a a planted card that reads only closed (closed-card-reads-only-closed) fails 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M8R3SCCDSRHQCZ6B681XVYY0 ("Which store keeps the release notes?"), answered Plain files from deep inbox at 06:43 UTC: its page draws no question-card: expected [ Array(1) ] to deeply equal []
+ × shown.test.ts > #1806 AC12 #1806.9a2ae893 > #1806.9a2ae893 Shown to you: the real app's card presented, armed, answered with its receipt, a default's receipt with Undo, and closed elsewhere, in light and dark at the reference window, judged only by the recorded taste call 53ms
+     → BLOCKED: this process has no Screen Recording permission, so nothing can picture the real window; grant it to the app the tests run under
+ × order.test.ts > #1806 AC5 #1806.c76fff8a > #1806.c76fff8a in the tree, every fact row of an approval comes before its Allow 5289ms
+     → ask:01MCC4M410D15YXA5M1KWFW6P7 ("Push main to origin?"): the fact row "Approve: runs 1 of 1 steps · 1 can't be undone" comes after its Allow (Push it) in the tree: expected [ Array(1) ] to deeply equal []
+ × order.test.ts > #1806 AC5 #1806.c76fff8a > #1806.c76fff8a a planted card with "can't be undone" after Allow (undone-row-after-allow) fails, naming the row 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01MCC4M410D15YXA5M1KWFW6P7 ("Push main to origin?"): the fact row "Approve: runs 1 of 1 steps · 1 can't be undone" comes after its Allow (Push it) in the tree: expected [ Array(1) ] to deeply equal []
+ × order.test.ts > #1806 AC6 #1806.36e47986 > #1806.36e47986 a card with no words has no Send in the tree, words bring one, and an approval of one step reads "1 step" 1149ms
+     → ask:01MCC4M410038D2NCDNNTKJVBB: with no words typed the tree holds a Send: button box-send "Say no"
+ × undo.test.ts > #1806 AC1 #1806.fc6572f5 > #1806.fc6572f5 in the real app, Undo on the receipt of a taste call that took its default leaves the ask open in the record and in deep inbox 18133ms
+     → ask:01M8R3TVW0VT4V09SXX7Z3CWE3 ("Which header colour for the cart page?", a taste call that took its default): its receipt on ask/01M8R3TVW0VT4V09SXX7Z3CWE3 draws no Undo, so nothing in the app calls the hub's undo; the page reads "Which header colour for the cart page? Took its default "Blue header" at 06:14. Nothing is left to answer.", "New task", "1 ask needs you", "Say a change in words", "Send" (the window is on ask/01M8R3TVW0VT4V09SXX7Z3CWE3)
+ × undo.test.ts > #1806 AC1 #1806.fc6572f5 > #1806.fc6572f5 a planted card whose Undo changes only the card (undo-resets-card-only) fails, naming the ask 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M8R3TVW0VT4V09SXX7Z3CWE3 ("Which header colour for the cart page?", a taste call that took its default): its receipt on ask/01M8R3TVW0VT4V09SXX7Z3CWE3 draws no Undo, so nothing in the app calls the hub's undo; the page reads "Which header colour for the cart page? Took its default "Blue header" at 06:14. Nothing is left to answer.", "New task", "1 ask needs you", "Say a change in words", "Send" (the window is on ask/01M8R3TVW0VT4V09SXX7Z3CWE3)
+ × default.test.ts > #1806 AC4 #1806.2c23cbcc > #1806.2c23cbcc a card left presented for two and four hours on the virtual clock, across midnight, shows a default time that's still true 2722ms
+     → 2 h after ask:01MCC4M41094ETYK041HZEXXYD's card was presented (deadline 2027-01-16T04:00 at UTC+14, now 2027-01-16T00:01): the line "Default: Blue header · at tomorrow 04:00" says the default applies at 2027-01-17T04:00, which isn't true: it applies at 2027-01-16T04:00
+ × default.test.ts > #1806 AC4 #1806.2c23cbcc > #1806.2c23cbcc a planted card that says "in 6 h" hours later (default-in-hours) fails, naming the line 1ms
+     → the clean run already fails, so the plant can't be told from it: 2 h after ask:01MCC4M41094ETYK041HZEXXYD's card was presented (deadline 2027-01-16T04:00 at UTC+14, now 2027-01-16T00:01): the line "Default: Blue header · at tomorrow 04:00" says the default applies at 2027-01-17T04:00, which isn't true: it applies at 2027-01-16T04:00
+ × unsent.test.ts > #1806 AC7 #1806.28a2fce5 > #1806.28a2fce5 with the hub stopped mid-answer, the card reads in plain words that the answer wasn't sent and can be sent again 14144ms
+     → ask:01M8R3VGT9KKTR44J5HW9Y56TH ("Which store keeps the release notes?"), answered Plain files on its card with the hub stopped mid-answer: the card doesn't read that the answer wasn't sent; it reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "Protocol("the hub closed the connection")", "Say a change in words", "Your words", "Answer"
+ × unsent.test.ts > #1806 AC7 #1806.28a2fce5 > #1806.28a2fce5 a planted card that prints the error's debug form (answer-error-debug-form) fails, naming the string 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M8R3VGT9KKTR44J5HW9Y56TH ("Which store keeps the release notes?"), answered Plain files on its card with the hub stopped mid-answer: the card doesn't read that the answer wasn't sent; it reads "answered", "Pick one", "Which store keeps the release notes?", "Answered: Plain files", "Undo", "Protocol("the hub closed the connection")", "Say a change in words", "Your words", "Answer"
+ × terminal.test.ts > #1806 AC9 #1806.95342ba1 > #1806.95342ba1 with the Terminal view opened and then closed, no poll of its own fires over the next 5 s 1723ms
+     → the Terminal view of session/52f4e35e-57ac-6ebf-6cbe-eef461c61464, opened and then closed, kept its poll: it read its grid 19 times (canvas.user {"call":{"call":"cells","session":"52f4e35e-57ac-6ebf-6cbe-eef461c61464","tab":"terminal"}}) over the 5 s after it closed: expected [ Array(1) ] to deeply equal []
+ × terminal.test.ts > #1806 AC9 #1806.95342ba1 > #1806.95342ba1 a planted poll that outlives its view (terminal-poll-outlives-view) fails, naming it 1ms
+     → the clean run already fails, so the plant can't be told from it: the Terminal view of session/52f4e35e-57ac-6ebf-6cbe-eef461c61464, opened and then closed, kept its poll: it read its grid 19 times (canvas.user {"call":{"call":"cells","session":"52f4e35e-57ac-6ebf-6cbe-eef461c61464","tab":"terminal"}}) over the 5 s after it closed: expected [ Array(1) ] to deeply equal []
+ × usage.test.ts > #1806 AC8 #1806.dd8dcf48 > #1806.dd8dcf48 one presented, one refused and one answered press on the real app's card write three usage rows to the record 34929ms
+     → ask:01M8R3WRJV8Y662D30Q9GBWBB7: the record holds 0 usage rows "presented" for its card, not 1, after 1 presentation, one refused press and one answer on the real app; its rows read []
+
+== Run 2: change.test.ts and press.test.ts after the changes named above
+
+ × change.test.ts > #1806 AC3 #1806.218e465d > #1806.218e465d in the real app, a check that finishes while a card shows presents it again unarmed with the new result, and it arms anew after 34675ms
+     → ask:01M8R412BQXE44YE64E5CWRGXZ ("Does the cart header look right?", pinned to 3e038f0b6d84): the check unit finished (log_pos 28) while its card showed, and the card was never presented again unarmed: it still reads armed, with the stale row "look at: unit, still running"
+ × change.test.ts > #1806 AC3 #1806.218e465d > #1806.218e465d a planted app that reads the record once (reads-record-once) fails, naming the stale row 1ms
+     → the clean run already fails, so the plant can't be told from it: ask:01M8R412BQXE44YE64E5CWRGXZ ("Does the cart header look right?", pinned to 3e038f0b6d84): the check unit finished (log_pos 28) while its card showed, and the card was never presented again unarmed: it still reads armed, with the stale row "look at: unit, still running"
+ × press.test.ts > #1806 AC10 #1806.32f4ec9d > #1806.32f4ec9d a press on a card over a 50,000-event record returns within #1461's 100 ms 12948ms
+     → INCONCLUSIVE: the machine is loaded: 1-minute load average 95.2 on 18 cores, and a press on a card over a record of 50,000 events: p95 844.7 ms over 5 presses (800.2, 829.2, 821.6, 844.7, 299.8 ms), against 100 ms; 1-minute load 95.2 on 18 cores; this is not a pass

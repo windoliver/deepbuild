@@ -1,0 +1,14 @@
+{
+  "issue": 517,
+  "criterion": "#517.092ecc8d",
+  "verdict": "looks_right",
+  "who": "the owner's delegation (AGENTS.md: a taste criterion is delegated), judged by the implementing agent",
+  "when": "2026-12-11T19:30:32-08:00",
+  "screenshots": {
+    "benzene.png": "e8db53e80839f3a0dda2eb812e29e3e5aab67bb8e3a4996193b6d34743d6b78b",
+    "chairs.png": "8dc19c37aa144720de34a95ee88bef6a3710a6d31931e2ed6f2efe2dd76108d7",
+    "water.png": "a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583"
+  },
+  "note": "Judged on eval's 1280 x 720 snapshots at the branch merged with main (50c9cc4ba1). The chairs: three identical chairs of one oak material stand upright on +Y, side by side along x, seat, back and four legs each, one mesh drawn three times; the right chair's front leg runs past the bottom edge, which is the test's camera. The water: a bent molecule, one red oxygen and two white hydrogens on grey sticks that meet the ball centers. Benzene: six grey carbons in a flat hexagon, a white hydrogen on each, the hydrogens smaller than the carbons. Weak point, not a #517 defect: ball-and-stick draws every bond as one stick, so the Kekule double bonds read only in the bonds table. The owner overrules by reopening.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

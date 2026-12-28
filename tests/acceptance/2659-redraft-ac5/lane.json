@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: runs alone because the file builds deep-show (debug) through the throttle and runs deep-show run twice, once with a planted start argument; it counts nodes, it times nothing", "timed": [], "slow": ["ac5-one-item.test.mjs"] }

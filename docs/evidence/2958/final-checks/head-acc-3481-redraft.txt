@@ -1,0 +1,12 @@
+
+ RUN  v5.0.5 /var/tmp/prq/i2958/tree
+
+ ✓ tests/acceptance/3481-redraft-2958/hub-check.test.ts (1 test) 50340ms
+   ✓ #3481 AC1: deep-app --hub-check against a real hub that refuses the app home's control token (1)
+     ✓ #3481.e99bba39 with the app home's control.token differing from the hub's, deep-app --hub-check exits non-zero, prints no hub ok and names the credential refusal 50289ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  22:21:58
+   Duration  50.57s (tests 100%)
+

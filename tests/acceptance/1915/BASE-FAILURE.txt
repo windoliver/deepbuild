@@ -1,0 +1,29 @@
+Base 152ff3a5e, run once on 2026-12-02 (darwin, node v24.22.2), with a debug deep-hook in target/debug:
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1915 --no-file-parallelism --testTimeout=600000 --hookTimeout=180000
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/acceptance-1915/tests/acceptance/1915
+ ❯ ac1-impostor.test.ts (2 tests | 2 failed) 2145ms
+   ❯ AC1 #1915.7accbb44 an impostor of the 2,000-triangle tree at views 16, size 2,048 matches its coverage at below_px 512 (2)
+     × AC1 #1915.7accbb44 the impostor run is done, every tile's alpha matches the tree's silhouette, its outputs are stored by hash and a rerun is a cache hit 2035ms
+     × AC1 #1915.7accbb44 the planted four-views@1.0.0 impostor that reuses its 4 captures for all 16 tiles fails impostor.coverage, naming a view it got wrong 0ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-impostor.test.ts > AC1 #1915.7accbb44 an impostor of the 2,000-triangle tree at views 16, size 2,048 matches its coverage at below_px 512 > AC1 #1915.7accbb44 the impostor run is done, every tile's alpha matches the tree's silhouette, its outputs are stored by hash and a rerun is a cache hit
+AssertionError: a hub with packages/jobs/asset-tools installed and its impostor tool listed: expected 'deep_job lists no kind impostor; it l…' to be '' // Object.is equality
+- Expected
++ Received
++ deep_job lists no kind impostor; it lists table.derive
+ ❯ ac1-impostor.test.ts:12:126
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  ac1-impostor.test.ts > AC1 #1915.7accbb44 an impostor of the 2,000-triangle tree at views 16, size 2,048 matches its coverage at below_px 512 > AC1 #1915.7accbb44 the planted four-views@1.0.0 impostor that reuses its 4 captures for all 16 tiles fails impostor.coverage, naming a view it got wrong
+AssertionError: a hub with packages/jobs/asset-tools installed and its impostor tool listed: expected 'deep_job lists no kind impostor; it l…' to be '' // Object.is equality
+- Expected
++ Received
++ deep_job lists no kind impostor; it lists table.derive
+ ❯ ac1-impostor.test.ts:35:126
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  21:18:24
+   Duration  2.26s (tests 99%, import 1%)
+
+exit 1: both tests fail at their first assertion. A real hub starts and installs packages/jobs/asset-tools, and deep_job {op: list} lists no kind impostor. Nothing crashed in setup.

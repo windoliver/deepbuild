@@ -1,0 +1,20 @@
+{
+  "#1995.fc2cf2e5": [
+    "skips-point-primitive",
+    "first-normal-everywhere"
+  ],
+  "#1995.2ab6313b": [
+    "joints0-only"
+  ],
+  "#1995.5744d410": [
+    "reads-first-layer",
+    "narrows-silently"
+  ],
+  "#1995.7959e971": [
+    "admits-required"
+  ],
+  "#1995.9ac84644": [
+    "writes-999-tints",
+    "drops-a-kind"
+  ]
+}

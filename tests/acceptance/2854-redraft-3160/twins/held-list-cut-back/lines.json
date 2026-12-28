@@ -1,0 +1,13 @@
+{
+  "packages/contracts/schemas/mcp.handshake@1.json": [
+    {
+      "find": [
+        "        \"2025-06-18\",",
+        "        \"2025-11-25\""
+      ],
+      "wrong": [
+        "        \"2025-11-25\""
+      ]
+    }
+  ]
+}

@@ -3,6 +3,19 @@
   "phases": {
     "items": [
       {
+        "operator": "graph.bands",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "graph.bands"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "graph.layout",
         "module": "graph",
         "version": "1.0.0",
@@ -16,5 +29,9 @@
       }
     ]
   },
-  "contributions": {}
+  "contributions": {
+    "core.fields": [
+      "graph.bands"
+    ]
+  }
 }

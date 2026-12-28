@@ -1,0 +1,8 @@
+{
+  "id": "net-without-module",
+  "command": ["node", "benchmarks/net.mjs", "no-net"],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #280 first measurement (#280.60cc3f22): the merge base has no net.feel and no window report, and no such task. One release deep-show shows the eight-seat fixture without its net item or the net module at 60 s: a piece without the net module, which gains no work from it, held against the merge base by the 50% margin on p50 and peak memory once main has this task.",
+  "criteria": ["#280.60cc3f22"]
+}

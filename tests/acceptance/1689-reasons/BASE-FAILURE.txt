@@ -1,0 +1,26 @@
+Base 7f4249e00, 2026-12-10T05:03:13Z, load: load averages: 16.77 20.29 17.90
+node --test tests/acceptance/1689-reasons/reasons.test.mjs
+✖ #1689.621001c5 each branch on an agent's name in the hub's code has its reason in tests/agent-name-branch-reasons.json, and that file gives none for a branch the code doesn't hold (644.940166ms)
+✖ #1689.621001c5 the lint passes on the hub and its allowlist keeps no branch in the hub's own files the issue counts (454.603875ms)
+ℹ pass 0
+ℹ fail 2
+✖ failing tests:
+✖ #1689.621001c5 each branch on an agent's name in the hub's code has its reason in tests/agent-name-branch-reasons.json, and that file gives none for a branch the code doesn't hold (644.940166ms)
+  AssertionError [ERR_ASSERTION]: tests/agent-name-branch-reasons.json holds a JSON object
+  + actual - expected
+  + 'undefined'
+  - 'object'
+✖ #1689.621001c5 the lint passes on the hub and its allowlist keeps no branch in the hub's own files the issue counts (454.603875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  + [
+  +   {
+  +     form: 'comparison',
+  +     key: "packages/hub/src/core.ts agent === 'claude'"
+  +   },
+  +   {
+  +     form: 'comparison',
+  +     key: "packages/hub/src/kinds.ts of.agent === 'codex'"
+  +   }
+  + ]
+  - []

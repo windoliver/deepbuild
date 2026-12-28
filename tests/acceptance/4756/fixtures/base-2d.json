@@ -1,0 +1,49 @@
+{
+  "world_sha256": "1c4f9573f01b0803261601a8c602b763e0cd07214e56c7a0319dd6d73547e884",
+  "recorded_on": "darwin-arm64",
+  "answers": {
+    "steps": 480,
+    "parts": {
+      "step_hashes": {
+        "sha256": "a99d4eb2fc6d47ccf98b3604a90515f0386e2fb5eab096623aaf8e26c0895b65",
+        "count": 481
+      },
+      "occurrences": {
+        "sha256": "db60c296201ba53e34167f9e504ca24682d01cc9b154ee9420a5980fa15b7761",
+        "count": 94
+      },
+      "occurrences_hash": {
+        "sha256": "1d7289dd7f1dd89a2b383aeba1383e4054b4527a78abcdcfb906c20ec429f566",
+        "count": 1
+      },
+      "bodies": {
+        "sha256": "dd6965d90516d18490b8bcc9b6e29a79dce85cbdded9e6d9d4c034c411892f2e",
+        "count": 8
+      },
+      "key": {
+        "sha256": "dd23482b8b6d6d16bf841c5daeb32cdf21871a9ceb7f769feb0592c97c58060c",
+        "count": 1
+      },
+      "ring": {
+        "sha256": "75c5d963d7a2ccd142a7aaedc09aef2a62cbfc255c7fb9011916647b3a9b9965",
+        "count": 4
+      },
+      "checkpoints": {
+        "sha256": "4b0055821b57d44437cb05e50655cde8109cc0bb18e14b59451e0fc97ca19c90",
+        "count": 8
+      }
+    },
+    "kinds": {
+      "contact_begin": 34,
+      "contact_end": 26,
+      "fault": 1,
+      "hit": 28,
+      "rest": 3,
+      "wake": 2
+    },
+    "hit_tags": [
+      "rubber",
+      "stone"
+    ]
+  }
+}

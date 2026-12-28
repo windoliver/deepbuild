@@ -1,0 +1,3 @@
+start head f40b532328db main b1fee208c8bf 03:17:53 free=149G load=19.79
+lanes exit=0 1 PASS before 1 PASS guard 1 PASS trace 03:18:46 free=164G load=23.66
+GATE-DONE 03:18:46 free=164G load=23.66

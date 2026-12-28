@@ -1,0 +1,17 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": [
+        "      await kept.end?.();",
+        "    }));"
+      ],
+      "wrong": [
+        "      await kept.end?.();",
+        "      ext.kinds.length = 0;",
+        "      ext.actions.clear();",
+        "      ext.subscribed.clear();",
+        "    }));"
+      ]
+    }
+  ]
+}

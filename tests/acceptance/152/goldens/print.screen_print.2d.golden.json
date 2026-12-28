@@ -1,0 +1,10 @@
+{
+ "fixture": "print.screen_print.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "2c691799c7fa3c5a1794490508eccdb5e098d48aab619e6771e342182bff9acf"
+}

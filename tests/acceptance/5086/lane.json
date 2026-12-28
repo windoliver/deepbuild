@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test starts a real hub that installs asset-tools, whose job tools qualify through the supervisor in the platform sandbox, and may build deep-hook with cargo" }

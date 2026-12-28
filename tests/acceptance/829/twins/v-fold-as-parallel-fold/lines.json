@@ -1,0 +1,26 @@
+{
+  "crates/deep-canvas-popup/src/fold.rs": [
+    {
+      "find": [
+        "    Ok(Stand::Vee {"
+      ],
+      "wrong": [
+        "    let reach = (first.line[0][0] - apex[0])",
+        "        .abs()",
+        "        .max((first.line[1][0] - apex[0]).abs());",
+        "    let hinges = [apex[0] - reach, apex[0] + reach];",
+        "    return Ok(Stand::Parallel {",
+        "        hinges,",
+        "        crest: apex[0],",
+        "        strips: [",
+        "            first_strip,",
+        "            first_strip.turned(hinges[0]),",
+        "            Strip::through(first_strip.runs, hinges[1], second_strip.reach(hinges[1])),",
+        "            second_strip,",
+        "        ],",
+        "    });",
+        "    Ok(Stand::Vee {"
+      ]
+    }
+  ]
+}

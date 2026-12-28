@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and copies it out of target/, installing packs/ui-1.0.0 in each process; ac4 runs deep-show three times and ac5 draws two frames", "timed": [], "slow": ["ac4-replay.test.ts", "ac5-shown.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each file starts a real hub that installs plug-ins and runs job tools through the supervisor in the platform sandbox; one times each fixture's import against a 5 s budget", "timed": ["ac8-budget.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/budget.rs": [
+    {
+      "find": [
+        "        CLASSES.into_iter().find(|c| c.name() == name)"
+      ],
+      "wrong": [
+        "        CLASSES.into_iter().find(|c| c.name() == name).or(Some(Class::Figure))"
+      ]
+    }
+  ]
+}

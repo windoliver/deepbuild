@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu with cargo into the checkout's target folder (or $CARGO_TARGET_DIR) and draws with view3d on the machine's Metal device", "timed": [], "slow": ["lobe.test.ts"] }

@@ -1,0 +1,10 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": [
+        "      if ([...table.grants, ...table.requests].some((other) => other.window && other.id !== request.id)) deadline += now - polled;"
+      ],
+      "wrong": []
+    }
+  ]
+}

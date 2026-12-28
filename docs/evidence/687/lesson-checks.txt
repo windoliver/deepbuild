@@ -1,0 +1,178 @@
+Lesson checks for #687
+
+Document SHA-256 693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0
+Input track SHA-256 1154dbb7d9c2ef67575c374c8d7fd359b49c3bf44e6d40344d57fec57ad9327a
+
+AC1
+
+{
+  "issue": 687,
+  "source": "5037270111c702a54b11166788af661d0f8a9025",
+  "version": "2.1.308 (Claude Code)",
+  "scenario": "energy-lesson",
+  "suite": "tests/acceptance/687-redraft-findings/ac01-session.live.test.ts",
+  "suiteSha256": "17a2023c2b48b115e9fe92eccb0d4d2efaf0f66a69bc41c5e8a97374ac7f4ded",
+  "pieceSha256": "693e98dce965f47d601a4ea2425e2a175f1a12829f73e7e64994d74380a95bc0",
+  "cases": [
+    {
+      "selection": "the session ends with",
+      "exitCode": 0,
+      "reportedUsd": 0.014588289999999999,
+      "observedTools": [
+        "Read",
+        "Read",
+        "mcp__deep__deep_show",
+        "mcp__deep__deep_claim",
+        "mcp__deep__deep_run",
+        "mcp__deep__deep_run",
+        "mcp__deep__deep_run"
+      ]
+    },
+    {
+      "selection": "a session whose piece was never presented",
+      "exitCode": 0,
+      "reportedUsd": 0.0047619,
+      "observedTools": [
+        "Read"
+      ]
+    }
+  ],
+  "method": "Separate Vitest invocations under one test grant. Each case uses a fresh home. The positive case presents the shipped lesson and checks the hub record. The negative case requires BLOCKED. The session starts with a supplied document. The reported estimates do not establish charges."
+}
+
+AC2 through AC15
+
+AC5 and AC15 ran on the player shipped in c8104e35ac. The lesson and track have been unchanged since 68af65cc3c.
+
+Individual results from the recorded Vitest output, grouped by the issue criterion. Runs took place on successive revisions. The later checks of AC4 and AC14 each completed before the enclosing multi-file run timed out. That larger run was inconclusive.
+
+AC2   2026-12-15 UTC
+tests/acceptance/687/ac02-cover.test.ts   SHA-256 0de001926e1f39140afd5dc229687efe96d37318f4a65fb71f3c4e6085baa89c
+✓ AC2 #687.cc48ec52 at 30 samples a second the cover goes 0° to 180° over 1.2 s, and each pop-up item's height follows the cover's angle wherever the press lands 181493ms
+✓ AC2 #687.cc48ec52 the geometry audit on true shapes at every 1/30 s of the cover's opening finds no item through the page or another 34403ms
+✓ AC2 #687.cc48ec52 a planted item keyed by time instead of the cover's angle fails, naming it 189178ms
+
+AC3   2026-12-15 UTC
+tests/acceptance/687/ac03-term-card.test.ts   SHA-256 460d796e1aa120c0e95107c19418317f7f45e93471250fad2a5307108a875d7c
+✓ AC3 #687.6cba4329 tapping h opens its card reading 1.5 m, each term keeps its own ID, and raising the shelf 0.5 m makes it read 2 m 11636ms
+✓ AC3 #687.6cba4329 honest numbers passes the lesson, and a planted card typed as "1.5 m" fails, naming the item 4702ms
+
+AC4   2026-12-15 UTC
+tests/acceptance/687/ac04-holds.test.ts   SHA-256 8fbeeff28e5f5ce1c573e47d50dcd07b868cab483397cb870dfa5a2fc569871c
+✓ AC4 #687.b5d3dc7a with no choice the timeline never reaches stage 3, and with no tap on the book never stage 4, seeked or played 868172ms
+
+AC5   2026-12-15 UTC
+tests/acceptance/687/ac05-fall.test.ts   SHA-256 cb54953311230859d39fa2d52a3f923f04446e8b6eea768acae40c3d36ac78f1
+✓ AC5 #687.42c9ab99 from 11.77 J at the push, gravitational plus kinetic stays within 0.25 J to the contact, the contact reads ½ m v² at 5.42 m/s, and at rest thermal holds the 11.77 J lost 483863ms
+
+AC6   2026-12-15 UTC
+tests/acceptance/687/ac06-jars-computed.test.ts   SHA-256 2c6d74317a53649e4b8c0fcb2f57775074c2be29500382bef34194ed340ecd79
+✓ AC6 #687.43fadf75 each jar's label shows its joules and its fill follows them, and raising the shelf and book 0.5 m raises the thermal jar to m g 2 m 11525ms
+✓ AC6 #687.43fadf75 honest numbers passes the lesson, and fails a thermal label typed as "11.8 J" and a fall keyed as an animation, naming each 7498ms
+
+AC7   2026-12-15 UTC
+tests/acceptance/687/ac07-eight-stores.test.ts   SHA-256 68d03683e88801da4d548a15ef7b0cc45b360a5262eb7c4ebc2aff69c5b6db6f
+✓ AC7 #687.2c0f56bc each jar names one of the brief's stores, all eight once, and elastic, chemical, magnetic, electrostatic and nuclear read 0 J at every 1/10 s of stages 3 and 4 394942ms
+
+AC8   2026-12-15 UTC
+tests/acceptance/687/ac08-prove.test.ts   SHA-256 5a2503d47189856ba2ea371c7027e94d6956210a627aa074df018f4b583884f7
+✓ AC8 #687.5f2a2886 replayed with each of the three options picked, the card shows that option, marks thermal right and the other two wrong, with the same measured stores 15149ms
+✓ AC8 #687.5f2a2886 a planted prove card that reads the current choice instead of the track fails 11752ms
+
+AC9   2026-12-15 UTC
+tests/acceptance/687/ac09-thud.test.ts   SHA-256 8c2812afc4e7599043b494c961590d81710d720c05d428b004b07df9cc94aa96
+✓ AC9 #687.1169f47c the mix's thud starts on the sample of the book's contact with the page, played through and sought to, and again on a replay of the track 17498ms
+
+AC10   2026-12-15 UTC
+tests/acceptance/687/ac10-tour.test.ts   SHA-256 e9de15d0c3b146e997240ac3f66c67b684ae1201551095d369651c47199a98ec
+✓ AC10 #687.6023d43c each of the eight taps glides over 0.8 s from the pose shown (within 1e-6 m) to its close-up, lights its jar and names its store, and the counter goes 0/8 to 8/8 91839ms
+✓ AC10 #687.6023d43c a second tap on an object already tapped leaves the counter unchanged 5366ms
+
+AC11   2026-12-15 UTC
+tests/acceptance/687/ac11-cutaway.test.ts   SHA-256 ba3357c3a0dc891719e8e108e623f841413be3211f2bd6a799e7b4f49bc730c6
+✓ AC11 #687.c53e6024 the cutaway is a document-class cutaway@1 cutting the battery once its close-up settles, and the geometry audit reads the same with it and without it 55676ms
+✓ AC11 #687.c53e6024 a tap on a battery cell in the open cutaway appends a tap on the battery by its stable ID 36863ms
+
+AC12   2026-12-15 UTC
+tests/acceptance/687/ac12-hatch.test.ts   SHA-256 01e190934c24b7bbf61faad088e03e6624036b89c67dca80a0558c65b5a258b8
+✓ AC12 #687.0f8f05bf each stage's settled frame has the same pixel hash played or sought, in Paper and in Night, on the reference Mac 374363ms
+✓ AC12 #687.0f8f05bf switching to Night and back keeps the evaluated data hash and every label and counter 8360ms
+✓ AC12 #687.0f8f05bf a planted hatch seeded from playback fails, played against sought 172388ms
+
+AC13   2026-12-15 UTC
+tests/acceptance/687/ac13-film-audit.test.ts   SHA-256 7b32c215b86cc45fb7a76fa4d377ed3120926defb54823f1fcbe2e4b60e6d4c9
+✓ AC13 #687.5ceee60e the film audit's readable-text and reading-hold checks pass the lesson in Paper and in Night 9822ms
+
+AC14   2026-12-15 UTC
+tests/acceptance/687-redraft-replay/ac14-replay.test.ts   SHA-256 4f8ac87bb02d071ba01630df5bda81d01b87d9f418bb715531cf632826f0d75c
+✓ AC14 #687.eff7bc99 at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's 814222ms
+
+AC15   2026-12-15 UTC
+tests/acceptance/687-redraft-web/ac15-web-player.test.ts   SHA-256 115f30f58a0502e43f59186b6d0b2b0def641dbcde52256962b253787440122f
+✓ AC15 #687.63769bc3 driven by the recorded track on WebGPU, the player's evaluated data and step hashes equal the app's at 20 sampled times, with no network request, no record write and no ask 150003ms
+✓ AC15 #687.63769bc3 with WebGPU switched off, the index page opens the fallback page and never starts the player, and the receipt names the fallback 79841ms
+
+AC16
+
+Independent redrafts for #5758, run against c8104e35ac. Both base runs are in the respective acceptance folders. The current call is in docs/evidence/687/taste-call.json.
+
+ RUN  v5.0.5 tests/acceptance/687-redraft-5758-a
+
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2: a person's recorded call says the contact sheet held on refs/evidence/687, with the bytes and SHA-256 its media.json row lists, looks right
+AC16 #687.b78765b2 on this checkout: PASS: docs/evidence/687/taste-call.json (maker person, read as call, call right) on lesson-reading.png 944b34b0d0f7 gives PASS
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2: a person's recorded call says the contact sheet held on refs/evidence/687, with the bytes and SHA-256 its media.json row lists, looks right 19770ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a right program: the newest sheet on th… reads PASS
+AC16 #687.b78765b2 planted, PASS expected: PASS: docs/evidence/687/taste-call.json (maker person, read as call, call right) on contact-sheet.png 04333cad4711 gives PASS; set aside: docs/evidence/687/earlier/taste-call.json speaks for 17f3ea40ba7e, which refs/evidence/687 doesn't hold as docs/evidence/687/media.json lists it
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a right program: the newest sheet on th… reads PASS 597ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: no call: the sheet is on the evidence r… reads INCONCLUSIVE
+AC16 #687.b78765b2 planted, INCONCLUSIVE expected: INCONCLUSIVE: no taste record names criterion #687.b78765b2; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: contact-sheet.png 04333cad4711
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: no call: the sheet is on the evidence r… reads INCONCLUSIVE 383ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a call on another hash: a person said a… reads INCONCLUSIVE
+AC16 #687.b78765b2 planted, INCONCLUSIVE expected: INCONCLUSIVE: no record on #687.b78765b2 speaks for a picture held on refs/evidence/687: docs/evidence/687/taste-call.json speaks for 17f3ea40ba7e, which refs/evidence/687 doesn't hold as docs/evidence/687/media.json lists it; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: contact-sheet.png 04333cad4711
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a call on another hash: a person said a… reads INCONCLUSIVE 486ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a picture the evidence ref does not hol… reads INCONCLUSIVE
+AC16 #687.b78765b2 planted, INCONCLUSIVE expected: INCONCLUSIVE: no record on #687.b78765b2 speaks for a picture held on refs/evidence/687: docs/evidence/687/taste-call.json speaks for 04333cad4711, which refs/evidence/687 doesn't hold as docs/evidence/687/media.json lists it; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: none; not held: docs/evidence/687/media.json row "contact-sheet.png" lists sha256 04333cad4711 (72 bytes), and refs/evidence/687 holds sha256 17f3ea40ba7e (72 bytes)
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a picture the evidence ref does not hol… reads INCONCLUSIVE 376ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a picture kept in the source tree: the … reads INCONCLUSIVE
+AC16 #687.b78765b2 planted, INCONCLUSIVE expected: INCONCLUSIVE: no record on #687.b78765b2 speaks for a picture held on refs/evidence/687: docs/evidence/687/taste-call.json speaks for 04333cad4711, which refs/evidence/687 doesn't hold as docs/evidence/687/media.json lists it; pictures refs/evidence/687 holds as docs/evidence/687/media.json lists them: none; not held: docs/evidence/687/media.json row "contact-sheet.png" names commit 39714dad89e7, and this checkout has no refs/evidence/687 holding it (if the sheet was pushed, git fetch origin refs/evidence/687:refs/evidence/687)
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a picture kept in the source tree: the … reads INCONCLUSIVE 308ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: an agent's reading no approver signed: … reads INCONCLUSIVE
+AC16 #687.b78765b2 planted, INCONCLUSIVE expected: INCONCLUSIVE: docs/evidence/687/taste-call.json (maker agent, read as reading, call right) on contact-sheet.png 04333cad4711 gives INCONCLUSIVE
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: an agent's reading no approver signed: … reads INCONCLUSIVE 439ms
+stdout | taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a person's looks_wrong call on the shee… reads FAIL
+AC16 #687.b78765b2 planted, FAIL expected: FAIL: docs/evidence/687/taste-call.json (maker person, read as call, call wrong) on contact-sheet.png 04333cad4711 gives FAIL
+
+ ✓ taste-call.test.ts > AC16 #687.b78765b2 one taste call on the piece's contact sheet, recorded, decides the drawn look and the lesson > AC16 #687.b78765b2 planted: a person's looks_wrong call on the shee… reads FAIL 461ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  10:57:11
+   Duration  23.06s (tests 100%)
+
+✔ AC16 #687.b78765b2 a person's looks_right taste call on the contact sheet refs/evidence/687 holds, as media.json lists it, makes the run PASS (7953.7545ms)
+▶ AC16 #687.b78765b2 planted programs: only a person's looks_right on the held sheet passes, a looks_wrong fails, and every other call reads INCONCLUSIVE
+  ✔ a right program: a person's looks_right on the sheet the evidence ref holds as media.json lists it (353.834459ms)
+  ✔ a right program whose older looks_wrong on an earlier sheet stays beside the looks_right on the sheet re-pushed under its name (400.596583ms)
+  ✔ the sheet pushed and listed with no call recorded (233.386334ms)
+  ✔ a person's looks_right naming another picture's hash (232.2235ms)
+  ✔ a media.json row listing bytes the evidence ref does not hold, with the call on that row's hash (243.237417ms)
+  ✔ the sheet kept in the source tree, its row naming the source commit, beside an earlier sheet on the evidence ref (290.541125ms)
+  ✔ an agent's looks_right reading on the held sheet that no approver signed (329.334959ms)
+  ✔ an older person's looks_right on an earlier sheet, with none on the sheet re-pushed under its name (300.528042ms)
+  ✔ a person's explicit looks_wrong on the held sheet (322.094166ms)
+✔ AC16 #687.b78765b2 planted programs: only a person's looks_right on the held sheet passes, a looks_wrong fails, and every other call reads INCONCLUSIVE (2709.1465ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10741.009375

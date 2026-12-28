@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the suite builds deep-gpu with cargo and checks and draws operators on the Metal device" }

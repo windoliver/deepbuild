@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file runs cargo, building deep-show (release) or deep-canvas-render, or running clippy through scripts/canvas-lint.mjs, and drives what it built" }

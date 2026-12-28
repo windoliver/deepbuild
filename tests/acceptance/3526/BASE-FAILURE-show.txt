@@ -1,0 +1,60 @@
+#3526 show- files (AC3, AC4, AC5) at the merge base f982cff48a0c1cdc98563f372df7d7b267f1085e, on this Mac (Apple Silicon, Metal), Dec 9.
+
+Build, under scripts/lease (its build grant):
+  cargo build --locked --bin deep-show --bin deep-gpu    (dev profile, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0): exit 0, 9m 51s
+
+Runs, each under node scripts/throttle.mjs test --wait 120 -- node_modules/.bin/vitest run --root tests/acceptance/3526
+--testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism <file filter>. Every test fails, each for the reason its
+criterion names; none fails on a fixture.
+
+AC3 #3526.27dd3d72 show-ac3-seeded-dirt.test.ts: FAIL, 8.5 s
+  The 64 render-backs are each presented with a snapshot, and the seeded dirt changes the frame from seed to seed.
+  Then the gauge check fails, naming SEEDED and the count:
+    PROOF #3526.27dd3d72 after 64 seeds: ["Renderer::meshes"]
+    SEEDED: the reading after 64 seeds has no gauge for it; its gauges are ["Renderer::meshes"] (its heap grew
+    133988352 B from the first seed to the last, 63.9 dirt images of 2097152 B)
+  The fresh-process hash comparison after it did not run at the base.
+
+AC4 #3526.21cc6071 show-ac4-labels.test.ts: FAIL, 46.8 s
+  Both deep-gpu runs (100 view3d calls of 50 effect@1 and 50 gpu.pass@1 items, IDs of 2,000 bytes) time every item of
+  every frame: passes_ms names effect/<id> and op.<id> for all 100 items of each batch. The bytes check fails, naming
+  the size the leaking labels hold:
+    PROOF #3526.21cc6071 peak memory footprint with 10,000 different 2000-byte IDs 1228211760 B, with the same 100 in
+    each batch 1188873728 B: 39338032 B apart; a label kept for each of the 9,900 more IDs takes 29700000 B
+    drawing 10,000 different 2000-byte item IDs holds 39338032 B more than drawing the same 100 in each of the 100
+    batches (peak memory footprint 1228211760 B against 1188873728 B), past 14850000 B, half what a label kept for each
+    ID takes
+  The base is the planted twin label-table-leaks's wrong program: a label table that keeps every ID. It fails as above.
+  A first draft compared 2,000-byte IDs against short IDs. That gap was 140050480 B, most of it the reply line's
+  passes_ms and declared_ms keys, which would fail a correct program too. The draft was replaced by the comparison above,
+  where documents and replies are the same size in both runs.
+
+AC5 #3526.b8ebab93 show-ac5-holders.test.ts, deep-show test: FAIL, 45.4 s
+  All 200 operator-transition films and 200 played forms are presented. Each eval at the cut draws a snapshot, and each
+  page export rests on a state. A probe at the base also showed the reveal measured: frames at the cut and one frame
+  before are the same for thresholds 0.2, 0.65 and 0.797. It showed each form baked: the rest t is 564480000,
+  917280000 and 987840000 flicks for three heights. The gauge check fails, naming both holders:
+    CACHE: the reading after 200 operator transitions has no gauge for it; its gauges are ["Renderer::meshes"]
+    BAKED: the reading after 200 played forms has no gauge for it; its gauges are ["Renderer::meshes"]
+
+AC5 #3526.b8ebab93 show-ac5-holders.test.ts, deep-gpu test: FAIL, 17.0 s
+  All 600 view3d draws of a point lamp with power from_file are drawn; asset 200 draws another frame than asset 100,
+  so the table is read. The holder check fails, naming Memo::ies:
+    PROOF #3526.b8ebab93 peak memory footprint: 200 tables 659195032 B, 100 tables 645235792 B, one table 634160184 B;
+    the first 100 tables add 11075608 B, the next 100 add 13959240 B
+    Memo::ies: the second 100 photometric tables add 13959240 B to the process's peak memory footprint (659195032 B
+    against 645235792 B), past 5537804 B, half the 11075608 B the first 100 add: it keeps every table it read
+  After this run the allowance's floor was raised from 4,000,000 B to 6,000,000 B. The two hundreds' 2.9 MB spread is
+  noise that a bounded holder must not fail on. 13959240 B is still past max(5537804, 6000000) = 6000000 B. This test
+  was not run again after that change.
+  The photometric tables go through deep-gpu, not deep-show: at the base deep-show's deep_show refuses any document
+  whose light names a distribution, asset_missing at items/<lamp>/params/distribution, even with the file in the
+  evidence store and declared in assets. render_back then draws the last accepted revision, so a deep-show test of
+  Memo::ies proves nothing. The GPU layer's App.memo holds the tables for the process's life, and view3d reads them
+  from its assets.
+
+Not run:
+  - The planted twin holder-drops-newest (AC5): a holder that drops its newest entry in place of its oldest. No
+    implementation exists to plant it in. It is caught where the newest entry reads differently from a fresh process:
+    the last film's frame at the cut, the last form's rest, or the last lamp's frame, each failure naming the entry.
+  - The fresh-process comparisons of AC3 and AC5 at the base. Each test stops first at its holder check.

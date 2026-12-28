@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/world_impl.rs": [
+    {
+      "find": [
+        "            fuel: (item.fuel - debt).max(0),"
+      ],
+      "wrong": [
+        "            fuel: (10_000_000 - debt).max(0),"
+      ]
+    }
+  ]
+}

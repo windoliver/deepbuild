@@ -1,0 +1,12 @@
+{
+  "packages/runner/src/utility.ts": [
+    {
+      "find": [
+        "  if (!model) return job.task === 'title' ? { status: 'done', text: firstLine(job.text) } : { status: 'failed', why: 'no utility_model is set, so there is no summary' };"
+      ],
+      "wrong": [
+        "  if (!model) return job.task === 'title' ? { status: 'done', text: job.text } : { status: 'failed', why: 'no utility_model is set, so there is no summary' };"
+      ]
+    }
+  ]
+}

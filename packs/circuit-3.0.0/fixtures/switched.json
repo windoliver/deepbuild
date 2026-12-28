@@ -1,0 +1,285 @@
+{
+  "name": "switched",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "f66cd782b0c7274d0fc158ea4e5be2068612f3e14223e73cabf8060560f306b4",
+      "step_rate": 100,
+      "reads": [
+        "sw"
+      ],
+      "writes": {
+        "v": {
+          "type": "f64",
+          "count": 3
+        },
+        "i_rms": {
+          "type": "f64",
+          "count": 3
+        },
+        "i": {
+          "type": "f64",
+          "count": 3
+        },
+        "p": {
+          "type": "f64",
+          "count": 3
+        },
+        "r": {
+          "type": "f64",
+          "count": 3
+        },
+        "on": {
+          "type": "i32",
+          "count": 3
+        },
+        "energy": {
+          "type": "f64",
+          "count": 3
+        },
+        "kwh": {
+          "type": "f64",
+          "count": 3
+        },
+        "drift": {
+          "type": "f64",
+          "count": 3
+        },
+        "drift_x": {
+          "type": "f64",
+          "count": 3
+        },
+        "heat": {
+          "type": "f64",
+          "count": 3
+        },
+        "residual": {
+          "type": "f64",
+          "count": 3
+        },
+        "i2_rms": {
+          "type": "f64",
+          "count": 3
+        },
+        "i2": {
+          "type": "f64",
+          "count": 3
+        },
+        "v_re": {
+          "type": "f64",
+          "count": 24
+        },
+        "v_im": {
+          "type": "f64",
+          "count": 24
+        }
+      },
+      "circuit": {
+        "nodes": [
+          "neutral",
+          "live",
+          "lamp_in"
+        ],
+        "parts": [
+          {
+            "id": "mains",
+            "kind": "source_ac",
+            "from": "neutral",
+            "to": "live",
+            "v_rms": 230,
+            "f": 50
+          },
+          {
+            "id": "sw",
+            "kind": "switch",
+            "from": "live",
+            "to": "lamp_in",
+            "closed_by": "sw"
+          },
+          {
+            "id": "lamp",
+            "kind": "load",
+            "from": "lamp_in",
+            "to": "neutral",
+            "p_rated": 60,
+            "v_rated": 230
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000
+      }
+    }
+  },
+  "controls": {
+    "sw": {
+      "kind": "slider"
+    }
+  },
+  "track": [
+    {
+      "t": 0,
+      "seq": 1,
+      "control": "sw",
+      "value": 0,
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 141120000,
+      "seq": 2,
+      "control": "sw",
+      "value": 1,
+      "writer": "you",
+      "player": 1
+    }
+  ],
+  "steps": 31,
+  "expect": {
+    "arrays": {
+      "10": {
+        "v": [
+          0,
+          0,
+          0
+        ],
+        "v_re": [
+          0,
+          230,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "v_im": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "i_rms": [
+          0,
+          0,
+          0
+        ],
+        "on": [
+          1,
+          0,
+          1
+        ]
+      },
+      "30": {
+        "v": [
+          0,
+          0,
+          0
+        ],
+        "v_re": [
+          0,
+          230,
+          230,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "v_im": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "i_rms": [
+          0.2608695652173913,
+          0.2608695652173913,
+          0.2608695652173913
+        ],
+        "on": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-12,
+      "rel": 1e-9
+    }
+  },
+  "answer": "The source holds live 230 V rms above neutral in phase with its sine, so live's phasor is (230, 0) in the one group, 50 Hz. Open, the switch carries nothing, the lamp's 230² ÷ 60 = 881.67 Ω drops nothing and lamp_in sits at neutral's 0 V: 230 V stands across the switch. Closed from step 20, it joins lamp_in to live, (230, 0), and the lamp takes 230 ÷ 881.67 = 0.26087 A with 0 V across the switch. At 100 steps a second step k is at t = k ÷ 100 s, half a cycle a step, so sin 2π × 50 × t = sin πk = 0 and every node's instantaneous volts read 0 while its rms phasor holds. A library that wrote those instantaneous volts as the phasor would read 0 at live."
+}

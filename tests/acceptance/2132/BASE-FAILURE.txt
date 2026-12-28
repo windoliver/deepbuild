@@ -1,0 +1,48 @@
+# #2132's suite at the base f555c1195 (a fresh clone of windoliver/deepbuild at that commit, on this Mac, macOS arm64, load average about 96).
+# npx vitest run --root tests/acceptance/2132 --testTimeout=600000 --no-file-parallelism
+# 2 failed, 3 passed: criterion 1 answers PASS for at_times [1.5] (step 90, no checkpoint after it); criterion 2's bake of a 1e-9 s looping tour
+# gives no reply within a second (stopped by PID); criterion 2's 0.5 s control passes; criterion 3's two tests pass at the base (README: The base run).
+# The clone's folder is written <clone>.
+
+
+ RUN  v5.0.5 <clone>/tests/acceptance/2132
+
+ ❯ ac02-tour-period.test.ts (2 tests | 1 failed) 6833ms
+   ❯ #2132.ea61a5d8 a looping tour whose period is shorter than a step does not write an entry per flick (2)
+     × #2132.ea61a5d8 tour {idle_after: 0, keys: {a: [[0.000000001, 1]]}}, default loop, bake steps 120: answers within a second, with bad_input or a track of at most one entry per step 1025ms
+ ❯ ac01-determinism-unseeked.test.ts (1 test | 1 failed) 4374ms
+   ❯ #2132.4f7f2453 logic.determinism never passes a sampled time it did not seek to (1)
+     × #2132.4f7f2453 a one-item piece at 60 Hz with checkpoint.every 60, steps 100 and at_times [1.5]: the verdict is not PASS, while at_times [0.5] on the same piece passes 804ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-determinism-unseeked.test.ts > #2132.4f7f2453 logic.determinism never passes a sampled time it did not seek to > #2132.4f7f2453 a one-item piece at 60 Hz with checkpoint.every 60, steps 100 and at_times [1.5]: the verdict is not PASS, while at_times [0.5] on the same piece passes
+AssertionError: at_times [1.5] is step 90, with no checkpoint after it within 100 steps, so it was never sought to: {"ok":true,"kind":"logic.determinism","verdict":"PASS","failures":[]}: expected 'PASS' not to be 'PASS' // Object.is equality
+ ❯ ac01-determinism-unseeked.test.ts:20:159
+     18|     expect(unseeked!['kind'], `the reply is logic.determinism's: ${sho…
+     19|     expect(typeof unseeked!['verdict'], `the reply carries a verdict: …
+     20|     expect(unseeked!['verdict'], `at_times [1.5] is step 90, with no c…
+       |                                                                                                                                                               ^
+     21|   }, TIMEOUT);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac02-tour-period.test.ts > #2132.ea61a5d8 a looping tour whose period is shorter than a step does not write an entry per flick > #2132.ea61a5d8 tour {idle_after: 0, keys: {a: [[0.000000001, 1]]}}, default loop, bake steps 120: answers within a second, with bad_input or a track of at most one entry per step
+AssertionError: the bake answers within a second (no reply after 1006 ms; the process was stopped): expected null not to be null
+ ❯ ac02-tour-period.test.ts:47:122
+     45|   it(`${AC[2]} tour {idle_after: 0, keys: {a: [[0.000000001, 1]]}}, de…
+     46|     const { reply, ms } = await timed(bakeCall(flickTour(), { steps: S…
+     47|     expect(reply, `the bake answers within a second (no reply after ${…
+       |                                                                                                                          ^
+     48|     expect(ms, `the bake answers within a second (took ${Math.round(ms…
+     49|     if (reply!['ok'] === false) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 3 passed (5)
+   Start at  01:38:48
+   Duration  35.54s (tests 97%, import 2%, transform 1%)
+

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/agents.ts": [
+    {
+      "find": [
+        "    void this.o.older(s).catch(() => undefined);"
+      ],
+      "wrong": [
+        "    void this.o.older({ ...s, agents: s.agents.filter((a) => a !== 'claude-code') }).catch(() => undefined);"
+      ]
+    }
+  ]
+}

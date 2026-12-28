@@ -1,0 +1,189 @@
+# #340's third blind draft of criterion #340.b3c2bc3d (tests/acceptance/340-redraft2-b3c2bc3d/), on its base: main
+# 7bf4b6553 with this folder added (branch claude/340-redraft2-b3c2bc3d head 0620975fb, tree 8e61a730a089), then each
+# of its four twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/340-redraft2-b3c2bc3d/
+#
+# Run on 2026-12-01 on the Spark (Linux) in a fresh GitHub clone, run l340t (15:14-15:44Z): npm ci, the workspace
+# build and cargo build -j 1 --locked -p deep-hook (each exit 0), tsc of the suite (exit 0), then the suite on cores
+# 4-15. A twin was laid by its lines.json (each find matched at exactly one place by whole lines, as
+# scripts/proof-runs.mjs lays it), then npm run build --workspaces (exit 0 for each), then the suite; the tree was
+# checked out clean between twins. Colour codes are left out; home folders are written as ~.
+#
+# At the head: 4 of 4 pass. Each twin fails at its named assertions.
+
+## At the head (0620975fb)
+
+ RUN  v5.0.5 ~/runs/l340t
+
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app 1349ms
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app 1352ms
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note waits for the session's next prompt, and that prompt is the same words typed into the terminal: the typed prompt is never recorded from: app 678ms
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app 813ms
+
+ Test Files  2 passed (2)
+      Tests  4 passed (4)
+   Start at  07:21:34
+   Duration  2.76s (tests 83%, transform 15%, import 2%)
+
+## Twin waiter-note-recorded-as-nothing
+
+ RUN  v5.0.5 ~/runs/l340t
+
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app 994ms
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note waits for the session's next prompt, and that prompt is the same words typed into the terminal: the typed prompt is never recorded from: app 912ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app 16012ms
+   → the note sent from the app ("Make the cart total round to two decimal places, note da58d345.", request r9efd598153ef5121), delivered by the waiter to the idle session, must be recorded as user.ask with from: app and request r9efd598153ef5121; the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"}]: expected 0 to be greater than 0
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app 623ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app
+AssertionError: the note sent from the app ("Make the cart total round to two decimal places, note da58d345.", request r9efd598153ef5121), delivered by the waiter to the idle session, must be recorded as user.ask with from: app and request r9efd598153ef5121; the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"}]: expected 0 to be greater than 0
+ ❯ expectRecordedFromApp tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:18:223
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:40:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 3 passed (4)
+   Start at  07:25:46
+   Duration  16.87s (tests 98%, import 1%, transform 1%)
+
+## Twin app-words-as-person
+
+ RUN  v5.0.5 ~/runs/l340t
+
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app 647ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app 695ms
+   → the note sent from the app ("Make the cart total round to two decimal places, note 372c7322.", request r928bc5c4503fcd92), delivered by the waiter to the idle session, must never be recorded as your typed words (from: person, no request ID); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":11,"v":1,"from":"person","request":null,"tasks":["session:1ecb0aeaf0ee4d248f732089752c340d#1"],"text":"Make the cart total round to two decimal places, note 372c7322."}]: expected [ { from: 'person', request: null } ] to deeply equal []
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note waits for the session's next prompt, and that prompt is the same words typed into the terminal: the typed prompt is never recorded from: app 647ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app 622ms
+   → the note sent from the app ("Make the cart total round to two decimal places, note 50988ebd.", request r6b1e30801568658e), carried by prompt context at the next prompt, must never be recorded as your typed words (from: person, no request ID); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":10,"v":1,"from":"person","request":null,"tasks":[],"text":"Which file holds the cart total?"},{"log_pos":12,"v":1,"from":"person","request":null,"tasks":["session:1d3a32afd4344871b26011bfb0b63010#2"],"text":"Make the cart total round to two decimal places, note 50988ebd."}]: expected [ { from: 'person', request: null } ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app
+AssertionError: the note sent from the app ("Make the cart total round to two decimal places, note 372c7322.", request r928bc5c4503fcd92), delivered by the waiter to the idle session, must never be recorded as your typed words (from: person, no request ID); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":11,"v":1,"from":"person","request":null,"tasks":["session:1ecb0aeaf0ee4d248f732089752c340d#1"],"text":"Make the cart total round to two decimal places, note 372c7322."}]: expected [ { from: 'person', request: null } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "from": "person",
++     "request": null,
++   },
++ ]
+
+ ❯ expectRecordedFromApp tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:16:292
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:40:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app
+AssertionError: the note sent from the app ("Make the cart total round to two decimal places, note 50988ebd.", request r6b1e30801568658e), carried by prompt context at the next prompt, must never be recorded as your typed words (from: person, no request ID); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":10,"v":1,"from":"person","request":null,"tasks":[],"text":"Which file holds the cart total?"},{"log_pos":12,"v":1,"from":"person","request":null,"tasks":["session:1d3a32afd4344871b26011bfb0b63010#2"],"text":"Make the cart total round to two decimal places, note 50988ebd."}]: expected [ { from: 'person', request: null } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "from": "person",
++     "request": null,
++   },
++ ]
+
+ ❯ expectRecordedFromApp tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:16:292
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:53:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  07:30:15
+   Duration  1.58s (tests 90%, transform 7%, import 3%)
+
+## Twin typed-words-taken-for-note
+
+ RUN  v5.0.5 ~/runs/l340t
+
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app 1058ms
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app 1133ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app 16163ms
+   → the words "Make the cart total round to two decimal places, note 9e03a182." written into the session's terminal by this test, after the waiter took the app's note with the same words, are a prompt of their own and never taken for the app's note (request r7de3d0824fad1fe1); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":11,"v":1,"from":"app","request":"r7de3d0824fad1fe1","tasks":["session:d379b4a8d43e4ca5afcc9a4e09c8200d#1"],"text":"Make the cart total round to two decimal places, note 9e03a182. (request r7de3d0824fad1fe1)"}]: expected 0 to be greater than 0
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note waits for the session's next prompt, and that prompt is the same words typed into the terminal: the typed prompt is never recorded from: app 651ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app
+AssertionError: the words "Make the cart total round to two decimal places, note 9e03a182." written into the session's terminal by this test, after the waiter took the app's note with the same words, are a prompt of their own and never taken for the app's note (request r7de3d0824fad1fe1); the session's user.ask events: [{"log_pos":5,"v":1,"from":"person","request":null,"tasks":[],"text":"What does total.ts return for an empty cart?"},{"log_pos":11,"v":1,"from":"app","request":"r7de3d0824fad1fe1","tasks":["session:d379b4a8d43e4ca5afcc9a4e09c8200d#1"],"text":"Make the cart total round to two decimal places, note 9e03a182. (request r7de3d0824fad1fe1)"}]: expected 0 to be greater than 0
+ ❯ expectTypedNeverApp tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts:15:245
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts:34:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts:23:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 3 passed (4)
+   Start at  07:35:12
+   Duration  17.27s (tests 97%, transform 1%, import 1%)
+
+## Twin old-minor-keeps-app
+
+ RUN  v5.0.5 ~/runs/l340t
+
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note is handed to the idle session's waiter, then the same words are typed into the terminal: the typed prompt is never recorded from: app 664ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app 711ms
+   → a reader built against user.ask's minor before app reads the note's from ("Make the cart total round to two decimal places, note c5f7ac53.", request r49be07f399e18fdc) as unknown; its user.ask: [{"log_pos":11,"v":1,"from":"app","request":"r49be07f399e18fdc","tasks":["session:466821aa3fe046be948ec39822db0a96#1"],"text":"Make the cart total round to two decimal places, note c5f7ac53. (request r49be07f399e18fdc)"}]: expected 'app' to be 'unknown' // Object.is equality
+ ✓ tests/acceptance/340-redraft2-b3c2bc3d/terminal.test.ts > #340.b3c2bc3d the same words written into the session's terminal by a test process are never recorded from: app > #340.b3c2bc3d the note waits for the session's next prompt, and that prompt is the same words typed into the terminal: the typed prompt is never recorded from: app 739ms
+ × tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app 673ms
+   → a reader built against user.ask's minor before app reads the note's from ("Make the cart total round to two decimal places, note 9e47c05a.", request r6c9949fd424b8e14) as unknown; its user.ask: [{"log_pos":12,"v":1,"from":"app","request":"r6c9949fd424b8e14","tasks":["session:3521e5db03dc4d6d9426432f2e6f689e#2"],"text":"Make the cart total round to two decimal places, note 9e47c05a. (request r6c9949fd424b8e14)"}]: expected 'app' to be 'unknown' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d the waiter delivers the note to an idle Claude Code session: its wake's prompt is recorded user.ask from: app with the note's request ID, opens a task, and reads as from: unknown at user.ask's minor before app
+AssertionError: a reader built against user.ask's minor before app reads the note's from ("Make the cart total round to two decimal places, note c5f7ac53.", request r49be07f399e18fdc) as unknown; its user.ask: [{"log_pos":11,"v":1,"from":"app","request":"r49be07f399e18fdc","tasks":["session:466821aa3fe046be948ec39822db0a96#1"],"text":"Make the cart total round to two decimal places, note c5f7ac53. (request r49be07f399e18fdc)"}]: expected 'app' to be 'unknown' // Object.is equality
+
+Expected: "unknown"
+Received: "app"
+
+ ❯ expectRecordedFromApp tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:24:193
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:40:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts > #340.b3c2bc3d a note sent from the app over the hub's socket is recorded as user.ask from: app with its delivery's request ID, and opens a task as a typed prompt would > #340.b3c2bc3d prompt context carries the note at the session's next prompt: the note is recorded user.ask from: app with its request ID, opens a task, and reads as from: unknown at user.ask's minor before app
+AssertionError: a reader built against user.ask's minor before app reads the note's from ("Make the cart total round to two decimal places, note 9e47c05a.", request r6c9949fd424b8e14) as unknown; its user.ask: [{"log_pos":12,"v":1,"from":"app","request":"r6c9949fd424b8e14","tasks":["session:3521e5db03dc4d6d9426432f2e6f689e#2"],"text":"Make the cart total round to two decimal places, note 9e47c05a. (request r6c9949fd424b8e14)"}]: expected 'app' to be 'unknown' // Object.is equality
+
+Expected: "unknown"
+Received: "app"
+
+ ❯ expectRecordedFromApp tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:24:193
+
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:53:7
+ ❯ withHub tests/acceptance/340-redraft2-b3c2bc3d/helpers.ts:62:5
+ ❯ tests/acceptance/340-redraft2-b3c2bc3d/app.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  07:39:57
+   Duration  1.80s (tests 85%, transform 10%, import 4%)

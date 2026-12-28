@@ -1,0 +1,163 @@
+# Base 307789637 (Merge pull request #4555), macOS, Node 24; 1-minute load about 34 on this machine during the runs.
+
+## 1. The frozen cases, ../sends.test.ts, the two AC11 tests in dispute
+
+$ NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/sends.test.ts -t "AC11 #65.af4419b9 (answered in the app|a press on)"
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/sends.test.ts -t AC11 #65.af4419b9 (answered in the app|a press on)` runs with no lease.
+ RUN  v5.0.5 <checkout>
+ ❯ tests/acceptance/65/sends.test.ts (5 tests | 2 failed | 3 skipped) 4313ms
+   ❯ AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel (3)
+     × AC11 #65.af4419b9 answered in the app while chat's card is in flight: chat's card ends showing "Plain files" with no buttons 2340ms
+     × AC11 #65.af4419b9 a press on chat's card after its ask closed changes neither the card nor the decision 1933ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/65/sends.test.ts > AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel > AC11 #65.af4419b9 answered in the app while chat's card is in flight: chat's card ends showing "Plain files" with no buttons
+AssertionError: the app's answer counts: {"v":1,"id":1,"error":{"code":"credential","retryable":false,"remediation":"ask:01M8X45W07SZ5Q8MN6H4X6B3GP stays open: the signature's device doesn't hold (the signature leaves out device, so it covers too little to count). Sign it again with a device you paired, for ask.answer on this hub, over exactly the params it sends.","path":"/params/signature/signed/device","actual":"device","evidence":[]}}: expected { code: 'credential', …(5) } to be undefined
+- Expected:
+undefined
++ Received:
+{
+  "actual": "device",
+  "code": "credential",
+  "evidence": [],
+  "path": "/params/signature/signed/device",
+  "remediation": "ask:01M8X45W07SZ5Q8MN6H4X6B3GP stays open: the signature's device doesn't hold (the signature leaves out device, so it covers too little to count). Sign it again with a device you paired, for ask.answer on this hub, over exactly the params it sends.",
+  "retryable": false,
+}
+ ❯ tests/acceptance/65/sends.test.ts:23:78
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  tests/acceptance/65/sends.test.ts > AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel > AC11 #65.af4419b9 a press on chat's card after its ask closed changes neither the card nor the decision
+AssertionError: expected { code: 'credential', …(5) } to be undefined
+- Expected:
+undefined
++ Received:
+{
+  "actual": "device",
+  "code": "credential",
+  "evidence": [],
+  "path": "/params/signature/signed/device",
+  "remediation": "ask:01M8X45Y87JZ5JRZPQMQQF1R9M stays open: the signature's device doesn't hold (the signature leaves out device, so it covers too little to count). Sign it again with a device you paired, for ask.answer on this hub, over exactly the params it sends.",
+  "retryable": false,
+}
+ ❯ tests/acceptance/65/sends.test.ts:34:54
+     32|     const chat = w.providers.chat!;
+     33|     await waitFor(() => live(chat.latest(ask)), MINUTE, `${ask}'s answ…
+     34|     expect((await appAnswer(w, ask, 'files')).error).toBeUndefined();
+       |                                                      ^
+     35|     await waitFor(() => closed(chat.latest(ask)), 30_000, `chat's card…
+     36|     await sleep(2000);
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed (1)
+      Tests  2 failed | 3 skipped (5)
+   Start at  20:56:34
+   Duration  4.91s (tests 89%, transform 8%, import 3%)
+
+## 2. This redraft at base
+
+$ NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11` runs with no lease.
+ RUN  v5.0.5 <checkout>
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  20:58:47
+   Duration  22.54s (tests 99%, import 1%, transform 1%)
+
+## 3. This redraft on the planted wrong program live-buttons-after-answer
+
+$ NO_COLOR=1 DEEP_HUB_PLANT=live-buttons-after-answer scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11` runs with no lease.
+ RUN  v5.0.5 <checkout>
+stderr | tests/acceptance/65/redraft-1579-ac11/sends.test.ts
+vitest-setup: stopping 1 process(es) this file left running:
+  94923 (node)
+ ❯ tests/acceptance/65/redraft-1579-ac11/sends.test.ts (2 tests | 1 failed) 52783ms
+   ❯ AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel (2)
+     × AC11 #65.af4419b9 answered in the app while chat's card is in flight: chat's card ends showing "Plain files" with no buttons 38592ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/65/redraft-1579-ac11/sends.test.ts > AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel > AC11 #65.af4419b9 answered in the app while chat's card is in flight: chat's card ends showing "Plain files" with no buttons
+Error: chat: the card for ask:01M8X4ANQDT71V0QR84ZAX3782 ends answer, 2 buttons, "Keep the cache in SQLite or in plain files?", not closed showing "Plain files" with no buttons (it was answer, 2 buttons, "Keep the cache in SQLite or in plain files?" once its send ended)
+ ❯ tests/acceptance/65/redraft-1579-ac11/sends.test.ts:35:28
+ ❯ tests/acceptance/65/redraft-1579-ac11/sends.test.ts:34:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  20:59:12
+   Duration  53.19s (tests 99%)
+
+## 4. The press test on the twin press-after-close-counts (twins/press-after-close-counts/lines.json), laid by hand
+
+Laid on a copy of this checkout at base 307789637, each edit's find matched at exactly one place (channels.ts line 382,
+human-answers.ts line 174), then 'npm run build -w packages/hub' (exit 0). The diff it laid:
+
+    diff --git a/packages/hub/src/channels.ts b/packages/hub/src/channels.ts
+    index 1ebd0cbaf..f3e1a9e45 100644
+    --- a/packages/hub/src/channels.ts
+    +++ b/packages/hub/src/channels.ts
+    @@ -379,8 +379,6 @@ export class Channels {
+         const thread = String(a?.thread_key ?? '');
+         const answer = String(a?.answer ?? '');
+         const ask = this.asks.find((x) => x.handle === thread);
+    -    // A press on a card whose ask has closed changes nothing: no card, no answer, no decision.
+    -    if (ask?.status === 'closed') return;
+         const refuse = (reason: string, field?: string): Promise<void> => this.refuse(c, thread, answer, reason, field);
+         let proof: 'device' | 'account_link';
+         let plan: string | null = null;
+    diff --git a/packages/hub/src/human-answers.ts b/packages/hub/src/human-answers.ts
+    index cf09a2df2..6842ed262 100644
+    --- a/packages/hub/src/human-answers.ts
+    +++ b/packages/hub/src/human-answers.ts
+    @@ -171,7 +171,7 @@ export class HumanAnswers {
+         if (row.status !== 'open' && row.status !== 'later') {
+           const first = row.status === 'answered' ? await this.firstAnswer(handle) : undefined;
+           // A hub that takes every answer, the last one written over the first: the planted wrong program.
+    -      if (first && this.options.settings.plant === 'last-writer-wins' && typeof input.option === 'string') {
+    +      if (first && (channel !== undefined || this.options.settings.plant === 'last-writer-wins') && typeof input.option === 'string') {
+             await this.options.events.appendCore('ask.answered', { answer: input.option, plan_hash: null, decision: 'none', via: 'card', verified: true, on: (JSON.parse(row.data) as { pinned_to: JsonValue }).pinned_to, token: null, words: null, image: null }, { subject: handle, v: 4 });
+             return { ask: handle, answer: input.option, scope: null };
+           }
+
+1-minute load 17.3 at the start.
+
+$ NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11 -t "a press on chat's card"
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/65/redraft-1579-ac11 -t a press on chat's card` runs with no lease.
+ RUN  v5.0.5 <copy>
+ ❯ tests/acceptance/65/redraft-1579-ac11/sends.test.ts (2 tests | 1 failed | 1 skipped) 12599ms
+   ❯ AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel (2)
+     × AC11 #65.af4419b9 a press on chat's card after its ask closed changes neither the card nor the decision 12548ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/65/redraft-1579-ac11/sends.test.ts > AC11 #65.af4419b9 An ask answered in the app while its chat card is still being sent ends with the card showing the app's answer and no buttons; a press on a card whose ask has closed changes neither the card nor the decision; and a send that fails leaves the ask open in Needs you and on every other channel. A hub that posts the card with live buttons after the answer, or closes the ask on a failed send, fails this test, naming the channel > AC11 #65.af4419b9 a press on chat's card after its ask closed changes neither the card nor the decision
+AssertionError: the answer stands: expected [ 'files', 'sqlite' ] to deeply equal [ 'files' ]
+- Expected
++ Received
+  [
+    "files",
++   "sqlite",
+  ]
+ ❯ tests/acceptance/65/redraft-1579-ac11/sends.test.ts:54:99
+     52|     await sleep(5000);
+     53|     expect(chat.delivered(ask).length, `chat: the closed card changed …
+     54|     expect((await ofKind(w, 'ask.answered', ask)).map((e) => e.data.an…
+       |                                                                                                   ^
+     55|     expect((await ofKind(w, 'decision.created')).filter((e) => e.data.…
+     56|   });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  21:32:16
+   Duration  13.11s (tests 97%, import 1%, transform 1%)
+
+An earlier laying of channels.ts's edit alone (the early return taken out) built, and the press test passed on it
+(1 passed, 13.15 s): the press then reaches ask.answer, which refuses a closed ask and keeps the first answer. So
+the twin also takes the human-answers.ts path that lets a later answer through, for a channel's answer.
+
+## Since: where the twin lives
+
+With the owner's approval of the swap, the twin moved to tests/acceptance/65/twins/press-after-close-counts/lines.json
+(content unchanged), named in tests/acceptance/65/twins.json under #65.af4419b9 after live-buttons-after-answer and
+closes-on-failed-send. Run 4 laid it from this folder's twins/ before the move; the lines laid are the same.
+
+## 5. On the #4469 change, as the session running it reports (not run in this worktree, which is at base)
+
+- press-after-close-counts fails "a press on chat's card after its ask closed changes neither the card nor the
+  decision" at "the answer stands": expected [ 'files', 'sqlite' ] to deeply equal [ 'files' ].
+- DEEP_HUB_PLANT=live-buttons-after-answer fails "answered in the app while chat's card is in flight: chat's card ends
+  showing "Plain files" with no buttons", naming chat.

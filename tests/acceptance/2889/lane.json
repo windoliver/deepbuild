@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: release.test.ts runs the release calibration on the Metal GPU under the GPU lease, five timed runs of every shipped operator and fixture graph, which other GPU work skews; both files build deep-gpu with cargo, release.test.ts in a release build", "timed": ["release.test.ts"], "slow": ["recorded.test.ts", "release.test.ts"] }

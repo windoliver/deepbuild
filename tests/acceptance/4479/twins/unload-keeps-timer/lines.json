@@ -1,0 +1,10 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "      if (this.options.plant !== 'keeps-schedule-timer') this.scheduler.drop(ext.entry.id);"
+      ],
+      "wrong": []
+    }
+  ]
+}

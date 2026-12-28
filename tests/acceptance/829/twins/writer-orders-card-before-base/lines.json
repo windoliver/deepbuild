@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-popup/src/dieline.rs": [
+    {
+      "find": [
+        "        order: gluing_order(&cards),"
+      ],
+      "wrong": [
+        "        order: cards.iter().map(|c| c.flat.id.clone()).collect(),"
+      ]
+    }
+  ]
+}

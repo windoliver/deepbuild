@@ -1,0 +1,154 @@
+Base run of tests/acceptance/5323 at ded4ab3592: FAIL, 6 of 6 tests failed in 4 of 4 files (vitest exit 1)
+
+Run on 2026-12-11 with Node 24.22.0: queued 16:30:50Z, the test grant came after about 46 min, vitest took 116.40 s.
+
+Command:
+
+  node scripts/throttle.mjs test --wait 600 -- npx vitest run --root tests/acceptance/5323 --no-file-parallelism --testTimeout=600000 first-refusal.test.ts no-asked-once.test.ts new-digest.test.ts granted-unasked.test.ts
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5323-e55287/agent-a6bf912de6cfe1440/tests/acceptance/5323
+
+ ❯ new-digest.test.ts (2 tests | 2 failed) 46888ms
+   ❯ AC3 #5323.b5a05f06 A changed copy of the package (a new digest) asks again (2)
+     × AC3 after your no for the first copy, a changed copy of stocks with a new digest raises a new ask naming api.mail.example on its first send_summary 25149ms
+     × AC3 after your yes for the first copy, a changed copy of stocks with a new digest asks again before its send_summary reaches the provider 21402ms
+ ❯ granted-unasked.test.ts (2 tests | 2 failed) 16399ms
+   ❯ AC4 #5323.d79e6ec4 A hub that grants the host without the ask fails, naming the host (2)
+     × AC4 before any answer to the ask for api.mail.example, a refused send_summary and the next one leave the host ungranted and the provider gets no request 8296ms
+     × AC4 (wrong program) an extension host that grants api.mail.example from the refusal with no ask fails, naming the host 7626ms
+ ❯ first-refusal.test.ts (1 test | 1 failed) 24813ms
+   ❯ AC1 #5323.146a1cb5 `stocks` installed with a plain `deep install` raises one ask naming `api.mail.example` on its first `send-summary`; after your yes, the next send goes out once and the provider gets exactly one request (1)
+     × AC1 the first send_summary of a plainly installed stocks raises one trusted-path ask naming the package, its version and api.mail.example, and after your yes the next send reaches the provider once 24486ms
+ ❯ no-asked-once.test.ts (1 test | 1 failed) 22214ms
+   ❯ AC2 #5323.91920e2e A no is asked once: a second refused send to the same host raises no new ask, and the provider gets no request (1)
+     × AC2 after your no to the ask for api.mail.example, a second send_summary is refused with no new ask and the provider gets no request 22123ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  first-refusal.test.ts > AC1 #5323.146a1cb5 `stocks` installed with a plain `deep install` raises one ask naming `api.mail.example` on its first `send-summary`; after your yes, the next send goes out once and the provider gets exactly one request > AC1 the first send_summary of a plainly installed stocks raises one trusted-path ask naming the package, its version and api.mail.example, and after your yes the next send reaches the provider once
+AssertionError: asks naming api.mail.example after the first send_summary (it answered {"status":"refused","reason":"test/stocks's ext.stocks.send_summary failed","started":true,"call":"01M9K1S8JQ631P2DBSA0PRPKCF"}): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ first-refusal.test.ts:13:125
+     11|     const raised = await waitForAsksNamingMailHost(w, 1);
+     12|     const firstOutcome = await first;
+     13|     expect(raised.length, `asks naming ${MAIL} after the first send_su…
+       |                                                                                                                             ^
+     14|     expect(raised[0]!.trustedPath, `the ask is answered only on the tr…
+     15|     for (const name of [STOCKS_ID, STOCKS_VERSION, MAIL]) expect(raise…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  granted-unasked.test.ts > AC4 #5323.d79e6ec4 A hub that grants the host without the ask fails, naming the host > AC4 before any answer to the ask for api.mail.example, a refused send_summary and the next one leave the host ungranted and the provider gets no request
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no ask naming api.mail.example was raised for the refused send",
++ ]
+
+ ❯ granted-unasked.test.ts:25:67
+     23| describe('AC4 #5323.d79e6ec4 A hub that grants the host without the as…
+     24|   it('AC4 before any answer to the ask for api.mail.example, a refused…
+     25|     expect(problemsWithTheGrant(await twoSendsBeforeAnyAnswer())).toEq…
+       |                                                                   ^
+     26|   }, 180_000);
+     27|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  granted-unasked.test.ts > AC4 #5323.d79e6ec4 A hub that grants the host without the ask fails, naming the host > AC4 (wrong program) an extension host that grants api.mail.example from the refusal with no ask fails, naming the host
+AssertionError: expected 'no ask naming api.mail.example was ra…' to match /api\.mail\.example was granted withou…/
+
+- Expected:
+/api\.mail\.example was granted without your yes: the provider got [1-9]\d* request/
+
++ Received:
+"no ask naming api.mail.example was raised for the refused send"
+
+ ❯ granted-unasked.test.ts:30:33
+     28|   it('AC4 (wrong program) an extension host that grants api.mail.examp…
+     29|     const problems = problemsWithTheGrant(await twoSendsBeforeAnyAnswe…
+     30|     expect(problems.join('\n')).toMatch(/api\.mail\.example was grante…
+       |                                 ^
+     31|   }, 180_000);
+     32| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  new-digest.test.ts > AC3 #5323.b5a05f06 A changed copy of the package (a new digest) asks again > AC3 after your no for the first copy, a changed copy of stocks with a new digest raises a new ask naming api.mail.example on its first send_summary
+AssertionError: asks naming api.mail.example after the first copy's first send_summary (it answered {"status":"refused","reason":"test/stocks's ext.stocks.send_summary failed","started":true,"call":"01M9K1QA3ZHPW48BXR3GG7VD1V"}): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ firstAskAnswered new-digest.test.ts:10:136
+      8|   const raised = await waitForAsksNamingMailHost(w, 1);
+      9|   const firstOutcome = await first;
+     10|   expect(raised.length, `asks naming ${MAIL} after the first copy's fi…
+       |                                                                                                                                        ^
+     11|   await answerOnTrustedPath(w, raised[0]!.ask, decision);
+     12|   return raised[0]!.ask;
+ ❯ new-digest.test.ts:18:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  new-digest.test.ts > AC3 #5323.b5a05f06 A changed copy of the package (a new digest) asks again > AC3 after your yes for the first copy, a changed copy of stocks with a new digest asks again before its send_summary reaches the provider
+AssertionError: asks naming api.mail.example after the first copy's first send_summary (it answered {"status":"refused","reason":"test/stocks's ext.stocks.send_summary failed","started":true,"call":"01M9K1QZ0FG6QX7PGRNY4HD3FG"}): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ firstAskAnswered new-digest.test.ts:10:136
+      8|   const raised = await waitForAsksNamingMailHost(w, 1);
+      9|   const firstOutcome = await first;
+     10|   expect(raised.length, `asks naming ${MAIL} after the first copy's fi…
+       |                                                                                                                                        ^
+     11|   await answerOnTrustedPath(w, raised[0]!.ask, decision);
+     12|   return raised[0]!.ask;
+ ❯ new-digest.test.ts:29:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  no-asked-once.test.ts > AC2 #5323.91920e2e A no is asked once: a second refused send to the same host raises no new ask, and the provider gets no request > AC2 after your no to the ask for api.mail.example, a second send_summary is refused with no new ask and the provider gets no request
+AssertionError: asks naming api.mail.example after the first send_summary (it answered {"status":"refused","reason":"test/stocks's ext.stocks.send_summary failed","started":true,"call":"01M9K1SZ5CSY93BBF3763ZEHEZ"}): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ no-asked-once.test.ts:10:125
+      8|     const raised = await waitForAsksNamingMailHost(w, 1);
+      9|     const firstOutcome = await first;
+     10|     expect(raised.length, `asks naming ${MAIL} after the first send_su…
+       |                                                                                                                             ^
+     11|     await answerOnTrustedPath(w, raised[0]!.ask, 'deny');
+     12|     const second = await sendSummary(w, 'stocks-summary-2026-12-11');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  09:16:49
+   Duration  116.40s (tests 96%, import 2%, transform 2%)
+
+exit 1

@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "  await hub.open(clock);"
+      ],
+      "wrong": [
+        "  if (options.safe) throw Error('planted: a --safe boot that fails');",
+        "  await hub.open(clock);"
+      ]
+    }
+  ]
+}

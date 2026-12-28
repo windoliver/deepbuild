@@ -1,0 +1,61 @@
+#327.c4f81936 per-kind render, blind redraft: each twin laid over the base 850a2d2bf1, then the unchanged test run.
+Dec 11 2026, macOS. Each twin's lines.json was applied to the source by a node script, the target built under
+scripts/lease (DEEP_LEASE_WAIT=600, exit 0) and the test run under node scripts/throttle.mjs test --wait 600; the source
+was then restored byte for byte (git diff shows only this folder and crates/deep-replica/Cargo.toml).
+
+Both fail, and each failure names all seven kinds by the criterion's names: batched authority, taste, unblock, stalled
+claim, choice, exception, early question about done.
+
+== twin leaves-out-the-default: FAIL, naming each kind
+crates/deep-replica/src/replica.rs: `planted.map(Planted::faults).unwrap_or_default()` -> `unwrap_or(Planted::NoDefault.faults())`,
+so Replica::open builds the app with the first draft's Planted::NoDefault: a card that leaves out the default.
+
+    Finished `test` profile [unoptimized] target(s) in 10.17s
+     Running ../../tests/acceptance/327-redraft-3149/kinds.rs (target/debug/deps/acceptance_327_redraft_3149-b6b6853e54a06f49)
+
+running 1 tests
+
+thread 'main' (370331311) panicked at crates/deep-replica/../../tests/acceptance/327-redraft-3149/kinds.rs:114:9:
+batched authority card ask:01MD327E000000000000000013: its text snapshot leaves out the default "Hold the push" and the moment it applies, "tomorrow 07:50": no line names a default; text: "Approval\nPush feat/cart to origin?\neffect: push\ntarget: origin/feat/cart\ndiff: origin/feat/cart, origin/main, origin/old/spike, the team list\npublic: yes\nundoable: no\ngit push origin feat/cart · can be undone\ngh pr merge 42 --squash · can be undone\ngit push origin --delete old/spike · can't be undone\nmail team@shop.example the notes · can be undone\nApprove: runs 3 of 4 steps · 1 can't be undone\nAnswering saves it for this task\nPush it\nHold the push"
+taste card ask:01MD327E000000000000000029: its text snapshot leaves out the default "Blue header" and the moment it applies, "Mon 07:50": no line names a default; text: "How it looks\nWhich header colour on the checkout total?\nscreen: checkout\nelement: total\nreference: the agent's\nAnswering saves it for this task\nBlue header (recommended)\nGreen header"
+unblock card ask:01MD327E000000000000000036: its text snapshot leaves out the default "Leave it blocked" and the moment it applies, "Sun 07:50": no line names a default; text: "Your step\nCreate a registry token for the publish check?\nsteps: Create a token on the package registry, signed in as yourself; Answer \"I did it\": the publish check runs again\nwhere: the package registry\nwhy: the publish check needs a registry token only you can create\nproves: publish\ncost: $12.50\nAnswering saves it for this task\nI did it (recommended)\nLeave it blocked"
+stalled claim card ask:01MD327E000000000000000045: its text snapshot leaves out the default "Split it into two claims (0.00 USD)" and the moment it applies, "Sun 07:50": no line names a default; text: "Stopped moving\nCart totals has stalled after three failing runs. Split it, fund another run, or accept it as it is?\nAnswering saves it for this task\nSplit it into two claims (0.00 USD) (recommended)\nFund one more run (4.20 USD)\nAccept it as it is (0.00 USD)"
+choice card ask:01MD327E000000000000000052: its text snapshot leaves out the default "SQLite" and the moment it applies, "Sun 07:50": no line names a default; text: "Pick one\nKeep the store on SQLite or plain files?\npoint: req:store\nAnswering saves it for this task\nSQLite (recommended)\nPlain files"
+exception card ask:01MD327E000000000000000059: its text snapshot leaves out the default "Change nothing" and the moment it applies, "Sun 07:50": no line names a default; text: "Problem\nWaive the coverage rule for src/cart on this claim, or change the rule to 70%?\nAnswering saves it for this task\nChange nothing (recommended)\nWaive it for this claim\nChange the rule to 70%"
+early question about done card ask:01MD327E000000000000000066: its text snapshot leaves out the default "Leave it out" and the moment it applies, "11:50": no line names a default; text: "What done means\nShould done include the offline mode?\npoint: req:offline-mode\nAnswering saves it for this task\nKeep the requirement (recommended)\nLeave it out"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test each_card_kind_renders_from_its_fixture_with_question_options_default_the_moment_it_applies_and_its_scope_fields ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 blocked
+error: test failed, to rerun pass `-p deep-replica --test acceptance_327_redraft_3149`
+
+Caused by:
+  process didn't exit successfully: `~/dev/claude-worktrees/github-issue-3149-55c11e/agent-a167687c24e541866/target/debug/deps/acceptance_327_redraft_3149-b6b6853e54a06f49` (exit status: 1)
+exit 1
+
+== twin default-as-time-left: FAIL, naming each kind
+crates/deep-app/src/question/closed.rs `applies_at`: `states::moment(deadline, self.now)` -> `format!("in {} h", …)`:
+a card that writes when its default applies as the time left, where #1458 wants the moment.
+
+    Finished `test` profile [unoptimized] target(s) in 11.47s
+     Running ../../tests/acceptance/327-redraft-3149/kinds.rs (target/debug/deps/acceptance_327_redraft_3149-b6b6853e54a06f49)
+
+running 1 tests
+
+thread 'main' (371587002) panicked at crates/deep-replica/../../tests/acceptance/327-redraft-3149/kinds.rs:114:9:
+batched authority card ask:01MD327E000000000000000013: its text snapshot leaves out the moment the default applies, its deadline "tomorrow 07:50", on its line "Default: Hold the push · at in 23 h"; text: "Approval\nPush feat/cart to origin?\neffect: push\ntarget: origin/feat/cart\ndiff: origin/feat/cart, origin/main, origin/old/spike, the team list\npublic: yes\nundoable: no\ngit push origin feat/cart · can be undone\ngh pr merge 42 --squash · can be undone\ngit push origin --delete old/spike · can't be undone\nmail team@shop.example the notes · can be undone\nApprove: runs 3 of 4 steps · 1 can't be undone\nAnswering saves it for this task\nPush it\nHold the push\nDefault: Hold the push · at in 23 h"
+taste card ask:01MD327E000000000000000029: its text snapshot leaves out the moment the default applies, its deadline "Mon 07:50", on its line "Default: Blue header · at in 71 h"; text: "How it looks\nWhich header colour on the checkout total?\nscreen: checkout\nelement: total\nreference: the agent's\nAnswering saves it for this task\nBlue header (recommended)\nGreen header\nDefault: Blue header · at in 71 h"
+unblock card ask:01MD327E000000000000000036: its text snapshot leaves out the moment the default applies, its deadline "Sun 07:50", on its line "Default: Leave it blocked · at in 47 h"; text: "Your step\nCreate a registry token for the publish check?\nsteps: Create a token on the package registry, signed in as yourself; Answer \"I did it\": the publish check runs again\nwhere: the package registry\nwhy: the publish check needs a registry token only you can create\nproves: publish\ncost: $12.50\nAnswering saves it for this task\nI did it (recommended)\nLeave it blocked\nDefault: Leave it blocked · at in 47 h"
+stalled claim card ask:01MD327E000000000000000045: its text snapshot leaves out the moment the default applies, its deadline "Sun 07:50", on its line "Default: Split it into two claims (0.00 USD) · at in 47 h"; text: "Stopped moving\nCart totals has stalled after three failing runs. Split it, fund another run, or accept it as it is?\nAnswering saves it for this task\nSplit it into two claims (0.00 USD) (recommended)\nFund one more run (4.20 USD)\nAccept it as it is (0.00 USD)\nDefault: Split it into two claims (0.00 USD) · at in 47 h"
+choice card ask:01MD327E000000000000000052: its text snapshot leaves out the moment the default applies, its deadline "Sun 07:50", on its line "Default: SQLite · at in 47 h"; text: "Pick one\nKeep the store on SQLite or plain files?\npoint: req:store\nAnswering saves it for this task\nSQLite (recommended)\nPlain files\nDefault: SQLite · at in 47 h"
+exception card ask:01MD327E000000000000000059: its text snapshot leaves out the moment the default applies, its deadline "Sun 07:50", on its line "Default: Change nothing · at in 47 h"; text: "Problem\nWaive the coverage rule for src/cart on this claim, or change the rule to 70%?\nAnswering saves it for this task\nChange nothing (recommended)\nWaive it for this claim\nChange the rule to 70%\nDefault: Change nothing · at in 47 h"
+early question about done card ask:01MD327E000000000000000066: its text snapshot leaves out the moment the default applies, its deadline "11:50", on its line "Default: Leave it out · at in 3 h"; text: "What done means\nShould done include the offline mode?\npoint: req:offline-mode\nAnswering saves it for this task\nKeep the requirement (recommended)\nLeave it out\nDefault: Leave it out · at in 3 h"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test each_card_kind_renders_from_its_fixture_with_question_options_default_the_moment_it_applies_and_its_scope_fields ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 blocked
+error: test failed, to rerun pass `-p deep-replica --test acceptance_327_redraft_3149`
+
+Caused by:
+  process didn't exit successfully: `~/dev/claude-worktrees/github-issue-3149-55c11e/agent-a167687c24e541866/target/debug/deps/acceptance_327_redraft_3149-b6b6853e54a06f49` (exit status: 1)
+exit 1

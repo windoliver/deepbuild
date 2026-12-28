@@ -1,0 +1,59 @@
+{
+  "hash": "73275dfd747114b6c25544fa2362ca06c77e505f337834bc3f18928cb153eafd",
+  "rev": 2,
+  "agent": "codex",
+  "calls": [
+    {
+      "name": "deep_status"
+    },
+    {
+      "name": "deep_kinds",
+      "op": "gallery"
+    },
+    {
+      "name": "deep_kinds",
+      "op": "read"
+    },
+    {
+      "name": "deep_kinds",
+      "op": "read"
+    },
+    {
+      "name": "deep_show",
+      "preview": true,
+      "outcome": "presented"
+    },
+    {
+      "name": "deep_show",
+      "outcome": "applied"
+    },
+    {
+      "name": "deep_show",
+      "preview": true,
+      "outcome": "presented"
+    },
+    {
+      "name": "deep_show",
+      "preview": true,
+      "outcome": "presented"
+    },
+    {
+      "name": "deep_show",
+      "preview": true,
+      "outcome": "presented"
+    },
+    {
+      "name": "deep_show",
+      "preview": true,
+      "outcome": "presented"
+    }
+  ],
+  "usage": {
+    "input_tokens": 319528,
+    "cached_input_tokens": 276736,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 1045,
+    "reasoning_output_tokens": 30
+  },
+  "piece": "f7948cacd81b21fbd9645ec0769e8a17b4d5bd768de671c05b9b2a43611e25ff"
+}

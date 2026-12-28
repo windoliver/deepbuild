@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: render-back.test.ts builds deep-show with cargo and draws 3D render-backs on the machine's GPU in about 8 deep-show processes", "timed": [], "slow": ["render-back.test.ts"] }

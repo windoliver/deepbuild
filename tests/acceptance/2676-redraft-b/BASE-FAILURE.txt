@@ -1,0 +1,24 @@
+Base 1c55869618feab0f3be243530e77e1e0ed6185f5, 2026-12-10, 1-minute load 95 to 127 on 18 cores.
+
+Not run. Both tests: BLOCKED: an unbuilt checkout.
+
+The base checkout holds no node_modules and no packages/cli/dist/main.js, so the hub can't start.
+
+1. Build, from 16:32 to 17:01, stopped by its PID at the end of the job's 30 minutes:
+   scripts/lease sh -c 'npm ci --no-audit --no-fund && npm run build --workspaces'
+   Its whole output:
+   scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `sh -c npm ci --no-audit --no-fund && npm run build --workspaces` runs under the throttle's grant with no lease
+   No build grant came in the wait, so the build never started.
+
+2. The folder, from 16:53 to 17:01, stopped by its PID at the same end:
+   node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/2676-redraft-b/stream.test.mjs
+   Its output: none. No test grant came in the wait, so the tests never started.
+   Had a grant come, each test would have failed before its assertion with
+   BLOCKED: an unbuilt checkout: packages/cli/dist/main.js is missing
+
+What the base is expected to do once built, from its code, not from a run:
+- The cost test may pass: the base keeps the cheapest filter that shows a canary's report (subsystem, then the
+  kernel's messages, then the sender alone), and the issue's Nov 10 reading on the subsystem filter is 0.30 to 0.47 M
+  instructions a second. On a Mac whose reports need the kernel's filter (48 to 65 M) or the sender alone, it fails.
+- The end test is expected to pass: the stream runs on the helper's leash, which ends it when the hub ends.
+Neither is proven here.

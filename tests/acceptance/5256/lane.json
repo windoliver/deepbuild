@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device, so another suite beside it would race the build and share the GPU", "timed": [], "slow": ["cube-contact.test.ts"] }

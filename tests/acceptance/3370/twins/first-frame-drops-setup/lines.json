@@ -1,0 +1,12 @@
+{
+  "crates/deep-scene3d-render/src/module.rs": [
+    {
+      "find": [
+        "                f(&mut built, device);"
+      ],
+      "wrong": [
+        "                drop(f);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "crates/deep-canvas-sandbox/src/rewrite.rs": [
+    {
+      "find": [
+        "            let Some((check, _)) = c.bounds else {",
+        "                return;",
+        "            };",
+        "            e.begin();"
+      ],
+      "wrong": [
+        "            let Some((check, _)) = c.bounds else {",
+        "                return;",
+        "            };",
+        "            for _ in 0..64 {",
+        "            e.begin();"
+      ]
+    },
+    {
+      "find": [
+        "            raise(e, TRAP_BLOCK_WRITE);",
+        "            e.end();",
+        "        };"
+      ],
+      "wrong": [
+        "            raise(e, TRAP_BLOCK_WRITE);",
+        "            e.end();",
+        "            }",
+        "        };"
+      ]
+    }
+  ]
+}

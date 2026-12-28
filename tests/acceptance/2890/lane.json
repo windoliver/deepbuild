@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: word.test.ts builds deep-show with cargo in the full set and copies it out, as #1493's and #3032's files do; census.test.ts copies the 6.5 MB engine class listing into a temporary HOME per test. No file is timed or slow." }

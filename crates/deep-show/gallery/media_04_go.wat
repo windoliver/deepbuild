@@ -1,0 +1,20 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (global $ready i64 (i64.const 19))
+  (global $set i64 (i64.const 43))
+  (global $go i64 (i64.const 63))
+  (func (export "init") (param $seed i64))
+  (func (export "step") (param $k i64)
+    (i32.store (i32.const 1024)
+      (i32.add
+        (i32.add (i64.ge_u (local.get $k) (global.get $ready)) (i64.ge_u (local.get $k) (global.get $set)))
+        (i64.ge_u (local.get $k) (global.get $go))))
+    (if (i32.and (i32.load (i32.const 0)) (i32.eqz (i32.or (i32.load (i32.const 1040)) (i32.load (i32.const 1048)))))
+      (then
+        (if (i64.ge_u (local.get $k) (global.get $go))
+          (then (i32.store (i32.const 1040) (i32.const 1)))
+          (else (i32.store (i32.const 1048) (i32.const 1))))))
+    (if (i32.and (i32.load (i32.const 1040)) (i32.lt_u (i32.load (i32.const 1032)) (i32.const 120)))
+      (then (i32.store (i32.const 1032) (i32.add (i32.load (i32.const 1032)) (i32.const 1)))))))

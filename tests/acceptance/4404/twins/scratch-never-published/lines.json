@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/local-socket.ts": [
+    {
+      "find": [
+        "      renameSync(scratch, socket);"
+      ],
+      "wrong": [
+        "      renameSync(scratch, scratch);"
+      ]
+    }
+  ]
+}

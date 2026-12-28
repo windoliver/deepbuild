@@ -1,0 +1,1446 @@
+Diff in <tree>/crates/deep-canvas-effects/src/check/inner.rs:114:
+             responses: BTreeMap::new(),
+         };
+         let checked = check_with(&body, options)?;
+-        if let (crate::values::Verdict::Unproven(issues), false) = (&checked.values, crate::values::first_party(op)) {
++        if let (crate::values::Verdict::Unproven(issues), false) =
++            (&checked.values, crate::values::first_party(op))
++        {
+             return Err(issues.clone());
+         }
+         extra += it.count as f64 * checked.estimate;
+Diff in <tree>/crates/deep-canvas-effects/src/check/inner.rs:625:
+         }]);
+     }
+     let values = crate::values::prove_parts(op, &order, &ctx.body_order, &ctx.types, options);
+-    if let (crate::values::Verdict::Unproven(issues), false) = (&values, crate::values::first_party(op)) {
++    if let (crate::values::Verdict::Unproven(issues), false) =
++        (&values, crate::values::first_party(op))
++    {
+         return Err(issues.clone());
+     }
+     let estimate = ctx.weight * NS_PER_UNIT + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:1:
+-
+ use std::collections::BTreeMap;
+ 
+ use deep_canvas::interval::{self as iv, Iv};
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:282:
+ }
+ 
+ const MATH: &[&str] = &[
+-    "abs", "acos", "add", "asin", "atan", "atan2", "ceil", "clamp", "cos", "cross", "distance",
+-    "div", "dot", "exp", "exp2", "floor", "fract", "inverse_sqrt", "length", "log", "log2", "max",
+-    "min", "mix", "mod", "mul", "neg", "normalize", "pow", "rem", "round", "sign", "sin",
+-    "smoothstep", "sqrt", "sub", "tan", "trunc",
++    "abs",
++    "acos",
++    "add",
++    "asin",
++    "atan",
++    "atan2",
++    "ceil",
++    "clamp",
++    "cos",
++    "cross",
++    "distance",
++    "div",
++    "dot",
++    "exp",
++    "exp2",
++    "floor",
++    "fract",
++    "inverse_sqrt",
++    "length",
++    "log",
++    "log2",
++    "max",
++    "min",
++    "mix",
++    "mod",
++    "mul",
++    "neg",
++    "normalize",
++    "pow",
++    "rem",
++    "round",
++    "sign",
++    "sin",
++    "smoothstep",
++    "sqrt",
++    "sub",
++    "tan",
++    "trunc",
+ ];
+ 
+ pub fn transfer(op: &str, args: &[Fact]) -> Fact {
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:305:
+         return Fact::top(out);
+     }
+     let each1 = |f: &dyn Fn(Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i))).collect());
+-    let each2 =
+-        |f: &dyn Fn(Lane, Lane) -> Lane| Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect());
++    let each2 = |f: &dyn Fn(Lane, Lane) -> Lane| {
++        Fact::of((0..n).map(|i| f(arg(0).lane(i), arg(1).lane(i))).collect())
++    };
+     let each3 = |f: &dyn Fn(Lane, Lane, Lane) -> Lane| {
+         Fact::of(
+             (0..n)
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:430:
+                 .infinite(zero, zero && (x.may_neg_zero || a.lo < 0.0))
+         }
+         "exp" => Lane::of(loose(iv::exp(a)).meet(POS)),
+-        "exp2" => Lane::of(
+-            loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS),
+-        ),
++        "exp2" => {
++            Lane::of(loose(iv::exp(a.mul(Iv::point(std::f64::consts::LN_2)).widen(1))).meet(POS))
++        }
+         "log" | "log2" => {
+             let p = a.meet(POS);
+             let r = if p.is_empty() {
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:440:
+             } else {
+                 Lane::of(loose(if op == "log" { iv::log(p) } else { iv::log2(p) }))
+             };
+-            r.nan(a.lo < 0.0).infinite(false, !p.is_empty() && p.lo < TINY)
++            r.nan(a.lo < 0.0)
++                .infinite(false, !p.is_empty() && p.lo < TINY)
+         }
+         "sin" => Lane::of(loose(iv::sin(a)).meet(Iv::new(-1.0, 1.0))),
+         "cos" => Lane::of(loose(iv::cos(a)).meet(Iv::new(-1.0, 1.0))),
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:450:
+             let r = if d.is_empty() {
+                 Lane::EMPTY
+             } else {
+-                Lane::of(loose(if op == "asin" { iv::asin(d) } else { iv::acos(d) }))
++                Lane::of(loose(if op == "asin" {
++                    iv::asin(d)
++                } else {
++                    iv::acos(d)
++                }))
+             };
+             r.nan(a.lo < -1.0 || a.hi > 1.0)
+         }
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:492:
+             let p = iv::log(a).mul(b);
+             let r = Lane::of(loose(iv::exp(p)).meet(POS));
+             let pole = a.lo < TINY && b.lo <= 0.0;
+-            r.infinite(pole, false).nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
++            r.infinite(pole, false)
++                .nan(pole && b.lo <= 0.0 && b.hi >= 0.0 && a.lo <= 0.0)
+         }
+         "atan2" => Lane::of(Iv::new(-std::f64::consts::PI, std::f64::consts::PI).widen(4)),
+         _ => Lane::TOP,
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:613:
+             Some(sc) if sc != Sc::F32 => int_lane(sc, Iv::new(lo, hi)),
+             _ => Lane::range(lo, hi),
+         };
+-        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) { 4 } else { n };
++        let n = if matches!(input.ty, Ty::Tex(_) | Ty::Tex3(_)) {
++            4
++        } else {
++            n
++        };
+         return Fact::of(vec![l; n]);
+     }
+     let float_texture = |unorm: bool, half: bool| {
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:845:
+                 }
+             };
+             let float = sc_of(t) == Some(Sc::F32);
+-            let fact = if carried && float { made.carrying() } else { made };
++            let fact = if carried && float {
++                made.carrying()
++            } else {
++                made
++            };
+             if let Some(o) = s.args.values().find_map(|a| self.origin_of(a)) {
+                 self.origin.insert(key(id, None), o);
+             }
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:942:
+             "index" => Fact::of(vec![fit(get("a").hull())]).splat(n),
+             "size" => Fact::of(vec![Lane::range(1.0, MAX_SIDE); n]),
+             "element" => Fact::of(vec![
+-                Lane::range(0.0, f64::from(crate::check::MAX_ELEMENTS - 1));
++                Lane::range(
++                    0.0,
++                    f64::from(crate::check::MAX_ELEMENTS - 1)
++                );
+                 n
+             ]),
+             "pixel" => Fact::of(vec![Lane::range(0.0, MAX_SIDE); n]),
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:949:
+-            "abs" => Fact::of(get("x").lanes.into_iter().map(|l| int_lane(sc, l.iv().abs())).collect())
+-                .splat(n),
++            "abs" => Fact::of(
++                get("x")
++                    .lanes
++                    .into_iter()
++                    .map(|l| int_lane(sc, l.iv().abs()))
++                    .collect(),
++            )
++            .splat(n),
+             _ => Fact::of(vec![whole; n]),
+         }
+     }
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:966:
+                 .map(|(_, f)| f.clone())
+                 .unwrap_or_else(|| Fact::top(1))
+         };
+-        let finite = |f: &Fact| if f.finite() { Ok(()) } else { Err(Why::Unknown) };
++        let finite = |f: &Fact| {
++            if f.finite() {
++                Ok(())
++            } else {
++                Err(Why::Unknown)
++            }
++        };
+         let mats = op == "mul"
+             && ["a", "b"]
+                 .iter()
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:1087:
+     fn arg_ty(&self, s: &Step, port: &str) -> Option<Ty> {
+         match s.args.get(port)? {
+             Arg::Lit(v) => crate::check::literal(v),
+-            other => self.name_of(other).and_then(|k| self.types.get(&k).cloned()),
++            other => self
++                .name_of(other)
++                .and_then(|k| self.types.get(&k).cloned()),
+         }
+     }
+ }
+Diff in <tree>/crates/deep-canvas-effects/src/values.rs:1159:
+     match v {
+         Value::Object(o) => {
+             let holds = path.last().is_some_and(|k| k == "steps" || k == "body");
+-            if holds && o.values().any(|s| s.get("op").and_then(Value::as_str).is_some()) {
++            if holds
++                && o.values()
++                    .any(|s| s.get("op").and_then(Value::as_str).is_some())
++            {
+                 out.push(path.clone());
+             }
+             for (k, x) in o {
+Diff in <tree>/crates/deep-canvas-test-modules/src/lib.rs:936:
+         kind(
+             "test",
+             "divide",
+-            vec![json_param("rects", "[[x, y, w, h]]"), json_param("guard", "bool")],
++            vec![
++                json_param("rects", "[[x, y, w, h]]"),
++                json_param("guard", "bool"),
++            ],
+         ),
+         &[],
+         "",
+Diff in <tree>/crates/deep-gpu-layer/src/main.rs:55:
+ mod op_transition;
+ mod opframe;
+ mod parity;
+-mod passes;
+ mod particles;
++mod passes;
+ mod physics;
+ mod plugin;
+ mod print2d;
+Diff in <tree>/crates/deep-scene3d-render/src/exposure/finite.rs:1:
+-
+ use deep_gpu::device::Device;
+ 
+ use crate::read_back;
+Diff in <tree>/crates/deep-show/src/scene3d.rs:452:
+         let device = &self.device;
+         let counter = self
+             .counter
+-            .get_or_insert_with(|| Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device)))
++            .get_or_insert_with(|| {
++                Arc::new(deep_scene3d_render::exposure::finite::Counter::new(device))
++            })
+             .clone();
+         let (image, ids, size) = self.renderer.light_source()?;
+         counter.count(&self.device, image, ids, size, last_writer)
+Diff in <tree>/crates/deep-show/src/scene3d.rs:475:
+                 continue;
+             }
+             let (w, h) = (x1 - x, y1 - y);
+-            let texels: Vec<u8> = nan.iter().copied().cycle().take((w * h * 8) as usize).collect();
++            let texels: Vec<u8> = nan
++                .iter()
++                .copied()
++                .cycle()
++                .take((w * h * 8) as usize)
++                .collect();
+             self.device.queue.write_texture(
+                 wgpu::TexelCopyTextureInfo {
+                     texture,
+LINT-STEP exit=1 15s cargo fmt --all -- --check
+PASS workflows: .github/workflows/ has no entries
+PASS agent-hooks: no hooks, plugins or hook switch-off in .claude settings, no .codex/ folder
+PASS secrets: 26385 files scanned, 43 lockfiles and 1470 binary files skipped, 48 allowed
+PASS deps: 196 package.json files and 89 crates match scripts/repo-rules.json
+PASS cards: 41 packages and 55 crates have cards with the four headings; 138 deviations, each naming a file that exists
+PASS security: SECURITY.md names the private report form, .github/ISSUE_TEMPLATE/config.yml links it, and CONTRIBUTING.md and SECURITY.md state the rule in the same words
+PASS v8-flags: no file under packages/ calls setFlagsFromString
+PASS leftovers: no tracked .orig or .rej file outside vendor/
+PASS physics-build: rapier3d 0.36.1 [alloc, dim3, enhanced-determinism, f32, serde-serialize, std], parry3d 0.31.1, rapier2d 0.36.1 [alloc, dim2, enhanced-determinism, f32, serde-serialize, std], parry2d 0.31.1, none of simd8, parallel, block-solver, fem, unsync-callbacks, fast-math, and no rustflags with target-cpu=native or +fma
+PASS display-text: no state in status.ts or states.rs is decided by display text
+PASS body-fixtures: tests/fixtures/hands@1/open-fist-pinch.mov: hands@1, drawn by open-fist-pinch.mjs
+NOTE deps: vendor/accesskit_macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast-apple/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast-macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-fast/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre-apple/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre-macos/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/gpui-pre/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/llrt_crypto/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/mitex-spec-gen/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/mitex-spec/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/quickjs-jit-runtime/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE deps: vendor/symphonia-codec-vorbis/Cargo.toml is a vendored upstream crate; its dependencies are upstream's
+NOTE size: +23670 -140 handwritten lines against merge base 2d588ffee, lockfiles and binary files excluded; over the guideline of about 400, so the PR says why it can't be split
+LINT-STEP exit=0 29s node scripts/repo-rules.mjs
+    Checking serde_core v1.0.229
+    Checking stable_deref_trait v1.2.1
+    Checking utf_types v1.0.0
+    Checking yoke v0.8.3
+    Checking utf16_iter v1.1.0
+    Checking write16 v1.0.0
+    Checking rustc-hash v1.1.0
+   Compiling libm v0.2.16
+    Checking zlib-rs v0.6.8
+    Checking flate2 v1.1.10
+    Checking bumpalo v3.20.3
+   Compiling regex-automata v0.4.18
+    Checking serde v1.0.229
+    Checking hashbrown v0.17.1
+    Checking log v0.4.34
+    Checking smallvec v1.16.3
+    Checking indexmap v2.14.2
+    Checking bitflags v2.13.2
+    Checking arrayvec v0.7.8
+    Checking postcard v1.1.3
+    Checking blake3 v1.5.5
+    Checking serde_json v1.0.154
+    Checking zerovec v0.11.8
+    Checking deep-canvas v0.0.0 (<tree>/crates/deep-canvas)
+    Checking tinystr v0.8.4
+    Checking litemap v0.8.3
+    Checking icu_locale_core v2.3.0
+    Checking zerotrie v0.2.5
+    Checking icu_provider v2.3.1
+    Checking potential_utf v0.1.6
+    Checking icu_collections v2.3.0
+    Checking icu_properties v2.3.0
+    Checking icu_normalizer v2.3.0
+    Checking polycool v0.4.0
+    Checking icu_locale_fallback v2.3.0
+    Checking icu_segmenter v2.3.0
+    Checking kurbo v0.13.1
+    Checking peniko v0.6.1
+    Checking vello_common v0.3.0
+    Checking parley_data v0.12.0
+    Checking harfrust v0.12.0
+    Checking glifo v0.4.0
+    Checking fontique v0.12.0
+    Checking vello_cpu v0.3.0
+    Checking parley_engine v0.12.0
+    Checking taffy v0.14.0
+    Checking parley v0.12.0
+    Checking rustix v1.1.6
+    Checking parking_lot_core v0.9.12
+    Checking parking_lot v0.12.5
+    Checking num-complex v0.4.6
+    Checking deep-canvas-seams v0.0.0 (<tree>/crates/deep-canvas-seams)
+    Checking deep-canvas-drawn v0.0.0 (<tree>/crates/deep-canvas-drawn)
+    Checking deep-text v0.0.0 (<tree>/crates/deep-text)
+    Checking spirv v0.4.0+sdk-1.4.341.0
+    Checking semver v1.0.28
+    Checking deep-canvas-marks v0.0.0 (<tree>/crates/deep-canvas-marks)
+    Checking gpu-allocator v0.28.0
+    Checking tracing v0.1.44
+   Compiling either v1.19.0
+    Checking idna_adapter v1.2.2
+    Checking idna v1.1.0
+    Checking zune-inflate v0.2.54
+    Checking url v2.5.8
+    Checking png v0.18.1
+    Checking pulp v0.22.3
+    Checking tiff v0.11.3
+    Checking naga-types v30.0.1
+    Checking naga v30.0.1
+    Checking exr v1.74.2
+    Checking image v0.25.10
+    Checking deep-canvas-motion v0.0.0 (<tree>/crates/deep-canvas-motion)
+    Checking wgpu-types v30.0.1
+   Compiling regex v1.13.1
+    Checking mio v1.2.4
+    Checking wgpu-naga-bridge v30.0.1
+    Checking wgpu-hal v30.0.1
+    Checking bincode v1.3.3
+   Compiling deep-gpu v0.0.0 (<tree>/crates/deep-gpu)
+    Checking ttf-parser v0.25.1
+    Checking wgpu-core-deps-windows-linux-android v30.0.1
+    Checking wgpu-core v30.0.1
+    Checking fontdb v0.23.0
+    Checking rustybuzz v0.20.1
+    Checking deep-canvas-scene3d v0.0.0 (<tree>/crates/deep-canvas-scene3d)
+    Checking tokio v1.54.1
+    Checking wgpu v30.0.1
+    Checking polling v3.11.0
+    Checking svgtypes v0.16.1
+    Checking simplecss v0.2.2
+    Checking uuid v1.28.0
+    Checking wayland-sys v0.31.11
+    Checking zvariant_utils v4.2.0
+    Checking async-io v2.6.0
+    Checking enumflags2 v0.7.12
+    Checking zcheapstr v1.1.0
+    Checking serde_bytes v0.11.19
+   Compiling derive_more-impl v2.1.1
+    Checking zvariant v5.15.1
+    Checking zbus_names v4.3.5
+    Checking deep-canvas-effects v0.0.0 (<tree>/crates/deep-canvas-effects)
+    Checking async-signal v0.2.14
+   Compiling num-conv v0.2.2
+   Compiling time-core v0.1.9
+   Compiling time-macros v0.2.32
+    Checking quickjs-jit-core v0.12.11 (https://github.com/longbridge/quickjs-jit?rev=96593cd7a54440ac060a391b8baea7e9a3cf1393#96593cd7)
+   Compiling globset v0.4.20
+    Checking async-process v2.5.0
+   Compiling num-traits v0.2.19
+    Checking hashbrown v0.14.5
+    Checking deranged v0.5.9
+    Checking powerfmt v0.2.1
+    Checking wayland-backend v0.3.17
+    Checking quick-xml v0.42.0
+    Checking time v0.3.55
+    Checking base64 v0.23.1
+    Checking linked-hash-map v0.5.6
+    Checking zbus v5.19.0
+    Checking yaml-rust v0.4.5
+    Checking wayland-client v0.31.15
+    Checking quickjs-jit v0.12.11 (https://github.com/longbridge/quickjs-jit?rev=96593cd7a54440ac060a391b8baea7e9a3cf1393#96593cd7)
+    Checking lyon_geom v1.0.19
+    Checking plist v1.10.3
+    Checking accesskit v0.24.1
+    Checking syntect v5.3.0
+    Checking lyon_path v1.0.19
+    Checking rquickjs v0.12.9 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking llrt_utils v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking png v0.17.16
+    Checking two-face v0.4.5
+    Checking tempfile v3.27.0
+    Checking serde_urlencoded v0.7.1
+    Checking smol_str v0.3.6
+    Checking lyon_tessellation v1.0.22
+    Checking schemars v1.2.3
+    Checking rusty-fork v0.3.1
+    Checking gpui-pre-ztracing v0.3.9
+    Checking chrono v0.4.45
+    Checking tiny-skia v0.11.4
+   Compiling ignore v0.4.33
+    Checking heapless v0.9.3
+    Checking usvg v0.46.0
+    Checking lyon_algorithms v1.0.21
+    Checking gpui-pre-util v0.3.9
+    Checking proptest v1.12.0
+    Checking naga v29.0.4
+    Checking resvg v0.46.0
+    Checking postage v0.5.0
+    Checking tungstenite v0.29.0
+    Checking futures-concurrency v7.7.1
+    Checking gpui-pre-collections v0.3.9
+    Checking gpui-pre-scheduler v0.3.9
+    Checking lyon v1.0.19
+    Checking gpui-pre-sum-tree v0.3.9
+    Checking gpui-pre-shared-string v0.3.9
+    Checking gpui-pre-http-client v0.3.9
+    Checking wayland-protocols v0.32.13
+    Checking derive_more v2.1.1
+    Checking zbus_xml v5.2.1
+    Checking taffy v0.13.0
+    Checking gpu-descriptor-types v0.2.0
+    Checking wgpu-types v29.0.4
+    Checking gpui-pre v0.3.9 (<tree>/vendor/gpui-pre)
+    Checking wgpu-naga-bridge v29.0.4
+    Checking gpu-descriptor v0.3.2
+    Checking zbus-lockstep v0.5.2
+    Checking string_cache v0.8.9
+    Checking atspi-common v0.13.0
+   Compiling globwalk v0.8.1
+    Checking wgpu-hal v29.0.4
+    Checking serde_yaml v0.9.34+deprecated
+    Checking markup5ever v0.12.1
+    Checking wgpu-core-deps-windows-linux-android v29.0.4
+    Checking ashpd v0.13.13
+    Checking async-net v2.0.0
+    Checking leb128fmt v0.1.0
+   Compiling serde-saphyr v1.3.0
+    Checking smol v2.0.2
+    Checking atspi-proxies v0.13.0
+    Checking wgpu-core v29.0.4
+    Checking pathfinder_geometry v0.5.1
+   Compiling rust-embed-utils v8.13.0
+    Checking harfrust v0.5.2
+    Checking accesskit_consumer v0.38.0
+    Checking gethostname v1.1.0
+   Compiling itertools v0.11.0
+    Checking cosmic-text v0.19.0
+    Checking zed-font-kit v0.14.1-zed
+    Checking x11rb v0.13.2
+   Compiling rust-i18n-support v4.2.4
+    Checking wgpu v29.0.4
+    Checking triomphe v0.1.17
+    Checking accesskit_atspi_common v0.19.1
+   Compiling rust-embed-impl v8.13.0
+    Checking atspi v0.29.0
+    Checking html5ever v0.27.0
+    Checking num-bigint-dig v0.9.1
+    Checking xim-parser v0.2.2
+    Checking wasmtime-internal-core v49.0.5
+    Checking num v0.4.3
+    Checking xml5ever v0.18.1
+   Compiling rust-i18n v4.2.4
+    Checking llrt_hooking v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking calloop v0.14.5
+    Checking wasmparser v0.258.3
+    Checking cranelift-bitset v0.116.1
+    Checking markdown v1.0.0
+    Checking oo7 v0.6.0
+    Checking cranelift-entity v0.116.1
+    Checking calloop-wayland-source v0.4.1
+    Checking markup5ever_rcdom v0.3.0
+    Checking lsp-types v0.97.0
+    Checking zed-xim v0.4.0-zed
+    Checking rust-embed v8.13.0
+    Checking inotify v0.11.5
+    Checking gpui-pre-wgpu v0.3.9
+    Checking accesskit_unix v0.22.1
+   Compiling rust-i18n-macro v4.2.4
+    Checking wayland-cursor v0.31.14
+    Checking wayland-protocols-wlr v0.3.12
+    Checking wayland-protocols-plasma v0.3.12
+    Checking notify-rust v4.18.2
+    Checking llrt_context v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking notify-types v2.1.0
+   Compiling pulley-macros v49.0.5
+    Checking gpui-pre-linux v0.3.9
+    Checking notify v8.2.0
+    Checking llrt_timers v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+   Compiling cranelift-bitset v0.136.5
+    Checking wasm-encoder v0.258.3
+    Checking gpui-base v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking gpui-kit-assets v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking cranelift-bforest v0.116.1
+    Checking llrt_async_hooks v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking llrt_exceptions v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking llrt_events v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking regalloc2 v0.11.2
+    Checking deep-images v0.0.0 (<tree>/crates/deep-images)
+    Checking deep-canvas-cells v0.0.0 (<tree>/crates/deep-canvas-cells)
+    Checking gimli v0.31.1
+    Checking llrt_abort v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking gpui-pre-platform v0.3.9
+   Compiling pulley-interpreter v49.0.5
+    Checking cranelift-codegen v0.116.1
+    Checking tokio-util v0.7.20
+   Compiling cranelift-codegen-shared v0.136.5
+   Compiling cranelift-codegen-meta v0.136.5
+    Checking gpui-component v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking h2 v0.4.20
+    Checking llrt_stream_web v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking cranelift-entity v0.136.5
+    Checking gimli v0.33.0
+    Checking cranelift-bforest v0.136.5
+   Compiling cranelift-codegen v0.136.5
+    Checking llrt_buffer v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking hyper v1.12.0
+    Checking fs-set-times v0.20.3
+    Checking llrt_json v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking hyper-util v0.1.21
+    Checking gpui-kit v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking llrt_compression v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking cranelift-assembler-x64 v0.136.5
+    Checking object v0.36.7
+    Checking cranelift-module v0.116.1
+    Checking tokio-rustls v0.26.6
+    Checking cranelift-control v0.136.5
+    Checking rustix-linux-procfs v0.1.1
+    Checking regalloc2 v0.15.2
+    Checking tower v0.5.3
+    Checking cap-primitives v4.0.3
+    Checking llrt_crypto v0.9.0-beta (<tree>/vendor/llrt_crypto)
+    Checking hyper-rustls v0.27.10
+    Checking cranelift-object v0.116.1
+    Checking llrt_zlib v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking cranelift-frontend v0.116.1
+    Checking cranelift-native v0.116.1
+    Checking llrt_url v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking llrt_path v0.9.0-beta (https://github.com/awslabs/llrt?rev=7b95c82a9b15e7ddfb2778eca4b5a63111e74f51#7b95c82a)
+    Checking tokio-socks v0.5.3
+    Checking termcolor v1.4.1
+    Checking gpui-pre-reqwest v0.12.15
+    Checking wasmprinter v0.258.3
+    Checking gpui-fps v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking quickjs-jit-stdlib v0.12.7 (https://github.com/longbridge/quickjs-jit?rev=605da483611a3548edb8c33fdff602e3f5f42076#605da483)
+    Checking quickjs-jit-runtime v0.12.11 (<tree>/vendor/quickjs-jit-runtime)
+    Checking cap-std v4.0.3
+    Checking deep-canvas-sandbox v0.0.0 (<tree>/crates/deep-canvas-sandbox)
+    Checking object v0.40.0
+warning: unused variable: `diagnostic_key`
+    --> vendor/quickjs-jit-runtime/src/compiler/optimized.rs:8795:5
+     |
+8795 |     diagnostic_key: Option<crate::runtime::FunctionKey>,
+     |     ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_diagnostic_key`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `apply_stress_gc_after_validation` is never used
+    --> vendor/quickjs-jit-runtime/src/lib.rs:1387:4
+     |
+1387 | fn apply_stress_gc_after_validation(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `machine_disassembly` is never read
+    --> vendor/quickjs-jit-runtime/src/compiler/baseline.rs:1985:5
+     |
+1974 | pub struct RelocatableCode {
+     |            --------------- field in this struct
+...
+1985 |     machine_disassembly: Option<String>,
+     |     ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `RelocatableCode` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `quickjs-jit-runtime` (lib) generated 3 warnings (run `cargo clippy --fix --lib -p quickjs-jit-runtime -- -D warnings` to apply 1 suggestion)
+   Compiling wasmtime-internal-versioned-export-macros v49.0.5
+    Checking wasmtime-internal-component-util v49.0.5
+    Checking gpui-shell v0.8.0 (https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d)
+    Checking wasmtime-environ v49.0.5
+    Checking deep-marks-gpui v0.0.0 (<tree>/crates/deep-marks-gpui)
+    Checking deep-text-gpui v0.0.0 (<tree>/crates/deep-text-gpui)
+    Checking cranelift-frontend v0.136.5
+    Checking cranelift-native v0.136.5
+   Compiling wasmtime v49.0.5
+    Checking wasm-encoder v0.263.0
+    Checking wasmtime-internal-unwinder v49.0.5
+    Checking wasmtime-internal-cranelift v49.0.5
+    Checking wast v263.0.0
+    Checking deep-app v0.0.0 (<tree>/crates/deep-app)
+    Checking addr2line v0.26.1
+    Checking wasmtime-internal-jit-icache-coherence v49.0.5
+    Checking memfd v0.6.6
+    Checking wat v1.263.0
+    Checking deep-catalog v0.0.0 (<tree>/crates/deep-catalog)
+    Checking deep-marks-vello v0.0.0 (<tree>/crates/deep-marks-vello)
+    Checking deep-marks-raster v0.0.0 (<tree>/crates/deep-marks-raster)
+    Checking deep-canvas-input v0.0.0 (<tree>/crates/deep-canvas-input)
+   Compiling generic-array v0.14.7
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+    Checking approx v0.5.1
+   Compiling cpufeatures v0.2.17
+    Checking deep-sandbox-wasmtime v0.0.0 (<tree>/crates/deep-sandbox-wasmtime)
+   Compiling digest v0.10.7
+   Compiling lock_api v0.4.14
+   Compiling itertools v0.14.0
+    Checking deep-logic v0.0.0 (<tree>/crates/deep-logic)
+   Compiling keccak v0.1.6
+   Compiling new_debug_unreachable v1.0.6
+   Compiling fixedbitset v0.5.7
+   Compiling precomputed-hash v0.1.1
+   Compiling petgraph v0.7.1
+   Compiling sha3 v0.10.9
+   Compiling lalrpop-util v0.22.2
+   Compiling ena v0.14.4
+   Compiling zerocopy v0.8.63
+   Compiling meshopt v0.7.0
+   Compiling half v2.7.1
+   Compiling lalrpop v0.22.2
+   Compiling logos-codegen v0.16.1
+    Checking deep-replica v0.0.0 (<tree>/crates/deep-replica)
+   Compiling thiserror v2.0.21
+   Compiling logos-derive v0.16.1
+    Checking deep-canvas-media v0.0.0 (<tree>/crates/deep-canvas-media)
+    Checking wgpu-profiler v0.28.0
+   Compiling logos v0.16.1
+   Compiling wgsl-types v0.4.0
+    Checking deep-canvas-graph v0.0.0 (<tree>/crates/deep-canvas-graph)
+   Compiling bit-vec v0.9.1
+   Compiling bit-set v0.10.0
+    Checking deep-scene3d-render v0.0.0 (<tree>/crates/deep-scene3d-render)
+   Compiling wesl-macros v0.4.0
+   Compiling codespan-reporting v0.13.1
+    Checking deep-canvas-vector v0.0.0 (<tree>/crates/deep-canvas-vector)
+   Compiling wgsl-parse v0.4.0
+   Compiling rustc-hash v2.1.3
+    Checking wide v1.7.1
+    Checking rawpointer v0.2.1
+    Checking matrixmultiply v0.3.11
+    Checking simba v0.10.2
+    Checking glam v0.33.12
+   Compiling nalgebra-macros v0.3.0
+    Checking serde_arrays v0.2.0
+   Compiling num-derive v0.5.1
+    Checking downcast-rs v2.0.2
+    Checking nalgebra v0.35.0
+    Checking heapless v0.8.0
+    Checking robust v1.2.0
+    Checking spade v2.15.1
+   Compiling nom v7.1.3
+    Checking rstar v0.13.1
+    Checking deep-canvas-physics v0.0.0 (<tree>/crates/deep-canvas-physics)
+    Checking glamx v0.3.1
+   Compiling libloading v0.8.9
+    Checking parry2d v0.31.1
+   Compiling clang-sys v1.9.1
+    Checking parry3d v0.31.1
+   Compiling cexpr v0.6.0
+   Compiling prettyplease v0.2.37
+   Compiling itertools v0.13.0
+   Compiling deep-physics-rapier v0.0.0 (<tree>/crates/deep-physics-rapier)
+    Checking rapier3d v0.36.1
+    Checking rapier2d v0.36.1
+   Compiling wesl v0.4.0
+    Checking symphonia-core v0.6.1
+    Checking regex-lite v0.1.9
+    Checking symphonia-metadata v0.6.1
+   Compiling bindgen v0.72.1
+    Checking symphonia-common v0.6.1
+    Checking deep-relay v0.0.0 (<tree>/crates/deep-relay)
+    Checking symphonia-codec-vorbis v0.6.1 (<tree>/vendor/symphonia-codec-vorbis)
+    Checking symphonia-codec-alac v0.6.1
+    Checking symphonia-bundle-mp3 v0.6.1
+    Checking deep-effects-render v0.0.0 (<tree>/crates/deep-effects-render)
+    Checking deep-canvas-sheet v0.0.0 (<tree>/crates/deep-canvas-sheet)
+    Checking deep-canvas-record v0.0.0 (<tree>/crates/deep-canvas-record)
+    Checking spin v0.12.3
+    Checking symphonia v0.6.1
+   Compiling basisu_c_sys v0.9.1
+    Checking opus-rs v0.1.42
+    Checking rusty_aac v2.0.1
+   Compiling bindgen v0.71.1
+   Compiling vello_gpu_shaders v0.3.0
+    Checking vello_gpu v0.3.0
+    Checking deep-marks-render v0.0.0 (<tree>/crates/deep-marks-render)
+    Checking deep-net v0.0.0 (<tree>/crates/deep-net)
+   Compiling thorvg-sys v0.4.0+thorvg-1.1.2
+    Checking deep-groups-render v0.0.0 (<tree>/crates/deep-groups-render)
+    Checking deep-play v0.0.0 (<tree>/crates/deep-play)
+    Checking read-fonts v0.47.0
+    Checking deep-codecs v0.0.0 (<tree>/crates/deep-codecs)
+   Compiling adler2 v2.0.1
+   Compiling miniz_oxide v0.9.1
+   Compiling sha2 v0.10.9
+    Checking deep-canvas-loop v0.0.0 (<tree>/crates/deep-canvas-loop)
+   Compiling crc32fast v1.5.2
+   Compiling deep-show v0.0.0 (<tree>/crates/deep-show)
+    Checking deep-canvas-export v0.0.0 (<tree>/crates/deep-canvas-export)
+    Checking skrifa v0.50.0
+    Checking write-fonts v0.56.0
+    Checking skera v0.10.0
+    Checking deep-pptx-reader v0.0.0 (<tree>/crates/deep-pptx-reader)
+   Compiling ptr_meta_derive v0.3.2
+   Compiling bytecheck_derive v0.8.3
+   Compiling proc-macro-hack v0.5.20+deprecated
+    Checking fearless_simd v0.4.1
+   Compiling unic-langid-impl v0.9.6
+   Compiling munge_macro v0.4.7
+    Checking fearless_simd v1.2.0
+    Checking hayro-ccitt v0.4.0
+    Checking hayro-jpeg2000 v0.3.5
+   Compiling unic-langid-macros-impl v0.9.6
+    Checking ecow v0.2.6
+    Checking hayro-ccitt v0.3.0
+   Compiling icu_collator_data v2.3.0
+   Compiling portable-atomic v1.15.0
+   Compiling icu_locale_data v2.3.0
+    Checking unic-langid-macros v0.9.6
+    Checking serde_spanned v0.6.9
+    Checking toml_datetime v0.6.11
+    Checking hayro-jbig2 v0.3.1
+   Compiling strum_macros v0.27.2
+    Checking hayro-syntax v0.7.2
+   Compiling enum-ordinalize-derive v4.4.2
+   Compiling rkyv_derive v0.8.18
+    Checking unscanny v0.1.0
+    Checking rand_core v0.6.4
+   Compiling typst-utils v0.15.1
+    Checking toml_write v0.1.2
+    Checking deep-contracts v0.0.0 (<tree>/crates/deep-contracts)
+   Compiling wasmparser v0.239.0
+    Checking winnow v0.7.15
+    Checking ciborium-io v0.2.2
+    Checking ciborium-ll v0.2.2
+    Checking toml_edit v0.22.27
+    Checking enum-ordinalize v4.4.2
+    Checking strum v0.27.2
+    Checking unic-langid v0.9.6
+    Checking ptr_meta v0.3.2
+    Checking quick-xml v0.41.0
+    Checking serde_path_to_error v0.1.20
+    Checking wasmi_core v1.1.0
+    Checking thin-vec v0.2.21
+   Compiling codex v0.3.0
+    Checking chinese-variant v1.1.6
+   Compiling by_address v1.2.1
+   Compiling rust_decimal v1.43.0
+    Checking unicode-math-class v0.1.0
+    Checking roman-numerals-rs v3.1.0
+   Compiling object v0.39.1
+    Checking biblatex v0.12.0
+   Compiling palette_derive v0.7.7
+    Checking chinese-number v0.7.8
+    Checking wasmi_ir v1.1.0
+    Checking thorvg v0.6.0
+    Checking deep-lottie-reader v0.0.0 (<tree>/crates/deep-lottie-reader)
+    Checking citationberg v0.7.0 (https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2)
+   Compiling rancor v0.1.3
+    Checking icu_locale v2.3.1
+    Checking icu_collator v2.3.1
+    Checking toml v0.8.23
+    Checking ciborium v0.2.2
+    Checking rand_chacha v0.3.1
+    Checking rand v0.8.8
+    Checking read-fonts v0.39.2
+    Checking tiny-skia-path v0.12.0
+    Checking typst-timing v0.15.1
+    Checking csv-core v0.1.13
+    Checking palette_math v0.7.7
+   Compiling comemo-macros v0.5.1
+    Checking mutate_once v0.1.2
+    Checking wasmi_collections v1.1.0
+    Checking hayro-postscript v0.2.0
+    Checking hayro-cmap v0.1.1
+    Checking wasmi v1.1.0
+    Checking skrifa v0.42.1
+    Checking kamadak-exif v0.6.2
+    Checking comemo v0.5.1
+    Checking palette v0.7.7
+    Checking csv v1.4.0
+    Checking typst-syntax v0.15.1
+    Checking usvg v0.47.0
+    Checking lipsum v0.9.1
+    Checking hayagriva v0.10.1
+    Checking bytecheck v0.8.3
+    Checking typst-assets v0.15.1
+   Compiling typst-macros v0.15.1
+    Checking az v1.3.0
+   Compiling rustix v0.38.44
+    Checking typed-arena v2.0.2
+    Checking glidesort v0.1.2
+   Compiling rend v0.5.4
+    Checking typst-library v0.15.1
+   Compiling ar_archive_writer v0.5.3
+    Checking hayro-interpret v0.7.0
+    Checking vello_common v0.0.8
+   Compiling munge v0.4.7
+   Compiling linux-raw-sys v0.4.15
+   Compiling beef v0.5.2
+   Compiling lazy_static v1.5.1
+    Checking vello_cpu v0.0.8
+   Compiling logos-codegen v0.14.4
+    Checking rkyv v0.8.18
+   Compiling psm v0.1.32
+    Checking deep-hook v0.0.0 (<tree>/crates/deep-hook)
+    Checking pic-scale v0.7.12
+    Checking icu_provider_blob v2.3.0
+   Compiling memoffset v0.9.1
+    Checking hypher v0.1.8
+   Compiling home v0.5.12
+   Compiling which v6.0.3
+    Checking hayro v0.7.1
+   Compiling mitex-spec v0.2.7 (<tree>/vendor/mitex-spec)
+warning: missing documentation for a struct field
+   --> vendor/mitex-spec/src/lib.rs:235:37
+    |
+235 | #[cfg_attr(feature = "rkyv", derive(Archive, rDeser, rSer))]
+    |                                     ^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+    = note: this warning originates in the derive macro `Archive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: missing documentation for a struct field
+   --> vendor/mitex-spec/src/lib.rs:298:37
+    |
+298 | #[cfg_attr(feature = "rkyv", derive(Archive, rDeser, rSer))]
+    |                                     ^^^^^^^
+    |
+    = note: this warning originates in the derive macro `Archive` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: `mitex-spec` (lib) generated 2 warnings (2 duplicates)
+   Compiling logos-derive v0.14.4
+    Checking hayro-svg v0.7.0
+   Compiling anyhow v1.0.104
+warning: `mitex-spec` (lib) generated 2 warnings
+   Compiling stacker v0.1.25
+   Compiling mitex-spec-gen v0.2.7 (<tree>/vendor/mitex-spec-gen)
+    Checking logos v0.14.4
+    Checking countme v3.0.1
+   Compiling deep-gpu-layer v0.0.0 (<tree>/crates/deep-gpu-layer)
+    Checking text-size v1.1.1
+    Checking rowan v0.15.19
+    Checking mitex-lexer v0.2.7 (https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d#51f7210e)
+    Checking deep-panel-host v0.0.0 (<tree>/crates/deep-panel-host)
+    Checking typst-layout v0.15.1
+    Checking mitex-glob v0.2.7 (https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d#51f7210e)
+    Checking mitex-parser v0.2.7 (https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d#51f7210e)
+    Checking typst-eval v0.15.1
+    Checking mitex v0.2.7 (https://github.com/mitex-rs/mitex?rev=51f7210e026ab05d037125247e92d4d023d8a80d#51f7210e)
+    Checking deep-lottie v0.0.0 (<tree>/crates/deep-lottie)
+    Checking deep-canvas-test-modules v0.0.0 (<tree>/crates/deep-canvas-test-modules)
+    Checking typst-svg v0.15.1
+    Checking typst-html v0.15.1
+    Checking typst-realize v0.15.1
+    Checking typst v0.15.1
+    Checking deep-typeset v0.0.0 (<tree>/crates/deep-typeset)
+    Checking deep-player v0.0.0 (<tree>/crates/deep-player)
+    Checking deep-urdf v0.0.0 (<tree>/crates/deep-urdf)
+    Checking deep-synth-job v0.0.0 (<tree>/crates/deep-synth-job)
+    Checking deep-text-render v0.0.0 (<tree>/crates/deep-text-render)
+    Checking deep-input v0.0.0 (<tree>/crates/deep-input)
+    Checking deep-motion v0.0.0 (<tree>/crates/deep-motion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7m 19s
+LINT-STEP exit=0 441s cargo clippy --workspace --all-targets --locked -- -D warnings
+ROW #2359 The panel's LLRT crypto module uses final RSA, with mandatory sha2 and explicit PKCS#1 v1.5 signing, keeping the VM and sibling modules pinned: 15 marked, 0 over budget
+ROW #2359 MiTeX's command-spec reader and writer use rkyv 0.8, retaining checked access and shared-pointer pooling: 22 marked, 0 over budget
+ROW #2359 MiTeX's compiled-in spec is migrated to rkyv 0.8 with every command, alias, argument shape and environment preserved: 6 marked, 0 over budget
+ROW #140 The sRGB layer tag: the window's `CAMetalLayer` is tagged sRGB, which GPUI leaves to AppKit: 20 marked, 0 over budget
+ROW #140 The drawable read-back: the next frame a window draws reads back from its layer, for the color check: 18 marked, 0 over budget
+ROW #140 Presented times: a hook gets each drawable's label and `presentedTime`: 18 marked, 0 over budget
+ROW #391 The exact gradient mode: `ColorSpace::OklabExact`, through the sRGB curve, premultiplied, with no dither: 16 marked, 0 over budget
+ROW #391 The GPU ledger: frame command buffers committed and completed, and their GPU time: 4 marked, 0 over budget
+ROW #391 A frame on demand: `HeadlessAppContext::present_frame` presents through GPUI's own frame path: 4 marked, 0 over budget
+ROW #390 The tinted mask sprite: `AtlasKey::Mask`, `Window::paint_mask_sprite` and `Window::remove_mask_page`: 14 marked, 0 over budget
+ROW #1480 The mask rect write: `Window::write_mask_rect` overwrites a rectangle of an uploaded mask page in place, so a new glyph costs its own bytes and the page keeps its key: 18 marked, 0 over budget
+ROW #1546 Frames only on request: `HeadlessAppContext::draw_on_request`, `request_frame` (no forced render; answers whether GPUI drew) and `simulate_resize`, so a replica draws only the frames a real window would: 4 marked, 0 over budget
+ROW #1482 Frame counts, in a test-support build: `App::notify` records the entity it was given, and each frame a window draws records whether it was a refresh, each view it rendered or reused with the view it sits in, and the elements it laid out, which `take_frame_counts`, `take_notified`, `view_of` and `type_of` give a replica; counters only, no clocks: 26 marked, 0 over budget
+ROW #1482 A wheel at a list's end moves nothing and draws nothing: a div's scroll offset is clamped before it is compared, and a `list` that wouldn't move returns before it notifies: 11 marked, 0 over budget
+ROW #1482 A cached view that is reused keeps its accessibility nodes, their action listeners and the focus on them, node for node with a frame that rendered it; a test window's platform holds the tree GPUI sends and takes a client's activation, and `reuse_plainly` switches the keeping off for a planted program: 32 marked, 0 over budget
+ROW #1482 A view that hands a cached child what it draws redraws that child in the same frame (`Window::redraw_in_frame`), and `Window::root_entity_id` names the window's root view: 8 marked, 0 over budget
+ROW #390 Headless scale: `HeadlessAppContext::simulate_scale_factor_change`, so a render reads at scale 1: 2 marked, 0 over budget
+ROW #124 Hits at a point: `Hitbox::element` and `Window::hits_at`, the hit test a replica asks before a pointer action, so it names what covers the target: 9 marked, 0 over budget
+ROW #1427 What each identified element painted: `Window::note_painted` in a div's paint, and `note_paints` and `take_painted`, so a replica's motion recording has every element's bounds and opacity at each step: 6 marked, 0 over budget
+ROW #1550 Line breaks by the Unicode rules: `wrap_line`, `truncate_wrapped_line` and a shaped line's wrap break only where UAX #14 at Unicode 17.0.0 allows, through the ICU segmenter `deep-text` uses, instead of by an allow-list of word characters; a shaped line wraps in text order, and one whose glyphs run out of text order (right-to-left text, a reordered vowel sign) has each row laid out on its own: 21 marked, 0 over budget
+ROW #390 gpui-pre's manifest: the library alone, its own workspace, and upstream's one deprecation allowed: 3 marked, 1 over budget
+ROW #377 The BGRA surface: `paint_surface` takes a premultiplied BGRA buffer, with the planted twins `DividesAlpha` and `AfterScene`: 25 marked, 0 over budget
+ROW #377 The surface reports: which surfaces a frame's command buffer samples, and its completion: 22 marked, 0 over budget
+ROW #1434 Chrome layers in the scene: `Window::paint_chrome_layer`, `paint_chrome_backdrop`, `paint_chrome_effect` and `guard_from_chrome`, a layer's subtree drawn to its own scene while its paint stays in the root's, and the planted twins `plant_multiplies_per_element` and `plant_effects_after_frame`: 76 marked, 0 over budget
+ROW #2471 Chrome batches only on macOS: `PrimitiveBatch::Chrome` exists, and the scene yields one, only where the Metal renderer draws it; elsewhere a chrome primitive is passed over, so the registry renderers' exhaustive matches compile unpatched: 6 marked, 0 over budget
+ROW #1434 Chrome layers on Metal: a layer's offscreen target composited once, a backdrop copied from the drawable at full, half or quarter scale, a registered operator's runs, and the slot drawn premultiplied with its clip and edge, with the planted twin `Planted::StraightAlpha`: 16 marked, 0 over budget
+ROW #177 The clear region: a BGRA surface registered with `clear_surface::register` draws with blending off, writing its transparent texels over what the scene drew before it, so a live view's HDR surface in a layer beneath GPUI's shows through; while a frame draws one the window's layer isn't opaque, and the first frame without one makes it opaque again: 10 marked, 0 over budget
+ROW #1551 A still window stops its display link: a tick that neither drew nor was asked again stops it, `schedule_frame` and the frame waker start it and run its first callback at once (AppKit's own restarts, and a screen change that leaves the scale and size as they were, leave a still window alone), a hook hears each request-frame callback, and the planted twins `NeverStops`, `IgnoresScheduleFrame` and `RestartsAfterRefresh`; the manifest allows the snapshot's cocoa deprecations: 18 marked, 0 over budget
+ROW #1551 The still-link check on gpui-fast-macos's own link: a hook hears each request-frame callback, and the planted twins `NeverStops`, `IgnoresScheduleFrame` and `RestartsAfterRefresh` keep upstream's `MetalFrames` from pausing, waking from `schedule_frame` and waking at once: 10 marked, 0 over budget
+ROW #3232 A hidden window is drawn for its assistive client: while one has asked for a window's tree, a covered or minimized window with something new is drawn as a frame a display asks for and not presented, at most once each 100 ms, so the client gets its tree and a live region's change is announced, and it is drawn anew once it's shown; with no client, or nothing new, it isn't drawn (#1551). `HeadlessAppContext::simulate_visibility_change` hides a headless window for the test: 16 marked, 0 over budget
+ROW #1843 What a platform says of a headless window: `HeadlessAppContext::simulate_move`, `simulate_move_to_display` and `simulate_active_status_change` move it, put it on another display and make it the key one, through its own callbacks: 6 marked, 0 over budget
+ROW #1551 A present-only request: `Window::request_present` presents the last drawn frame again without a redraw, asking the platform through `schedule_frame` alone: 4 marked, 0 over budget
+ROW #542 A scroll tail's momentum phase: `momentum::phase` reads AppKit's `momentumPhase` as a `TouchPhase`, `None` outside a tail, and `momentum::last` keeps the last scroll event's on its thread, which GPUI's `ScrollWheelEvent` has no field for: 8 marked, 0 over budget
+ROW #358 The panel host's switch: `deny_native_code`, its read-back and `limit_heap`: 10 marked, 2 over budget
+ROW #1477 A row's AXIndex: AccessKit's macOS adapter answers `accessibilityIndex` from a node's row index, so VoiceOver reads a long table's rows by number: 2 marked, 0 over budget
+ROW #3232 A live region's mark: AccessKit's macOS adapter answers the attribute `AXARIALive` with `polite` or `assertive` for a node that is itself a live region, so an assistive client reads which node speaks, where the adapter only asked AppKit to announce its value: 2 marked, 0 over budget
+ROW #503 Vorbis coupling at +0.0: a magnitude of +0.0 takes the positive branch, as FFmpeg's arm64 decode reads it, so our Vorbis decode stays within −90 dBFS of FFmpeg's on macOS: 1 marked, 0 over budget
+ROW #1431 What the renderer holds on the device, counted by kind at the sizes the device reports, for the app's gauges: the glyph and sprite atlases (their tiles and pages), the path targets, the instance buffers and each window's drawables, with the atlases' bounds declared: 33 marked, 0 over budget
+ROW #1489 An animated picture waits out each frame's delay: `img` arms a timer on its executor's clock for what is left of the frame's delay instead of asking for a frame at every layout, times its frames on that clock, and shows a delay of 10 ms or less for 100 ms: 14 marked, 0 over budget
+ROW #499 A frame that only a video changes allocates nothing: `HeadlessAppContext::present_again` presents a window's last frame without drawing it, an arena nothing was allocated in since its last clear keeps its validity cell, and one completed handler, made once, releases each frame's instance buffer in commit order: 20 marked, 0 over budget
+ROW #499 The tagged NV12 surface: a video frame's NV12 surface converted by its own range (`420v` limited, `420f` full) and matrix (its `kCVImageBufferYCbCrMatrixKey`, BT.709 when it has none), with the planted twin `Planted::StockFragment`, GPUI's stock full-range BT.601 fragment: 22 marked, 0 over budget
+ROW #3625 Upstream's test files on the vendored trees: the crates' own tests read the image, the fonts and the X11 occluders the 0.1.19 releases don't ship from `vendor/gpui-fast/upstream/`, which holds them as upstream's v0.1.19 tag does, the three `#[perf]` tags whose crate the release doesn't declare are dropped, `objc2-core-video`'s `CVBase` feature lets the renderer's tests lock a pixel buffer, and each manifest's dev-dependencies turn `test-support` on for its tests as upstream's workspace does, so `cargo check --all-targets` compiles every crate's tests: 16 marked, 0 over budget
+ROW #3441 A window's rate cap is a whole number of its display's refreshes: under a cap of r Hz on a display of d Hz the request-frame callback lets through every ⌈d ÷ r⌉th tick, counted from the last tick it let through and never by the time since it, and a tick that forces a render or requires presentation is never held: 9 marked, 0 over budget
+RETIRED #390 Headless scale: `HeadlessAppContext::simulate_scale_factor_change`, so a render reads at scale 1: `HeadlessAppContext::simulate_window_scale_factor_change` (gpui-fast 0.1.19's `src/app/headless_app_context.rs`, as in gpui-pre 0.3.14) moves a headless window to a display of another scale factor through its test window, added by zed-industries/zed#67113 (longbridge/gpui-fast commit 39283e55bf79, in v0.1.19 at fd15f82cd048); the replica calls it by that name once #3630 switches the crates
+RETIRED #1551 A still window stops its display link: a tick that neither drew nor was asked again stops it, `schedule_frame` and the frame waker start it and run its first callback at once (AppKit's own restarts, and a screen change that leaves the scale and size as they were, leave a still window alone), a hook hears each request-frame callback, and the planted twins `NeverStops`, `IgnoresScheduleFrame` and `RestartsAfterRefresh`; the manifest allows the snapshot's cocoa deprecations: gpui-fast-macos 0.1.19's `MetalFrames` (`src/display_link.rs`) pauses a window's `CAMetalDisplayLink` after an update that neither drew nor asked for another frame, and `schedule_frame` and the frame waker wake it (`src/window.rs`), as zed-industries/zed#65472 did in gpui-pre 0.3.11; the hook and planted twins the row's test reads are carried on that link, the row above
+LINT-STEP exit=0 28s node scripts/vendor-rebase.mjs check
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:438:40 the env! macro, the building machine's environment compiled into the check
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:439:33 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:450:25 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:452:41 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs:23:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-effects/src/fx.rs:15:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-effects/src/graph.rs:1184:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:373:23 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:375:37 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:375:57 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:378:37 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:378:56 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:381:42 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:381:65 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:385:66 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:386:17 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:389:9 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-marks/src/check.rs:450:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/check.rs:451:9 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:1541:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:3971:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:3973:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/story.rs:554:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/story.rs:555:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:1035:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:374:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:383:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:868:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:883:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:884:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/heard/mod.rs:37:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/heard/normalizer.rs:47:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/lib.rs:103:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-sandbox/src/check.rs:123:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/geom.rs:631:9 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:339:28 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:349:13 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:350:13 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:356:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/sets.rs:146:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/shore.rs:610:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/terrain.rs:277:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/craft.rs:31:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:476:9 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:486:19 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:515:5 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/packs.rs:3083:27 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:267:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:268:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:47:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/schedule/tests.rs:233:9 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:1:17 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:1:23 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:24:20 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:28:25 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:32:51 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:36:17 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-text/src/cache.rs:154:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:181:15 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:182:21 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:185:40 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:186:45 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:340:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:342:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:343:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:140:15 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:148:19 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:155:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:282:24 a raw pointer (ptr::), an address that differs per process and target
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:63:16 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:69:11 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:70:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:78:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:79:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:85:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:86:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:91:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/lib.rs:19:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/lib.rs:32:17 a build predicate (feature), code that computes differently per build
+FAIL canvas-lint: crates/deep-text/src/vertical.rs:90:1 a static item, state a check could carry between runs
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/ablation.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/ledger.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/refusal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/textures.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/transfer.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/ablation.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/base_pixels.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/ledger_rows.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/pixels.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/release.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-sandbox compiles ../../tests/acceptance/2662/check_allocations.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-test-modules compiles ../../tests/acceptance/3023/seal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: embedded-io is resolved at 0.4.0 for postcard and 0.6.1 for postcard, but the listing audits one version
+  Fix: Route the math through the ops module on pinned libm in f64, take time from the input track, draw from the document seed through hash@1, iterate a BTreeMap or a sorted Vec, and keep state out of statics. Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate. Pin every crate in scope to the one listed version of the dependency.
+LINT-STEP exit=1 16s node scripts/canvas-lint.mjs
+FAIL size: benchmarks/canvas.mjs: 1515 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/card.rs: 1585 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/question.rs: 1574 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/record.rs: 1505 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-app/src/views.rs: 3594 lines, over its ceiling of 3523
+  Fix: Bring the file to 3523 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: crates/deep-hook/tests/cli.rs: 1515 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: crates/deep-replica/src/drive/mod.rs: 2271 lines, over its ceiling of 2263
+  Fix: Bring the file to 2263 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/extension-host/src/host.ts: 3207 lines, over its ceiling of 3150
+  Fix: Bring the file to 3150 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/hub/src/core.ts: 2624 lines, over its ceiling of 2615
+  Fix: Bring the file to 2615 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A ceiling never rises.
+FAIL size: packages/hub/src/server.ts: 1502 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+FAIL size: packages/hub/src/stop-judging.ts: 1502 lines, over 1500 with no ceiling
+  Fix: Bring the file to 1500 lines or fewer: move one named concept to a file of its own, which imports what it needs by name. No `use super::*` in the new file, and no name moved to a shared file that only one file reads. A file new over 1500 lines gets no ceiling.
+LINT-STEP exit=1 5s node scripts/size-ratchet.mjs
+FAIL waits: packages/hub/test/reach-card-words.test.ts:64:26: sleep(…) is a fixed wait
+  Fix: Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait with // deadline: <why>.
+FAIL waits: packages/hub/test/reach-card-words.test.ts:93:11: sleep(…) is a fixed wait
+  Fix: Wait for the event the test needs (a promise, `once(emitter, …)`, a channel), inject the clock where code reads time, or mark a timer or clock check that only bounds a wait with // deadline: <why>.
+LINT-STEP exit=1 2s node scripts/wait-ratchet.mjs
+PASS comments: 3506 hand-written source files, 3177 of them listed with 93911 comment lines in all, each at its ceiling
+LINT-STEP exit=0 5s node scripts/comment-ratchet.mjs
+PASS doc-ceilings: 755 headings read, 17 over the limit of 16,384 bytes; the largest is docs/technical-design.md#decided, 64,929 bytes
+LINT-STEP exit=0 0s node scripts/doc-ceilings.mjs
+PASS reading rule: AGENTS.md:3 and CONTRIBUTING.md:13 both say "Read the design sections your issue links before edits." and "`--issue` counts their tokens on its last line, and past 25,000 it prints each section's outline in place of its text, where `--all` prints the text."
+LINT-STEP exit=0 0s node scripts/reading-rule.mjs
+PASS glossary: GLOSSARY.md lists 60 terms in 8 groups, its links land, AGENTS.md points to it, docs/technical-design.md, docs/canvas-primitives.md, docs/parallel-proof.md say kernel only in the 11 places listed as another kind, and the scope section, Building blocks and the diagram name the core's same 6 parts, and the docs say extension, never plug-in
+LINT-STEP exit=0 0s node scripts/glossary-lint.mjs
+PASS enum closures: every enum carries its closure
+PASS code mappings: every family code maps to a verdict
+PASS kit adapter@1: 29 fakes killed, 77 planted codes raised alone
+PASS slot kit check.kind@1: 7 rules, each refusing its one planted fill
+PASS slot kit index@1: 4 rules, each refusing its one planted fill
+PASS slot kit environment@1: 4 rules, each refusing its one planted fill
+PASS slot kit source@1: 4 rules, each refusing its one planted fill
+PASS slot kit reading.source@1: 3 rules, each refusing its one planted fill
+PASS slot kit resolver@1: 4 rules, each refusing its one planted fill
+PASS slot kit panel@1: 8 rules, each refusing its one planted fill
+PASS slot kit route@1: 3 rules, each refusing its one planted fill
+PASS slot kit action@1: 3 rules, each refusing its one planted fill
+PASS slot kit channel@1: 3 rules, each refusing its one planted fill
+PASS slot kit state-source@1: 3 rules, each refusing its one planted fill
+PASS slot kit job.kind@1: 2 rules, each refusing its one planted fill
+PASS slot kit asset.library@1: 4 rules, each refusing its one planted fill
+PASS slot kit port@1: 1 rules, each refusing its one planted fill
+LINT-STEP exit=0 9s node scripts/conformance-lint.mjs
+PASS slots: 17 slots from the published API, each with one row, a frozen interface, a kit and a planted fill it refuses
+LINT-STEP exit=0 9s node scripts/slots-check.mjs
+PASS closures: 20 lists in 3 canvas schemas each carry a closure
+LINT-STEP exit=0 0s node scripts/canvas-closures.mjs closures
+PASS drift: the table's 64 lists say the closures the closure data holds, and the generated tables' 215 field lists say what the fill (crates/deep-canvas/src/registry/fields.json) holds
+LINT-STEP exit=0 0s node scripts/canvas-closures.mjs drift
+same paths: web: arch.bay_frame@1: held by document.determinism
+same paths: web: arch.bracket@1: held by document.determinism
+same paths: web: arch.guard_rail@1: held by document.determinism
+same paths: web: arch.level@1: held by document.determinism
+same paths: web: arch.opening@1: held by document.determinism
+same paths: web: arch.roof@1: held by document.determinism
+same paths: web: arch.slab@1: held by document.determinism
+same paths: web: arch.stair@1: held by document.determinism
+same paths: web: arch.wall@1: held by document.determinism
+same paths: web: arch.zone@1: held by document.determinism
+same paths: web: axes3d@1: held by document.determinism
+same paths: web: ball@1: held by document.determinism
+same paths: web: coil@1: held by document.determinism
+same paths: web: curve@1: held by document.determinism
+same paths: web: cutaway@1: held by document.determinism
+same paths: web: display@1: held by document.determinism
+same paths: web: effect@1: held by document.determinism
+same paths: web: extrude@1: held by document.determinism
+same paths: web: fixture.world@1: held by document.determinism
+same paths: web: gpu.compute@1: held by document.determinism
+same paths: web: gpu.material@1: held by document.determinism
+same paths: web: gpu.pass@1: held by document.determinism
+same paths: web: hull@1: held by document.determinism
+same paths: web: instance@1: held by document.determinism
+same paths: web: lathe@1: held by document.determinism
+same paths: web: light.area@1: held by document.determinism
+same paths: web: light.point@1: held by document.determinism
+same paths: web: light.probe@1: held by document.determinism
+same paths: web: light.spot@1: held by document.determinism
+same paths: web: light.sun@1: held by document.determinism
+same paths: web: mark.box@1: held by document.determinism
+same paths: web: mark.cylinder@1: held by document.determinism
+same paths: web: mark.image@1: held by document.determinism
+same paths: web: mark.line@1: held by document.determinism
+same paths: web: mark.point@1: held by document.determinism
+same paths: web: mark.sphere@1: held by document.determinism
+same paths: web: mark.text@1: held by document.determinism
+same paths: web: material@1: held by document.determinism
+same paths: web: material@1.catch: held by document.determinism
+same paths: web: material@1.mirror: held by document.determinism
+same paths: web: material@1.subsurface: held by document.determinism
+same paths: web: material@1.translucency: held by document.determinism
+same paths: web: material@1.water: held by document.determinism
+same paths: web: mesh.asset@1: held by document.determinism
+same paths: web: mesh.sequence@1: held by document.determinism
+same paths: web: plate@1: held by document.determinism
+same paths: web: plate@1.terrain: held by document.determinism
+same paths: web: puff@1: held by document.determinism
+same paths: web: sky@1: held by document.determinism
+same paths: web: slab@1: held by document.determinism
+same paths: web: surface@1: held by document.determinism
+same paths: web: tree@1: held by document.determinism
+same paths: web: tube@1: held by document.determinism
+same paths: web: vector_field@1: held by document.determinism
+count paths: rays: same 0, stand_in 1, refused 54 (path_undefined 54), not_applicable 0
+count paths: final: same 0, stand_in 0, refused 55 (path_undefined 55), not_applicable 0
+count paths: web: same 54, stand_in 0, refused 1 (path_undefined 0), not_applicable 0
+PASS paths: the reference's Paths rows say what the sealed listing holds for its 55 holders, each in its section, and every same is held
+LINT-STEP exit=0 0s node scripts/canvas-closures.mjs paths
+PASS record reader: only crates/deep-app/src/record.rs subscribes to the stream or calls the reads
+LINT-STEP exit=0 0s node scripts/record-reader-guard.mjs
+PASS render
+LINT-STEP exit=0 0s node scripts/render-lint.mjs
+FAIL pass-fixtures: crates/deep-effects-render/src/drawn.wgsl: holds a WGSL pass with no analytic fixture and no planted twin
+  Fix: give the pass a row in crates/deep-gpu-layer/fixtures/passes.json with its analytic fixture (expected values written by hand) and its planted twin, run by deep-gpu's pass_fixture call; a scene pass names its oracle under "oracles"
+LINT-STEP exit=1 0s node scripts/pass-fixtures.mjs
+PASS unread-exports: the change holds no package source file
+LINT-STEP exit=0 0s node scripts/unread-exports.mjs
+PASS plant
+LINT-STEP exit=0 0s node scripts/plant-lint.mjs
+PASS loads
+LINT-STEP exit=0 3s node scripts/loads-lint.mjs
+PASS budget-table: 0 windows and the table's 13 lines hold
+LINT-STEP exit=0 0s node scripts/budget-table.mjs check
+PASS cache: 16 long-lived caches declare a bound in entries and in bytes
+LINT-STEP exit=0 8s node scripts/cache-lint.mjs
+PASS blocking call: no call in crates/deep-app/src waits for a process on the UI thread
+LINT-STEP exit=0 0s node scripts/blocking-call-guard.mjs
+PASS ask source: 85 sources passed to raise, each with its row
+LINT-STEP exit=0 10s node scripts/ask-sources-guard.mjs
+PASS keymap: 21 actions, 16 chords, none moved since the last release
+LINT-STEP exit=0 0s node scripts/keymap-guard.mjs
+PASS color literal: crates/deep-app/src and crates/deep-app/panels read every color from the look's roles
+PASS size literal: crates/deep-app/src reads every size from the look's roles
+LINT-STEP exit=0 0s node scripts/color-literal-guard.mjs
+PASS guide: docs/extension-guide.md has one entry per published method (46) and slot (17), each as the contract has it
+LINT-STEP exit=0 0s node scripts/guide.mjs --check
+PASS panel-catalog: the guide names no toolkit, the 144 toolkit components are each on the catalog or not offered, each with its reason
+LINT-STEP exit=0 1s node scripts/panel-catalog.mjs
+all 182 entries of known-failures.json: each listed failure names an open issue, added within the last 14 days, and each lint file and skipped test is in the tree
+LINT-STEP exit=0 3s node scripts/known-failures-check.mjs
+PASS fetch-lock: scripts/fetch-lock.json pins 45 files, each at a commit with its sha256, size and credit
+LINT-STEP exit=0 0s node scripts/fetch-lock.mjs lint
+The exits a deep command can reach, read from the code; exit.code@1 holds 0, 1, 2, 3:
+exit 2 packages/cli/src/main.ts:19  not understood, nothing ran
+exit 2 packages/cli/src/main.ts:52  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:68  done
+exit 2 packages/cli/src/main.ts:80  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:192  done
+exit 0 packages/cli/src/main.ts:212  done
+exit 3 packages/cli/src/main.ts:212  not decided or not checked
+exit 2 packages/cli/src/main.ts:381  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:396  done
+exit 2 packages/cli/src/main.ts:413  not understood, nothing ran
+exit 1 packages/cli/src/main.ts:480  failed or refused
+exit 0 packages/cli/src/main.ts:484  done
+exit 1 packages/cli/src/main.ts:484  failed or refused
+exit 2 packages/cli/src/main.ts:512  not understood, nothing ran
+exit 3 packages/conformance/src/bin.ts:54  not decided or not checked
+exit 1 packages/conformance/src/families.ts:124  failed or refused
+exit 0 packages/conformance/src/families.ts:125  done
+exit 3 packages/conformance/src/families.ts:125  not decided or not checked
+exit 3 packages/hub/src/authority.ts:57  not decided or not checked
+exit 0 packages/hub/src/authority.ts:62  done
+exit 3 packages/hub/src/authority.ts:72  not decided or not checked
+exit 0 packages/hub/src/authority.ts:81  done
+exit 2 packages/hub/src/backup.ts:29  not understood, nothing ran
+exit 1 packages/hub/src/backup.ts:37  failed or refused
+exit 0 packages/hub/src/backup.ts:43  done
+exit 2 packages/hub/src/backup.ts:50  not understood, nothing ran
+exit 2 packages/hub/src/backup.ts:57  not understood, nothing ran
+exit 1 packages/hub/src/backup.ts:64  failed or refused
+exit 3 packages/hub/src/backup.ts:75  not decided or not checked
+exit 0 packages/hub/src/backup.ts:101  done
+exit 1 packages/hub/src/backup.ts:104  failed or refused
+exit 3 packages/hub/src/canvas.ts:49  not decided or not checked
+exit 3 packages/hub/src/canvas.ts:53  not decided or not checked
+exit 3 packages/hub/src/canvas.ts:54  not decided or not checked
+exit 2 packages/hub/src/canvas.ts:85  not understood, nothing ran
+exit 3 packages/hub/src/canvas.ts:93  not decided or not checked
+exit 0 packages/hub/src/canvas.ts:96  done
+exit 1 packages/hub/src/canvas.ts:99  failed or refused
+exit 1 packages/hub/src/canvas.ts:108  failed or refused
+exit 0 packages/hub/src/canvas.ts:111  done
+exit 1 packages/hub/src/canvas.ts:114  failed or refused
+exit 2 packages/hub/src/canvas.ts:146  not understood, nothing ran
+exit 3 packages/hub/src/client.ts:66  not decided or not checked
+exit 2 packages/hub/src/client.ts:167  not understood, nothing ran
+exit 3 packages/hub/src/client.ts:167  not decided or not checked
+exit 1 packages/hub/src/client.ts:171  failed or refused
+exit 2 packages/hub/src/confirmed-command.ts:38  not understood, nothing ran
+exit 0 packages/hub/src/confirmed-command.ts:43  done
+exit 2 packages/hub/src/doctor.ts:496  not understood, nothing ran
+exit 0 packages/hub/src/doctor.ts:516  done
+exit 1 packages/hub/src/doctor.ts:516  failed or refused
+exit 3 packages/hub/src/doctor.ts:516  not decided or not checked
+exit 2 packages/hub/src/env.ts:26  not understood, nothing ran
+exit 0 packages/hub/src/env.ts:29  done
+exit 3 packages/hub/src/env.ts:41  not decided or not checked
+exit 0 packages/hub/src/env.ts:50  done
+exit 3 packages/hub/src/env.ts:50  not decided or not checked
+exit 0 packages/hub/src/env.ts:55  done
+exit 1 packages/hub/src/env.ts:55  failed or refused
+exit 2 packages/hub/src/fix-command.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/fix-command.ts:20  failed or refused
+exit 0 packages/hub/src/fix-command.ts:24  done
+exit 2 packages/hub/src/gate-command.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/gate-command.ts:21  failed or refused
+exit 0 packages/hub/src/gate-command.ts:25  done
+exit 2 packages/hub/src/guards.ts:240  not understood, nothing ran
+exit 2 packages/hub/src/guards.ts:248  not understood, nothing ran
+exit 0 packages/hub/src/guards.ts:255  done
+exit 1 packages/hub/src/hosts.ts:674  failed or refused
+exit 0 packages/hub/src/hosts.ts:679  done
+exit 1 packages/hub/src/hosts.ts:710  failed or refused
+exit 0 packages/hub/src/hosts.ts:718  done
+exit 0 packages/hub/src/hosts.ts:736  done
+exit 3 packages/hub/src/hosts.ts:736  not decided or not checked
+exit 0 packages/hub/src/hosts.ts:744  done
+exit 3 packages/hub/src/hosts.ts:744  not decided or not checked
+exit 0 packages/hub/src/hosts.ts:750  done
+exit 0 packages/hub/src/hosts.ts:756  done
+exit 2 packages/hub/src/hosts.ts:760  not understood, nothing ran
+exit 1 packages/hub/src/hosts.ts:777  failed or refused
+exit 1 packages/hub/src/hosts.ts:783  failed or refused
+exit 2 packages/hub/src/hub-command.ts:26  not understood, nothing ran
+exit 2 packages/hub/src/hub-command.ts:41  not understood, nothing ran
+exit 3 packages/hub/src/hub-command.ts:50  not decided or not checked
+exit 0 packages/hub/src/hub-command.ts:53  done
+exit 2 packages/hub/src/inbox.ts:42  not understood, nothing ran
+exit 1 packages/hub/src/inbox.ts:73  failed or refused
+exit 2 packages/hub/src/inbox.ts:73  not understood, nothing ran
+exit 3 packages/hub/src/inbox.ts:73  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:79  done
+exit 0 packages/hub/src/inbox.ts:82  done
+exit 0 packages/hub/src/inbox.ts:88  done
+exit 0 packages/hub/src/inbox.ts:92  done
+exit 0 packages/hub/src/inbox.ts:99  done
+exit 3 packages/hub/src/inbox.ts:99  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:152  done
+exit 3 packages/hub/src/inbox.ts:152  not decided or not checked
+exit 2 packages/hub/src/inbox.ts:166  not understood, nothing ran
+exit 1 packages/hub/src/inbox.ts:177  failed or refused
+exit 3 packages/hub/src/inbox.ts:177  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:180  done
+exit 2 packages/hub/src/install.ts:29  not understood, nothing ran
+exit 1 packages/hub/src/install.ts:40  failed or refused
+exit 0 packages/hub/src/install.ts:42  done
+exit 1 packages/hub/src/install.ts:43  failed or refused
+exit 2 packages/hub/src/install.ts:50  not understood, nothing ran
+exit 1 packages/hub/src/install.ts:78  failed or refused
+exit 0 packages/hub/src/install.ts:80  done
+exit 1 packages/hub/src/land-command.ts:27  failed or refused
+exit 3 packages/hub/src/land-command.ts:27  not decided or not checked
+exit 0 packages/hub/src/land-command.ts:30  done
+exit 2 packages/hub/src/land-command.ts:42  not understood, nothing ran
+exit 2 packages/hub/src/land-command.ts:54  not understood, nothing ran
+exit 2 packages/hub/src/land-command.ts:66  not understood, nothing ran
+exit 2 packages/hub/src/list.ts:234  not understood, nothing ran
+exit 3 packages/hub/src/list.ts:242  not decided or not checked
+exit 0 packages/hub/src/list.ts:266  done
+exit 0 packages/hub/src/list.ts:294  done
+exit 2 packages/hub/src/list.ts:299  not understood, nothing ran
+exit 2 packages/hub/src/list.ts:318  not understood, nothing ran
+exit 0 packages/hub/src/mcp.ts:313  done
+exit 2 packages/hub/src/memory.ts:230  not understood, nothing ran
+exit 1 packages/hub/src/memory.ts:248  failed or refused
+exit 3 packages/hub/src/memory.ts:248  not decided or not checked
+exit 0 packages/hub/src/memory.ts:251  done
+exit 1 packages/hub/src/memory.ts:252  failed or refused
+exit 0 packages/hub/src/memory.ts:254  done
+exit 0 packages/hub/src/memory.ts:258  done
+exit 0 packages/hub/src/memory.ts:262  done
+exit 1 packages/hub/src/parser.ts:20  failed or refused
+exit 1 packages/hub/src/promote.ts:31  failed or refused
+exit 2 packages/hub/src/promote.ts:35  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:38  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:39  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:41  not understood, nothing ran
+exit 0 packages/hub/src/promote.ts:53  done
+exit 1 packages/hub/src/promote.ts:77  failed or refused
+exit 3 packages/hub/src/promote.ts:96  not decided or not checked
+exit 3 packages/hub/src/promote.ts:120  not decided or not checked
+exit 0 packages/hub/src/promote.ts:126  done
+exit 3 packages/hub/src/promote.ts:132  not decided or not checked
+exit 3 packages/hub/src/promote.ts:137  not decided or not checked
+exit 3 packages/hub/src/promote.ts:139  not decided or not checked
+exit 3 packages/hub/src/promote.ts:143  not decided or not checked
+exit 2 packages/hub/src/remote.ts:119  not understood, nothing ran
+exit 2 packages/hub/src/remote.ts:124  not understood, nothing ran
+exit 1 packages/hub/src/remote.ts:130  failed or refused
+exit 1 packages/hub/src/remote.ts:145  failed or refused
+exit 0 packages/hub/src/remote.ts:149  done
+exit 2 packages/hub/src/rules.ts:476  not understood, nothing ran
+exit 0 packages/hub/src/rules.ts:481  done
+exit 2 packages/hub/src/secret-command.ts:38  not understood, nothing ran
+exit 0 packages/hub/src/secret-command.ts:49  done
+exit 3 packages/hub/src/secret-command.ts:53  not decided or not checked
+exit 3 packages/hub/src/secret-command.ts:58  not decided or not checked
+exit 0 packages/hub/src/secret-command.ts:63  done
+exit 3 packages/hub/src/secret-command.ts:63  not decided or not checked
+exit 1 packages/hub/src/server.ts:372  failed or refused
+exit 0 packages/hub/src/server.ts:1371  done
+exit 1 packages/hub/src/server.ts:1467  failed or refused
+exit 1 packages/hub/src/server.ts:1473  failed or refused
+exit 1 packages/hub/src/server.ts:1479  failed or refused
+exit 0 packages/hub/src/server.ts:1489  done
+exit 0 packages/hub/src/service.ts:372  done
+exit 0 packages/hub/src/service.ts:381  done
+exit 0 packages/hub/src/service.ts:387  done
+exit 3 packages/hub/src/service.ts:393  not decided or not checked
+exit 3 packages/hub/src/service.ts:401  not decided or not checked
+exit 3 packages/hub/src/service.ts:417  not decided or not checked
+exit 3 packages/hub/src/service.ts:442  not decided or not checked
+exit 3 packages/hub/src/service.ts:460  not decided or not checked
+exit 0 packages/hub/src/service.ts:465  done
+exit 3 packages/hub/src/service.ts:475  not decided or not checked
+exit 0 packages/hub/src/service.ts:486  done
+exit 2 packages/hub/src/setup.ts:55  not understood, nothing ran
+exit 0 packages/hub/src/setup.ts:67  done
+exit 0 packages/hub/src/setup.ts:72  done
+exit 0 packages/hub/src/setup.ts:93  done
+exit 1 packages/hub/src/setup.ts:105  failed or refused
+exit 0 packages/hub/src/setup.ts:169  done
+exit 1 packages/hub/src/setup.ts:175  failed or refused
+exit 3 packages/hub/src/setup.ts:183  not decided or not checked
+exit 0 packages/hub/src/setup.ts:187  done
+exit 3 packages/hub/src/setup.ts:234  not decided or not checked
+exit 0 packages/hub/src/setup.ts:237  done
+exit 3 packages/hub/src/setup.ts:240  not decided or not checked
+exit 3 packages/hub/src/setup.ts:395  not decided or not checked
+exit 0 packages/hub/src/setup.ts:443  done
+exit 2 packages/hub/src/show.ts:31  not understood, nothing ran
+exit 3 packages/hub/src/show.ts:56  not decided or not checked
+exit 0 packages/hub/src/show.ts:61  done
+exit 1 packages/hub/src/show.ts:61  failed or refused
+exit 3 packages/hub/src/show.ts:61  not decided or not checked
+exit 2 packages/hub/src/show.ts:66  not understood, nothing ran
+exit 2 packages/hub/src/start-command.ts:67  not understood, nothing ran
+exit 1 packages/hub/src/start-command.ts:78  failed or refused
+exit 2 packages/hub/src/start-command.ts:78  not understood, nothing ran
+exit 3 packages/hub/src/start-command.ts:78  not decided or not checked
+exit 0 packages/hub/src/start-command.ts:84  done
+exit 1 packages/hub/src/start-command.ts:89  failed or refused
+exit 3 packages/hub/src/start-command.ts:89  not decided or not checked
+exit 0 packages/hub/src/start-command.ts:96  done
+exit 2 packages/hub/src/status.ts:669  not understood, nothing ran
+exit 3 packages/hub/src/status.ts:677  not decided or not checked
+exit 0 packages/hub/src/status.ts:689  done
+exit 2 packages/hub/src/undo.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/undo.ts:27  failed or refused
+exit 2 packages/hub/src/undo.ts:27  not understood, nothing ran
+exit 0 packages/hub/src/undo.ts:32  done
+exit 0 packages/hub/src/undo.ts:36  done
+exit 2 packages/hub/src/words-command.ts:22  not understood, nothing ran
+exit 2 packages/hub/src/words-command.ts:24  not understood, nothing ran
+exit 0 packages/hub/src/words-command.ts:46  done
+exit 1 packages/hub/src/words-command.ts:46  failed or refused
+exit 2 packages/hub/src/words-command.ts:46  not understood, nothing ran
+exit 3 packages/hub/src/words-command.ts:46  not decided or not checked
+exit 1 packages/hub/src/words-command.ts:50  failed or refused
+exit 2 packages/hub/src/workspace-command.ts:69  not understood, nothing ran
+exit 1 packages/hub/src/workspace-command.ts:76  failed or refused
+exit 0 packages/hub/src/workspace-command.ts:79  done
+exit 2 packages/reading/src/index.ts:410  not understood, nothing ran
+exit 1 packages/reading/src/index.ts:417  failed or refused
+exit 1 packages/reading/src/index.ts:419  failed or refused
+exit 0 packages/reading/src/index.ts:423  done
+exit 1 packages/reading/src/index.ts:426  failed or refused
+Left out by name, ending with the code of the program they run: deep lease, deep mcp-exec
+Left out by name, read only by the hub's service manager: the installed hub's restart, which launchd or systemd reads (#2973, #2975)
+PASS exits: 225 rows, each 0, 1, 2, 3
+LINT-STEP exit=0 16s node scripts/exit-lint.mjs
+PASS copy
+LINT-STEP exit=0 0s node scripts/app-copy-lint.mjs
+PASS plain states: 15 words of States people see, each with its row, 6 with a sentence
+LINT-STEP exit=0 0s node scripts/plain-states-check.mjs
+FAIL alone: tests/acceptance/1850/ names no reason
+  Fix: name its reason in scripts/lanes.mjs's aloneReasons: binary, timing or shared: <resource>; a folder alone by its own lane.json names it as the first words of its why.
+LINT-STEP exit=1 1s node scripts/alone-lint.mjs
+PASS built-escapes: none of the 590 built files under packages/*/dist holds a character above U+00FF
+LINT-STEP exit=0 0s node scripts/built-escapes.mjs
+PASS kit ledger: 21 canvas modules held as PASS at the tree's digests
+LINT-STEP exit=0 3s node scripts/kit-ledger.mjs
+PASS row sentences: 56 templates, each with its entry in the app's table and no listed word, and no row sentence written outside packages/hub/row-sentences.json
+LINT-STEP exit=0 0s node scripts/row-sentence-lint.mjs
+PASS commands: 43 top-level words, each counted; the design's command row names the 31 of the first two groups
+LINT-STEP exit=0 0s node scripts/command-lint.mjs

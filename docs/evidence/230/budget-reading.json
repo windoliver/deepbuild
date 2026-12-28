@@ -1,0 +1,42 @@
+{
+  "reading": "export.1080p30.wall",
+  "value": 59.120133483,
+  "unit": "s",
+  "source": {
+    "platform": "linux/amd64",
+    "adapter": {
+      "name": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "driver": "llvmpipe",
+      "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+      "backend": "Vulkan",
+      "software": true
+    },
+    "encoder": {
+      "name": "openh264",
+      "version": "2.7.0",
+      "hardware": false,
+      "quality_floor": 21,
+      "library": {
+        "name": "OpenH264",
+        "version": "2.7.0"
+      },
+      "process": {
+        "pid": 24,
+        "role": "encode_tool"
+      }
+    },
+    "runtime": {
+      "arch": "x86_64",
+      "cpus": 4,
+      "memoryBytes": 16464265216
+    },
+    "held_to": {
+      "cpus": 4,
+      "memory": "8g",
+      "memoryBytes": 7516192768
+    }
+  },
+  "as_of": "2026-12-13T07:14:11.673Z",
+  "outside_s": 59.885,
+  "limit_s": 120
+}

@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-motion/src/kit.rs": [
+    {
+      "find": [
+        "pub const KINDS: [(&str, &[&str]); 10] = ["
+      ],
+      "wrong": [
+        "pub const KINDS: [(&str, &[&str]); 9] = ["
+      ]
+    },
+    {
+      "find": [
+        "    (\"spring_chain\", &[\"chain.bake\", \"self.local\"]),"
+      ],
+      "wrong": []
+    }
+  ]
+}

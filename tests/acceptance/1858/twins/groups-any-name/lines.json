@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/module.rs": [
+    {
+      "find": [
+        "                    (\"groups\", \"box | none\"),"
+      ],
+      "wrong": [
+        "                    (\"groups\", \"name\"),"
+      ]
+    }
+  ]
+}

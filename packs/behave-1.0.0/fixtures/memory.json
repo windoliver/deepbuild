@@ -1,0 +1,84 @@
+{
+  "name": "memory",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ea5eb9d72e388bc385fbaaa521a890a06ff51f83137c97d1568a9452d88e1528",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 1
+        },
+        "age": {
+          "type": "i32",
+          "count": 1
+        },
+        "mem": {
+          "type": "f64",
+          "count": 3
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 782,
+  "expect": {
+    "arrays": {
+      "599": {
+        "seen": [
+          1
+        ],
+        "age": [
+          0
+        ]
+      },
+      "600": {
+        "seen": [
+          0
+        ],
+        "age": [
+          0
+        ],
+        "mem": [
+          5,
+          1,
+          0
+        ]
+      },
+      "779": {
+        "age": [
+          179
+        ],
+        "mem": [
+          5,
+          1,
+          0
+        ]
+      },
+      "780": {
+        "age": [
+          -1
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "age": "pair"
+    }
+  },
+  "answer": "A target at (5, 1, 0) steps to (20, 1, 0) at step 599: seen reads true at 599 from step 598's ray and false at 600; its last seen point (5, 1, 0) holds with age k − 600 through step 779 and, at max_age 180 steps, is gone at step 780."
+}

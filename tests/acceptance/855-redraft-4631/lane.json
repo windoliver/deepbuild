@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: release.test.ts builds deep-show with cargo into this checkout's target/, copies it out and starts it four times with a coefficient file, each process sealing the full set", "timed": [], "slow": ["release.test.ts"] }

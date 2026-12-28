@@ -1,0 +1,40 @@
+Base commit dc2d56347 (origin/main, detached): #1480's work, none of #4428's. Only this folder added, uncommitted.
+Date 2026-12-02T21:21:05Z, PST. Node v24.22.2, macOS 27.2, Apple M5 Max, 18 cores, on a Mac shared with other sessions
+(1-minute load 14.96 when the run started, 14.33 after it ended). <checkout> below is this worktree.
+
+Built first, in-tree (the helper reads target/debug/):
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-text-render   (exit 0)
+node_modules: a symlink at <checkout>/node_modules to another checkout's install (vitest 5.0.5), removed after.
+
+Commands, from <checkout>:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1480-redraft-4428 --no-file-parallelism
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1480-redraft-4428/tsconfig.json   (exit 0)
+
+Run once. Exit 1. Test Files 1 failed (1); Tests 1 failed | 2 passed (3). Duration 3.64s.
+
+  PASS  AC2 1,000+ new glyphs in one frame upload at most one page in each of two windows
+        (the base's ring overflows and uploads one whole page, 1,048,576 bytes: within the bound, as #1480 states it)
+  FAIL  AC2 past 32 rects no whole page: 32, 33, 48 and 500 new glyphs on a warm page each upload rects of less than one page in each of two windows
+        Expected reason: the base's 32-rect ring (crates/deep-text/src/atlas.rs RING = 32) sends a whole page past 32 rects.
+        The 32-glyph burst passed its checks; 33, 48 and 500 failed:
+  PASS  AC2 the planted whole-page twin fails the same check at 33 new glyphs, naming 1,048,576 bytes
+
+ FAIL  upload.test.ts > AC2 over 1,000 new glyphs on one page in a frame, total bytes never exceed one page (redraft 4428) > AC2 past 32 rects no whole page: 32, 33, 48 and 500 new glyphs on a warm page each upload rects of less than one page in each of two windows
+AssertionError: 33 glyphs, window 0: 33 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 33 new glyphs uploaded no rect
+33 glyphs, window 1: 33 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 33 new glyphs uploaded no rect
+48 glyphs, window 0: 48 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 48 new glyphs uploaded no rect
+48 glyphs, window 1: 48 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 48 new glyphs uploaded no rect
+500 glyphs, window 0: 520 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 520 new glyphs uploaded no rect
+500 glyphs, window 1: 520 new glyphs on a warm page took 1 whole-page upload(s) and 1,048,576 bytes; only the touched bytes may go up, less than a whole page of 1,048,576 bytes; 520 new glyphs uploaded no rect: expected [ …(6) ] to deeply equal []
+
+ ❯ upload.test.ts:114:39
+    112|       });
+    113|     }
+    114|     expect(faults, faults.join('\n')).toEqual([]);
+       |                                       ^
+    115|   }, 600_000);
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  13:21:05
+   Duration  3.64s (tests 99%, transform 1%)

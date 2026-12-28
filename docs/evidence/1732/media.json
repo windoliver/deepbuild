@@ -1,0 +1,38 @@
+[
+  {
+    "name": "room-before-angle.png",
+    "bytes": 47878,
+    "sha256": "5a125ae48246265dee4dc767ac018feda1bdc53c41ceb3ef1c303667aada4667",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-before-top.png",
+    "bytes": 14852,
+    "sha256": "ac6658400fb718cd16cd8855deb934e1c9f415c06a96313cc2d62790e834716e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-solved-angle.png",
+    "bytes": 49037,
+    "sha256": "ab21c4581d5b2dbbf7e4c2b0629d01bf76087622468986f8681cd800a63c0d4f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-solved-top.png",
+    "bytes": 14836,
+    "sha256": "4ee863b50723f57721c9b42101fbb58b808d715da4cf6a146ba23c130c863fd0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-stacked-angle.png",
+    "bytes": 49165,
+    "sha256": "65d212c86fecd7ea2688bd64c4a09527a8192e1910ae4c9ccc3d49f3773ee19f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-stacked-top.png",
+    "bytes": 14848,
+    "sha256": "0935f83ec6a4a6849771bd7af278c9b0f4e9bde4140707336a4335fba54661fe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

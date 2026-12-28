@@ -1,0 +1,60 @@
+# Runs of this folder's tests at base a6a5dbf51c885dc7b0d97d00da6bbc083ff20552, Spark (Linux, 20 cores), 2026-12-19; each step line ends with its UTC time, the 1-, 5- and 15-minute load and the free disk
+
+Each build ran under scripts/lease (taskset 0-3, -j 2) and each test under node scripts/throttle.mjs test --wait 90 (taskset 4-15),
+with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, in this worktree's target/, inside systemd user units b5364c and
+b5364d (MemoryMax 24G). One cargo command ran the six redraft tests of 2662-, 5335-, 5365-, 5367- and 5408-redraft-5364
+each time; this file holds this folder's. The tests build with no warning.
+
+## At the base without the fixtures: prints the recording and reads BLOCKED (unit b5364c, DEEP_5364_PRINT=1)
+
+== build start | 2026-12-19T10:43:28Z | load 29.44 30.18 27.93 | free 249G
+== build exit 0 | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record start | 2026-12-19T12:16:59Z | load 17.37 17.50 18.46 | free 299G
+== record exit 101 | 2026-12-19T12:17:04Z | load 17.26 17.47 18.44 | free 299G
+     Running ../../tests/acceptance/2662-redraft-5364/goldens.rs (target/debug/deps/acceptance_2662_redraft_5364_goldens-3e20b9dd02efd4bb)
+test ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0107s_units_matches_step_for_step_and_verifies_pass ... FAILED
+FIXTURE golden.json {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0107s_units_matches_step_for_step_and_verifies_pass' panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364/goldens.rs:13:66:
+BLOCKED: #2662.7a6f9cf9: ~/deepbuild/.claude/worktrees/agent-a425b1f30eab4748f/crates/deep-logic/../../tests/acceptance/2662-redraft-5364/fixtures/golden.json reads: No such file or directory (os error 2)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running ../../tests/acceptance/2662-redraft-5364/live_record.rs (target/debug/deps/acceptance_2662_redraft_5364_live_record-9609e7a9271ceef3)
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... FAILED
+FIXTURE live-bake.json {…} (printed whole; cut into this folder's fixture with "base"/"commit" a6a5dbf51c)
+thread 'ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units' panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364/live_record.rs:30:66:
+BLOCKED: #2662.671c059c: ~/deepbuild/.claude/worktrees/agent-a425b1f30eab4748f/crates/deep-logic/../../tests/acceptance/2662-redraft-5364/fixtures/live-bake.json reads: No such file or directory (os error 2)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+## At the base against the recorded fixtures: passes (unit b5364d)
+
+== build-base start | 2026-12-19T12:18:31Z | load 18.32 17.53 18.37 | free 294G
+== build-base exit 0 | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base start | 2026-12-19T13:02:02Z | load 18.23 17.87 18.22 | free 315G
+== base exit 0 | 2026-12-19T13:02:07Z | load 18.29 17.88 18.22 | free 315G
+     Running ../../tests/acceptance/2662-redraft-5364/goldens.rs (target/debug/deps/acceptance_2662_redraft_5364_goldens-3e20b9dd02efd4bb)
+test ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0107s_units_matches_step_for_step_and_verifies_pass ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+     Running ../../tests/acceptance/2662-redraft-5364/live_record.rs (target/debug/deps/acceptance_2662_redraft_5364_live_record-9609e7a9271ceef3)
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+## On the twin divide-multiply-convert-one-unit: fails (unit b5364d; rewrite.rs restored afterwards, its diff empty)
+
+== applied divide-multiply-convert-one-unit: + let faults = Faults { divide_multiply_convert_one_unit: true, ..faults }; | 2026-12-19T13:02:07Z | load 18.29 17.88 18.22 | free 315G
+== build-divide-multiply-convert-one-unit start | 2026-12-19T13:02:07Z | load 18.29 17.88 18.22 | free 315G
+== build-divide-multiply-convert-one-unit exit 0 | 2026-12-19T14:30:35Z | load 17.89 18.83 20.43 | free 218G
+== twin-divide-multiply-convert-one-unit start | 2026-12-19T14:30:35Z | load 17.89 18.83 20.43 | free 218G
+== twin-divide-multiply-convert-one-unit exit 101 | 2026-12-19T14:30:37Z | load 17.89 18.83 20.43 | free 218G
+     Running ../../tests/acceptance/2662-redraft-5364/goldens.rs (target/debug/deps/acceptance_2662_redraft_5364_goldens-3e20b9dd02efd4bb)
+test ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0107s_units_matches_step_for_step_and_verifies_pass ... FAILED
+thread 'ac6_7a6f9cf9_a_golden_recorded_on_a_base_with_adr_0107s_units_matches_step_for_step_and_verifies_pass' panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364/goldens.rs:86:5:
+assertion `left == right` failed: #2662.7a6f9cf9: the golden recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552" verifies against this build's bake: {"ok":true,"verdict":"FAIL","machines":"same","first_step":null,"report":null,"keys_match":false}
+  left: String("FAIL")
+ right: String("PASS")
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running ../../tests/acceptance/2662-redraft-5364/live_record.rs (target/debug/deps/acceptance_2662_redraft_5364_live_record-9609e7a9271ceef3)
+test ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units ... FAILED
+thread 'ac5_671c059c_a_live_view_stepped_1000_times_with_no_reader_builds_no_record_value_and_a_bake_writes_the_record_recorded_at_adr_0107s_units' panicked at crates/deep-logic/../../tests/acceptance/2662-redraft-5364/live_record.rs:89:5:
+assertion `left == right` failed: #2662.671c059c: the bake's steps, checkpoints, traps and ranges, less their times and with each step's fuel at ADR 0107's units, are the record recorded at "a6a5dbf51c885dc7b0d97d00da6bbc083ff20552"
+  left: String("d8bb92e91f6b9cb9c230a5ece4e4ea87cd0c52f48700608bd307367a8099d363")
+ right: String("471eb40bad0c692c82c50a19485b42910d5975f9b6306755630824f7bb4cb7e8")
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s

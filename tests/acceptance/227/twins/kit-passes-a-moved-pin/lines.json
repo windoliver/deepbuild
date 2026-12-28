@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/sandbox/graph_layouts.rs": [
+    {
+      "find": [
+        "            if !kit.pass() {"
+      ],
+      "wrong": [
+        "            if !kit.pass() && kit.failed() != [\"pinned_kept\"] {"
+      ]
+    }
+  ]
+}

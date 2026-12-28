@@ -1,0 +1,56 @@
+[
+  {
+    "name": "beam.mp4",
+    "bytes": 55416,
+    "sha256": "8085de8177b0b69cc583f6bf213d431f94f5fb6a99b5d899642fd0dca4833af5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "beam.png",
+    "bytes": 14131,
+    "sha256": "45a78b5785ddcfc6a2315160fea27056572bd6ae7253aa024c72be6188762396",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "disc.mp4",
+    "bytes": 150216,
+    "sha256": "894bf6f7b442c5dd13b2c155589cb5c4b0ea9e08c962b8f860e8e85799f6bf6e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "disc.png",
+    "bytes": 13719,
+    "sha256": "ae5446c672e66c101aec88a4514e4901e115b4449ba4503c147c26f85914bb88",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "platform.mp4",
+    "bytes": 441408,
+    "sha256": "6004b52afe766a005bbb885387a47bb0b48b089f88089925efb95c50df9252de",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "platform.png",
+    "bytes": 30808,
+    "sha256": "a1ae58e0dac66182ccd18a56aeaab89ebd2fba0e6f75c6521a5a1a1bd118b390",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slab.mp4",
+    "bytes": 104261,
+    "sha256": "e33b173c7f9b4d39677a411392a5117fc083809ee4f0bb033f8100ab3e56e55b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slab.png",
+    "bytes": 16534,
+    "sha256": "fdc0610a53f7c2bcbb7ebc767979750cf097ba4b3f7e34880929d94313944974",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "weight.png",
+    "bytes": 12790,
+    "sha256": "f2470163b33f25fd2ae12f375f607b6001d61de0f1bf44be5db934baa25b3f53",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

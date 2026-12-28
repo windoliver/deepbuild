@@ -5,22 +5,15 @@
 
 use deep_canvas::registry::{Module, Registrar};
 use deep_canvas::schedule::{OpError, Val, View};
-use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
-use super::{box_param, has_kind, kind, manifest, of_kind};
+use super::{box_param, count_of, has_kind, kind, moved_by, of_kind, test_module};
 
 /// The document frame at 60 fps: the tick's step, and the cache's frame.
 const FRAME: i64 = 11_760_000;
 
 fn as_i64(v: Option<Val>) -> Option<i64> {
-    match v? {
-        Val::Json(j) => j.as_i64(),
-        _ => None,
-    }
-}
-
-fn moved_by(dx: f64) -> Val {
-    Val::json(json!([{"op": "add", "path": ["pos"], "value": [dx, 0.0, 0.0]}]))
+    count_of(&v?)
 }
 
 fn register_tick(r: &mut Registrar) {
@@ -41,7 +34,7 @@ fn register_tick(r: &mut Registrar) {
         .run(|v| {
             let count = as_i64(v.carried("test.tick.count")).unwrap_or(0) + 1;
             v.note_step(count, 0);
-            v.write("test.tick.count", Val::json(json!(count)))
+            v.write("test.tick.count", Val::typed(count))
         });
     r.operator(
         "offset",
@@ -52,7 +45,10 @@ fn register_tick(r: &mut Registrar) {
     .applies(|_, _, item| of_kind(item, "test.tick@1"))
     .run(|v| {
         let count = as_i64(v.array("test.tick.count")?).unwrap_or(0);
-        v.write("test.tick.offset", moved_by(count.rem_euclid(48) as f64))
+        v.write(
+            "test.tick.offset",
+            moved_by([count.rem_euclid(48) as f64, 0.0, 0.0]),
+        )
     });
 }
 
@@ -60,10 +56,52 @@ fn register_tick(r: &mut Registrar) {
 /// checkpointed every 0.5 s, and moves its items by `[count mod 48, 0]` u, so each step
 /// changes the frame.
 pub fn tick() -> Module {
-    Module {
-        manifest: manifest("test.tick", &[]),
-        register: register_tick,
-    }
+    test_module("test.tick", &[], register_tick)
+}
+
+/// The step `test.held@1` sets: its first item's `step_rate`, which the check holds to a
+/// whole-flick step.
+fn held_step(doc: &serde_json::Value) -> Option<i64> {
+    let items = doc.get("items")?.as_object()?;
+    let item = items.values().find(|i| of_kind(i, "test.held@1"))?;
+    let hz = item.get("params")?.get("step_rate")?.as_f64()?;
+    deep_canvas::time::step_length(hz).ok()
+}
+
+fn register_held(r: &mut Registrar) {
+    use deep_canvas::kinds::{Param, ParamType};
+    let rate = Param {
+        min: Some(1.0),
+        max: Some(705_600_000.0),
+        ..Param::new("step_rate", ParamType::F32, "Hz", serde_json::json!(60))
+    };
+    r.kind(kind("test", "held", vec![box_param(), rate]), &[], "rect@1");
+    r.array("test.held.index", "i64", "document", "time", "simulate");
+    r.carried("checkpoint", "test.held.state", 64);
+    r.operator("step", "simulate", &[], &["test.held.index"])
+        .steps_at(FRAME, held_step)
+        .applies(|doc, _, _| has_kind(doc, "test.held@1"))
+        .run(|v| {
+            let index = as_i64(v.carried("test.held.index")).map_or(0, |k| k + 1);
+            v.note_step(index, 0);
+            v.write("test.held.index", Val::typed(index))
+        });
+}
+
+/// `test.held` 1.0.0 (the #497 acceptance README): steps at its item's `step_rate`, writing
+/// each step's index k into the held array `test.held.index`, checkpointed as `test.tick`.
+pub fn held() -> Module {
+    test_module("test.held", &[], register_held)
+}
+
+fn register_native(r: &mut Registrar) {
+    r.kind(kind("test", "native", vec![box_param()]), &[], "rect@1");
+}
+
+/// `test.native` 1.0.0 (#172's acceptance README): a kind `test.native@1 {box}` drawn as a rect,
+/// in no web player module set, so the web export refuses a document holding one.
+pub fn native() -> Module {
+    test_module("test.native", &[], register_native)
 }
 
 fn register_cache(r: &mut Registrar) {
@@ -88,27 +126,97 @@ fn register_cache(r: &mut Registrar) {
 fn cache_offset(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let frame = t.div_euclid(FRAME).to_string();
-    let mut memo: Map<String, Value> = match v.tail("test.cache.memo") {
-        Some(Val::Json(j)) => j.as_object().cloned().unwrap_or_default(),
-        _ => Map::new(),
-    };
-    let dx = match memo.get(&frame).and_then(Value::as_f64) {
-        Some(dx) => dx,
+    let mut memo: BTreeMap<String, f64> = v
+        .tail("test.cache.memo")
+        .and_then(|m| m.as_typed::<BTreeMap<String, f64>>())
+        .map(|m| (*m).clone())
+        .unwrap_or_default();
+    let dx = match memo.get(&frame) {
+        Some(dx) => *dx,
         None => {
             let dx = (t.rem_euclid(FRAME) / 490_000) as f64;
-            memo.insert(frame, json!(dx));
-            v.set_tail("test.cache.memo", Val::json(Value::Object(memo)))?;
+            memo.insert(frame, dx);
+            v.set_tail("test.cache.memo", Val::typed(memo))?;
             dx
         }
     };
-    v.write("test.cache.offset", moved_by(dx))
+    v.write("test.cache.offset", moved_by([dx, 0.0, 0.0]))
 }
 
 /// `test.cache` 1.0.0: its items move with the exact time inside the document frame, from a
 /// memo keyed by frame number.
 pub fn cache() -> Module {
-    Module {
-        manifest: manifest("test.cache", &[]),
-        register: register_cache,
-    }
+    test_module("test.cache", &[], register_cache)
+}
+
+/// The control `watch` names: its value at `time` on the document's input track, its last entry
+/// at or before then, else its default.
+fn control_at(doc: &serde_json::Value, watch: &str, time: i64) -> serde_json::Value {
+    let entry = (doc["track"].as_array().into_iter().flatten())
+        .rfind(|e| e["control"] == watch && e["t"].as_i64().is_some_and(|t| t <= time));
+    entry.map_or_else(
+        || doc["controls"][watch]["default"].clone(),
+        |e| e["value"].clone(),
+    )
+}
+
+fn register_latch(r: &mut Registrar) {
+    let watch = super::str_param("watch", "");
+    r.kind(
+        kind("test", "latch", vec![box_param(), watch]),
+        &[],
+        "rect@1",
+    );
+    r.array("test.latch.seen", "i64", "document", "time", "simulate");
+    r.contribution(
+        "test.latch.offset",
+        "transform",
+        "item",
+        "transform",
+        "items",
+        "core.transform",
+    );
+    r.carried("checkpoint", "test.latch.state", 64);
+    r.operator("step", "simulate", &["refs"], &["test.latch.seen"])
+        .steps(FRAME)
+        .applies(|doc, _, _| has_kind(doc, "test.latch@1"))
+        .run(|v| {
+            let mut seen = as_i64(v.carried("test.latch.seen")).unwrap_or(0);
+            if seen == 0 {
+                let doc = v.document()?;
+                let time = v.t()?;
+                let items = doc["items"].as_object().into_iter().flatten();
+                for (_, item) in items.filter(|(_, i)| of_kind(i, "test.latch@1")) {
+                    let watch = item["params"]["watch"].as_str().unwrap_or_default();
+                    let default = &doc["controls"][watch]["default"];
+                    if control_at(doc, watch, time) != *default {
+                        seen = 1;
+                    }
+                }
+            }
+            v.note_step(seen, 0);
+            v.write("test.latch.seen", Val::typed(seen))
+        });
+    r.operator(
+        "offset",
+        "items",
+        &["self", "test.latch.seen"],
+        &["test.latch.offset"],
+    )
+    .applies(|_, _, item| of_kind(item, "test.latch@1"))
+    .run(|v| {
+        let seen = as_i64(v.array("test.latch.seen")?).unwrap_or(0);
+        v.write(
+            "test.latch.offset",
+            moved_by([120.0 * seen as f64, 0.0, 0.0]),
+        )
+    });
+}
+
+/// `test.latch` 1.0.0 (the #169 acceptance README): steps at 60 Hz, holding in its checkpointed
+/// carried state whether the control its item watches has ever left its default, never set
+/// back, and moves its items 120 u right once it has: two plays that draw alike can carry
+/// different state.
+pub fn latch() -> Module {
+    test_module("test.latch", &[], register_latch)
 }

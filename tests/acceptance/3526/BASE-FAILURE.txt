@@ -1,0 +1,80 @@
+Run at the base f982cff48a0c1cdc98563f372df7d7b267f1085e (HEAD and its merge base with origin/main), on this Mac, each file under a test grant, 2026-12-09. Stack frames are left out.
+
+$ node scripts/throttle.mjs test --wait 120 -- node --test --test-reporter=spec tests/acceptance/3526/ac1-lint.test.mjs
+
+PROOF #3526.9a4d9f44 the lint over the merge base f982cff48a0c1cdc98563f372df7d7b267f1085e:
+exit 0
+PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3980 files read
+
+PROOF #3526.9a4d9f44 the lint over the change:
+exit 0
+PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3980 files read
+
+PROOF #3526.9a4d9f44 the planted static:
+exit 0
+PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3981 files read
+
+PROOF #3526.9a4d9f44 the planted leak:
+exit 0
+PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3981 files read
+
+▶ #3526.9a4d9f44 the cache lint finds a long-lived holder by its shape
+  ✖ #3526.9a4d9f44 on the merge base the lint fails, naming each of the nine holders by file and name (14736.070375ms)
+  ✖ #3526.9a4d9f44 on the change the lint passes and prints how many holders it found by shape and how many by name (9856.539667ms)
+  ✖ #3526.9a4d9f44 a planted static map with no declaration in crates/deep-app/src fails the lint, naming it (20848.088458ms)
+  ✖ #3526.9a4d9f44 a planted Box::leak in a frame's path with no declaration fails the lint, naming it (23211.6905ms)
+ℹ tests 4
+ℹ pass 0
+ℹ fail 4
+
+test at tests/acceptance/3526/ac1-lint.test.mjs:43:3
+✖ #3526.9a4d9f44 on the merge base the lint fails, naming each of the nine holders by file and name
+  AssertionError [ERR_ASSERTION]: over the merge base f982cff48a0c1cdc98563f372df7d7b267f1085e the lint fails:
+  exit 0
+  PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3980 files read
+  0 !== 1
+
+test at tests/acceptance/3526/ac1-lint.test.mjs:52:3
+✖ #3526.9a4d9f44 on the change the lint passes and prints how many holders it found by shape and how many by name
+  AssertionError [ERR_ASSERTION]: the PASS line gives how many holders were found by shape: PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3980 files read
+
+test at tests/acceptance/3526/ac1-lint.test.mjs:65:3
+✖ #3526.9a4d9f44 a planted static map with no declaration in crates/deep-app/src fails the lint, naming it
+  AssertionError [ERR_ASSERTION]: the planted static PLANTED_PICTURES_3526 fails the lint:
+  exit 0
+  PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3981 files read
+  0 !== 1
+
+test at tests/acceptance/3526/ac1-lint.test.mjs:73:3
+✖ #3526.9a4d9f44 a planted Box::leak in a frame's path with no declaration fails the lint, naming it
+  AssertionError [ERR_ASSERTION]: the planted Box::leak in pass_label_3526 fails the lint:
+  exit 0
+  PASS cache: 21 long-lived caches declare a bound in entries and in bytes, in 3981 files read
+  0 !== 1
+
+Each fails for the reason AC1 names: the merge base's lint finds a holder only by Kept<...> or by NAMED, so it passes the merge base naming none of the nine, prints no count by shape or by name, and passes both planted holders (3981 files read: the planted file is read and not seen as a holder).
+
+$ node scripts/throttle.mjs test --wait 120 -- node --test --test-reporter=spec tests/acceptance/3526/ac7-budgets.test.mjs
+
+▶ #3526.881343db budgets against the merge base: frames take no longer and a taste card's first paint is no later
+  ✖ #3526.881343db canvas-look-frames, canvas-patch-settled and a task timing a taste card's first paint each name this criterion, their merge-base budgets unchanged, so the budget window measures it (5370.157208ms)
+  ✖ #3526.881343db on a reference Mac each task naming this criterion takes no longer a frame and paints no later than on the merge base, judged as the budget window judges it (0.264834ms)
+ℹ tests 2
+ℹ pass 0
+ℹ fail 2
+
+test at tests/acceptance/3526/ac7-budgets.test.mjs:28:3
+✖ #3526.881343db canvas-look-frames, canvas-patch-settled and a task timing a taste card's first paint each name this criterion, their merge-base budgets unchanged, so the budget window measures it
+  AssertionError [ERR_ASSERTION]: benchmarks/budgets.json's canvas-look-frames and canvas-patch-settled name #3526.881343db in criteria; the tasks naming it are []
+  + actual - expected
+  + [
+  +   'canvas-look-frames',
+  +   'canvas-patch-settled'
+  + ]
+  - []
+
+test at tests/acceptance/3526/ac7-budgets.test.mjs:35:3
+✖ #3526.881343db on a reference Mac each task naming this criterion takes no longer a frame and paints no later than on the merge base, judged as the budget window judges it
+  AssertionError [ERR_ASSERTION]: BLOCKED: set DEEP_3526_BASE to a checkout of the merge base (git merge-base HEAD origin/main) with npm ci run in it; no timing was taken
+
+The first fails as AC7's wrong program, the merge base's manifest, should: no task names #3526.881343db and none times a taste card's first paint, so the budget window can't measure it. The second took no timing: it is BLOCKED with no merge-base checkout, and nothing here reads PASS. Its timed path (measure.mjs under a timed grant, on the change and on DEEP_3526_BASE) was not run by this job.

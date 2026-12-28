@@ -1,0 +1,18 @@
+{
+  "#4283.2bed889c": [
+    "reads-only-results"
+  ],
+  "#4283.a0f296e6": [
+    "counts-only-started-tests",
+    "no-grace"
+  ],
+  "#4283.7616b553": [
+    "forces-exit"
+  ],
+  "#4283.e3d7f4de": [
+    "signals-the-job"
+  ],
+  "#4283.a79f38e6": [
+    "reads-queue-rows"
+  ]
+}

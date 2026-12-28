@@ -1,0 +1,108 @@
+#2658 criterion 2 (#2658.939846fe), drafted afresh: compiles_per_size.rs at the base, 2026-12-15
+
+Tree: 87549f1152, the merge base 8e14a71eb6 plus the two commits that add tests/acceptance/2658/ (the harness this
+file includes). Mac17,10, macOS 27.2, its own GPU. The file ran as an untracked one-line test target,
+crates/deep-show/tests/acceptance_2658_redraft_ac2b.rs, holding
+  include!("../../../tests/acceptance/2658-redraft-ac2b/compiles_per_size.rs");
+deleted afterwards. Every build ran under `node scripts/throttle.mjs build --wait 120`, every run under
+`node scripts/throttle.mjs test --wait 120 -- cargo test --locked -p deep-show --test <target> --no-fail-fast --
+--test-threads=1`, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, in this worktree's own target/. Loads are
+the 1-minute, 5-minute and 15-minute averages from `sysctl vm.loadavg` before the run waited for its grant and after
+it ended.
+
+Order of the runs: 1 ran first, on an earlier text of the file. The last edit before the probes moved the framing check
+ahead of the counts and put the fresh run on the shipped host. Probe A's build was under way while that edit was
+made, so it isn't known which of the two texts it ran; on the base both give the same result, the framing check
+passing and the count failing. Probe B ran the committed text before a rustfmt pass that changed only whitespace and
+moved the count check's panic from line 174 to line 228. Last, the committed text ran once more on the pure base, with
+the probes reverted (1, again).
+
+1. The pure base (first: load before 25.87 30.53 28.39, after 63.39 37.46 30.87; again with the committed text:
+before 18.32 15.14 15.68, after 22.14 16.41 16.11, finished in 4.79s, the same two failures)
+
+Both tests fail in the harness, before any assertion of this file, because the base knows neither name the harness
+README adds:
+
+  ac2_ten_render_backs_of_one_revision_at_one_size_compile_its_motion_program_once_and_another_size_compiles_it_again
+    panicked at .../tests/acceptance/2658/run.rs:23:17:
+    #2658.939846fe: deep-show run answered no replies: {"ok":false,"code":"bad_input"}
+  (the scenario holds {"call": "motion_compiles"}, which the base's call parser doesn't take, so it refuses the scenario)
+
+  ac2_a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot_whose_framing_changed
+    panicked at .../tests/acceptance/2658/run.rs:23:17:
+    #2658.939846fe: deep-show run answered no replies: {"ok":false,"code":"bad_input"}
+  (the scenario's "planted": "keeps_first_size_program" is no planted host of the base)
+
+  test result: FAILED. 0 passed; 2 failed; finished in 5.09s
+
+2. Probe A: the base's compile counts (load before 37.24 36.51 31.53, after 27.06 31.13 30.29)
+
+The smallest probe that answers the harness's count call, laid uncommitted over the base and reverted:
+  crates/deep-show/src/main.rs:     "piece_checks" | "compiles" | "motion_compiles" => return Some(Call::Count(name.into())),
+  crates/deep-show/src/hub/call.rs: "motion_compiles" => deep_canvas_motion::program::compiled(),
+
+  ac2_ten_render_backs_... FAILED, at this file's count check (compiles_per_size.rs:174 before the rustfmt pass, 228 now):
+    #2658.939846fe: ten render-backs of revision 1 at [384, 216] compiled its motion program 22 times (23 before,
+    45 after); once is expected
+  ac2_a_host_that_keeps_... FAILED as in 1: {"ok":false,"code":"bad_input"}; the probe adds no planted host.
+
+So the revision is presented and the ten render-backs at 384 x 216 are drawn back; the count is what fails. A second
+untracked target, crates/deep-show/tests/acceptance_2658_redraft_ac2b_probe.rs, ran the same scenarios on the same
+build. It is one include! of a probe kept in the job's scratch folder (<tmp>/blind-2658-redraft-ac2b/probe.rs), which
+includes this file and prints these readings without the count gate:
+
+  motion_compiles: 23 after presenting; 45 after the ten at 384 x 216 (22, about 2 a render-back); 48 after the
+  first render-back at 216 x 576 (3).
+  closeup (t 1.5 s) at 216 x 576 after the ten, and in a fresh deep-show that drew only 216 x 576: equal tables and
+  equal snapshots,
+    post  [92.98, 228.28, 30.03, 119.43]  block [-120.41, 266.04, 160.23, 88.72]
+    sha256 2d5886874c3b335603f692080b116bbdb2ea5f623973fb4acbd36fadaca658da (both)
+  overview (t 0.5 s) at 216 x 576, both runs: block [0.89, 229.99, 214.22, 121.38]
+    sha256 ef06d702f86f457a7f4566c51e68647b80dc2c7059ca98183fe09fb5ccba00b4 (both)
+
+On the base a render-back poses a shot from the document's own size, here 320 x 180, through film::posed. The size it
+draws at doesn't reach the pose, so both runs frame closeup alike, and the post is 119.43 px tall at 216 x 576.
+
+3. Probe B: the framing check on a planted host (load before 19.58 27.95 29.15, after 9.25 10.38 14.35; about 25
+minutes of it waiting for the test grant)
+
+Probe A, plus a stand-in for what the issue describes, also uncommitted and reverted. painted3d poses the shot from a
+copy of the document carrying the size it draws at. Under the scenario's "keeps_first_size_program", it uses the
+first size painted3d drew at in the process instead. That is the harness README's planted host for posing alone; it
+doesn't make the base compile once:
+  crates/deep-show/src/hub.rs:   a Planted variant ProbeKeepsFirstSize
+  crates/deep-show/src/main.rs:  "keeps_first_size_program" => Planted::ProbeKeepsFirstSize,
+  crates/deep-show/src/over3d.rs, painted3d, before film::posed:
+    static PROBE_FIRST: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
+    let first = *PROBE_FIRST.get_or_init(|| size);
+    let framed = if self.scenario.planted == Some(crate::hub::Planted::ProbeKeepsFirstSize) { first } else { size };
+    let mut sized = doc.clone();
+    sized["size"] = json!(framed);
+    let posed = crate::film::posed(&sized, t);
+
+  ac2_ten_render_backs_... FAILED at the same count check: 22 times (23 before, 45 after).
+  ac2_a_host_that_keeps_... ok: the check failed, naming ["closeup"] alone:
+    #2658.939846fe: drawn back at [216, 576] after ten render-backs at [384, 216], the framing of shots
+    ["closeup"] changed from a deep-show that drew the revision at [216, 576] alone: shot closeup (t 1058400000):
+    block at [-135.01, 264.77, 170.95, 94.16] where the second size's own program puts it at
+    [-51.11, 272.30, 110.06, 62.53]; post at [92.04, 224.66, 31.93, 126.67] where the second size's own program
+    puts it at [97.50, 245.78, 21.01, 84.45]
+  The probe target read the same: with no planted host, closeup at 216 x 576 after the ten equals the fresh run's
+  (post [97.50, 245.78, 21.01, 84.45], sha256 590df4bef835348fddf029bd477c3a2fc2e21b608cfe3383e348c956d3aec001,
+  both), and the framing check passes. Under the planted host the post is 126.67 px tall where 216 x 576's own fit
+  makes it 84.45, 1.5 times taller: 576 / 384, the ratio of the longer sides, as the README's reading expects of a
+  field of view across the longer side. overview is equal in every run (its block as in 2), so it is never named.
+
+What this shows, and what it doesn't
+- At the base the file fails for the expected reasons: the count call and the planted host are unknown there, and
+  with the count call laid in, ten render-backs at one size compile the motion program 22 times, not once.
+- The planted twin's failure was seen only on probe B's stand-in, not on an implementation of #2658. Its compile
+  counts were not checked there; they are the base's.
+- The criterion's planted clause holds only on a host where a render-back's size reaches its shots' framing. On the
+  base it doesn't: closeup at 216 x 576 shows the post 119.43 px tall, where a fit for that frame shows it 84.45.
+  A host that lets the size reach framing changes the snapshots of render-backs at sizes other than the document's
+  own, which the issue's scope line "No snapshot, hash or reply changes" may be read to forbid. The first test
+  passes either way, since it compares two frames of one host. The second test needs the planted host's framing to
+  differ.
+
+The probes and both untracked test targets were removed. `git status` shows only this folder.

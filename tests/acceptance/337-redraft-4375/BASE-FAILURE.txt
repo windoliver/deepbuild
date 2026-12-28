@@ -1,0 +1,77 @@
+Base run, Fri Dec  4 00:05:22 PST 2026, worktree at 3a263e36f. node --test tests/acceptance/337-redraft-4375/decision.test.mjs tests/acceptance/337-redraft-4375/panels.test.mjs
+
+decision.test.mjs: the real-record test fails because docs/spikes/337/record.json's decision.extensionPanels is gpui-shell, which #4375 retires. Its planted twin passes.
+panels.test.mjs: BLOCKED. There is no target/debug/deep-app. The build grant for deep-app and deep-replica (scripts/lease cargo build --locked -q -p deep-replica -p deep-app --features deep-app/panel-check, started 23:04:53) ended at 23:35 with: INCONCLUSIVE no grant: no build grant came within 30 min. So no binary was built and the binary tests stop BLOCKED.
+
+✖ #337.9e506bd8 with every criterion passed, the decision names the runtime extension panels run in, and it is one the repo still holds (5.663292ms)
+✔ #337.9e506bd8 planted: a decision whose extension panels wait though every criterion passed, or that names no runtime, is refused; on the fallback, panels that run are refused (1.399917ms)
+✖ #337.05b344ec claude-code's JavaScript stocks panel loads in the app's own process and passes the headless check, drawing every recorded symbol (1.668125ms)
+✖ #337.05b344ec codex's JavaScript stocks panel loads in the app's own process and passes the headless check, drawing every recorded symbol (0.117542ms)
+✖ #337.05b344ec planted: a copy of the codex panel that drops the last recorded symbol is caught by the same reading, naming the symbol (10.269625ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 1
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.459875
+
+✖ failing tests:
+
+test at tests/acceptance/337-redraft-4375/decision.test.mjs:27:1
+✖ #337.9e506bd8 with every criterion passed, the decision names the runtime extension panels run in, and it is one the repo still holds (5.663292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'decision.extensionPanels names gpui-shell, a runtime that left the repo'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/decision.test.mjs:28:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'decision.extensionPanels names gpui-shell, a runtime that left the repo' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/337-redraft-4375/panels.test.mjs:31:3
+✖ #337.05b344ec claude-code's JavaScript stocks panel loads in the app's own process and passes the headless check, drawing every recorded symbol (1.668125ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-app; build it with scripts/lease cargo build --locked -p deep-app --features deep-app/panel-check,deep-app/spike (README: How to run)
+      at checked (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:18:31)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:32:47)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+
+test at tests/acceptance/337-redraft-4375/panels.test.mjs:31:3
+✖ #337.05b344ec codex's JavaScript stocks panel loads in the app's own process and passes the headless check, drawing every recorded symbol (0.117542ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-app; build it with scripts/lease cargo build --locked -p deep-app --features deep-app/panel-check,deep-app/spike (README: How to run)
+      at checked (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:18:31)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:32:47)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at tests/acceptance/337-redraft-4375/panels.test.mjs:39:1
+✖ #337.05b344ec planted: a copy of the codex panel that drops the last recorded symbol is caught by the same reading, naming the symbol (10.269625ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-app; build it with scripts/lease cargo build --locked -p deep-app --features deep-app/panel-check,deep-app/spike (README: How to run)
+      at checked (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:18:31)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/337-redraft-4375/panels.test.mjs:46:39)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)

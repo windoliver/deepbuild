@@ -1,0 +1,36 @@
+#4905's acceptance suite, run once at the base 7eea0e46c73fcbc29f97ef81c63bef4cd0699816 (origin/main, "Merge pull
+request #4963"; this job's own checkout, no implementation, only tests/acceptance/4905/ untracked).
+
+Machine: Mac15,12 (not the issue's reference Mac17,10), macOS (Darwin 27.2.0); Node v24.22.0; vitest 5.0.5.
+Prerequisites at the base: npm ci, npm run build --workspaces, cargo build -p deep-hook (target/debug/deep-hook present).
+Type check: npx tsc --noEmit -p tests/acceptance/4905, exit 0.
+Load averages (1, 5, 15 min): 106.87 116.37 90.92 at the start, 110.89 115.27 93.55 at the end (other sessions' work).
+
+Command, 2026-12-07T00:05:53Z to 00:07:47Z (112.6 s), from the repo root:
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=900000 --silent=false --reporter=verbose tests/acceptance/4905
+which runs, as its child:
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/2648 --no-file-parallelism files.test.ts --silent=false --reporter=verbose --reporter=json --outputFile.json=<temp>
+Result: Test Files 1 failed (1); Tests 1 failed (1); exit 1.
+
+Each test, and where it stops:
+- #4905.5438b372, idle-reach.test.ts (112 s): fails at its AC1 assertion, for the reason the criterion names: the
+  child run of tests/acceptance/2648/files.test.ts exited 1, its one test #2648.db254030 read failed:
+    AC1 #2648.db254030: over 60 s after 15 s to settle, the idle hub opened the files the four timers read 45 times;
+    read most, Claude Code's settings.json: 9 opens (0.1 a second) and 9 calls (0.1 a second), by readFileSync×9.
+    Then codex-hooks.json 9, Codex's config.toml 8, claude-hooks.json 7, config.json (the login PATH) 6,
+    codex-trust.json 4: expected 45 to be +0
+  The same counts as the issue's reading at c228d141b. The child's AC1 reading:
+    45 opens and 92 calls on the four timers' files (1.5 a second)
+    Claude Code's settings.json: 9 opens, 9 calls, by readFileSync×9
+    codex-hooks.json: 9 opens, 9 calls, by readFileSync×9
+    Codex's config.toml: 8 opens, 24 calls, by existsSync×8, lstatSync×8, readFileSync×8
+    claude-hooks.json: 7 opens, 7 calls, by readFileSync×7
+    config.json (the login PATH): 6 opens, 7 calls, by existsSync×1, readFileSync×6
+    codex-trust.json: 4 opens, 4 calls, by readFileSync×4
+    Claude Code's managed settings: 2 opens, 4 calls, by readFileSync×2, existsSync×2
+    codex along the login PATH: 0 opens, 18 calls, by existsSync×12, promises.access×6
+    deep-hook, as setup recorded it: 0 opens, 6 calls, by existsSync×4, accessSync×2
+    claude along the login PATH: 0 opens, 4 calls, by promises.access×2, realpathSync×2
+  The call limit (120 in 60 s) held at the base; the opens assertion is the one that fails.
+
+No rerun was needed: the run had no first-test timeout.

@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/trail.rs": [
+    {
+      "find": [
+        "        true => 0,",
+        "        false => i64::MIN,"
+      ],
+      "wrong": [
+        "        true => i64::MIN,",
+        "        false => i64::MIN,"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-scene3d/src/scene/leader.rs": [
+    {
+      "find": [
+        "    let target = anchor_point(items, to).ok_or_else(|| unresolved(\"to\"))?;"
+      ],
+      "wrong": [
+        "    let item = to.split('#').next().unwrap_or(to);",
+        "    let target = anchor_point(items, item).ok_or_else(|| unresolved(\"to\"))?;"
+      ]
+    }
+  ]
+}

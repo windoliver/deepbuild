@@ -1,0 +1,365 @@
+{
+  "format": "pacing.report@1",
+  "mode": "reference",
+  "claim": "INCONCLUSIVE",
+  "why": "no grant: no timed grant came within 10 minutes, so scroll-list's frame times count neither way",
+  "machine": {
+    "model": "Mac17,10",
+    "chip": "Apple M5 Max",
+    "memory_bytes": 68719476736,
+    "build": "26B8119",
+    "power": "ac",
+    "low_power": false,
+    "thermal": "fair",
+    "reference": true,
+    "floor": false
+  },
+  "load": {
+    "idle_cores": 10.22,
+    "cores": 18,
+    "idle_floor": 1,
+    "load_1m": 22.11
+  },
+  "refresh_ms": 8.33,
+  "journeys": [
+    {
+      "name": "scroll-list",
+      "claim": "INCONCLUSIVE",
+      "why": "no grant: no timed grant came within 10 minutes, so scroll-list's frame times count neither way",
+      "budget": {
+        "late_per_s": 31.06,
+        "longest_ms": 39.95
+      },
+      "runs": [
+        {
+          "late": 9,
+          "motion_s": 3.477,
+          "late_per_s": 2.59,
+          "longest_ms": 566.67,
+          "frames": 9,
+          "idle_cores": 11.67,
+          "first_settled_ms": 1768.04,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 9,
+          "motion_s": 3.493,
+          "late_per_s": 2.58,
+          "longest_ms": 566.67,
+          "frames": 9,
+          "idle_cores": 11.46,
+          "first_settled_ms": 1747.14,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 9,
+          "motion_s": 3.507,
+          "late_per_s": 2.57,
+          "longest_ms": 566.67,
+          "frames": 9,
+          "idle_cores": 10.22,
+          "first_settled_ms": 1758.38,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 9,
+          "motion_s": 3.499,
+          "late_per_s": 2.57,
+          "longest_ms": 575,
+          "frames": 9,
+          "idle_cores": 10.9,
+          "first_settled_ms": 1767.84,
+          "peak_gpu_bytes": 54607872
+        },
+        {
+          "late": 9,
+          "motion_s": 3.505,
+          "late_per_s": 2.57,
+          "longest_ms": 566.67,
+          "frames": 9,
+          "idle_cores": 11.4,
+          "first_settled_ms": 1759.8,
+          "peak_gpu_bytes": 54607872
+        }
+      ],
+      "late_per_s": 2.59,
+      "longest_ms": 575,
+      "late": [
+        {
+          "step": "scroll down",
+          "frame": 10,
+          "at_ms": 169.32,
+          "ms": 47.92
+        },
+        {
+          "step": "scroll down",
+          "frame": 11,
+          "at_ms": 709.26,
+          "ms": 539.95
+        },
+        {
+          "step": "scroll down",
+          "frame": 12,
+          "at_ms": 1275.93,
+          "ms": 566.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 13,
+          "at_ms": 1825.93,
+          "ms": 550
+        },
+        {
+          "step": "scroll up",
+          "frame": 14,
+          "at_ms": 1900.93,
+          "ms": 75
+        },
+        {
+          "step": "scroll up",
+          "frame": 15,
+          "at_ms": 2546.76,
+          "ms": 563.83
+        },
+        {
+          "step": "scroll up",
+          "frame": 16,
+          "at_ms": 3030.09,
+          "ms": 483.33
+        },
+        {
+          "step": "scroll up",
+          "frame": 17,
+          "at_ms": 3505.09,
+          "ms": 475
+        },
+        {
+          "step": "scroll up",
+          "frame": 18,
+          "at_ms": 3580.09,
+          "ms": 75
+        },
+        {
+          "step": "scroll down",
+          "frame": 10,
+          "at_ms": 194.94,
+          "ms": 49.79
+        },
+        {
+          "step": "scroll down",
+          "frame": 11,
+          "at_ms": 725.5,
+          "ms": 530.56
+        },
+        {
+          "step": "scroll down",
+          "frame": 12,
+          "at_ms": 1292.16,
+          "ms": 566.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 13,
+          "at_ms": 1842.16,
+          "ms": 550
+        },
+        {
+          "step": "scroll up",
+          "frame": 14,
+          "at_ms": 1908.83,
+          "ms": 66.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 15,
+          "at_ms": 2550.49,
+          "ms": 560.68
+        },
+        {
+          "step": "scroll up",
+          "frame": 16,
+          "at_ms": 3062.99,
+          "ms": 512.5
+        },
+        {
+          "step": "scroll up",
+          "frame": 17,
+          "at_ms": 3537.99,
+          "ms": 475
+        },
+        {
+          "step": "scroll up",
+          "frame": 18,
+          "at_ms": 3612.99,
+          "ms": 75
+        },
+        {
+          "step": "scroll down",
+          "frame": 10,
+          "at_ms": 179.85,
+          "ms": 53.93
+        },
+        {
+          "step": "scroll down",
+          "frame": 11,
+          "at_ms": 711.43,
+          "ms": 531.58
+        },
+        {
+          "step": "scroll down",
+          "frame": 12,
+          "at_ms": 1278.09,
+          "ms": 566.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 13,
+          "at_ms": 1836.42,
+          "ms": 558.33
+        },
+        {
+          "step": "scroll up",
+          "frame": 14,
+          "at_ms": 1903.09,
+          "ms": 66.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 15,
+          "at_ms": 2557.25,
+          "ms": 564.88
+        },
+        {
+          "step": "scroll up",
+          "frame": 16,
+          "at_ms": 3073.92,
+          "ms": 516.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 17,
+          "at_ms": 3548.92,
+          "ms": 475
+        },
+        {
+          "step": "scroll up",
+          "frame": 18,
+          "at_ms": 3615.59,
+          "ms": 66.67
+        },
+        {
+          "step": "scroll down",
+          "frame": 10,
+          "at_ms": 187,
+          "ms": 47.75
+        },
+        {
+          "step": "scroll down",
+          "frame": 11,
+          "at_ms": 717.86,
+          "ms": 530.86
+        },
+        {
+          "step": "scroll down",
+          "frame": 12,
+          "at_ms": 1292.86,
+          "ms": 575
+        },
+        {
+          "step": "scroll up",
+          "frame": 13,
+          "at_ms": 1834.52,
+          "ms": 541.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 14,
+          "at_ms": 1917.86,
+          "ms": 83.33
+        },
+        {
+          "step": "scroll up",
+          "frame": 15,
+          "at_ms": 2559.52,
+          "ms": 559.51
+        },
+        {
+          "step": "scroll up",
+          "frame": 16,
+          "at_ms": 3076.19,
+          "ms": 516.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 17,
+          "at_ms": 3551.19,
+          "ms": 475
+        },
+        {
+          "step": "scroll up",
+          "frame": 18,
+          "at_ms": 3617.85,
+          "ms": 66.67
+        },
+        {
+          "step": "scroll down",
+          "frame": 10,
+          "at_ms": 177.96,
+          "ms": 48.67
+        },
+        {
+          "step": "scroll down",
+          "frame": 11,
+          "at_ms": 715.69,
+          "ms": 537.73
+        },
+        {
+          "step": "scroll down",
+          "frame": 12,
+          "at_ms": 1282.35,
+          "ms": 566.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 13,
+          "at_ms": 1832.35,
+          "ms": 550
+        },
+        {
+          "step": "scroll up",
+          "frame": 14,
+          "at_ms": 1907.35,
+          "ms": 75
+        },
+        {
+          "step": "scroll up",
+          "frame": 15,
+          "at_ms": 2549.02,
+          "ms": 559.76
+        },
+        {
+          "step": "scroll up",
+          "frame": 16,
+          "at_ms": 3065.68,
+          "ms": 516.67
+        },
+        {
+          "step": "scroll up",
+          "frame": 17,
+          "at_ms": 3540.68,
+          "ms": 475
+        },
+        {
+          "step": "scroll up",
+          "frame": 18,
+          "at_ms": 3615.68,
+          "ms": 75
+        }
+      ],
+      "pipelines": [],
+      "work": [],
+      "refresh_ms": 8.33
+    }
+  ],
+  "asks": []
+}

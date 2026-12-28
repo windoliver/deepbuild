@@ -1,0 +1,72 @@
+Base: main at 73e882a7917178a3ee0021aa1e373d9456aac299 (73e882a791), this worktree's start commit. Mac17,10
+(Apple M5 Max), Node 26.14.0, 2026-12-15.
+
+Run once at the base:
+
+$ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5196-redraft-c6bbcf65/tsconfig.json
+(no output, exit 0)
+
+$ NO_COLOR=1 NODE_OPTIONS=--conditions=development CARGO_TARGET_DIR=<this worktree>/target \
+    DEEPBUILD_EVIDENCE_DIR=<tmp>/5196-redraft/evidence \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run tests/acceptance/5196-redraft-c6bbcf65 --configLoader runner --no-file-parallelism --testTimeout=600000
+
+Started 14:38:53 local time. The test grant came after about 34 minutes (Vitest started 15:13:08). Vitest ran
+952.7 s: the release build (scripts/lease cargo build --locked --release -p deep-gpu-layer --bin deep-gpu, this
+worktree's own target/, cold) took about 14 minutes, and the GPU lease and both calibrate runs (--planted
+noise_weight_halved, then no plant) took 131.8 s together. Exit 1 at 15:29:01.
+
+Rest reading over the planted run: Mac17,10, 8.30 cores idle, gpu_others 0.032 (most: WindowServer). The reference
+Mac was at rest by the suite's reading, so the failures below are failures, not readings. Each run timed 92 graphs
+(13 shipped, 9 fixture, 70 pack).
+
+ Tests  2 failed (2)
+ exit 1
+
+FAIL  AC2 #5196.c6bbcf65 on the reference Mac at rest, under the GPU lease and in a release build, the release
+      calibration under the planted op table with the noise octave weight halved (--planted noise_weight_halved)
+      still fails, holding composed graphs, and names each graph that uses two or more noise octaves: ...
+  the run under --planted noise_weight_halved read "FAIL", composed "held";
+    fixture.fbm2@1 estimated 0.0368 ns, charged p95 0.03735 ns, not named;
+    fixture.fbm4@1 estimated 0.0728 ns, charged p95 0.2116 ns, named;
+    fixture.fbm8@1 estimated 0.1448 ns, charged p95 0.5827 ns, named;
+    fixture.fbm_elements@1 estimated 0.1094 ns, charged p95 0.3724 ns, named;
+    plume.haze@1 estimated 0.052 ns, charged p95 0.05142 ns, not named;
+    fx.turbulent_displace@1 estimated 0.0488 ns, charged p95 0.04481 ns, not named
+  - Expected []
+  + Received
+    "fixture.fbm2@1 uses two or more noise octaves and the run doesn't name it: its estimate, 0.0368 ns, is within 25% of its charged p95, 0.03735 ns (-1%)",
+    "plume.haze@1 uses two or more noise octaves and the run doesn't name it: its estimate, 0.052 ns, is within 25% of its charged p95, 0.05142 ns (1%)",
+    "fx.turbulent_displace@1 uses two or more noise octaves and the run doesn't name it: its estimate, 0.0488 ns, is within 25% of its charged p95, 0.04481 ns (9%)",
+  Not as the README predicted before the run (all six named, so a pass at rest), but on the one path that prediction
+  allowed: three of the six sit within the bound. The base's op table follows added intervals, so it estimates
+  fbm2, the haze and turbulent_displace at about twice their charges (0.0728, 0.088 and 0.0848 ns with the weight
+  whole, against 0.034, 0.046 and 0.040); halving the noise weight lands them on their charges. This is the gap the
+  issue's re-weighting closes: with weights fit to the charges, halving the octaves' weight takes them under.
+  The run still failed, held, on twelve graphs costed by estimate (fixture.fbm4@1, fbm8 and fbm_elements among them).
+
+FAIL  AC2 #5196.c6bbcf65 (wrong program): a plant that leaves the noise octave weight whole, which runs as the
+      release calibration with no plant does, fails the halved-noise check
+  the halved-noise check passes a run with the noise octave weight whole: the run with no plant read "FAIL",
+  composed "held";
+    fixture.fbm2@1 estimated 0.0728 ns, charged p95 0.03402 ns, named;
+    fixture.fbm4@1 estimated 0.1448 ns, charged p95 0.2238 ns, named;
+    fixture.fbm8@1 estimated 0.2888 ns, charged p95 0.4682 ns, named;
+    fixture.fbm_elements@1 estimated 0.2174 ns, charged p95 0.2961 ns, named;
+    plume.haze@1 estimated 0.088 ns, charged p95 0.04646 ns, named;
+    fx.turbulent_displace@1 estimated 0.0848 ns, charged p95 0.04015 ns, named
+  : expected [] to not deeply equal []
+  Not as the README predicted before the run (fbm8 and fbm_elements within the bound with the weight whole, as on the
+  first blind draft's base reading). On this reading the base's table is off for all six with the weight whole, three
+  89% to 114% over their charges and the three deeper fbm graphs 27% to 38% under, so the run with no plant
+  already names them all and the check can't refuse it. The wrong program is wrong only against weights that follow
+  the charges: once AC1's weights hold, the run with no plant passes or leaves some of the six within the bound, and
+  this test should pass. At the base it shows the same gap as the test above, from the other side.
+
+After the run, the wrong program's test gained one assertion: the run with no plant must read an estimate and charged
+p95s for each of the six graphs, so an empty or refused reply can't pass it. On the recorded reply all six rows carry
+an estimate and five charged p95s, so its outcome at the base is unchanged. The suite was not run again; the
+type-check above was rerun after the edit (exit 0).
+
+The record (machine, rest reading, both calibrate replies) was written to
+<tmp>/5196-redraft/evidence/noise-weight-halved-calibration.json and is not committed.

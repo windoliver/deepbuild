@@ -1,0 +1,36 @@
+Base 6b41dfceab: NOT RUN. INCONCLUSIVE.
+
+No test and no probe of the base's facts ran in this job's world: the debug deep-gpu build never got a build grant.
+Both tries ran DEEP_LEASE_WAIT=120 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked
+--bin deep-gpu, with its own CARGO_TARGET_DIR under <tmp>, through `node scripts/throttle.mjs build --wait 120`.
+
+First try, with the suite as first written: stopped by its PID after 60 minutes with no grant (AGENTS.md: Delivery).
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs
+  under the throttle's grant with no lease
+  exit 143
+
+Second try, after the AC1 twin was redone: the throttle's full 120-minute wait ended with no grant.
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu` runs
+  under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 120 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Reported by the coordinator, not run here: the suite as first written, run once on another tree with a deep-gpu built
+from main at 8ee0bf7d77, passed five of six tests. The AC1 twin failed: the castle with only its camera and its pack
+still listed was refused by document.validate at 0 s, 12 s and 24 s (`id` required and absent, `layers`, and
+ref_unresolved at items/cam/layer), where the test wanted it drawn blank. The twin has been redone since. Its blank
+document now lists no packs. Its refused document is that same camera-only castle with its pack still listed.
+
+Expected at the base, read from the code and not observed:
+- ac1-opens-and-draws.test.ts, ac2-night.test.ts and ac4-sparkle-trail.test.ts, the storybook castle tests: each fails
+  in readExample with "the storybook castle: packs/examples/storybook-castle.json exists", since the file is absent at
+  the base.
+- the three planted-twin tests draw only packs/examples/castle.json and are expected to pass at the base.
+
+Checked without the GPU: node node_modules/typescript/bin/tsc -p tests/acceptance/6093-redraft-b/tsconfig.json (no
+errors), node scripts/comment-ratchet.mjs, node scripts/public-text.mjs and node scripts/alone-lint.mjs (PASS).
+node scripts/repo-rules.mjs: secrets and every other rule that reads the tree PASS. Its physics-build rule reads
+BLOCKED because target/debug/deep-physics is not built in this worktree; that rule names no file of this folder.

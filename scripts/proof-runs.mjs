@@ -1,16 +1,24 @@
-// Fails before, and the mutation lane (#569): each tagged test runs on the change, on the merge base
-// in a temporary checkout, on the planted wrong programs its criterion names, and against mutants of
-// the lines the change adds. Results come from the runner's report, never from its output.
+// Fails before, and the mutation lane (#569): each tagged test runs on the change, on the merge base,
+// on the planted wrong programs its criterion names, and against mutants of the lines the change adds.
+// Results come from the runner's report, never from its output. The copies are a bay pair's (#1118)
+// when the proof gets one, else temporary.
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { addedLines, git, isTestFile, listFiles, named, outsideTests, RUNNER_CONFIG, show, spans, tagsIn, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
+import { claimPair, isBay } from './bays.mjs';
+import { crates, knownFailures, listed } from './lanes.mjs';
+import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
+import { acquire, release } from './throttle.mjs';
+import { addedLines, git, isRustTestFile, isTestFile, listFiles, named, outsideTests, relativeImports, resolveModule, RUNNER_CONFIG, rustTags, rustTests, show, spans, tagsIn, tagsOf, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
+import { namedByConfig } from './proof-guard.mjs';
 
 const REPORTER = pathToFileURL(fileURLToPath(new URL('./proof-reporter.mjs', import.meta.url))).href;
 const VITEST_REPORTER = fileURLToPath(new URL('./proof-vitest-reporter.mjs', import.meta.url));
 const BEFORE_FIX = 'Make each tagged test fail on the merge base at its assertion, or name a planted wrong program its criterion fails in tests/acceptance/<issue>/twins.json; a merge base that cannot install is repaired on main.';
+const STALE_FIX = "Write the twin's lines.json again against the file as the change holds it, by a blind redraft of its suite's twin.";
 const MUTATION_FIX = 'Assert what the criterion names so a mutant of the added lines fails its tests, or name a planted wrong program in tests/acceptance/<issue>/twins.json; install the tool a BLOCKED line names.';
 
 // Every temporary folder of a run lies in one folder of its own. A run stopped by a signal can't
@@ -23,26 +31,55 @@ export function temporary(prefix) {
   }
   return mkdtempSync(join(runFolder, prefix));
 }
+// The proof's bay pair, claimed at its first copy and given back with its temporary folder: null when the
+// proof gets none, as a scene a test starts or a proof under another's pair, which keep temporary copies.
+let pair;
+function bayPair(root) {
+  if (pair === undefined) {
+    const claimed = claimPair(root, (line) => console.log(line));
+    pair = claimed.refused ? null : claimed;
+  }
+  return pair;
+}
+
+/** spawnSync, through the pair in one of its bays, so what a dead proof left running there is stopped at the next claim. */
+export function spawnIn(directory, command, args, options) {
+  return pair?.run && within(pair.folder, directory) ? pair.run(command, args, options) : spawnSync(command, args, options);
+}
+
 /**
- * Removes the run's folder. It never throws: a folder that can't be removed (a child still writing in it, a file
- * the run can't delete) is left to the watcher, and what was left is returned for the lane to print, so a cleanup
- * failure never replaces the lane's own result.
+ * Seals and gives back the proof's bay pair, and removes the run's folder. It never throws: a folder that can't be
+ * removed (a child still writing in it, a file the run can't delete) is left to the watcher, and what was left is
+ * returned for the lane to print, so a cleanup failure never replaces the lane's own result.
  */
 export function removeTemporaries() {
+  const held = pair;
+  pair = undefined;
+  let unsealed = null;
+  if (held?.close) {
+    try {
+      held.close();
+    } catch (error) {
+      unsealed = `the bay pair could not be sealed (${error?.message ?? error}); the next claim builds cold`;
+    }
+  }
   const folder = runFolder;
   runFolder = null;
-  if (!folder) return null;
+  if (!folder) return unsealed;
   try {
     rmSync(folder, { recursive: true, force: true });
-    return null;
+    return unsealed;
   } catch (error) {
-    return `${folder} could not be removed (${error?.code ?? error?.message ?? error}); the run's watcher removes it once this process exits`;
+    return [unsealed, `${folder} could not be removed (${error?.code ?? error?.message ?? error}); the run's watcher removes it once this process exits`].filter(Boolean).join('; ');
   }
 }
 
 /** The environment for the runs: a lane's own `node --test` must not report to a parent runner. */
 export function childEnv(extra = {}) {
-  const environment = { ...process.env, ...extra };
+  const inherited = { ...process.env };
+  delete inherited.DEEP_BIN_DIR;
+  delete inherited.DEEP_PROOF_REPORTS;
+  const environment = { ...inherited, ...extra };
   delete environment.NODE_TEST_CONTEXT;
   // A test under a mutant that runs the lanes itself mustn't hand that mutant to their own runs.
   delete environment.__STRYKER_ACTIVE_MUTANT__;
@@ -76,7 +113,18 @@ export function place(directory, to) {
 }
 
 function copy(root, path, directory, to = path) {
-  const source = join(root, path), target = place(directory, to);
+  put(join(root, path), directory, to);
+}
+
+/** Lays `overlay`, path to source file, over the checkout. */
+export function lay(directory, overlay) {
+  for (const [to, from] of overlay) put(from, directory, to);
+}
+
+/** Copies the file `source` to `to` in the checkout; in a bay, one already holding its bytes keeps its mtime. */
+function put(source, directory, to) {
+  if (isBay(directory) && same(source, join(directory, to)) && within(directory, realpathSync(dirname(join(directory, to))))) return;
+  const target = place(directory, to);
   if (lstatSync(source).isSymbolicLink()) symlinkSync(readlinkSync(source), target);
   else copyFileSync(source, target);
 }
@@ -127,11 +175,42 @@ function prepare(root, change, directory) {
 const workspaces = (directory) => existsSync(join(directory, 'package.json')) && Boolean(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).workspaces);
 
 /**
+ * The workspace packages a mutant of `paths` reaches through a build (#1120): the packages holding them and every
+ * package that depends on one of those, directly or through others, read from the reverse workspace graph of the
+ * packages/* folders in `directory`. A dependent comes after what it depends on, as its build reads their output.
+ */
+function mutantScope(directory, paths) {
+  const folders = readdirSync(join(directory, 'packages')).filter((folder) => existsSync(join(directory, 'packages', folder, 'package.json')));
+  const manifests = new Map(folders.map((folder) => [folder, JSON.parse(readFileSync(join(directory, 'packages', folder, 'package.json'), 'utf8'))]));
+  const folderOf = new Map([...manifests].map(([folder, { name }]) => [name, folder]));
+  const needs = new Map([...manifests].map(([folder, manifest]) => [folder, new Set(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) => Object.keys(manifest[field] ?? {})).map((name) => folderOf.get(name)).filter((other) => other && other !== folder))]));
+  const scope = new Set(paths.map((path) => path.split('/')[1]).filter((folder) => manifests.has(folder)));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [folder, wants] of needs) {
+      if (scope.has(folder) || ![...wants].some((other) => scope.has(other))) continue;
+      scope.add(folder);
+      grew = true;
+    }
+  }
+  const ordered = [], seen = new Set();
+  const visit = (folder) => {
+    if (seen.has(folder)) return; // also ends a cycle in the graph
+    seen.add(folder);
+    for (const other of needs.get(folder)) if (scope.has(other)) visit(other);
+    ordered.push(folder);
+  };
+  for (const folder of [...scope].sort()) visit(folder);
+  return ordered;
+}
+
+/**
  * The change in a prepared copy: its directory, where its packages are installed, and why it can't
  * run there, or null. Its packages are what its own lock installs, as the merge base's are, not the
  * worktree's, which an install from inputs the lock doesn't hold may have re-pointed.
  */
-export function changeCopy(root, change) {
+export function changeCopy(root, change, use = 'change', overlay = new Map()) {
+  if (bayPair(root)) return inBay(root, 'change', use, overlay);
   // The install has a folder of its own, which the copy links as it would the repository's, so what
   // the change's build does to the copy's packages can be undone from it. With no lock there is no
   // install to hold the worktree's to, and the copy links the worktree's.
@@ -154,6 +233,9 @@ export function changeCopy(root, change) {
  */
 export function undoBuild(root, directory, keep = [], modules = root) {
   const held = listFiles(root).filter((path) => !keep.includes(path));
+  // A bay keeps its own builds and packages, and a file that already holds the change's bytes keeps its mtime, so
+  // nothing is rebuilt for it.
+  const bay = isBay(directory);
   // Names compare in lower case, as a disk that ignores case resolves Support.json for support.json.
   const tracked = new Set(listFiles(root).map((path) => path.toLowerCase()));
   const heldName = (path) => tracked.has(path.toLowerCase());
@@ -163,7 +245,7 @@ export function undoBuild(root, directory, keep = [], modules = root) {
   const walk = (folder) => {
     for (const entry of readdirSync(join(directory, folder), { withFileTypes: true })) {
       const path = folder ? `${folder}/${entry.name}` : entry.name;
-      if (path === '.git') continue;
+      if (path === '.git' || (bay && (path === 'target' || path === 'node_modules'))) continue;
       // The copy's node_modules links to the repository's packages, scope by scope, as copyChange laid it.
       // An entry the build replaced, as with a folder of its own, is linked anew.
       if (folder === 'node_modules' || /^node_modules\/@[^/]+$/.test(folder)) {
@@ -183,13 +265,58 @@ export function undoBuild(root, directory, keep = [], modules = root) {
     }
   };
   walk('');
-  for (const path of held) copy(root, path, directory);
+  for (const path of held) {
+    if (bay && same(join(root, path), join(directory, path))) continue;
+    copy(root, path, directory);
+  }
 }
 
-/** The merge base installed and prepared in a temporary checkout: its directory, and why it can't run there, or null. */
-export function baseCheckout(root, change) {
+/** Whether two files hold the same bytes, or two links the same target, not following either. */
+function same(a, b) {
+  try {
+    const [one, two] = [lstatSync(a), lstatSync(b)];
+    if (one.isSymbolicLink() || two.isSymbolicLink()) return one.isSymbolicLink() && two.isSymbolicLink() && readlinkSync(a) === readlinkSync(b);
+    return one.isFile() && two.isFile() && one.mode === two.mode && readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The merge base installed and prepared, in the base bay or a temporary checkout: its directory, and why it can't run
+ * there, or null. `use` and `overlay` are as changeCopy's.
+ */
+export function baseCheckout(root, change, use = 'base', overlay = new Map()) {
+  if (bayPair(root)) return inBay(root, 'base', use, overlay);
   const directory = checkout(root, change.base, 'deep-proof-checkout-');
   return { directory, blocked: install(directory) ?? prepare(root, change, directory) };
+}
+
+/**
+ * A copy in the proof's bay of `role`, replaced to the use's recipe (`use` names it in the record), installed as its
+ * lock asks and built: the base's as the merge base holds it, the change's with what the build did undone. `overlay`,
+ * path to source, is what the caller lays over the copy, laid here before the build when `early`, as a twin is.
+ */
+function inBay(root, role, use, overlay, early = false) {
+  if (pair.blocked) return { directory: null, modules: null, blocked: pair.blocked };
+  let bay, failed;
+  try {
+    ({ bay, failed } = pair.use(role, use, overlay));
+  } catch (error) {
+    return { directory: null, modules: null, blocked: `the ${role} bay could not be replaced: ${firstLine(error.message)}` };
+  }
+  if (early) {
+    try {
+      lay(bay, overlay);
+    } catch (error) {
+      return { directory: null, modules: null, refused: `cannot be laid over the change: ${firstLine(error.message)}` };
+    }
+  }
+  // A build of the same key kept from an earlier use is laid back instead (#3019).
+  const blocked = failed ?? pair.build(role, () => build(bay));
+  if (role === 'change') undoBuild(root, bay, early ? [...overlay.keys()] : [], bay);
+  if (early) lay(bay, overlay);
+  return { directory: bay, modules: bay, blocked };
 }
 
 /** Installs a checkout's packages from its lock, as npm ci does; returns why it failed, or null. */
@@ -205,14 +332,23 @@ function install(directory) {
 function build(directory) {
   if (!workspaces(directory)) return null;
   const args = ['run', 'build', '--workspaces', '--if-present'];
-  const result = spawnSync('npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  const result = spawnIn(directory, 'npm', args, { cwd: directory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
   return result.status === 0 ? null : `npm ${args.join(' ')} failed: ${firstLine(result.stderr || result.error?.message || result.stdout)}`;
 }
 
 /** The paths of a stack's frames outside the runtime and the installed packages, innermost first; a
- * path may hold spaces. */
-function frames(stack, directory) {
-  return [...String(stack).matchAll(/^\s*at (?:.*? \()?((?:file:\/\/)?\/.*?):\d+:\d+\)?\s*$/gm)]
+ * path may hold spaces. Given the failure's message, the frames are the stack's last lines, each `at …`, after that
+ * message, so a line of the message shaped like a frame is none (#1838); without it, every such line counts. */
+function frames(stack, directory, message = null) {
+  let text = String(stack);
+  if (message !== null) {
+    const after = message ? text.indexOf(message) : -1;
+    const lines = (after < 0 ? text : text.slice(after + message.length)).trimEnd().split('\n');
+    let first = lines.length;
+    while (first > 0 && /^\s*at /.test(lines[first - 1])) first -= 1;
+    text = lines.slice(first).join('\n');
+  }
+  return [...text.matchAll(/^\s*at (?:.*? \()?((?:file:\/\/)?\/.*?):\d+:\d+\)?\s*$/gm)]
     .map(([, location]) => relative(directory, location.startsWith('file:') ? fileURLToPath(location) : location))
     .filter((path) => !path.split('/').includes('node_modules'));
 }
@@ -232,19 +368,23 @@ const asserted = (name = '', code = '', message = '', stack = '') => code === 'E
 function atAssertion(directory, { name = 'Error', code, message = '', stack = '', thrown }) {
   const caught = thrown ?? (/ but got '.*'$| but '.*' was thrown$/.test(firstLine(message)) ? { stack: '' } : null);
   if (caught && !frames(caught.stack, directory).some((path) => !path.startsWith('..') && !underTestPaths(path))) return false;
-  return asserted(name, code, message, stack) && underTestPaths(frames(stack, directory)[0] ?? '..');
+  return asserted(name, code, message, stack) && underTestPaths(frames(stack, directory, message)[0] ?? '..');
 }
 
 function failure(directory, error) {
   const { name = 'Error', code, message = '' } = error;
   const cause = `${name}${code && !name.includes(code) ? ` [${code}]` : ''}: ${firstLine(message)}`.split(`${directory}/`).join('');
-  return { atAssertion: atAssertion(directory, error), cause };
+  const through = [...frames(error.stack ?? '', directory, message), ...frames(error.thrown?.stack ?? '', directory, error.thrown?.message ?? '')];
+  return { atAssertion: atAssertion(directory, error), bySubtests: error.failureType === 'subtestsFailed', cause, through };
 }
 
 // A run that outlasts this is stopped, and its files count as not run, never as passed or failed.
 const TIMEOUT = 20 * 60_000;
+const ALONE_TEST_TIMEOUT = 10 * 60_000;
 const timedOut = (result) => result.error?.code === 'ETIMEDOUT';
-const stopped = (files) => new Map(files.map((file) => [file, `the run was stopped after ${TIMEOUT / 60_000} minutes`]));
+const SLOW_TIMEOUT = 60 * 60_000;
+export const fileCap = (file, slow) => (slow.includes(file) ? SLOW_TIMEOUT : TIMEOUT);
+const stopped = (files, cap = TIMEOUT) => new Map(files.map((file) => [file, `the run was stopped after ${cap / 60_000} minutes`]));
 
 // Two tests of one full name report under one key: a failure of either stands, so a passing twin of
 // a failing test can't hide it, and the key counts the reports that ran and those skipped, so a twin
@@ -257,15 +397,37 @@ const keep = (results, key, result) => {
   else Object.assign(old, counts);
 };
 
-function runNode(directory, files, env) {
+const keeping = { count: 0, unkept: null };
+export const unkeptReports = () => keeping.unkept;
+function keepReports(side, reports) {
+  const folder = process.env.DEEP_PROOF_REPORTS;
+  if (!folder || keeping.unkept) return;
+  const run = `${String(++keeping.count).padStart(3, '0')}-${side.replace(/[^\w.-]+/g, '-')}`;
+  for (const report of reports.filter((path) => existsSync(path))) {
+    const file = `${run}/${basename(report)}`;
+    try {
+      mkdirSync(join(folder, run), { recursive: true });
+      copyFileSync(report, join(folder, file));
+      const bytes = readFileSync(join(folder, file));
+      console.log(`REPORT ${JSON.stringify({ side, file, sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length })}`);
+    } catch (error) {
+      keeping.unkept = `the run's report files could not be kept in ${folder} (${error?.code ?? error?.message ?? error})`;
+      return;
+    }
+  }
+}
+
+function runNode(directory, files, env, side, cap = TIMEOUT) {
   const report = join(temporary('deep-proof-report-'), 'report.jsonl');
-  const result = spawnSync(process.execPath, ['--test', `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, ...files],
-    { cwd: directory, env: childEnv(env), encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
+  const result = spawnIn(directory, process.execPath, ['--test', `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, ...files],
+    { cwd: directory, env: childEnv(env), encoding: 'utf8', maxBuffer: 1 << 28, timeout: cap });
+  keepReports(side, [report]);
   const results = new Map(), fileErrors = new Map(), stacks = new Map(), stderr = new Map(), suites = new Map();
-  if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files) };
+  if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files, cap) };
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `node --test did not run: ${firstLine(result.stderr ?? result.error?.message)}`])) };
   for (const event of readFileSync(report, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))) {
     const file = event.file && (isAbsolute(event.file) ? relative(directory, event.file) : event.file);
+    if (['begin', 'queue', 'complete'].includes(event.type)) continue;
     if (event.type === 'stderr') stderr.set(file, (stderr.get(file) ?? '') + event.message);
     else if (event.type === 'start') stacks.set(file, [...(stacks.get(file) ?? []).slice(0, event.nesting), event.name]);
     else if (event.nesting === 0 && files.includes(event.name)) {
@@ -283,14 +445,16 @@ function runNode(directory, files, env) {
   return { results, fileErrors, unrunnable: new Map() };
 }
 
-function runVitest(directory, files, env) {
+function runVitest(directory, files, env, testTimeout, side, cap = TIMEOUT) {
   const results = new Map(), fileErrors = new Map();
   const vitest = join(directory, 'node_modules/vitest/vitest.mjs');
   if (!existsSync(vitest)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, 'vitest is not installed in the checkout'])) };
   const reports = temporary('deep-proof-report-'), report = join(reports, 'report.json'), errors = join(reports, 'errors.jsonl');
-  // vitest's JSON report for what ran, and ours for how each failure failed.
-  const result = spawnSync(process.execPath, [vitest, 'run', '--reporter=json', `--outputFile.json=${report}`, `--reporter=${VITEST_REPORTER}`, ...files], { cwd: directory, env: { ...childEnv(env), DEEP_PROOF_VITEST_REPORT: errors }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: TIMEOUT });
-  if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files) };
+  // vitest's JSON report for what ran, and ours for how each failure failed. Files run one at a time: an acceptance
+  // file starts its own hub, and hubs side by side lease the same ports, so one file's stack answers for another's.
+  const result = spawnIn(directory, process.execPath, [vitest, 'run', '--no-file-parallelism', ...(testTimeout ? [`--testTimeout=${testTimeout}`] : []), '--reporter=json', `--outputFile.json=${report}`, `--reporter=${VITEST_REPORTER}`, ...files], { cwd: directory, env: { ...childEnv(env), DEEP_PROOF_VITEST_REPORT: errors }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: cap });
+  keepReports(side, [report, errors]);
+  if (timedOut(result)) return { results, fileErrors, unrunnable: stopped(files, cap) };
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `vitest wrote no report: ${firstLine(result.stderr)}`])) };
   const failures = new Map();
   let unhandled = null;
@@ -316,19 +480,133 @@ function runVitest(directory, files, env) {
   return { results, fileErrors, unrunnable: new Map() };
 }
 
+function runCargo(directory, file, env) {
+  const results = new Map(), fileErrors = new Map();
+  const unrunnable = (cause) => ({ results, fileErrors, unrunnable: new Map([[file, cause]]) });
+  let target;
+  try {
+    target = crates(directory).flatMap((crate) => crate.targets.map(({ key, rerun }) => ({ rerun, path: posix.normalize(posix.join(crate.dir, key.slice(key.indexOf(' ') + 1))) }))).find(({ path, rerun }) => path === file && rerun.includes(' --test '));
+  } catch (error) {
+    return unrunnable(error.message);
+  }
+  if (!target) return unrunnable('no [[test]] target of a crate names it');
+  const cargo = (more, grant, timeout) => {
+    const environment = { ...childEnv(env), CARGO_TERM_COLOR: 'never', ...(grant && { DEEP_THROTTLE: grant.token }) };
+    for (const key of ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR']) delete environment[key];
+    return spawnIn(directory, 'cargo', ['test', '--locked', ...target.rerun.split(' '), ...more], { cwd: directory, env: environment, encoding: 'utf8', maxBuffer: 1 << 28, timeout });
+  };
+  const stall = Number(process.env.DEEP_TEST_GRANT_STALL ?? '720');
+  const grant = acquire('build', { stall });
+  if (!grant) return unrunnable(`INCONCLUSIVE no grant: no build grant changed hands within ${stall} min for its cargo build`);
+  let built;
+  try {
+    built = cargo(['--no-run'], grant, 0);
+  } finally {
+    release(grant);
+  }
+  if (built.status !== 0) {
+    fileErrors.set(file, `cargo cannot build it: ${firstLine(String(built.stderr ?? built.error?.message).split('\n').find((line) => /^error/.test(line)) ?? `exited ${built.status}`)}`);
+    return { results, fileErrors, unrunnable: new Map() };
+  }
+  const ran = cargo(['--no-fail-fast'], null, TIMEOUT);
+  if (timedOut(ran)) return { results, fileErrors, unrunnable: stopped([file]) };
+  const lines = String(ran.stdout).split('\n'), panics = new Map();
+  for (const [index, line] of lines.entries()) {
+    const panic = line.match(/^thread '(.+?)'(?: \(\d+\))? panicked at (.+):(\d+):(\d+):$/);
+    if (panic) panics.set(panic[1], { at: posix.normalize(isAbsolute(panic[2]) ? relative(directory, panic[2]) : panic[2]), line: Number(panic[3]), column: Number(panic[4]), message: lines[index + 1] ?? '' });
+  }
+  for (const line of lines) {
+    const [, test, , said] = line.match(/^test (\S+)( - should panic)? \.\.\. (ok|FAILED|ignored)\b/) ?? [];
+    if (!test) continue;
+    const name = test.split('::').at(-1), panic = panics.get(test);
+    let asserts = false;
+    if (said === 'FAILED' && panic && underTestPaths(panic.at)) {
+      try {
+        asserts = /^(?:debug_)?assert(?:_eq|_ne)?!/.test(readFileSync(join(directory, panic.at), 'utf8').split('\n')[panic.line - 1]?.slice(panic.column - 1) ?? '');
+      } catch {
+        asserts = false;
+      }
+    }
+    const failure = said === 'FAILED' ? { atAssertion: asserts, bySubtests: false, cause: panic ? `panicked at ${panic.at}:${panic.line}: ${firstLine(panic.message)}` : 'failed with no panic of its own thread', through: panic ? [panic.at] : [] } : null;
+    keep(results, named(file, name), { path: file, name, status: { ok: 'pass', FAILED: 'fail', ignored: 'skip' }[said], failure });
+  }
+  if (ran.status !== 0 && ![...results.values()].some(({ status }) => status === 'fail')) fileErrors.set(file, `cargo test failed outside its tests: ${firstLine(String(ran.stderr).split('\n').find((line) => /^error/.test(line)) ?? `exited ${ran.status}`)}`);
+  return { results, fileErrors, unrunnable: new Map() };
+}
+
 /**
  * Runs test files in `directory`: .mjs and .js with node --test, .ts with the checkout's vitest.
  * fileErrors holds files that failed outside every test, unrunnable those whose runner couldn't run.
  */
-function runTests(directory, files, { env = {} } = {}) {
-  // A runner given no file runs every test it finds, so each starts only with files of its own.
-  const node = files.filter((file) => !file.endsWith('.ts')), vitest = files.filter((file) => file.endsWith('.ts'));
-  const parts = [node.length && runNode(directory, node, env), vitest.length && runVitest(directory, vitest, env)].filter(Boolean);
+function runTests(directory, files, { env = {}, timed = [], alone = [], slow = [], side } = {}) {
+  let bin, target, hub;
+  try {
+    // A bay can be replaced by a twin later in this proof: every use snapshots its own build outside the bay. A test
+    // that can start the copy's hub gets this side's hub binaries in the copy's target/, where that hub looks (#2817).
+    let names;
+    ({ bin: names, target, hub } = selectBinaries(directory, files.filter((file) => !isRustTestFile(file))));
+    bin = buildBinaries(directory, join(temporary('deep-proof-binaries-'), 'bin'), [...new Set([...names, ...target])], (command, args, options) => spawnIn(directory, command, args, options), { timeout: 0 });
+    env = { ...env, DEEP_BIN_DIR: bin };
+  } catch (error) {
+    return { results: new Map(), fileErrors: new Map(), unrunnable: new Map(files.map((file) => [file, error.message])) };
+  }
+  // A runner given no file runs every test it finds, so each starts only with files of its own. Each file runs
+  // alone under its own TIMEOUT, so a file stopped at the cap, or whose run wrote no report, blocks only itself (#2813).
+  // Tests that name neither the hub's nor the CLI's package run first, with no hub binary in the copy; then the hub's
+  // tests, with them (#2817).
+  const run = (some) => [some.filter((file) => !hub.includes(file)), some.filter((file) => hub.includes(file))].flatMap((own, withHub) => {
+    if (!own.length) return [];
+    try {
+      placeHubBinaries(directory, bin, withHub ? target : []);
+    } catch (error) {
+      return [{ results: new Map(), fileErrors: new Map(), unrunnable: new Map(own.map((file) => [file, `BLOCKED test binaries: ${error.message}`])) }];
+    }
+    return own.map((file) => (isRustTestFile(file) ? runCargo(directory, file, env) : file.endsWith('.ts') ? runVitest(directory, [file], env, listed(alone, file) ? ALONE_TEST_TIMEOUT : undefined, side, fileCap(file, slow)) : runNode(directory, [file], env, side, fileCap(file, slow))));
+  });
+  const parts = run(files.filter((file) => !timed.includes(file)));
+  // The timed set spawns only once it holds timed, so a wait for the grant never eats into its runner's TIMEOUT.
+  const timedFiles = files.filter((file) => timed.includes(file));
+  if (timedFiles.length) {
+    const grant = acquire('timed', { wait: 15 });
+    if (!grant) parts.push({ results: new Map(), fileErrors: new Map(), unrunnable: new Map(timedFiles.map((file) => [file, 'INCONCLUSIVE no grant: no timed grant came within 15 minutes'])) });
+    else {
+      const previous = process.env.DEEP_THROTTLE;
+      process.env.DEEP_THROTTLE = grant.token;
+      try {
+        parts.push(...run(timedFiles));
+      } finally {
+        if (previous === undefined) delete process.env.DEEP_THROTTLE;
+        else process.env.DEEP_THROTTLE = previous;
+        release(grant);
+      }
+    }
+  }
   const merged = (key) => new Map(parts.flatMap((part) => [...part[key]]));
   return { results: merged('results'), fileErrors: merged('fileErrors'), unrunnable: merged('unrunnable') };
 }
 
+/**
+ * The timed, by-hand and alone lists the checkout's lanes.mjs exports (files, or folders ending in /). A timed file runs
+ * only under a timed grant; a by-hand file never runs here; an alone vitest file's tests each get ALONE_TEST_TIMEOUT. A checkout with no lanes.mjs has no
+ * lists; when they can't be read this returns null: every file is then timed, so none runs ungranted, and none is
+ * by hand, so none goes unrun.
+ */
+export function laneLists(root) {
+  if (!existsSync(join(root, 'scripts/lanes.mjs'))) return { timed: [], byHand: [], alone: [], slow: [] };
+  const code = `const { timed = [], byHand = [], alone = [], fromLaneFiles = {} } = await import(${JSON.stringify(pathToFileURL(join(root, 'scripts/lanes.mjs')).href)}); console.log(JSON.stringify({ timed, byHand, alone, slow: fromLaneFiles.slow ?? [] }));`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: root, env: childEnv(), encoding: 'utf8' });
+  try {
+    const lists = JSON.parse(result.stdout.trim().split('\n').at(-1));
+    const shaped = (list) => Array.isArray(list) && list.every((entry) => typeof entry === 'string');
+    return shaped(lists.timed) && shaped(lists.byHand) && shaped(lists.alone) && shaped(lists.slow) ? lists : null;
+  } catch {
+    return null;
+  }
+}
+
 const failedAtAssertion = (result) => result?.status === 'fail' && result.failure.atAssertion;
+
+const DATA = /(?:^|\/)(?:__snapshots__|__fixtures__|fixtures|goldens?|testdata)\//i;
 
 // The twins file of a test's acceptance folder: criterion tags, each to the names of its twins.
 function twinsOf(root, path) {
@@ -345,6 +623,76 @@ function twinsOf(root, path) {
   return shaped ? { folder, twins } : { folder, twins: {}, error: `${folder}/twins.json must map each criterion tag to a list of twin folder names` };
 }
 
+/** The first key a JSON text names twice in one object, or null; the text parses. */
+function duplicateKey(text) {
+  const objects = [];
+  let key = null;
+  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:,]/g)) {
+    if (token === '{' || token === '[') objects.push(token === '{' ? new Set() : null);
+    else if (token === '}' || token === ']') objects.pop();
+    else if (token === ':' && key !== null && objects.at(-1)) {
+      if (objects.at(-1).has(key)) return key;
+      objects.at(-1).add(key);
+    }
+    key = token.startsWith('"') ? JSON.parse(token) : null;
+  }
+  return null;
+}
+
+/**
+ * What a twin lays over the change (#1832), path to source: each file of its folder whole, and for each file its
+ * lines.json names, the change's file with each edit's `find` lines, matched at exactly one place, replaced by its
+ * `wrong` lines. `paths` are the paths it names; `stale` is why its lines don't apply, when they don't: then nothing of
+ * it is laid, as laid in part it could fail a test where its wrong program never ran.
+ */
+function twinOverlay(root, folder, own, all) {
+  const file = `${folder}/lines.json`;
+  const overlay = new Map(own.filter((path) => path !== file).map((path) => [path.slice(folder.length + 1), join(root, path)]));
+  const paths = [...overlay.keys()], whole = paths.length;
+  if (!own.includes(file)) return { overlay, paths };
+  if (lstatSync(join(root, file)).isSymbolicLink()) return { overlay, paths, stale: `${file} is a link, not the twin's own file` };
+  let edits, text;
+  try {
+    text = readFileSync(join(root, file), 'utf8');
+    edits = JSON.parse(text);
+  } catch (error) {
+    return { overlay, paths, stale: `${file} is not JSON: ${firstLine(error.message)}` };
+  }
+  // JSON.parse keeps the last of two equal keys, which would lay a twin in part.
+  const twice = duplicateKey(text);
+  if (twice !== null) return { overlay, paths, stale: `${file} names the key ${twice} twice in one object` };
+  const lines = (list, least) => Array.isArray(list) && list.length >= least && list.every((line) => typeof line === 'string' && !/[\r\n]/.test(line));
+  const shaped = edits && typeof edits === 'object' && !Array.isArray(edits) && Object.keys(edits).length && Object.entries(edits).every(([path, list]) => /^[^/]/.test(path) && !path.split('/').some((part) => ['', '.', '..'].includes(part))
+    && Array.isArray(list) && list.length && list.every((edit) => edit && typeof edit === 'object' && Object.keys(edit).sort().join() === 'find,wrong' && lines(edit.find, 1) && lines(edit.wrong, 0)));
+  if (!shaped) return { overlay, paths, stale: `${file} must map each repo path to a list of edits, each { find: [lines], wrong: [lines] }` };
+  paths.push(...Object.keys(edits));
+  const written = temporary('deep-proof-twin-');
+  for (const [path, list] of Object.entries(edits)) {
+    // Folded as a disk that ignores case folds it, so a whole file and an edit never land on one file.
+    if (paths.slice(0, whole).some((held) => held.toLowerCase() === path.toLowerCase())) return { overlay, paths, stale: `${path} is both held whole and edited by its lines.json` };
+    if (!all.includes(path) || lstatSync(join(root, path)).isSymbolicLink()) return { overlay, paths, stale: `${path}, which its lines.json edits, is no file of the change` };
+    const bytes = readFileSync(join(root, path));
+    const text = bytes.toString('utf8');
+    if (!Buffer.from(text, 'utf8').equals(bytes)) return { overlay, paths, stale: `${path}, which its lines.json edits, is not UTF-8 text` };
+    const eol = text.includes('\r\n') && !/(^|[^\r])\n/.test(text) ? '\r\n' : '\n';
+    const held = text.split(eol);
+    const count = held.length - (text.endsWith(eol) ? 1 : 0);
+    const places = list.map(({ find }) => [...Array(Math.max(0, count - find.length + 1)).keys()].filter((at) => find.every((line, index) => held[at + index] === line)));
+    const missed = places.findIndex((found) => found.length !== 1);
+    if (missed >= 0) return { overlay, paths, stale: `${path}: the lines of its edit ${missed + 1} match ${places[missed].length ? `at ${places[missed].length} places (lines ${places[missed].map((at) => at + 1).join(', ')})` : 'nowhere'}` };
+    const placed = list.map(({ find, wrong }, index) => ({ at: places[index][0], find, wrong })).sort((a, b) => a.at - b.at);
+    const overlap = placed.findIndex((edit, index) => index && edit.at < placed[index - 1].at + placed[index - 1].find.length);
+    if (overlap > 0) return { overlay, paths, stale: `${path}: two of its edits overlap at line ${placed[overlap].at + 1}` };
+    for (const { at, find, wrong } of placed.reverse()) held.splice(at, find.length, ...wrong);
+    const target = join(written, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, held.join(eol));
+    chmodSync(target, lstatSync(join(root, path)).mode & 0o777);
+    overlay.set(path, target);
+  }
+  return { overlay, paths };
+}
+
 /**
  * Every run the before, trace and mutation lanes read: the tagged tests (those of the change's issue,
  * and with no issue those in files the change touches), on the change, on the merge base, and on the
@@ -353,31 +701,45 @@ function twinsOf(root, path) {
 export function prepareRuns({ root, change, issue }, { coverage = false } = {}) {
   const touched = new Set(change.whole.map(({ path }) => path));
   const counts = (tag, path) => (issue?.number ? tag.startsWith(`#${issue.number}.`) : touched.has(path));
-  const files = listFiles(root).filter(isTestFile).filter((path) => tagsWithImports(root, null, path).some((tag) => counts(tag, path)));
+  const tagged = listFiles(root).filter((path) => isTestFile(path) || isRustTestFile(path)).filter((path) => (isRustTestFile(path) ? rustTags(path, show(root, null, path) ?? '') : tagsWithImports(root, null, path)).some((tag) => counts(tag, path)));
+  // A person runs each file the by-hand list names, never a lane (#3310); a first draft that a blind redraft replaced
+  // is one. It runs nowhere here, so its tests prove nothing, and a criterion only it tags stays open in trace.
+  const lists = tagged.length ? laneLists(root) : null;
+  const byHand = lists ? tagged.filter((path) => listed(lists.byHand, path)) : [];
+  const files = tagged.filter((path) => !byHand.includes(path));
   const empty = () => ({ results: new Map(), fileErrors: new Map(), unrunnable: new Map() });
-  const runs = { files, tests: [], twins: new Map(), head: empty(), base: empty() };
+  // Its tags still go to trace, which fails one that names no criterion of the issue, as it does for a file that runs.
+  const byHandTags = new Map(byHand.map((path) => [path, tagsOf(path, show(root, null, path) ?? '').filter((tag) => counts(tag, path))]));
+  const runs = { files, byHand, byHandTags, tests: [], twins: new Map(), head: empty(), base: empty() };
   if (!files.length) return runs;
+  const timed = runs.timed = lists ? files.filter((file) => listed(lists.timed, file)) : files;
+  const alone = lists?.alone ?? [], slow = lists?.slow ?? [];
   runs.coverage = coverage ? temporary('deep-proof-coverage-') : null;
   // The merge base, with the change's test code: every file under the test paths (tests, helpers
   // wherever they are and however they're imported, fixtures, goldens, twins and setup files), never
   // code beside a colocated test, so a hollow helper the change brings in runs on both. The runner
   // config stays the merge base's, as the guard keeps it once main holds the lanes. It runs before
   // any of the change's code, as its build, can reach it.
-  const { directory: base, blocked } = baseCheckout(root, change);
   // A fixture project's committed packages are its own too, as a test that runs it reads them.
-  for (const path of listFiles(root)) if (underTestPaths(path) || underTestPaths(`${path.split('/node_modules/')[0]}/package.json`)) copy(root, path, base);
+  const overlay = new Map(listFiles(root).filter((path) => underTestPaths(path) || underTestPaths(`${path.split('/node_modules/')[0]}/package.json`)).map((path) => [path, join(root, path)]));
+  const { directory: base, blocked } = baseCheckout(root, change, 'before', overlay);
   if (blocked) runs.base.blocked = blocked;
-  else runs.base = runTests(base, files);
+  else {
+    lay(base, overlay);
+    runs.base = runTests(base, files, { timed, alone, slow, side: 'base' });
+  }
 
   // The change runs in a copy prepared as the merge base's checkout is, so a test can't pass on the
   // change and fail on the base by telling the two places apart.
-  const head = changeCopy(root, change);
+  const head = changeCopy(root, change, 'before');
   runs.directory = head.directory;
   runs.modules = head.modules;
-  runs.head = head.blocked ? { ...empty(), unrunnable: new Map(files.map((file) => [file, head.blocked])) } : runTests(runs.directory, files, { env: runs.coverage ? { NODE_V8_COVERAGE: runs.coverage } : {} });
+  runs.bay = Boolean(pair);
+  runs.head = head.blocked ? { ...empty(), unrunnable: new Map(files.map((file) => [file, head.blocked])) } : runTests(runs.directory, files, { side: 'change', env: runs.coverage ? { NODE_V8_COVERAGE: runs.coverage } : {}, timed, alone, slow });
   // A test the change adds or edits: its file is new, or a line the change adds or removes is in it.
   const edited = new Map(change.whole.map((file) => [file.path, file.status === 'A' ? true : [...addedLines(file), ...file.hunks.filter(({ added }) => !added.length).map(({ newStart }) => newStart)]]));
-  const sourceSpans = new Map(files.map((path) => [path, spans(show(root, null, path) ?? '')]));
+  const testsIn = (path, text) => (isRustTestFile(path) ? rustTests(text) : spans(text));
+  const sourceSpans = new Map(files.map((path) => [path, testsIn(path, show(root, null, path) ?? '')]));
   const changed = ({ path, name }) => {
     const lines = edited.get(path);
     const span = sourceSpans.get(path).find((candidate) => candidate.name === name);
@@ -388,14 +750,17 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   // outside every test, such as where a hook is added. Adding a test beside it is no such edit.
   const bare = (rev, file) => {
     const text = show(root, rev, file) ?? '';
-    return outsideTests(text, spans(text).filter(({ leaf }) => leaf)).replace(/\s+/g, '');
+    return outsideTests(text, testsIn(file, text).filter(({ leaf }) => leaf)).replace(/\s+/g, '');
   };
   const reached = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file) && bare(change.base, file) !== bare(null, file))]));
   const declaredSkipped = ({ path, name }) => sourceSpans.get(path).some((span) => span.leaf && span.skipped && span.name === name);
-  runs.tests = [...runs.head.results.entries()].map(([key, result]) => {
+  const retired = new Map((knownFailures(root).skips ?? []).filter(({ redraft }) => redraft).map(({ id, redraft }) => [id, redraft]));
+  const reportedTests = [...runs.head.results.entries()].map(([key, result]) => {
     const isChanged = changed(result);
-    return { key, ...result, changed: isChanged, declaredSkipped: declaredSkipped(result), reached: isChanged || reached.get(result.path), tags: tagsIn(result.name).filter((tag) => counts(tag, result.path)) };
+    return { key, ...result, changed: isChanged, declaredSkipped: declaredSkipped(result), reached: isChanged || reached.get(result.path), tags: tagsOf(result.path, result.name).filter((tag) => counts(tag, result.path)) };
   }).filter(({ tags }) => tags.length);
+  runs.retired = reportedTests.filter(({ key }) => retired.has(key)).map(({ key, tags }) => ({ key, tags, redraft: retired.get(key) }));
+  runs.tests = reportedTests.filter(({ key }) => !retired.has(key));
   // A tagged test the source declares and doesn't skip must show in the runner's report: one the
   // runner never reached is no test that passed. A helper's test may run under a suite around its
   // call, so a reported name ending in the declared one counts; a test that skips itself as it runs
@@ -412,7 +777,7 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     .reduce((sum, [, result]) => ({ ran: sum.ran + (result.ran ?? 1), skips: sum.skips + (result.skips ?? 0) }), { ran: 0, skips: 0 });
   const runnable = files.filter((path) => !runs.head.fileErrors.has(path) && !runs.head.unrunnable.has(path));
   runs.unrun = runnable.flatMap((path) => {
-    const declared = sourceSpans.get(path).filter(({ name, kind, leaf }) => name !== null && kind !== 'describe' && leaf && tagsIn(name).some((tag) => counts(tag, path)));
+    const declared = sourceSpans.get(path).filter(({ name, kind, leaf }) => name !== null && kind !== 'describe' && leaf && tagsOf(path, name).some((tag) => counts(tag, path)));
     return [...new Set(declared.filter(({ skipped }) => !skipped).map(({ name }) => name))].filter((name) => {
       const of = declared.filter((test) => test.name === name), live = of.filter(({ skipped }) => !skipped);
       const needed = live.filter(({ runs: always }) => always).length + (live.some(({ runs: always }) => !always) ? 1 : 0);
@@ -434,46 +799,97 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     for (const { key } of test.twins) needs.set(key, [...new Set([...(needs.get(key) ?? []), test.path])]);
   }
   const all = listFiles(root);
+  const fold = (path) => {
+    try {
+      return relative(root, realpathSync(join(root, path))).toLowerCase();
+    } catch {
+      return path.toLowerCase();
+    }
+  };
+  const configured = needs.size ? new Set([...namedByConfig(root, null, all)].map(fold)) : new Set();
   for (const [folder, twinFiles] of needs) {
     const own = all.filter((path) => path.startsWith(`${folder}/`));
-    // A twin is a wrong program: it replaces code under test, never a test's own files, or a test
-    // that asserts nothing could fail on a twin that rewrites what it compares.
+    // A twin is a wrong program: it replaces code under test, never a test's own files, or a test that asserts nothing
+    // could fail on a twin that rewrites what it compares; code its tests run but don't import is code under test, and a failure through it is none (#3689).
     // Nor installed packages, whose frames a failure's origin passes over.
-    const tests = own.map((path) => path.slice(folder.length + 1)).filter((path) => underTestPaths(path) || path.split('/').includes('node_modules'));
+    const { overlay, paths, stale } = twinOverlay(root, folder, own, all);
+    const reach = twinFiles.flatMap((file) => [...testImports(root, null, file)]);
+    const imported = new Set(reach.map(([path]) => fold(path)));
+    const unresolved = reach.flatMap(([path, source]) => relativeImports(path, source).filter(underTestPaths)).filter((file) => show(root, null, resolveModule(root, null, file)) === null);
+    const plantable = (path) => testPattern.test(path) && !path.split('/').includes('node_modules') && !DATA.test(path) && !DATA.test(fold(path)) && !isTestFile(path) && !isTestFile(fold(path)) && !RUNNER_CONFIG.test(path) && !configured.has(fold(path))
+      && !fold(path).startsWith('tests/acceptance/') && /\.(?:rs|[cm]?js|tsx?|[cm]ts)$/.test(path) && !imported.has(fold(path));
+    const run = (path) => !unresolved.length && plantable(path);
+    const tests = paths.filter((path) => (underTestPaths(path) && !run(path)) || path.split('/').includes('node_modules'));
     if (!own.length || tests.length) {
-      runs.twins.set(folder, { refused: own.length ? `replaces files under the test paths or node_modules (${tests.join(', ')})` : 'has no files', ...empty() });
+      const why = unresolved.length && tests.some(plantable) ? `; its tests import ${[...new Set(unresolved)].join(', ')}, which don't resolve` : '';
+      runs.twins.set(folder, { refused: own.length ? `replaces files under the test paths or node_modules (${tests.join(', ')})${why}` : 'has no files', ...empty() });
       continue;
     }
-    const directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
-    try {
-      for (const path of own) copy(root, path, directory, path.slice(folder.length + 1));
-    } catch (error) {
-      runs.twins.set(folder, { refused: `cannot be laid over the change: ${firstLine(error.message)}`, ...empty() });
+    const planted = new Set(paths.filter(underTestPaths).map(fold));
+    if (stale) {
+      runs.twins.set(folder, { stale, ...empty() });
       continue;
     }
-    const failed = prepare(root, change, directory);
-    undoBuild(root, directory, [], runs.modules);
-    for (const path of own) copy(root, path, directory, path.slice(folder.length + 1));
-    runs.twins.set(folder, failed ? { ...empty(), unrunnable: new Map(twinFiles.map((file) => [file, failed])) } : runTests(directory, twinFiles));
+    // In the change bay, the twin is a use of its own, laid before the build as in a temporary copy.
+    let directory, failed, refused;
+    if (runs.bay) ({ directory, blocked: failed, refused } = inBay(root, 'change', `twin ${folder}`, overlay, true));
+    else {
+      directory = copyChange(root, 'deep-proof-checkout-', runs.modules);
+      try {
+        lay(directory, overlay);
+      } catch (error) {
+        refused = `cannot be laid over the change: ${firstLine(error.message)}`;
+      }
+      if (!refused) {
+        failed = prepare(root, change, directory);
+        undoBuild(root, directory, [], runs.modules);
+        lay(directory, overlay);
+      }
+    }
+    if (refused) {
+      runs.twins.set(folder, { refused, ...empty() });
+      continue;
+    }
+    const ran = failed ? { ...empty(), unrunnable: new Map(twinFiles.map((file) => [file, failed])) } : runTests(directory, twinFiles, { timed, alone, slow, side: `twin:${basename(folder)}` });
+    for (const result of ran.results.values()) if (result.failure?.through.some((path) => planted.has(fold(path)))) result.failure.atAssertion = false;
+    runs.twins.set(folder, ran);
   }
   return runs;
 }
 
+/** The twins of a test laid for it whose lines didn't apply (#1832); none for a test that failed on the merge base at its assertion, which needs none. */
+const staleOf = (runs, test) => (failedAtAssertion(runs.base.results.get(test.key)) ? [] : (test.twins ?? []).filter(({ key }) => runs.twins.get(key)?.stale));
+
 /** How a test failed on a wrong program without a mutant, or null. */
 function wrongProgram(runs, test) {
   if (failedAtAssertion(runs.base.results.get(test.key))) return 'failed on the merge base at its assertion';
+  if (staleOf(runs, test).length) return null;
   const twin = (test.twins ?? []).find(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key)));
-  return twin ? `failed on ${twin.twin} at its assertion` : null;
+  if (twin) return `failed on ${twin.twin} at its assertion`;
+  // A parent test fails where its subtests do, as their failure, never at an assertion of its own. It is proven when it
+  // failed only by its subtests on the merge base or a twin, and each of its subtests is proven (#1838).
+  const subtests = runs.tests.filter(({ path, key }) => path === test.path && key.startsWith(`${test.key} › `) && !key.slice(test.key.length + 3).includes(' › '));
+  const bySubtests = (result) => result?.status === 'fail' && result.failure.bySubtests;
+  const failed = bySubtests(runs.base.results.get(test.key)) || (test.twins ?? []).some(({ key }) => bySubtests(runs.twins.get(key)?.results.get(test.key)));
+  return failed && subtests.length && subtests.every((subtest) => subtest.status === 'pass' && wrongProgram(runs, subtest)) ? `each of its ${subtests.length} subtests is proven` : null;
 }
 
 /** The before lane's lines; returns the tests that failed on a wrong program. */
 export function before(runs, kills, say, print) {
   const proven = new Set();
+  for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
+  for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
+  if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
   for (const [path, cause] of runs.head.fileErrors) say('FAIL', 'before', `${path}: fails on the change outside its tests (${cause})`, BEFORE_FIX);
-  for (const [path, cause] of runs.head.unrunnable) say('BLOCKED', 'before', `${path}: cannot run on the change: ${cause}`, BEFORE_FIX);
+  const unrunState = (cause) => cause.startsWith('INCONCLUSIVE no grant:') ? 'INCONCLUSIVE' : 'BLOCKED';
+  for (const [path, cause] of runs.head.unrunnable) say(unrunState(cause), 'before', `${path}: cannot run on the change: ${cause}`, BEFORE_FIX);
   for (const key of runs.unrun ?? []) say('FAIL', 'before', `${key}: declared and not skipped, but the runner never reported it on the change`, BEFORE_FIX);
   for (const path of runs.only ?? []) say('FAIL', 'before', `${path}: a .only in the file keeps its other tagged tests from running`, BEFORE_FIX);
   for (const test of runs.tests) {
+    // A twin whose lines no longer apply was laid nowhere: its proof is missing, whatever else the test shows, so the
+    // test is proven by nothing else in this run, a mutant or another twin included.
+    const stale = staleOf(runs, test);
+    for (const { key } of stale) say('BLOCKED', 'before', `${test.key}: its planted wrong program ${key} does not apply: ${runs.twins.get(key).stale}`, STALE_FIX);
     if (quiet(test.status)) {
       // The trace lane counts it as no test. One the source declares unskipped that ran on the merge
       // base, where the test paths are the change's, was skipped by the change's code, such as a hook
@@ -490,20 +906,24 @@ export function before(runs, kills, say, print) {
       continue;
     }
     const how = wrongProgram(runs, test) ?? (kills.get(test.key) ? `killed ${kills.get(test.key)} mutant${kills.get(test.key) === 1 ? '' : 's'}` : null);
-    if (how) {
+    if (how && !stale.length) {
       proven.add(test.key);
       say('PASS', 'before', `${test.key}: ${how}`);
       continue;
     }
+    // Proven but for its stale twins, as listed above: a twin that applied failed it at its assertion, or a mutant did.
+    if (how || (stale.length && test.twins.some(({ key }) => failedAtAssertion(runs.twins.get(key)?.results.get(test.key))))) continue;
     const base = runs.base.results.get(test.key);
     const refused = test.twins.filter(({ key }) => runs.twins.get(key)?.refused);
     const unrun = test.twins.filter(({ key }) => runs.twins.get(key)?.unrunnable.has(test.path));
     if (test.twinsError) say('BLOCKED', 'before', `${test.key}: ${test.twinsError}`, BEFORE_FIX);
     else if (refused.length) say('FAIL', 'before', `${test.key}: its planted wrong program ${refused.map(({ twin, key }) => `${twin} ${runs.twins.get(key).refused}`).join('; ')}`, BEFORE_FIX);
     else if (runs.base.blocked) say('BLOCKED', 'before', `${test.key}: cannot run on the merge base: ${runs.base.blocked}`, BEFORE_FIX);
-    else if (runs.base.unrunnable.has(test.path)) say('BLOCKED', 'before', `${test.key}: cannot run on the merge base: ${runs.base.unrunnable.get(test.path)}`, BEFORE_FIX);
-    else if (unrun.length) say('BLOCKED', 'before', `${test.key}: cannot run on its planted wrong program ${unrun.map(({ twin, key }) => `${twin}: ${runs.twins.get(key).unrunnable.get(test.path)}`).join('; ')}`, BEFORE_FIX);
+    else if (runs.base.unrunnable.has(test.path)) say(unrunState(runs.base.unrunnable.get(test.path)), 'before', `${test.key}: cannot run on the merge base: ${runs.base.unrunnable.get(test.path)}`, BEFORE_FIX);
+    else if (unrun.length) say(unrun.every(({ key }) => unrunState(runs.twins.get(key).unrunnable.get(test.path)) === 'INCONCLUSIVE') ? 'INCONCLUSIVE' : 'BLOCKED', 'before', `${test.key}: cannot run on its planted wrong program ${unrun.map(({ twin, key }) => `${twin}: ${runs.twins.get(key).unrunnable.get(test.path)}`).join('; ')}`, BEFORE_FIX);
     // A test that no longer fails on its planted wrong program checks nothing now, edited or not.
+    // With a stale twin, its own or a subtest's, which might have proven it, only the BLOCKED lines stand.
+    else if (stale.length || runs.tests.some((subtest) => subtest.key.startsWith(`${test.key} › `) && staleOf(runs, subtest).length)) continue;
     else if (test.twins.length) say('FAIL', 'before', `${test.key}: ${[...new Set(test.twins.map(({ tag }) => tag))].join(', ')}: fails on neither the merge base nor its planted wrong program`, BEFORE_FIX);
     // A tagged test this change leaves alone, such as one an earlier change of the issue landed with
     // its fix, isn't this change's proof to fail; it proves its criterion only through a wrong program.
@@ -511,7 +931,7 @@ export function before(runs, kills, say, print) {
     else if (base?.status === 'pass') say('FAIL', 'before', `${test.key}: passed on the merge base`, BEFORE_FIX);
     else say('FAIL', 'before', `${test.key}: failed on the base before its assertion (${base?.failure?.cause ?? runs.base.fileErrors.get(test.path) ?? (base ? `${base.status} there` : 'not collected there')})`, BEFORE_FIX);
   }
-  if (!runs.tests.length && !runs.head.fileErrors.size && !runs.unrun?.length && !runs.only?.length) say('PASS', 'before', 'no tagged test to run on the merge base');
+  if (!runs.tests.length && !runs.head.fileErrors.size && !runs.unrun?.length && !runs.only?.length) say('PASS', 'before', `no tagged test to run on the merge base${runs.byHand?.length ? ` (${runs.byHand.length} tagged file${runs.byHand.length === 1 ? '' : 's'} by hand, not run)` : ''}`);
   return proven;
 }
 
@@ -567,7 +987,7 @@ function strykerRun(root, copyDirectory, mutate, command) {
     concurrency: Math.max(1, Math.floor(availableParallelism() / 2)), timeoutMS: 60_000,
   }));
   const started = Date.now();
-  const result = spawnSync(process.execPath, [join(root, 'node_modules/.bin/stryker'), 'run', config], { cwd: copyDirectory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: 4 * TIMEOUT });
+  const result = spawnIn(copyDirectory, process.execPath, [join(root, 'node_modules/.bin/stryker'), 'run', config], { cwd: copyDirectory, env: childEnv(), encoding: 'utf8', maxBuffer: 1 << 28, timeout: 4 * TIMEOUT });
   if (!existsSync(report)) {
     // No report is always an error, named even when StrykerJS said nothing: killed by a signal, with the reason when
     // spawnSync stopped it itself (ETIMEDOUT is the lane's own cap, `timeout` above; ENOBUFS its maxBuffer), never
@@ -603,7 +1023,7 @@ export function mutation({ root, change }, runs, say, print) {
   const typescript = added(/^packages\/[^/]+\/src\/.+(?<!\.d|\.test)\.ts$/);
   const rust = added(/^crates\/[^/]+\/src\/.+\.rs$/);
   const tests = runs.tests.filter(({ status }) => status === 'pass');
-  const unproven = tests.filter((test) => !wrongProgram(runs, test));
+  const unproven = tests.filter((test) => !isRustTestFile(test.path) && !wrongProgram(runs, test));
   let mutants = 0, survivors = 0, blocked = false;
   if (typescript.length && !existsSync(join(root, 'node_modules/.bin/stryker'))) {
     blocked = true;
@@ -618,9 +1038,16 @@ export function mutation({ root, change }, runs, say, print) {
       else ranges.push([line, line]);
       return ranges;
     }, []).map(([from, to]) => `${path}:${from}-${to}`));
-    const directory = copyChange(root, 'deep-proof-mutants-', runs.modules ?? root);
-    build(directory); // a failed build shows as StrykerJS's failed initial run
-    undoBuild(root, directory, [], runs.modules ?? root);
+    // In a bay, the change bay is the mutants' copy, and undoBuild leaves its packages be.
+    const { directory, blocked: unready } = runs.bay ? changeCopy(root, change, 'mutation') : { directory: copyChange(root, 'deep-proof-mutants-', runs.modules ?? root) };
+    if (!directory) {
+      say('BLOCKED', 'mutation', `cannot prepare the change bay, so the lines added to ${typescript.map(({ path }) => path).join(', ')} were not mutated: ${unready}`, MUTATION_FIX);
+      return kills;
+    }
+    if (!runs.bay) {
+      build(directory); // a failed build shows as StrykerJS's failed initial run
+      undoBuild(root, directory, [], runs.modules ?? root);
+    }
     // StrykerJS writes each mutated file in place, so a file that is a link out of the copy is refused.
     const outside = typescript.filter(({ path }) => {
       try {
@@ -633,6 +1060,7 @@ export function mutation({ root, change }, runs, say, print) {
       say('BLOCKED', 'mutation', `${outside.map(({ path }) => path).join(', ')}: links out of the checkout or to nothing, so the lines added there were not mutated`, MUTATION_FIX);
       return kills;
     }
+    const scope = workspaces(directory) ? mutantScope(directory, typescript.map(({ path }) => path)) : [];
     // A test alone: each runner matches a pattern against its full name, its suites' names and its
     // own joined by a space for node --test and by " > " for vitest.
     // A test alone kills a mutant only by failing at an assertion, judged from its runner's report: a
@@ -646,16 +1074,41 @@ export function mutation({ root, change }, runs, say, print) {
         vitest.length && [...test ? ['DEEP_PROOF_VITEST_REPORT="$R"'] : [], quote(process.execPath), 'node_modules/vitest/vitest.mjs', 'run', ...test ? [`--reporter=${quote(VITEST_REPORTER)}`, '-t', pattern(' > ')] : [], ...vitest.map(quote)].join(' ') + (test ? judge : ''),
       ].filter(Boolean).map((run) => (test ? `R=$(mktemp ${quote(reports)}/report.XXXXXX) && { ${run}; }` : run));
       // Mutants reach a package that tests read through its build only once it is rebuilt, and the
-      // rebuild is undone as the first build was, keeping the mutants.
+      // rebuild is undone as the first build was, keeping the mutants. Only the mutated packages and
+      // their dependents are rebuilt: a package's build reads only what it declares it depends on (#1120).
       const undo = `import { undoBuild } from ${JSON.stringify(import.meta.url)}; undoBuild(${JSON.stringify(root)}, process.cwd(), ${JSON.stringify(typescript.map(({ path }) => path))}, ${JSON.stringify(runs.modules ?? root)});`;
-      return [...workspaces(directory) ? ['npm run build --workspaces --if-present >/dev/null', `${quote(process.execPath)} --input-type=module -e ${quote(undo)}`] : [], ...runs].join(' && ');
+      const builds = scope.map((folder) => `npm run build --if-present --workspace=${quote(`packages/${folder}`)} >/dev/null`);
+      return [...workspaces(directory) ? [...builds, `${quote(process.execPath)} --input-type=module -e ${quote(undo)}`] : [], ...runs].join(' && ');
     };
     const reports = temporary('deep-proof-report-');
-    const groups = unproven.map((test) => [test, command([test.path], test)]);
-    if (unproven.length < tests.length) groups.push([null, command([...new Set(tests.filter((test) => !unproven.includes(test)).map(({ path }) => path))])]);
+    const groups = unproven.map((test) => [test, [test.path]]);
+    const proven = [...new Set(tests.filter((test) => !unproven.includes(test) && !isRustTestFile(test.path)).map(({ path }) => path))];
+    // A test that can start the copy's hub runs it from the copy's own target/, which a fresh copy lacks and a bay
+    // keeps from an earlier use, a twin's, say: each StrykerJS run gets this copy's own hub binaries, or none (#2835).
+    let hub, bin;
+    try {
+      // The proven tests run together, but those that start the hub apart from those that name neither package, so
+      // these never find the hub's binaries.
+      const starts = proven.length ? selectBinaries(directory, proven).hub : [];
+      for (const files of [proven.filter((path) => !starts.includes(path)), proven.filter((path) => starts.includes(path))]) if (files.length) groups.push([null, files]);
+      hub = groups.map(([, files]) => selectBinaries(directory, files).target);
+      bin = buildBinaries(directory, join(temporary('deep-proof-binaries-'), 'bin'), [...new Set(hub.flat())], (command, args, options) => spawnIn(directory, command, args, options), { timeout: 0 });
+    } catch (error) {
+      // buildBinaries and selectBinaries name their verdict first: `BLOCKED test binaries: …`, `INCONCLUSIVE no grant: …`.
+      const [, level, why] = /^(BLOCKED|INCONCLUSIVE) (.*)$/s.exec(error.message) ?? [, 'BLOCKED', error.message];
+      say(level, 'mutation', `cannot build the hub's binaries for the mutants' copy, so the lines added to ${typescript.map(({ path }) => path).join(', ')} were not mutated: ${why}`, MUTATION_FIX);
+      return kills;
+    }
     const killed = new Set(), seen = new Map();
-    for (const [test, line] of groups) {
-      const run = strykerRun(root, directory, mutate, line);
+    for (const [index, [test, files]] of groups.entries()) {
+      try {
+        placeHubBinaries(directory, bin, hub[index]);
+      } catch (error) {
+        blocked = true;
+        say('BLOCKED', 'mutation', `cannot put the hub's binaries in the mutants' copy for ${test ? test.key : 'the tagged tests'}: ${error.message}`, MUTATION_FIX);
+        break;
+      }
+      const run = strykerRun(root, directory, mutate, command(files, test));
       if (run.error) {
         blocked = true;
         say('BLOCKED', 'mutation', `StrykerJS could not run ${test ? test.key : 'the tagged tests'}: ${run.error}`, MUTATION_FIX);

@@ -1,0 +1,12 @@
+{
+  "scripts/render-lint.mjs": [
+    {
+      "find": [
+        "const READS = /\\bcurrent_state\\s*\\(|\\bdecorations\\b/;"
+      ],
+      "wrong": [
+        "const READS = /\\bcurrent_state\\s*\\(/;"
+      ]
+    }
+  ]
+}

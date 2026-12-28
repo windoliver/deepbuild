@@ -1,0 +1,44 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1186/ac02-no-pixel.test.ts › AC2 #1186.28f81ca0 no camera pixel leaves the backend › AC2 #1186.28f81ca0 after a 60 s round of the fixture through camera.clip, a scan of the record, the evidence store, the run's export and every screenshot and recording the check takes finds the pattern nowhere, and the preview in each screenshot is the blank \"camera\" box",
+      "note": "",
+      "reason": "retired by #1186's two blind redrafts: the first draft can't pass on any program. Its framesOf passes ffmpeg -vsync, which ffmpeg 9 rejects; its round's export of a flat page is refused by film.blank (crates/deep-show/src/export/guards.rs) since the document declares no except span; its recording call is added after the 61 s screenshot, so the Script helper runs it at 61 s with an end of 20 s; and its raw scan resets on the blended pixel a decoded frame holds between the block's cells. tests/acceptance/1186-redraft-ac2/ (2 of 2) and tests/acceptance/1186-redraft-ac2b/ (2 of 2) decode with -fps_mode, declare the flat page to film.blank, keep their calls in time order and scan every decoded form, and pass on the work; both fail at the base on the missing camera.clip",
+      "approval": "#1186, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-11 to close #1186's gaps (\"show me screesnhots or vidoes and vlidate for me and close the gaps\")",
+      "redraft": "tests/acceptance/1186-redraft-ac2/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1186/ac02-no-pixel.test.ts › AC2 #1186.28f81ca0 no camera pixel leaves the backend › AC2 #1186.28f81ca0 a planted backend that hands frames to the evidence store, and one that writes a frame to the temporary folder, each leave the pattern and fail, naming the file",
+      "note": "",
+      "reason": "retired by #1186's two blind redrafts: the first draft can't pass on any program. Its framesOf passes ffmpeg -vsync, which ffmpeg 9 rejects; its round's export of a flat page is refused by film.blank (crates/deep-show/src/export/guards.rs) since the document declares no except span; its recording call is added after the 61 s screenshot, so the Script helper runs it at 61 s with an end of 20 s; and its raw scan resets on the blended pixel a decoded frame holds between the block's cells. tests/acceptance/1186-redraft-ac2/ (2 of 2) and tests/acceptance/1186-redraft-ac2b/ (2 of 2) decode with -fps_mode, declare the flat page to film.blank, keep their calls in time order and scan every decoded form, and pass on the work; both fail at the base on the missing camera.clip",
+      "approval": "#1186, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-11 to close #1186's gaps (\"show me screesnhots or vidoes and vlidate for me and close the gaps\")",
+      "redraft": "tests/acceptance/1186-redraft-ac2/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1186/ac04-no-serial.test.ts › AC4 #1186.f4c295fb hand entries carry no gesture serial › AC4 #1186.f4c295fb a pinch on the clip made while an ask's card is up answers nothing, a sound strip waiting on its first gesture stays silent until the press, and no hands@1 entry carries a gesture serial",
+      "note": "",
+      "reason": "retired by #1186's two blind redrafts: the first draft raises its card with {call: 'ask', panel: 'p3'}, #384's point-and-ask from a panel's ask box, which opens no card, and crates/deep-show/src/ask.rs refuses it with not_presented in p3, a panel that shows no document, so both tests stop at that call on any program. tests/acceptance/1186-redraft-ac4/ (2 of 2) and tests/acceptance/1186-redraft-ac4b/ (2 of 2) raise the question card through the scenario's card (#400) and aim the pinch at its option with #207's target names, and pass on the work; both fail at the base on the missing camera.clip",
+      "approval": "#1186, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-11 to close #1186's gaps (\"show me screesnhots or vidoes and vlidate for me and close the gaps\")",
+      "redraft": "tests/acceptance/1186-redraft-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1186/ac04-no-serial.test.ts › AC4 #1186.f4c295fb hand entries carry no gesture serial › AC4 #1186.f4c295fb a planted router that gives camera entries a serial answers the card and fails, naming the entry",
+      "note": "",
+      "reason": "retired by #1186's two blind redrafts: the first draft raises its card with {call: 'ask', panel: 'p3'}, #384's point-and-ask from a panel's ask box, which opens no card, and crates/deep-show/src/ask.rs refuses it with not_presented in p3, a panel that shows no document, so both tests stop at that call on any program. tests/acceptance/1186-redraft-ac4/ (2 of 2) and tests/acceptance/1186-redraft-ac4b/ (2 of 2) raise the question card through the scenario's card (#400) and aim the pinch at its option with #207's target names, and pass on the work; both fail at the base on the missing camera.clip",
+      "approval": "#1186, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-11 to close #1186's gaps (\"show me screesnhots or vidoes and vlidate for me and close the gaps\")",
+      "redraft": "tests/acceptance/1186-redraft-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1186/ac05-bridge-builds.test.ts › AC5 #1186.fc83893a a bridge for hands@1, a build without a camera backend, and a release build with camera.clip › AC5 #1186.fc83893a a test bridge registered for hands@1 that plays the same recorded track drives the fixture to the same occurrences and full-state hashes, every one of its entries stamped as the plug-in",
+      "note": "",
+      "reason": "retired by #1186's two blind redrafts: the first draft's bridge run never focuses the piece, and the design's device bridge delivers a bridge's entries only to the piece you focused (crates/deep-show/src/input/device.rs, bridge_call, drops them with device.dropped), so every send is dropped on any program. tests/acceptance/1186-redraft-ac5/ (1 of 1) and tests/acceptance/1186-redraft-ac5b/ (1 of 1) focus the piece with a click first, as #207's bridge suite does, and pass on the work; both fail at the base on the missing camera.clip. The file's other two tests still run",
+      "approval": "#1186, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-11 to close #1186's gaps (\"show me screesnhots or vidoes and vlidate for me and close the gaps\")",
+      "redraft": "tests/acceptance/1186-redraft-ac5/",
+      "retired": true
+    }
+  ]
+}

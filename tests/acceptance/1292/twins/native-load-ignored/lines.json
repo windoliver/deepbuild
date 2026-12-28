@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id) && !loaded.has(r.path));"
+      ],
+      "wrong": [
+        "    const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id));"
+      ]
+    }
+  ]
+}

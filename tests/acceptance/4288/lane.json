@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the throttle table, since lease.test.ts and import.test.ts take build grants on a table of the test's own that scripts/throttle.mjs keeps beside the processes it reads, and lint.test.ts runs every command of the lint lane, each reading the whole checkout", "slow": ["bodies.test.ts", "lint.test.ts"] }

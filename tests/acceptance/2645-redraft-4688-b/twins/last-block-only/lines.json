@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/open-items.ts": [
+    {
+      "find": ["      pos = from;"],
+      "wrong": ["      pos = 0;"]
+    }
+  ]
+}

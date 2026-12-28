@@ -1,0 +1,32 @@
+Base commit: cf269a7496d640d7814cb6f777533a3b948c25af
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1618 maps.test.ts studio.test.ts
+Not run here: canvas.test.ts (builds deep-show with cargo; runs on another machine).
+
+     × #1618.cdb56d52 each studio@1 material preset, checked on its own, passes material.plausible 3ms
+     × #1618.cdb56d52 a planted non-metal preset with base colour 0.98 beside the studio@1 presets fails bright_share naming it 0ms
+     × #1618.c3913912 the charcoal map that fails under a physical look is, under pbr: stylized, a reading listed with dark_share and the material, and nothing fails 43ms
+     × #1618.c3913912 a stylized look never turns the check into a silent pass: a material at base colour 0.98 and ior 3.5 lists its bright_share and ior_out readings 0ms
+     × #1618.8b027b58 a base colour map at linear 0.005 on a non-metal fails dark_share naming the material and the map; the same map at 0.04 passes 39ms
+     × #1618.8b027b58 a base colour map at linear 0.95 on a non-metal fails bright_share naming the material and the map 1ms
+     × #1618.8b027b58 the share is counted over covered texels: two dark rows of 64 (3.1%) fail dark_share, 20 dark texels (0.49%) pass 0ms
+     × #1618.1ae668ab a metal whose base colour map is linear 0.1 fails metal_dark_share naming the material and the map; polished steel at 0.56 passes 0ms
+     × #1618.1ae668ab the same 0.1 base colour map on a non-metal passes: metal-dark counts metal texels only 1ms
+     × #1618.3ffaf7ac a uniform 0.5 metallic map fails metal_mid_share naming the material and the metallic map; a binary map with a 4-texel soft edge passes 1ms
+     × #1618.3ffaf7ac mid texels with no 0.5 crossing near them fail: a 4-column band at 0.75 between two metal halves is mid 0ms
+     × #1618.b14f856c a material at ior 3.5 or 0.8 fails naming the field ior and the material; 1.0, 1.5 and 3.0 pass 0ms
+     × #1618.b14f856c a glTF material whose KHR_materials_ior is 3.5 fails naming ior and the material 0ms
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: studio@1 ships its pack manifest <checkout>/packs/studio-1.0.0/pack.json: expected false to be true // Object.is equality
+AssertionError: studio@1 ships its pack manifest <checkout>/packs/studio-1.0.0/pack.json: expected false to be true // Object.is equality
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+AssertionError: the asset-tools plug-in registers the check kind material.plausible: expected [ 'data.derived', …(26) ] to include 'material.plausible'
+ Test Files  2 failed (2)
+      Tests  13 failed (13)

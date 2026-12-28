@@ -1,0 +1,94 @@
+The #228 suite at base commit 58c845f6b6e8a351b5094779ce45dbf4486e3ddd (no implementation of #228).
+
+What ran, from <checkout>, one file at a time, each once after its last change, on the base's debug deep-canvas-render
+in <checkout>/target/ (210,007,568 bytes, not built by this job; each file's own `cargo build --locked --bin
+deep-canvas-render` found it fresh and compiled nothing):
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/228 --no-file-parallelism --testTimeout=3600000 <file>
+
+All 20 tests fail at the base, each at an assertion of its own and for the missing feature: `check` with a look
+refuses a path@1 that holds `around` or `angle` and no `d` (`bad_doc` at items/<id>/params/d), refuses `at.fit`
+(`unknown_field` at items/<id>/at/fit), and its refusal of an angle mark names the mark, not the two paths. No test
+passes at the base. The seven files took 2.0 to 3.6 s each.
+
+Not reached at the base, since each test fails before it: the release build and the timing of ac5-budgets (judged only
+on a reference Mac at rest; no release binary was built for this job), and the pictures of ac6-taste.
+
+ac1-brace.test.ts: 4 failed of 4, 2.40s
+  AC1 #228.f140ecf5 a brace under part #t-a_5e2 with gap 6 spans that part's box width within 0.5 u, its tip on the box's centre x within 0.5 u, its label's top 4 u below the tip
+    AssertionError: brace-under-term: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+  AC1 #228.f140ecf5 when the formula moves 100 u right over 1 s, the brace is in the same relation within 0.5 u at 0.5 s
+    AssertionError: brace-under-term: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+  Fields `around`: side = down, gap = 6, sharpness = 2 and label_gap = 4 when the document leaves them out
+    AssertionError: brace-defaults-spelled: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+  It can never: Read a target's earlier frame: in one play, each frame's brace spans the part where that frame has it
+    AssertionError: brace-under-term: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+
+ac2-box.test.ts: 4 failed of 4, 2.56s
+  AC2 #228.e51a1bfb a box around two items with gap 8 and radius 6 encloses both boxes with an 8 u margin within 0.5 u
+    AssertionError: box-around-two: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  Scope `around`: around up to 16 targets, built from the union of their bounds; It can never: span more than 16 targets
+    AssertionError: box-around-16: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  Scope `around`: a brace, box, underline, cross or bracket, a closed list: each of the five draws, and a sixth word is refused
+    AssertionError: around-brace: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  Semantics: a cross runs corner to corner
+    AssertionError: cross-through-one: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+
+ac3-angle.test.ts: 5 failed of 5, 3.55s
+  AC3 #228.9e5d0fbf an angle mark between paths crossing at 60° draws a 60° arc within 0.1°, and 300° with other: true
+    AssertionError: angle-sixty: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  AC3 #228.9e5d0fbf at 90° with mark: elbow its corner is radius × √2 from the crossing within 0.5 u
+    AssertionError: angle-elbow: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  AC3 #228.9e5d0fbf paths that don't cross are refused naming both
+    AssertionError: an angle mark between two paths that never meet: an error names line-a and line-b in its ids, got ["error bad_doc [mark] items/mark/params/d"]: expected undefined to be defined
+  Scope `angle`: an auto radius of 24 u, or two thirds of the distance to the nearer line end when that is shorter
+    AssertionError: angle-auto-long: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  Scope: Paint, ops, ends and build apply as on any path: an arrow on the arc's end sits where the arc meets b
+    AssertionError: angle-arrow: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+
+ac4-fit.test.ts: 4 failed of 4, 2.82s
+  AC4 #228.132bc7df a brace with fit {to: term, dim: width, pad: 8} is the term's width + 16 u ± 0.5 px
+    AssertionError: fit-width: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [brace] items/brace/at/fit"
+  Fields `at.fit`: dim: height makes the box's height the target's plus 2 × pad
+    AssertionError: fit-height: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [brace] items/brace/at/fit"
+  Fields `at.fit`: mode: scale | stretch = scale: scaled, the brace keeps its shape; stretched, only the fitted dimension changes
+    AssertionError: fit-scale: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [brace] items/brace/at/fit"
+  Fields `at.fit`: to: frame fits the item to the frame at size
+    AssertionError: fit-frame: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [brace] items/brace/at/fit"
+
+ac5-rebuilds.test.ts: 1 failed of 1, 2.25s
+  AC5 #228.b54d92c7 a brace, a box and an angle mark rebuild only in frames where a target moves, so a still frame gains no work; one that rebuilds every frame fails, naming the item
+    AssertionError: still-and-moving: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+
+ac5-budgets.test.ts: 1 failed of 1, 2.05s
+  AC5 #228.b54d92c7 a rebuild over 16 targets takes at most 20 times one over a single target, recorded against the merge base and judged on the reference Mac
+    AssertionError: rebuild-over-1: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+
+ac6-taste.test.ts: 1 failed of 1, 2.15s
+  AC6 #228.9ee1282e the run draws the still with braces, a boxed result, a crossed-out step and an angle mark before and after the triangle moves, records the move, and the call recorded on exactly those pictures says they look right
+    AssertionError: pythagoras-still: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace-a] items/brace-a/params/d"
+Before the binary was asked for anything: the type-check (`node node_modules/typescript/bin/tsc -p
+tests/acceptance/228/tsconfig.json`) exits 0 with no output, and every judge passed its own planted numbers
+(braceJudgeFailsItsPlants, boxJudgeFailsItsPlants, crossJudgeFailsItsPlants, angleJudgesFailTheirPlants,
+fitJudgeFailsItsPlants, rebuildJudgeFailsItsPlants, refusalJudgeFailsItsPlants: 7 of 7).

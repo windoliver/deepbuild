@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "                    (fx > 0.25 || fy > 0.25).then_some((k, fx.max(fy)))"
+      ],
+      "wrong": [
+        "                    (fy > 0.25).then_some((k, fx.max(fy)))"
+      ]
+    }
+  ]
+}

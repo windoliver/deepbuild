@@ -1,0 +1,160 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-454-plan.json'), 'utf8'));
+const request = JSON.parse(readFileSync(0, 'utf8'));
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const bytesOf = (v) => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
+
+function rightTool(req) {
+  const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), input: JSON.stringify(req), env: process.env, maxBuffer: 1 << 30 });
+  if (ran.status !== 0) throw Error(`the right tool exits ${ran.status}: ${String(ran.stderr).slice(-800)}`);
+  return JSON.parse(String(ran.stdout));
+}
+
+const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+function parse(bytes) {
+  const jsonLength = bytes.readUInt32LE(12);
+  const json = JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
+  const binAt = 20 + jsonLength;
+  const bin = binAt + 8 <= bytes.length ? bytes.subarray(binAt + 8, binAt + 8 + bytes.readUInt32LE(binAt)) : Buffer.alloc(0);
+  return { json, bin };
+}
+function values(g, index) {
+  const a = g.json.accessors[index];
+  const view = g.json.bufferViews[a.bufferView];
+  const width = WIDTH[a.type];
+  const size = SIZE[a.componentType];
+  const stride = view.byteStride ?? width * size;
+  const base = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  const read = (at) => (a.componentType === 5126 ? g.bin.readFloatLE(at) : a.componentType === 5125 ? g.bin.readUInt32LE(at) : a.componentType === 5123 ? g.bin.readUInt16LE(at) : g.bin.readUInt8(at));
+  const out = [];
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < width; k++) out.push(read(base + i * stride + k * size));
+  return out;
+}
+function meshesOf(g) {
+  return g.json.meshes.map((m) => m.primitives.map((p) => ({
+    attributes: Object.fromEntries(Object.entries(p.attributes).map(([n, i]) => [n, { type: g.json.accessors[i].type, values: values(g, i) }])),
+    indices: p.indices === undefined ? null : values(g, p.indices),
+    material: p.material,
+  })));
+}
+function write(json, meshes, extra = {}) {
+  const views = [];
+  const accessors = [];
+  const chunks = [];
+  let offset = 0;
+  const add = (type, componentType, list, target) => {
+    const size = SIZE[componentType];
+    const raw = Buffer.alloc(list.length * size);
+    list.forEach((v, i) => (componentType === 5126 ? raw.writeFloatLE(v, i * size) : raw.writeUInt32LE(v, i * size)));
+    const padded = raw.length % 4 ? Buffer.concat([raw, Buffer.alloc(4 - (raw.length % 4))]) : raw;
+    views.push({ buffer: 0, byteOffset: offset, byteLength: raw.length, target });
+    chunks.push(padded);
+    offset += padded.length;
+    const accessor = { bufferView: views.length - 1, componentType, count: list.length / WIDTH[type], type };
+    if (type === 'VEC3' && componentType === 5126) {
+      accessor.min = [0, 1, 2].map((k) => Math.min(...list.filter((_, i) => i % 3 === k).map(Math.fround)));
+      accessor.max = [0, 1, 2].map((k) => Math.max(...list.filter((_, i) => i % 3 === k).map(Math.fround)));
+    }
+    accessors.push(accessor);
+    return accessors.length - 1;
+  };
+  const out = { ...json, ...extra, meshes: meshes.map((prims) => ({ primitives: prims.map((p) => ({
+    attributes: Object.fromEntries(Object.entries(p.attributes).map(([n, a]) => [n, add(a.type, 5126, a.values, 34962)])),
+    ...(p.indices && { indices: add('SCALAR', 5125, p.indices, 34963) }),
+    ...(p.material !== undefined && { material: p.material }),
+    mode: 4,
+  })) })) };
+  const bin = Buffer.concat(chunks);
+  out.accessors = accessors;
+  out.bufferViews = views;
+  out.buffers = [{ byteLength: bin.length }];
+  const text = Buffer.from(JSON.stringify(out), 'utf8');
+  const jsonChunk = text.length % 4 ? Buffer.concat([text, Buffer.alloc(4 - (text.length % 4), 0x20)]) : text;
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + bin.length, 8);
+  const chunk = (length, type) => { const h = Buffer.alloc(8); h.writeUInt32LE(length, 0); h.writeUInt32LE(type, 4); return h; };
+  return Buffer.concat([head, chunk(jsonChunk.length, 0x4e4f534a), jsonChunk, chunk(bin.length, 0x004e4942), bin]);
+}
+const firstMeshNode = (json, name) => json.nodes.find((n) => typeof n.mesh === 'number' && (name === undefined || n.name === name));
+
+function flipFace(answer) {
+  const g = parse(bytesOf(answer.outputs.lods));
+  const meshes = meshesOf(g);
+  const prim = meshes[firstMeshNode(g.json, 'lod1').mesh][0];
+  [prim.indices[1], prim.indices[2]] = [prim.indices[2], prim.indices[1]];
+  return { ...answer, outputs: { ...answer.outputs, lods: b64(write(g.json, meshes)) } };
+}
+
+function indexPast(req) {
+  const g = parse(bytesOf(req.inputs.mesh));
+  const prim = meshesOf(g)[firstMeshNode(g.json).mesh][0];
+  const corners = (prim.indices ?? [0, 1, 2]).slice(0, 3);
+  const attributes = Object.fromEntries(Object.entries(prim.attributes).map(([n, a]) => [n, { type: a.type, values: corners.flatMap((v) => a.values.slice(v * WIDTH[a.type], (v + 1) * WIDTH[a.type])) }]));
+  const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'lod1', mesh: 0 }] };
+  const lods = write(json, [[{ attributes, indices: [0, 1, 2, 0, 2, 3] }]]);
+  const triangles = (prim.indices ?? []).length / 3;
+  return { outputs: { lods: b64(lods), receipt: b64(`${JSON.stringify({ triangles_in: triangles, levels: [{ triangles: 2, vertices: 3, error: 0 }] })}\n`) } };
+}
+
+function fin(answer) {
+  const g = parse(bytesOf(answer.outputs.mesh));
+  const meshes = meshesOf(g);
+  const prim = meshes[firstMeshNode(g.json).mesh][0];
+  const pos = prim.attributes.POSITION.values;
+  const at = (v) => pos.slice(3 * v, 3 * v + 3);
+  const [a, b, c] = (prim.indices ?? [0, 1, 2]).slice(0, 3);
+  const [pa, pb, pc] = [at(a), at(b), at(c)];
+  const e1 = pb.map((x, k) => x - pa[k]);
+  const e2 = pc.map((x, k) => x - pa[k]);
+  const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  const length = Math.hypot(...n);
+  const tip = pa.map((x, k) => (x + pb[k]) / 2 + (0.25 * n[k]) / length);
+  for (const [name, attribute] of Object.entries(prim.attributes)) attribute.values.push(...(name === 'POSITION' ? tip : attribute.values.slice(3 * a, 3 * a + WIDTH[attribute.type])));
+  const added = pos.length / 3 - 1;
+  prim.indices.push(a, b, added, b, a, added);
+  return { ...answer, outputs: { ...answer.outputs, mesh: b64(write(g.json, meshes)) } };
+}
+
+function openRim(req, answer) {
+  const base = parse(bytesOf(req.inputs.base));
+  const kept = new Set(base.json.nodes.filter((n) => typeof n.mesh === 'number').map((n) => n.name));
+  const g = parse(bytesOf(answer.outputs.mesh));
+  const meshes = meshesOf(g);
+  const nodes = g.json.nodes.filter((n) => typeof n.mesh === 'number' && kept.has(n.name));
+  const json = { ...g.json, scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes: nodes.map((n, i) => ({ ...n, mesh: i })) };
+  return { ...answer, outputs: { ...answer.outputs, mesh: b64(write(json, nodes.map((n) => meshes[n.mesh]))) } };
+}
+
+function quantizeCm(req) {
+  const step = 0.01;
+  const g = parse(bytesOf(req.inputs.mesh));
+  const meshes = meshesOf(g);
+  const all = meshes.flat().map((p) => p.attributes.POSITION.values);
+  const min = [0, 1, 2].map((k) => Math.min(...all.flatMap((v) => v.filter((_, i) => i % 3 === k))));
+  for (const v of all) for (let i = 0; i < v.length; i++) v[i] = min[i % 3] + Math.round((v[i] - min[i % 3]) / step) * step;
+  const mesh = write(g.json, meshes, { extensionsUsed: ['KHR_mesh_quantization'], extensionsRequired: ['KHR_mesh_quantization'] });
+  return { outputs: { mesh: b64(mesh), receipt: b64(`${JSON.stringify({ bytes_in: bytesOf(req.inputs.mesh).length, bytes_out: mesh.length, extensions_required: ['KHR_mesh_quantization'] })}\n`) } };
+}
+
+function answerFor(mode, req) {
+  const subject = createHash('sha256').update(bytesOf(req.inputs.base ?? req.inputs.mesh)).digest('hex');
+  if (!plan.on.includes(subject)) return rightTool(req);
+  if (mode === 'flip-face') return flipFace(rightTool(req));
+  if (mode === 'index-past') return indexPast(req);
+  if (mode === 'fin') return fin(rightTool(req));
+  if (mode === 'open-rim') return openRim(req, rightTool(req));
+  if (mode === 'base-unchanged') { const right = rightTool(req); return { ...right, outputs: { ...right.outputs, mesh: b64(bytesOf(req.inputs.base)) } }; }
+  if (mode === 'one-cut-out') return rightTool({ params: { ...req.params, ops: req.params.ops.slice(0, -1) }, inputs: { ...req.inputs, with: req.inputs.with.slice(0, -1) } });
+  if (mode === 'quantize-cm') return quantizeCm(req);
+  throw Error(`no planted mode ${mode}`);
+}
+process.stdout.write(`${JSON.stringify(answerFor(plan.mode, request))}\n`);

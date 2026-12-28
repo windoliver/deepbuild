@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-motion/src/doc/channel_of.rs": [
+    {
+      "find": [
+        "        (ValueType::Angle, None | Some(\"shortest\")) => false,"
+      ],
+      "wrong": [
+        "        (ValueType::Angle, None | Some(\"shortest\")) => true,"
+      ]
+    }
+  ]
+}

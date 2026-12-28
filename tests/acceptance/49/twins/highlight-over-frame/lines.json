@@ -1,0 +1,13 @@
+{
+  "packages/github/src/png.ts": [
+    {
+      "find": [
+        "      for (let x = image.width + 4; x < width - 4; x++) data.set(MARK, (y * width + x) * 4);"
+      ],
+      "wrong": [
+        "      for (let x = image.width + 4; x < width - 4; x++) data.set(MARK, (y * width + x) * 4);",
+        "      if (y === b.y || y === b.y + b.height - 1) for (let x = b.x; x < b.x + b.width; x++) data.set(MARK, (y * width + x) * 4);"
+      ]
+    }
+  ]
+}

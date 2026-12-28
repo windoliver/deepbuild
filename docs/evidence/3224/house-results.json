@@ -1,0 +1,415 @@
+{
+ "since": "3a7f5a1708579545703b658daebe5a8fef0d27976f64f67effa563b02bc23766",
+ "door only": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "PASS",
+   "results": [
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "door",
+     "path": "items/door/material"
+    }
+   ],
+   "changed": [
+    "door"
+   ],
+   "created": [],
+   "removed": [],
+   "unchanged": "39 IDs"
+  }
+ ],
+ "door and window_2 lowered": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [
+    {
+     "check": "document.changes",
+     "code": "document.changed_outside",
+     "severity": "error",
+     "doc": "01JB3224D00000000000000001",
+     "ids": [
+      "window_2"
+     ],
+     "path": "items/window_2/at/pos/1",
+     "actual": "changed",
+     "what": "the entry changed since the bound's revision, and the bound doesn't name it",
+     "fix": "Set the entry back to what it held at the bound's revision; a change the task needs there is the definition's to allow.",
+     "fix_ops": [
+      {
+       "op": "set",
+       "id": "window_2",
+       "path": "items/window_2/at",
+       "value": {
+        "pos": [
+         1,
+         1.4,
+         -3.12
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "result": "FAIL",
+   "results": [
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "door",
+     "path": "items/door/material"
+    },
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "window_2",
+     "path": "items/window_2/at/pos/1"
+    }
+   ],
+   "changed": [
+    "door",
+    "window_2"
+   ],
+   "created": [],
+   "removed": [],
+   "unchanged": "38 IDs"
+  }
+ ],
+ "the fix applied": {
+  "patch": "applied",
+  "hash": "78afec433520188cf638c531cde86c2d582625be9b87e2e1a8825d5273b41623",
+  "door only hash": "78afec433520188cf638c531cde86c2d582625be9b87e2e1a8825d5273b41623",
+  "rows": [
+   {
+    "id": "req:01JB3224Q00000000000000001",
+    "kind": "document.changes",
+    "issues": [],
+    "result": "PASS",
+    "results": [
+     {
+      "doc": "01JB3224D00000000000000001",
+      "id": "door",
+      "path": "items/door/material"
+     }
+    ],
+    "changed": [
+     "door"
+    ],
+    "created": [],
+    "removed": [],
+    "unchanged": "39 IDs"
+   }
+  ]
+ },
+ "walls darker": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [
+    {
+     "check": "document.changes",
+     "code": "document.changed_outside",
+     "severity": "error",
+     "doc": "01JB3224D00000000000000001",
+     "ids": [
+      "wall_paint"
+     ],
+     "path": "items/wall_paint/params/base_color/0",
+     "actual": "changed",
+     "what": "the entry changed since the bound's revision, and the bound doesn't name it",
+     "fix": "Set the entry back to what it held at the bound's revision; a change the task needs there is the definition's to allow.",
+     "fix_ops": [
+      {
+       "op": "set",
+       "id": "wall_paint",
+       "path": "items/wall_paint/params",
+       "value": {
+        "base_color": [
+         0.8,
+         0.78,
+         0.7,
+         1
+        ],
+        "roughness": 0.9
+       }
+      }
+     ]
+    }
+   ],
+   "result": "FAIL",
+   "results": [
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "wall_paint",
+     "path": "items/wall_paint/params/base_color/0"
+    }
+   ],
+   "changed": [
+    "wall_paint"
+   ],
+   "created": [],
+   "removed": [],
+   "unchanged": "39 IDs"
+  }
+ ],
+ "the reordered twin": {
+  "hash": "3a7f5a1708579545703b658daebe5a8fef0d27976f64f67effa563b02bc23766",
+  "deep_show's own lists": {
+   "changed": [
+    "wall_paint",
+    "window_3"
+   ],
+   "unchanged": "38 IDs"
+  },
+  "rows": [
+   {
+    "id": "req:01JB3224Q00000000000000001",
+    "kind": "document.changes",
+    "issues": [],
+    "result": "PASS",
+    "results": [],
+    "changed": [],
+    "created": [],
+    "removed": [],
+    "unchanged": "40 IDs"
+   }
+  ]
+ },
+ "rug removed, named in removes (allow, refuse)": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [
+    {
+     "check": "document.changes",
+     "code": "document.changed_outside",
+     "severity": "error",
+     "doc": "01JB3224D00000000000000001",
+     "ids": [
+      "rug"
+     ],
+     "path": "items/rug",
+     "actual": "removed",
+     "what": "the entry was removed since the bound's revision, and the bound doesn't name it",
+     "fix": "Create the entry again as it was at the bound's revision; a removal the task needs is the definition's to allow.",
+     "fix_ops": [
+      {
+       "op": "create",
+       "item": {
+        "id": "rug",
+        "name": "rug",
+        "order": "a032",
+        "kind": "mark.box@1",
+        "params": {
+         "size": [
+          1.6,
+          0.02,
+          1
+         ]
+        },
+        "at": {
+         "pos": [
+          -1.5,
+          0.01,
+          1
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "result": "FAIL",
+   "results": [],
+   "changed": [],
+   "created": [],
+   "removed": [
+    "rug"
+   ],
+   "unchanged": "39 IDs"
+  },
+  {
+   "id": "req:01JB3224Q00000000000000002",
+   "kind": "document.changes",
+   "issues": [
+    {
+     "check": "document.changes",
+     "code": "document.changed_outside",
+     "severity": "error",
+     "doc": "01JB3224D00000000000000001",
+     "ids": [
+      "rug"
+     ],
+     "path": "items/rug",
+     "actual": "removed",
+     "what": "the entry was removed since the bound's revision, and the bound doesn't name it",
+     "fix": "Create the entry again as it was at the bound's revision; a removal the task needs is the definition's to allow.",
+     "fix_ops": [
+      {
+       "op": "create",
+       "item": {
+        "id": "rug",
+        "name": "rug",
+        "order": "a032",
+        "kind": "mark.box@1",
+        "params": {
+         "size": [
+          1.6,
+          0.02,
+          1
+         ]
+        },
+        "at": {
+         "pos": [
+          -1.5,
+          0.01,
+          1
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "result": "FAIL",
+   "results": [],
+   "changed": [],
+   "created": [],
+   "removed": [
+    "rug"
+   ],
+   "unchanged": "39 IDs"
+  }
+ ],
+ "door_handle created (allow, refuse)": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "PASS",
+   "results": [],
+   "changed": [],
+   "created": [
+    "door_handle"
+   ],
+   "removed": [],
+   "unchanged": "40 IDs"
+  },
+  {
+   "id": "req:01JB3224Q00000000000000002",
+   "kind": "document.changes",
+   "issues": [
+    {
+     "check": "document.changes",
+     "code": "document.changed_outside",
+     "severity": "error",
+     "doc": "01JB3224D00000000000000001",
+     "ids": [
+      "door_handle"
+     ],
+     "path": "items/door_handle",
+     "actual": "created",
+     "what": "the entry was created since the bound's revision, and the bound refuses new entries",
+     "fix": "Remove the entry; a new entry the task needs is the definition's to allow.",
+     "fix_ops": [
+      {
+       "op": "delete",
+       "id": "door_handle",
+       "cascade": false
+      }
+     ]
+    }
+   ],
+   "result": "FAIL",
+   "results": [],
+   "changed": [],
+   "created": [
+    "door_handle"
+   ],
+   "removed": [],
+   "unchanged": "40 IDs"
+  }
+ ],
+ "door turned, a driver on lamp reads it": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "PASS",
+   "results": [
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "door",
+     "path": "items/door/at/rot"
+    }
+   ],
+   "changed": [
+    "door"
+   ],
+   "created": [],
+   "removed": [],
+   "unchanged": "40 IDs"
+  }
+ ],
+ "a bound the working agent wrote (by: agent)": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "PASS",
+   "results": [
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "door",
+     "path": "items/door/material"
+    },
+    {
+     "doc": "01JB3224D00000000000000001",
+     "id": "window_2",
+     "path": "items/window_2/at/pos/1"
+    }
+   ],
+   "changed": [
+    "door",
+    "window_2"
+   ],
+   "created": [],
+   "removed": [],
+   "unchanged": "38 IDs"
+  },
+  {
+   "id": "req:01JB3224Q00000000000000002",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "INVALID",
+   "blocked": [
+    {
+     "code": "bound_edited",
+     "kind": "document.changes",
+     "path": "within",
+     "by": "agent",
+     "why": "the working agent's session wrote this bound; `since`, `within` and `created` come from the definition alone"
+    }
+   ]
+  }
+ ],
+ "a since no revision carries": [
+  {
+   "id": "req:01JB3224Q00000000000000001",
+   "kind": "document.changes",
+   "issues": [],
+   "result": "BLOCKED",
+   "blocked": [
+    {
+     "code": "asset_missing",
+     "kind": "document.changes",
+     "doc": "01JB3224D00000000000000001",
+     "path": "since",
+     "revision": "0000000000000000000000000000000000000000000000000000000000000000",
+     "rev": null
+    }
+   ]
+  }
+ ]
+}

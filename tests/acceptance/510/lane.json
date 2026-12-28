@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; engines.test.ts starts a real hub that runs a sandboxed test extension's speech tool through the supervisor and deepbuild/speech's model host on its fixed port 8720, which loads its engines before it answers, and exports three films through the GPU; every file builds deep-show with cargo" }

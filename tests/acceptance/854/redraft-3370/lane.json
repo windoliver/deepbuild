@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; idle.test.ts builds a release deep-show with cargo through benchmarks/canvas.mjs and holds its shown window on the real clock for five 60 s runs, timed as #854's idle file is", "timed": ["idle.test.ts"] }

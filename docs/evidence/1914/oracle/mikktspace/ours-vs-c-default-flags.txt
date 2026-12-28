@@ -1,0 +1,10 @@
+C reference built with the default Apple clang flags (fused multiply-add on)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test crangeract ... RESULT crangeract: objects=1 non_triangle_shapes=0 corners=56394 exact_equal=14900 xyz_equal=14900 w_equal=54761 differing=41494 missing_in_reference=0 max_abs_diff=2e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test cube ... RESULT cube: objects=1 non_triangle_shapes=0 corners=72 exact_equal=34 xyz_equal=34 w_equal=72 differing=38 missing_in_reference=0 max_abs_diff=1.1920929e-7 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test doomcone ... RESULT doomcone: objects=1 non_triangle_shapes=0 corners=1098 exact_equal=386 xyz_equal=386 w_equal=1098 differing=712 missing_in_reference=0 max_abs_diff=8.8733494e-1 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test doomcone_smooth ... RESULT doomcone_smooth: objects=1 non_triangle_shapes=0 corners=1098 exact_equal=245 xyz_equal=245 w_equal=1098 differing=853 missing_in_reference=0 max_abs_diff=8.6421126e-1 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test obliterated ... RESULT obliterated: objects=1 non_triangle_shapes=0 corners=27138 exact_equal=13909 xyz_equal=13909 w_equal=26683 differing=13229 missing_in_reference=0 max_abs_diff=2e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test rancid_geometry ... RESULT rancid_geometry: objects=1 non_triangle_shapes=90 corners=12579 exact_equal=3147 xyz_equal=3147 w_equal=12564 differing=9432 missing_in_reference=0 max_abs_diff=2e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test tangeract ... RESULT tangeract: objects=1 non_triangle_shapes=0 corners=56394 exact_equal=14901 xyz_equal=14901 w_equal=56394 differing=41493 missing_in_reference=0 max_abs_diff=4.261732e-6 success_flags_agree=true (reference_failed=0 ours_failed=0)
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s

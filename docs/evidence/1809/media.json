@@ -1,0 +1,32 @@
+[
+  {
+    "name": "doors.mp4",
+    "bytes": 242428,
+    "sha256": "875353639af85c789c90e9baf2145768d5a290c10e693ee01f0e03047f01ecda",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-bar-item-dark.png",
+    "bytes": 24613,
+    "sha256": "32379d904f768d8658725731b2df4d4f36914928a23613f97547e3f8f0572b71",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-bar-item-light.png",
+    "bytes": 24613,
+    "sha256": "32379d904f768d8658725731b2df4d4f36914928a23613f97547e3f8f0572b71",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "window-from-item-dark.png",
+    "bytes": 175877,
+    "sha256": "e9046e99c68c78ae90c7b5697dde5994afc02018121693f0610d7a25f18a3902",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "window-from-item-light.png",
+    "bytes": 175879,
+    "sha256": "e7e7e3787fd607ac309a3b8cecb8ae6bd55b3604ceb4f28bfb766d48b296436b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

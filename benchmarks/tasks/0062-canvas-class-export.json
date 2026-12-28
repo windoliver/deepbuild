@@ -1,0 +1,12 @@
+{
+  "id": "canvas-class-export",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "class",
+    "export"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #379 first measurement: the merge base has no budget classes. One process records the export class's fixture (benchmarks/canvas/export.json) in `deep-gpu`'s live window: cold, a fresh process to its first settled frame; warm, five runs of 300 frames whose p95 GPU and CPU frame times `canvas.mjs judge` holds to the class; and the authoring loop, a values patch and one that needs a new pipeline, each from its latch to its settled frame. Cold and authoring-loop timings are readings. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

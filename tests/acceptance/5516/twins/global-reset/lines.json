@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      if (pads[slot]?.mapping === 'standard') continue;"
+      ],
+      "wrong": [
+        "      if ([...this.#standardSlots].every((s) => pads[s]?.mapping === 'standard')) continue;"
+      ]
+    }
+  ]
+}

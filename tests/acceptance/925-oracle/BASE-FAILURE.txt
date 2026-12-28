@@ -1,0 +1,11 @@
+Base d80cb4477 (main), macOS arm64. The file once: navlib() finds no first-party pack declaring nav.lib@1, after the program assembled.
+
+## base-925-oracle.log
+ ❯ least-cost.test.ts (1 test | 1 failed) 955ms
+     × #925.a35997bb ABC path and ABCX path: with A→C costing 1000 against 100 for the others, path from A to C is A, B, C and from X to C is X, A, B, C 538ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  least-cost.test.ts > #925.a35997bb an upstream engine's A* tests, ported: the search follows link costs to the least-cost route, not the fewest links > #925.a35997bb ABC path and ABCX path: with A→C costing 1000 against 100 for the others, path from A to C is A, B, C and from X to C is X, A, B, C
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ least-cost.test.ts:21:15
+ Test Files  1 failed (1)
+      Tests  1 failed (1)

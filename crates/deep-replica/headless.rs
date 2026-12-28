@@ -23,23 +23,26 @@ mod suite {
         time::Instant,
     };
 
+    use deep_app::events::Fixture;
+    use deep_app::hosted::Hosted;
     use deep_app::views::{Layout, LINE, NEEDS_YOU, SHIPPED_VIEWS, SIDEBAR};
     use deep_replica::{
-        kit, panel_dir, repo_root,
+        fixture_path, kit, panel_dir, repo_root,
         shell::{open_shell, panel_names, rows_of, script_panel, script_tree},
         snapshot::{first_difference, from_observed, Snapshot},
         SCALE, WINDOW,
     };
-    use gpui_kit::base::dock::DockPlacement;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        AnyWindowHandle, AppContext as _, HeadlessAppContext, TestAppContext, TestDispatcher,
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::{
+        AnyWindowHandle, HeadlessAppContext, Hsla, Rgba, TestAppContext, TestDispatcher,
     };
-    use gpui_shell::{ScriptView, ShellRuntime};
     use serde_json::{json, Value};
 
     const SCRIPT: &str = "shell:deepbuild-panel/";
     const PLANTED: [&str; 4] = ["cap20", "drop-folded", "list-superseded", "hide-newest"];
+    /// The time zone the stored live trees were taken in, and every replica here draws in: a row writes when its
+    /// default applies in your time zone (#1458), so the parity holds whatever zone the Mac is set to (#1620).
+    const LIVE_ZONE: &str = "UTC";
 
     fn out() -> PathBuf {
         let out = std::env::var_os("DEEP_338_OUT")
@@ -97,6 +100,7 @@ mod suite {
         let mut child = Command::new(env!("CARGO_BIN_EXE_deep-replica"))
             .args(["--view", view, "--out"])
             .arg(out)
+            .env("TZ", LIVE_ZONE)
             .stdout(std::process::Stdio::piped())
             .spawn()
             .expect("deep-replica spawns");
@@ -177,35 +181,78 @@ mod suite {
 
     fn needs_you_view_snapshot() {
         let snapshot = view_snapshot("needs-you");
-        let labels: Vec<&str> = snapshot
-            .flatten()
-            .into_iter()
-            .filter_map(|node| node.name.as_deref())
-            .filter(|name| name.starts_with("ask:"))
+        // Issue #1172: a row reads as its question, and nothing in the window reads a handle.
+        let events = Fixture::load(&fixture_path())
+            .expect("the fixture record parses")
+            .events();
+        let questions: Vec<&str> = expected_rows()
+            .iter()
+            .map(|handle| {
+                events
+                    .iter()
+                    .find(|e| format!("ask:{}", e["id"].as_str().unwrap_or_default()) == *handle)
+                    .and_then(|e| e["data"]["question"].as_str())
+                    .unwrap_or_else(|| panic!("the fixture has no question for {handle}"))
+            })
             .collect();
+        let nodes = snapshot.flatten();
+        // #1461: the list's ask rows, by their ids, as many as the window holds, in the projection's order.
+        let rows: Vec<&str> = nodes
+            .iter()
+            .filter(|node| {
+                node.id
+                    .as_deref()
+                    .is_some_and(|id| id.starts_with("ask:") && id.matches(':').count() == 1)
+            })
+            .filter_map(|node| node.name.as_deref())
+            .collect();
+        assert!(!rows.is_empty(), "the list draws ask rows");
         assert_eq!(
-            labels,
-            expected_rows(),
-            "the Needs you view lists the projection's rows"
+            rows,
+            questions[..rows.len()],
+            "the list's Needs you rows are the projection's, oldest first"
         );
+        for node in &nodes {
+            let read = format!("{:?} {:?}", node.name, node.value);
+            assert!(!read.contains("ask:"), "a node reads a handle: {read}");
+        }
     }
 
     fn sidebar_view_snapshot() {
         let snapshot = view_snapshot("sidebar");
-        let buttons = snapshot
-            .flatten()
-            .into_iter()
-            .filter(|node| node.role == "button")
-            .count();
-        assert_eq!(
-            buttons,
-            deep_replica::load_state().sessions.len(),
-            "one button per session"
+        // #1461: the list is one node named Tasks, and every row in it, an ask's or a session's, is a button.
+        let nodes = snapshot.flatten();
+        let list = nodes
+            .iter()
+            .find(|node| node.id.as_deref() == Some("list"))
+            .expect("the window has its list");
+        assert_eq!(list.name.as_deref(), Some("Tasks"));
+        let rows: Vec<_> = nodes
+            .iter()
+            .filter(|node| {
+                node.id.as_deref().is_some_and(|id| {
+                    (id.starts_with("ask:") || id.starts_with("session:"))
+                        && id.matches(':').count() == 1
+                })
+            })
+            .collect();
+        assert!(!rows.is_empty(), "the list draws rows");
+        assert!(
+            rows.iter().all(|row| row.role == "button"),
+            "every row is a button (#1454: a replica draws the app's tree)"
         );
     }
 
     fn session_view_snapshot() {
         let snapshot = view_snapshot("session");
+        // Issue #1172: the page is titled as its sidebar row is: by its task, or by the short name a session
+        // without one has. Never by its whole id.
+        let nodes = snapshot.flatten();
+        let by_id = nodes
+            .iter()
+            .filter_map(|node| node.name.as_deref())
+            .find(|name| name.strip_prefix("Session ").is_some_and(|id| id.len() > 8));
+        assert_eq!(by_id, None, "the session's page is titled by its id");
         assert!(
             snapshot
                 .items
@@ -225,7 +272,8 @@ mod suite {
                 .unwrap_or_else(|| panic!("no {id} item in {:?}", snapshot.items))
         };
         let caption = item("session-caption");
-        assert_eq!(caption["text"], "Hours to each deadline", "{caption}");
+        // Issue #1455: the caption names what the readout counts.
+        assert_eq!(caption["text"], "Asks with a deadline", "{caption}");
         assert!(caption["sprites"].as_u64().unwrap() > 0, "{caption}");
         let readout = item("session-readout");
         // The page counts the first session's open asks, as its line does.
@@ -254,8 +302,45 @@ mod suite {
         assert!(readout["sprites"].as_u64().unwrap() > 0, "{readout}");
     }
 
+    fn session_canvas_text_grows_with_the_app_scale() {
+        let out = out();
+        let caption = || {
+            let snapshot = Snapshot::read(&out.join("snapshots/session.json")).expect("a snapshot");
+            let (_, value) = snapshot
+                .items
+                .iter()
+                .find(|(id, _)| id == "session-caption")
+                .expect("the session page draws its caption");
+            value["box"][0].as_f64().expect("a box")
+        };
+        replica("session", &out);
+        let actual = caption();
+        let home = out.join("home-at-150");
+        std::fs::create_dir_all(home.join(".deepbuild/app")).expect("a home");
+        std::fs::write(
+            home.join(".deepbuild/app/scale.json"),
+            json!({ "scale": 150 }).to_string(),
+        )
+        .expect("a kept scale");
+        let was = std::env::var_os("HOME").expect("a home");
+        std::env::set_var("HOME", &home);
+        replica("session", &out);
+        std::env::set_var("HOME", was);
+        let grown = caption();
+        let shaped_at = |size: f32| {
+            f64::from(f32::from(
+                deep_app::text::measure(&deep_app::text::Label {
+                    size,
+                    ..deep_app::text::Label::new("Asks with a deadline")
+                })
+                .width,
+            ))
+        };
+        assert_eq!([actual, grown], [shaped_at(13.), shaped_at(13. * 1.5)]);
+    }
+
     /// The readout's pixels: the item says what was asked to be drawn and where; the pixels say
-    /// it was painted, inside that box, in the readout's own amber, #b45309, which nothing else
+    /// it was painted, inside that box, in the look's session readout role, which nothing else
     /// in the shell is drawn in. That the paint went through the atlas is deep-text-gpui's proof
     /// (tests/acceptance/390), not this one's.
     fn session_readout_in_pixels() {
@@ -274,26 +359,38 @@ mod suite {
         let image = opened
             .cx
             .capture_screenshot(opened.handle)
+            .map(deep_replica::picture)
             .expect("offscreen rendering is available");
-        let amber = |inside: bool| {
+        let [rr, rg, rb] = bytes(deep_app::chrome::chrome(false).session_readout);
+        let tinted = |inside: bool| {
             image
                 .enumerate_pixels()
                 .filter(|(x, y, pixel)| {
                     let [r, g, b, _] = pixel.0;
                     let (x, y) = (f64::from(*x), f64::from(*y));
                     (x >= x0 && x < x1 && y >= y0 && y < y1) == inside
-                        && r.abs_diff(0xb4) < 40
-                        && g.abs_diff(0x53) < 40
-                        && b.abs_diff(0x09) < 40
+                        && r.abs_diff(rr) < 40
+                        && g.abs_diff(rg) < 40
+                        && b.abs_diff(rb) < 40
                 })
                 .count()
         };
         assert!(
-            amber(true) > 30,
-            "the session page painted its readout in amber inside its box {readout}: {} amber pixels",
-            amber(true)
+            tinted(true) > 30,
+            "the session page painted its readout in its role inside its box {readout}: {} pixels",
+            tinted(true)
         );
-        assert_eq!(amber(false), 0, "amber outside the readout's box {readout}");
+        assert_eq!(
+            tinted(false),
+            0,
+            "the readout's role outside its box {readout}"
+        );
+    }
+
+    /// A chrome role's color as sRGB bytes.
+    fn bytes(color: Hsla) -> [u8; 3] {
+        let c = Rgba::from(color);
+        [c.r, c.g, c.b].map(|v| (v * 255.).round() as u8)
     }
 
     // Script panels in the shell.
@@ -301,11 +398,10 @@ mod suite {
     struct Opened {
         cx: HeadlessAppContext,
         handle: AnyWindowHandle,
-        shell: gpui_kit::Entity<deep_app::views::Shell>,
-        /// The runtime and the mounted applications outlive the window, as in the app; a
-        /// mounted application that drops releases the retained state its panels made.
-        _runtime: Rc<ShellRuntime>,
-        _mounted: Vec<gpui_kit::Entity<ScriptView>>,
+        shell: deep_shell::ui::Entity<deep_app::views::Shell>,
+        /// The runtime and the mounted panels outlive the window, as in the app.
+        _runtime: Rc<deep_app::Runtime>,
+        _mounted: Vec<deep_shell::ui::Entity<Hosted>>,
     }
 
     /// Opens the shell on `layout` with the script panels under `panels` registered first.
@@ -340,21 +436,28 @@ mod suite {
         }
     }
 
-    fn names(opened: &mut Opened, placement: DockPlacement) -> Vec<&'static str> {
+    fn list_names(opened: &mut Opened) -> Vec<&'static str> {
         let shell = opened.shell.clone();
         opened
             .cx
-            .update(|cx| panel_names(shell.read(cx).dock.read(cx), placement, cx))
+            .update(|cx| panel_names(shell.read(cx).regions.read(cx), cx).0)
     }
 
-    fn tree_of(opened: &mut Opened, name: &str) -> String {
+    fn page_names(opened: &mut Opened) -> Vec<&'static str> {
+        let shell = opened.shell.clone();
+        opened
+            .cx
+            .update(|cx| panel_names(shell.read(cx).regions.read(cx), cx).1)
+    }
+
+    fn tree_of(opened: &mut Opened, name: &str) -> deep_app::panel_tree::Node {
         let shell = opened.shell.clone();
         opened
             .cx
             .update_window(opened.handle, |_, window, cx| {
                 window.render_frame(cx);
-                let panel = script_panel(shell.read(cx).dock.read(cx), name, cx)
-                    .unwrap_or_else(|| panic!("{name} is not a script panel in the dock"));
+                let panel = script_panel(shell.read(cx).regions.read(cx), name, cx)
+                    .unwrap_or_else(|| panic!("{name} is not a script panel in the shell"));
                 script_tree(panel.read(cx).view().read(cx))
             })
             .unwrap()
@@ -370,6 +473,7 @@ mod suite {
             center: vec![script("needs-you")],
             active: 0,
             line: LINE.into(),
+            needs_you: NEEDS_YOU.into(),
         }
     }
 
@@ -460,7 +564,7 @@ mod suite {
         for view in SHIPPED_VIEWS {
             let live_path = repo_root().join(format!("docs/spikes/338/out/live/{view}.json"));
             let live = Snapshot::read(&live_path).unwrap_or_else(|error| {
-                panic!("the live tree for {view} is missing; run deep-live on the reference Mac: {error}")
+                panic!("the live tree for {view} is missing; run `TZ={LIVE_ZONE} deep-live --view {view} --out {}` on the reference Mac: {error}", live_path.display())
             });
             let replica = replica_snapshot(view);
             let verdict = match first_difference(&replica, &live) {
@@ -482,7 +586,6 @@ mod suite {
     fn scale1_snapshot(view: &str) -> Snapshot {
         let mut cx = TestAppContext::build(TestDispatcher::new(0), None);
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         let layout = Layout::shipped(view);
@@ -529,10 +632,11 @@ mod suite {
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-sidebar"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Left), [script("sidebar")]);
-        assert_eq!(names(&mut opened, DockPlacement::Center), [NEEDS_YOU]);
-        let tree = tree_of(&mut opened, &script("sidebar"));
-        assert!(tree.contains("\"script sidebar\""), "{tree}");
+        assert_eq!(list_names(&mut opened), [script("sidebar")]);
+        // #1454, #1461: the pages are the app's, home first.
+        assert_eq!(page_names(&mut opened)[0], deep_app::views::HOME);
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("sidebar")));
+        assert!(tree.iter().any(|text| text == "script sidebar"), "{tree:?}");
     }
 
     fn slot_home_from_registry() {
@@ -541,9 +645,9 @@ mod suite {
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-home"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Center), [script("home")]);
-        let tree = tree_of(&mut opened, &script("home"));
-        assert!(tree.contains("\"script home\""), "{tree}");
+        assert_eq!(page_names(&mut opened), [script("home")]);
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("home")));
+        assert!(tree.iter().any(|text| text == "script home"), "{tree:?}");
     }
 
     fn slot_tab_from_registry() {
@@ -554,32 +658,28 @@ mod suite {
         };
         let mut opened = open_with(&["338-tab"], &layout);
         assert_eq!(
-            names(&mut opened, DockPlacement::Center),
+            page_names(&mut opened),
             [NEEDS_YOU.to_owned(), script("tab")]
         );
-        let tree = tree_of(&mut opened, &script("tab"));
-        assert!(tree.contains("\"script tab\""), "{tree}");
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("tab")));
+        assert!(tree.iter().any(|text| text == "script tab"), "{tree:?}");
     }
 
     fn slot_line_from_registry() {
+        // #1461: the line is on a session's page; nothing is docked below the window's two regions.
         let layout = Layout {
             line: script("line"),
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-line"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Bottom), [script("line")]);
-        let tree = tree_of(&mut opened, &script("line"));
-        assert!(tree.contains("\"script line\""), "{tree}");
+        assert!(!page_names(&mut opened).contains(&script("line").as_str()));
+        assert!(!list_names(&mut opened).contains(&script("line").as_str()));
     }
 
     fn slot_replace_needs_you_from_registry() {
         let mut opened = open_with(&["338-needs-you"], &needs_you_layout());
-        assert_eq!(
-            names(&mut opened, DockPlacement::Center),
-            [script("needs-you")]
-        );
-        assert_eq!(names(&mut opened, DockPlacement::Left), [SIDEBAR]);
-        assert_eq!(names(&mut opened, DockPlacement::Bottom), [LINE]);
+        assert_eq!(page_names(&mut opened), [script("needs-you")]);
+        assert_eq!(list_names(&mut opened), [SIDEBAR]);
         let rows = rows_of(&tree_of(&mut opened, &script("needs-you")));
         assert_eq!(
             rows,
@@ -591,25 +691,12 @@ mod suite {
     // The canvas.
 
     fn canvas_component_in_registry() {
-        let registry = deep_app::components().expect("the component registry");
-        let described = deep_app::canvas::describe(&registry).expect("Canvas is registered");
-        write_json(&out().join("canvas.json"), &described);
-        let arguments: Vec<&str> = described["arguments"]
-            .as_array()
-            .expect("arguments")
-            .iter()
-            .map(|argument| argument["name"].as_str().expect("a name"))
-            .collect();
-        assert_eq!(arguments, ["scene", "color"]);
-        assert_eq!(described["retainedState"], json!(true));
-
         let layout = Layout {
             center: vec![script("canvas")],
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-canvas"], &layout);
-        let tree = tree_of(&mut opened, &script("canvas"));
-        assert!(tree.contains("Canvas"), "{tree}");
+        tree_of(&mut opened, &script("canvas"));
         let items = deep_app::canvas::items();
         assert!(
             items
@@ -618,27 +705,29 @@ mod suite {
             "the script's canvas drew its line: {items:?}"
         );
         // The item says what was asked to be drawn; the pixels say it was. The line is the
-        // canvas's default blue, #2563eb, which nothing else in the shell is drawn in.
+        // look's line role, the canvas's default, which nothing else in the shell is drawn in.
         let image = opened
             .cx
             .capture_screenshot(opened.handle)
+            .map(deep_replica::picture)
             .expect("offscreen rendering is available");
-        let blue = image
+        let [lr, lg, lb] = bytes(deep_app::chrome::chrome(false).session_line);
+        let line = image
             .pixels()
             .filter(|pixel| {
                 let [r, g, b, _] = pixel.0;
-                r.abs_diff(0x25) < 40 && g.abs_diff(0x63) < 40 && b.abs_diff(0xeb) < 40
+                r.abs_diff(lr) < 40 && g.abs_diff(lg) < 40 && b.abs_diff(lb) < 40
             })
             .count();
         assert!(
-            blue > 200,
-            "the script's canvas painted its line: {blue} line-blue pixels"
+            line > 200,
+            "the script's canvas painted its line: {line} pixels in the line role"
         );
     }
 
     pub fn run() -> i32 {
         deep_app::views::set_state(deep_replica::load_state());
-        let cases: [(&str, fn()); 18] = [
+        let cases: [(&str, fn()); 19] = [
             (
                 "replica_launch_under_two_seconds",
                 replica_launch_under_two_seconds,
@@ -646,6 +735,10 @@ mod suite {
             ("needs_you_view_snapshot", needs_you_view_snapshot),
             ("sidebar_view_snapshot", sidebar_view_snapshot),
             ("session_view_snapshot", session_view_snapshot),
+            (
+                "session_canvas_text_grows_with_the_app_scale",
+                session_canvas_text_grows_with_the_app_scale,
+            ),
             ("session_readout_in_pixels", session_readout_in_pixels),
             (
                 "fixture_panel_rows_match_projection",

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary, threads and timed: it builds deep-physics in release and times the 10,000-body world (4,000 active bodies) on 1 and 4 worker threads, a p95 and a ratio another lane's load would move", "timed": ["step-time.test.ts"], "slow": ["step-time.test.ts"] }

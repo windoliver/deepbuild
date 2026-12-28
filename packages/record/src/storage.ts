@@ -2,7 +2,7 @@
 // its storage by injection (design: Fault injection). The record's own storage is the OS file system in
 // WAL mode; the test storage is the design's test VFS, which keeps every write in memory until a sync
 // and drops the rest at a power cut.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 
@@ -36,6 +36,9 @@ function settle(db: Db): void {
   db.pragma('synchronous = NORMAL');
   // A plain fsync on macOS leaves the write in the drive's cache; every sync here is F_FULLFSYNC.
   if (process.platform === 'darwin') db.pragma('fullfsync = ON');
+  // SQLite's own 2 MB page cache, not better-sqlite3's 16 MB: the hub holds this connection open all day, and the
+  // OS file cache already keeps the record's hot pages.
+  db.pragma('cache_size = -2000');
 }
 /** One transaction at the durability asked for: synchronous=FULL around a FULL commit, NORMAL otherwise. */
 function transact(db: Db, mode: Durability, work: () => void): void {
@@ -50,6 +53,18 @@ function transact(db: Db, mode: Durability, work: () => void): void {
 const fullSync = (db: Db): boolean =>
   db.pragma('synchronous', { simple: true }) === 2 && (process.platform !== 'darwin' || db.pragma('fullfsync', { simple: true }) === 1);
 
+/**
+ * The most the write-ahead file keeps after the first commit that follows a checkpoint's reset (#3440): 64 MiB, about
+ * sixteen times the 1,000 pages at which SQLite checkpoints by itself. One large commit or a held read still grows
+ * the file past it until then.
+ */
+const WAL_LIMIT = 64 * 1024 * 1024;
+
+/** The record's size as the 1 GB budget reads it: the log's file and its write-ahead file together, in bytes. */
+export function recordSize(path: string): number {
+  return [path, `${path}-wal`].reduce((sum, file) => sum + (statSync(file, { throwIfNoEntry: false })?.size ?? 0), 0);
+}
+
 /** The record's own storage: a file in WAL mode. A FULL commit syncs the WAL, with fullfsync on macOS. */
 export function fileStorage(): Backend {
   return {
@@ -59,6 +74,8 @@ export function fileStorage(): Backend {
       mkdirSync(dirname(path), { recursive: true });
       const db = new Database(path);
       settle(db);
+      // Only the writer resets the write-ahead file, so the limit is the writer's; a reader's would do nothing.
+      db.pragma(`journal_size_limit = ${WAL_LIMIT}`);
       return db;
     },
     commit: transact,
@@ -70,7 +87,9 @@ export function fileStorage(): Backend {
 
 /** A read-only connection to a record file that exists: it reads the WAL a writer keeps, and writes nothing. */
 export function openReadOnly(path: string): Db {
-  return new Database(path, { readonly: true, fileMustExist: true });
+  const db = new Database(path, { readonly: true, fileMustExist: true });
+  try { db.pragma('cache_size = -2000'); } catch { /* a file SQLite can't read: the first read reports it */ }
+  return db;
 }
 
 /**

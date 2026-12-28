@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/host-services.ts": [
+    {
+      "find": [
+        "      bound = (await this.o.listening(host)).filter((l) => l.port === port).map((l) => l.address);"
+      ],
+      "wrong": [
+        "      bound = [address];"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "still-win32.png",
+    "bytes": 16248,
+    "sha256": "f736396aaf1ed57e130c3fd7a309153a87429b588e3cc4775c096dc03cbd3297",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "tray-before.png",
+    "bytes": 28101,
+    "sha256": "8fa329ae1cc58b56c503c44feca0483a4847c6d53f1689fcf5b9f810dafcbf70",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "window-frame-9.png",
+    "bytes": 12581,
+    "sha256": "dfeedaa8db890d1b77b41cc94189df8c5210326786d2a9cf5a8283a653bba7ef",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

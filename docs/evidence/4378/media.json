@@ -1,0 +1,14 @@
+[
+  {
+    "name": "formulas.png",
+    "bytes": 52708,
+    "sha256": "5603dcf01b2926be9b909c04a2cfb3edd9233f5e6985e42f5b929a18b38327a7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "live.png",
+    "bytes": 62335,
+    "sha256": "bdf23a8911be5559a48f62fde10d3e8f0c6134879986a1015550fdb76c4be847",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

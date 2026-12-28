@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: c2-erode-cap.test.ts runs a 4,097 × 4,097 erode through the host, which must finish within one tool run's 120 s and holds about 400 MB of outputs, so it shares the machine with nothing; each file opens the supervisor in its own process and runs tools in the platform sandbox", "timed": ["c2-erode-cap.test.ts"], "slow": ["c2-erode-cap.test.ts"] }

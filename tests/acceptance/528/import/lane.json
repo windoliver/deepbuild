@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu through scripts/lease and runs its decode worker; ac1 and ac4 also run view3d on the Metal device; ac1 and ac5 fetch Khronos files by hash into ~/.cache/deepbuild-acceptance/khronos on first use", "timed": [], "slow": ["ac1-khronos-morph-samples.test.ts"] }

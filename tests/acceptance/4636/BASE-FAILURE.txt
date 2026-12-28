@@ -1,0 +1,301 @@
+#4636 blind acceptance suite, run at the base 1c55869618feab0f3be243530e77e1e0ed6185f5.
+
+Run 1, the whole folder, 2026-12-11 00:28 to 00:31 UTC, on a Mac17,10 (18 cores), macOS 27.2, Node 26.14.0, under
+`node scripts/throttle.mjs test --wait 60` (a first request got no grant in its 60 minutes and never ran; the second
+got one after about 30 minutes). One-minute load about 76 at the end, on 18 cores. colima: aarch64, 4 CPUs, about
+6 GB; image deepbuild-headless-builder:secrets-4636; npm ci and the helper's cargo build succeeded in the container,
+and the container was removed (--rm).
+
+7 failed, 3 skipped (the inner B1 checks, which run only inside the container), none passed:
+
+- B1 (1 test here): fails. Inside the container all three inner checks fail for the issue's reason: the store spawns
+  /usr/bin/secret-tool (moved off its path there) for set, get and with no session bus. The two Secret Service checks
+  ran on an unlocked Secret Service (the readers' `secret-tool store` worked); the no-bus check ran with no bus.
+- B2 "native/helper-windows.rs is gone ...": fails, the standalone file is still there. In run 1 its IR half failed for
+  the test's own fault (cargo found the lib fresh from an earlier probe, so no lib IR was written); the test now runs
+  `cargo clean -p deep-supervisor --target x86_64-pc-windows-msvc` first, and run 2 below is that test alone.
+- B2 "on win32, build-helper.mjs builds ... with cargo": fails, build-helper calls rustc on native/helper-windows.rs.
+- B2 "on Windows, dist/helper.exe ...": BLOCKED, no Windows host.
+- B3 (3 tests): fail, listening spawns /usr/sbin/lsof (twice in the first, once in the second); under sandbox-exec
+  both inner checks fail the same way.
+
+Run 2, that one corrected test alone (`-t "native/helper-windows.rs is gone"`), 2026-12-11 01:11 UTC, same machine
+and grant class, after a 35-minute wait for the grant: fails for the issue's reasons, both halves. The file is still
+there, and the lib's and the binary's IR (both written) name none of the ten Windows calls.
+
+Twins: none can be shown at the base, where every test already fails; each applies to the change (README, The wrong
+programs).
+
+=== Run 1 (whole folder) ===
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4636-c9f694/agent-aec778db7da7b30c7
+
+ ❯ tests/acceptance/4636/secret-service.test.ts (4 tests | 1 failed | 3 skipped) 168958ms
+   ❯ B1 #4636.6960b8fe the Secret Service store in Linux (1)
+     × B1 #4636.6960b8fe in a Linux container with a headless Secret Service, the store's three checks pass: two on an unlocked Secret Service and one with no session bus 168848ms
+ ❯ tests/acceptance/4636/windows-helper.test.ts (3 tests | 3 failed) 1310ms
+   ❯ B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor (3)
+     × B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made 900ms
+     × B2 #4636.59310996 on win32, build-helper.mjs builds dist/helper.exe from crates/deep-supervisor with cargo and compiles nothing with rustc 327ms
+     × B2 #4636.59310996 on Windows, dist/helper.exe built from the crate answers procs and an unknown subcommand as the standalone helper did 0ms
+ ❯ tests/acceptance/4636/listening.test.ts (3 tests | 3 failed) 3810ms
+   ❯ B3 #4636.824c478a listening(port) through the supervisor helper (2)
+     × B3 #4636.824c478a listening answers a port this process listens on with its pid and a port nothing listens on as empty, spawning no lsof 974ms
+     × B3 #4636.824c478a listening on port 65536, which the helper answers with ERR, rejects, spawning no lsof 471ms
+   ❯ B3 #4636.824c478a no process listening starts runs lsof (1)
+     × B3 #4636.824c478a under a macOS sandbox that refuses to exec lsof to the whole process tree, both listening checks above still pass 2288ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4636/listening.test.ts > B3 #4636.824c478a listening(port) through the supervisor helper > B3 #4636.824c478a listening answers a port this process listens on with its pid and a port nothing listens on as empty, spawning no lsof
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/lsof",
++     "-nP",
++     "-w",
++     "-iTCP:65363",
++     "-sTCP:LISTEN",
++     "-Fp",
++   ],
++   [
++     "/usr/sbin/lsof",
++     "-nP",
++     "-w",
++     "-iTCP:65364",
++     "-sTCP:LISTEN",
++     "-Fp",
++   ],
++ ]
+
+ ❯ tests/acceptance/4636/listening.test.ts:28:39
+     26|     try {
+     27|       const read = await spawnsDuring(async () => [await listening(tak…
+     28|       expect(lsofAmong(read.spawned)).toEqual([]);
+       |                                       ^
+     29|       expect(read.settled).toEqual({ status: 'fulfilled', value: [{ pi…
+     30|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/acceptance/4636/listening.test.ts > B3 #4636.824c478a listening(port) through the supervisor helper > B3 #4636.824c478a listening on port 65536, which the helper answers with ERR, rejects, spawning no lsof
+AssertionError: expected [ [ '/usr/sbin/lsof', '-nP', …(4) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/lsof",
++     "-nP",
++     "-w",
++     "-iTCP:65536",
++     "-sTCP:LISTEN",
++     "-Fp",
++   ],
++ ]
+
+ ❯ tests/acceptance/4636/listening.test.ts:37:37
+     35|   it(`${B3} listening on port 65536, which the helper answers with ERR…
+     36|     const read = await spawnsDuring(() => listening(65536));
+     37|     expect(lsofAmong(read.spawned)).toEqual([]);
+       |                                     ^
+     38|     expect(read.settled.status).toBe('rejected');
+     39|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/acceptance/4636/listening.test.ts > B3 #4636.824c478a no process listening starts runs lsof > B3 #4636.824c478a under a macOS sandbox that refuses to exec lsof to the whole process tree, both listening checks above still pass
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "B3 #4636.824c478a listening answers a port this process listens on with its pid and a port nothing listens on as empty, spawning no lsof: AssertionError: expected [ [ '/usr/sbin/lsof', '-nP', …(4) ] ] to deeply equal []",
++   "B3 #4636.824c478a listening on port 65536, which the helper answers with ERR, rejects, spawning no lsof: AssertionError: expected [ [ '/usr/sbin/lsof', '-nP', …(4) ] ] to deeply equal []",
++ ]
+
+ ❯ tests/acceptance/4636/listening.test.ts:59:144
+     57|       const ran = results.filter((test) => test.status !== 'skipped' &…
+     58|       expect(ran.length, 'the denied run ran both listening checks').t…
+     59|       expect(ran.filter((test) => test.status !== 'passed').map((test)…
+       |                                                                                                                                                ^
+     60|     } finally {
+     61|       rmSync(dir, { recursive: true, force: true });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/acceptance/4636/secret-service.test.ts > B1 #4636.6960b8fe the Secret Service store in Linux > B1 #4636.6960b8fe in a Linux container with a headless Secret Service, the store's three checks pass: two on an unlocked Secret Service and one with no session bus
+AssertionError: the container's runs:
+JSON report written to /reports/service.json
+JSON report written to /reports/nobus.json: expected { service: [ …(2) ], …(1) } to deeply equal { service: [], noBus: [] }
+
+- Expected
++ Received
+
+  {
+-   "noBus": [],
+-   "service": [],
++   "noBus": [
++     "B1 #4636.6960b8fe with no session bus, get, set and delete each reject with an error naming the key, spawning nothing but the supervisor helper: AssertionError: programs get spawned besides the supervisor helper: expected [ [ '/usr/bin/secret-tool', …(5) ] ] to deeply equal [] |     at /src/tests/acceptance/4636/secret-service.test.ts:79:103 |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5) |     at async file:///src/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20",
++   ],
++   "service": [
++     "B1 #4636.6960b8fe the store keeps a value secret-tool reads under service deepbuild.secret and the key, labelled DeepBuild <key> in the default collection, replaces it on a second set and removes it, spawning nothing but the supervisor helper: AssertionError: programs the store spawned besides the supervisor helper: expected [ [ '/usr/bin/secret-tool', …(6) ] ] to deeply equal [] |     at throughTheHelperOnly (/src/tests/acceptance/4636/secret-service.test.ts:19:101) |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5) |     at /src/tests/acceptance/4636/secret-service.test.ts:45:7 |     at async file:///src/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20",
++     "B1 #4636.6960b8fe the store reads a value secret-tool stored under service deepbuild.secret and the key, and reads a key nothing holds as undefined, spawning nothing but the supervisor helper: AssertionError: programs the store spawned besides the supervisor helper: expected [ [ '/usr/bin/secret-tool', …(5) ] ] to deeply equal [] |     at throughTheHelperOnly (/src/tests/acceptance/4636/secret-service.test.ts:19:101) |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5) |     at /src/tests/acceptance/4636/secret-service.test.ts:62:14 |     at async file:///src/node_modules/vitest/dist/chunks/run.BPv-BBRv.js:2801:20",
++   ],
+  }
+
+ ❯ tests/acceptance/4636/secret-service.test.ts:137:173
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made
+AssertionError: packages/supervisor/native/helper-windows.rs is still there: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts:37:104
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made
+AssertionError: IR of the lib and of the binary, written before the binary's link, which needs a Windows linker (binary: exit 101):
+
+warning: function `trim_dir` is never used
+   --> crates/deep-supervisor/src/lib.rs:115:15
+    |
+115 | pub(crate) fn trim_dir(dir: &str) -> &str {
+    |               ^^^^^^^^
+
+warning: `deep-supervisor` (lib) generated 2 warnings
+   Compiling deep-supervisor v0.0.0 (~/dev/claude-worktrees/github-issue-4636-c9f694/agent-aec778db7da7b30c7/crates/deep-supervisor)
+error: linker `link.exe` not found
+  |
+  = note: No such file or directory (os error 2)
+
+note: the msvc targets depend on the msvc linker but `link.exe` was not found
+
+note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio were installed with the Visual C++ option
+
+note: VS Code is a different product, and is not sufficient
+
+error: could not compile `deep-supervisor` (bin "deep-supervisor") due to 1 previous error: expected 1 to be greater than or equal to 2
+ ❯ windowsBuildIr tests/acceptance/4636/windows-helper.test.ts:31:178
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts:38:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 on win32, build-helper.mjs builds dist/helper.exe from crates/deep-supervisor with cargo and compiles nothing with rustc
+AssertionError: rustc calls (build-helper exit 0: ): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "rustc --edition 2021 -O -D warnings -C target-feature=+crt-static -o ~/dev/claude-worktrees/github-issue-4636-c9f694/agent-aec778db7da7b30c7/packages/supervisor/dist/helper.exe ~/dev/claude-worktrees/github-issue-4636-c9f694/agent-aec778db7da7b30c7/packages/supervisor/native/helper-windows.rs",
++ ]
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts:59:135
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 on Windows, dist/helper.exe built from the crate answers procs and an unknown subcommand as the standalone helper did
+Error: BLOCKED: no Windows host; darwin can't run dist/helper.exe, so the subcommands' output and exit codes are unproven here
+ ❯ tests/acceptance/4636/windows-helper.test.ts:68:45
+     66|
+     67|   it(`${B2} on Windows, dist/helper.exe built from the crate answers p…
+     68|     if (process.platform !== 'win32') throw Error(`BLOCKED: no Windows…
+       |                                             ^
+     69|     const exe = join(REPO, 'packages/supervisor/dist/helper.exe');
+     70|     const procs = spawnSync(exe, ['procs', String(process.pid)], { enc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  7 failed | 3 skipped (10)
+   Start at  16:28:25
+   Duration  177.75s (tests 98%, transform 1%)
+
+exit 1
+2026-12-11T00:31:23Z
+
+=== Run 2 (the corrected B2 test alone) ===
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4636-c9f694/agent-aec778db7da7b30c7
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts (3 tests | 1 failed | 2 skipped) 2482ms
+   ❯ B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor (3)
+     × B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made 2389ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made
+AssertionError: packages/supervisor/native/helper-windows.rs is still there: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts:39:104
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/4636/windows-helper.test.ts > B2 #4636.59310996 the Windows helper is part of crates/deep-supervisor > B2 #4636.59310996 native/helper-windows.rs is gone, and the Windows build of crates/deep-supervisor calls the Job Object, Toolhelp32, pipe security, AppContainer, restricted token, semaphore and handle calls the standalone helper made
+AssertionError: Windows calls the x86_64-pc-windows-msvc build of crates/deep-supervisor never names: expected [ 'CreateJobObjectW', …(9) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "CreateJobObjectW",
++   "AssignProcessToJobObject",
++   "CreateToolhelp32Snapshot",
++   "Process32NextW",
++   "SetSecurityInfo",
++   "CreateAppContainerProfile",
++   "CreateRestrictedToken",
++   "CreateSemaphoreW",
++   "ReleaseSemaphore",
++   "DuplicateHandle",
++ ]
+
+ ❯ tests/acceptance/4636/windows-helper.test.ts:41:147
+     39|     expect.soft(existsSync(STANDALONE), 'packages/supervisor/native/he…
+     40|     const ir = await windowsBuildIr();
+     41|     expect(WINDOWS_CALLS.filter((name) => !ir.includes(name)), `Window…
+       |                                                                                                                                                   ^
+     42|   }, 1_800_000);
+     43|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+   Start at  17:11:39
+   Duration  2.68s (tests 98%, transform 1%)
+
+exit 1
+2026-12-11T01:11:42Z

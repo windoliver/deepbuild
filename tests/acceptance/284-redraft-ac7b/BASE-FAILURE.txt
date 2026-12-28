@@ -1,0 +1,35 @@
+The #284 criterion 7 redraft ac7b at its base, 4bae55779b (a98f272d5d, origin/main, plus the first blind draft in
+tests/acceptance/284/), on a Mac17,10, macOS 27.2 (26B8119), 2026-12-20, in
+~/dev/claude-worktrees/github-issue-284-061d14/agent-abcca461d3bf34fb3.
+
+1. The type check: clean.
+
+$ npx tsc -p tests/acceptance/284-redraft-ac7b/tsconfig.json
+(no output)
+exit 0
+
+2. The base run: NOT RUN. INCONCLUSIVE no grant: deep-gpu's build got no build grant within its 60-minute wait, so it
+never started, and no document was drawn; nothing here is a pass or a failure of the criterion.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target DEEP_LEASE_WAIT=60 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The one-minute loads over the wait ran from 17.19 at its start to 5.36 at its end (12 users). Per AGENTS.md (an hour of
+testing, waits included), it was not repeated.
+
+What the base run is to show, the test's step 2 (README, The test), not yet seen:
+- The drivers' document (2,088 drivers on items/c<c>#<bone>/at/rot/<k> reading crowd.flat[i]; no field #284 adds) is
+  accepted and drawn. Whether its bones draw at their slices there is unknown: read, not run, the base compiles a
+  driver that reads no bone into the motion program, and its bone channel step reads only channels' own values, so its
+  bones may draw at rest.
+- The pose array's document (params.pose on mesh.asset@1, #284's field) is refused, or draws its characters at rest;
+  either fails step 2.
+
+The run that replaces this record:
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=$PWD/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/284-redraft-ac7b --testTimeout=7200000 --hookTimeout=7200000

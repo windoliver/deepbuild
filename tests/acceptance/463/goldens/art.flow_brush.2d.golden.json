@@ -1,0 +1,10 @@
+{
+ "fixture": "art.flow_brush.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "adef939e9f9b152074233a4a80fb8eb362eea5a551bbd6eefbd3d33b0a93c9eb"
+}

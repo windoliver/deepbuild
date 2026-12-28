@@ -1,0 +1,207 @@
+{
+  "name": "push",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "9d03629a9a8e1d1ba3081aeabd5da03c255df466c781d2c04b95e7f9b25cc32d",
+      "writes": {
+        "drive": {
+          "type": "f64",
+          "count": 16
+        },
+        "steer": {
+          "type": "f64",
+          "count": 16
+        },
+        "brake": {
+          "type": "f64",
+          "count": 16
+        },
+        "lane": {
+          "type": "f64",
+          "count": 16
+        },
+        "along": {
+          "type": "f64",
+          "count": 16
+        },
+        "state": {
+          "type": "i32",
+          "count": 16
+        },
+        "answer": {
+          "type": "i32",
+          "count": 1
+        }
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 4,
+  "expect": {
+    "arrays": {
+      "0": {
+        "drive": [
+          2000,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "1": {
+        "drive": [
+          2000,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "2": {
+        "drive": [
+          2000,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "3": {
+        "drive": [
+          2000,
+          2000,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "brake": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "drive": "car",
+      "brake": "car"
+    }
+  },
+  "answer": "A rival in the middle of a bend at 12.9 m/s, 80 m behind the player: past 60 m behind, its target rises by a twentieth to 13.15 m/s, below the 14.01 m/s its grip holds, so it drives; the player, slower than its own bend speed, drives too."
+}

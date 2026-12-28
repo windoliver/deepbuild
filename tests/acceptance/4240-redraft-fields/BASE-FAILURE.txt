@@ -1,0 +1,21 @@
+Not run: this blind job had no build grant. Expected at base commit 64dbbd52453743d3640540b469a7e24790b2a5c3 (main,
+#4240 already implemented), with the wiring README.md names:
+
+  cargo test --locked --release -p deep-physics-rapier --test acceptance_4240_redraft_fields -- --nocapture
+
+1. While base-readings.json holds "readings": null (as committed here):
+
+  ac3_every_kit_world_recorded_golden_and_the_hoop_check_and_step_as_at_the_merge_base ... FAILED
+    prints one line "READINGS {"kit/free_fall": "<16 hex> <16 hex>", …, "golden/2010/golden-macos.json": …,
+    "golden/2012/golden-macos.json": …, "hoop_in_a_ball": …}" and panics
+    "BLOCKED: base-readings.json holds no readings; fill its `readings` from the READINGS line of a run at the base commit"
+  ac3_twin_a_runner_whose_step_hashes_round_to_1e6_differs_on_a_recorded_golden ... ok
+  ac3_twin_a_check_that_refuses_a_flat_plate_differs_on_the_hoop ... ok
+
+  That failure is the expected reason: nothing unread passes.
+
+2. After the implementer fills "readings" from that line, at the base and on later main commits that add kit worlds
+   or defaulted document fields: all three pass.
+
+A failure of the first test after the fill names each world whose reading moved ("<key>: at the base <r>, now <r>"),
+or a world added after the base that does not check clean or step all its steps.

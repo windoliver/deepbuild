@@ -1,0 +1,78 @@
+Base run of tests/acceptance/420-redraft-5806 at 1675e699fe (main's head), on 2026-12-16, Apple silicon Mac, load average about 28 to 33.
+
+Command:
+  scripts/lease cargo build --locked --bin deep-show
+  DEEP_BIN_DIR=~/dev/claude-worktrees/elated-shirley-fdb1a7/<worktree>/target/debug node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/420-redraft-5806 dirty.test.ts
+
+Result: 1 failed, 1 passed (2), 18.77 s.
+
+ ❯ dirty.test.ts (2 tests | 1 failed) 18599ms
+   ❯ AC8 #420.34e8fe7a (2)
+     × AC8 #420.34e8fe7a for every schema path of every scene3d and building kind, a patch changing only that path followed by one frame equals a clean rebuild by hash 15504ms
+
+The other test, "a planted kind that maps slab@1's rebuild-class size to shading fails the sweep, naming
+params/size", passed; vitest's summary lists only the failing one.
+
+The failing test's assertion, every line it names (each cut at 260 characters):
+
+AssertionError: 51 paths are not proven:
+  mark.line@1 params/fog: sweeps from and to one value, null, so no patch changes it
+  mark.line@1 params/hidden: sweeps from and to one value, null, so no patch changes it
+  mark.line@1 params/trail: sweeps from and to one value, null, so no patch changes it
+  mark.point@1 params/fog: sweeps from and to one value, null, so no patch changes it
+  mark.text@1 params/fog: sweeps from and to one value, null, so no patch changes it
+  mark.image@1 params/fog: sweeps from and to one value, null, so no patch changes it
+  light.sun@1 params/casters: sweeps from and to one value, "all", so no patch changes it
+  light.sun@1 params/receivers: sweeps from and to one value, "all", so no patch changes it
+  light.point@1 params/casters: sweeps from and to one value, "all", so no patch changes it
+  light.point@1 params/function: sweeps from and to one value, null, so no patch changes it
+  light.point@1 params/receivers: sweeps from and to one value, "all", so no patch changes it
+  light.point@1 params/distribution: the fixture at "eb591c2d3f4e5fd8567f0618d9636fccb76ac57d48cfc68be95737560beb035a" is not presented: refused [{"check":"document.validate","code":"asset_missing","severity":"error","ids":[],"path":"items/it/params/distributi
+  light.spot@1 params/casters: sweeps from and to one value, "all", so no patch changes it
+  light.spot@1 params/function: sweeps from and to one value, null, so no patch changes it
+  light.spot@1 params/receivers: sweeps from and to one value, "all", so no patch changes it
+  light.spot@1 params/distribution: the fixture at "eb591c2d3f4e5fd8567f0618d9636fccb76ac57d48cfc68be95737560beb035a" is not presented: refused [{"check":"document.validate","code":"asset_missing","severity":"error","ids":[],"path":"items/it/params/distributio
+  light.area@1 params/casters: sweeps from and to one value, "all", so no patch changes it
+  light.area@1 params/function: sweeps from and to one value, null, so no patch changes it
+  light.area@1 params/receivers: sweeps from and to one value, "all", so no patch changes it
+  light.area@1 params/distribution: the fixture at "eb591c2d3f4e5fd8567f0618d9636fccb76ac57d48cfc68be95737560beb035a" is not presented: refused [{"check":"document.validate","code":"asset_missing","severity":"error","ids":[],"path":"items/it/params/distributio
+  material@1 params/alpha_cutoff: sweeps from and to one value, null, so no patch changes it
+  material@1 params/mirror: sweeps from and to one value, null, so no patch changes it
+  material@1 params/op: sweeps from and to one value, null, so no patch changes it
+  material@1 params/water: sweeps from and to one value, null, so no patch changes it
+  sky@1 params/background_ground: sweeps from and to one value, "none", so no patch changes it
+  sky@1 params/sun: sweeps from and to one value, null, so no patch changes it
+  hull@1 params/of: sweeps from and to one value, null, so no patch changes it
+  surface@1 params/box: sweeps from and to one value, null, so no patch changes it
+  surface@1 params/checker: sweeps from and to one value, null, so no patch changes it
+  surface@1 params/max_cells: sweeps from and to one value, null, so no patch changes it
+  surface@1 params/vars: sweeps from and to one value, null, so no patch changes it
+  surface@1 params/zero: sweeps from and to one value, null, so no patch changes it
+  curve@1 params/fn: sweeps from and to one value, null, so no patch changes it
+  mesh.asset@1 params/overrides: sweeps from and to one value, null, so no patch changes it
+  cutaway@1 params/applies_to: sweeps from and to one value, "all", so no patch changes it
+  instance@1: its fixture holds no item it, so none of params/attrs, params/cycle, params/from, params/gen, params/hidden, params/ids, params/live, params/of, params/parts, params/pos, params/proto, params/rot, params/scale, params/seen, params/yaw is proven
+  effect@1 params/anchor: sweeps from and to one value, "it", so no patch changes it
+  effect@1 params/kind: sweeps from and to one value, "flare", so no patch changes it
+  volume@1 params/dims: sweeps from and to one value, null, so no patch changes it
+  volume@1 params/dtype: sweeps from and to one value, null, so no patch changes it
+  volume@1 params/fallback: sweeps from and to one value, "none", so no patch changes it
+  volume@1 params/grid: sweeps from and to one value, null, so no patch changes it
+  volume@1 params/kind: sweeps from and to one value, "fog", so no patch changes it
+  volume@1 params/mode: sweeps from and to one value, "composite", so no patch changes it
+  volume@1 params/ramp: sweeps from and to one value, null, so no patch changes it
+  volume@1 params/slice_planes: sweeps from and to one value, null, so no patch changes it
+  volume@1 params/window: sweeps from and to one value, null, so no patch changes it
+  mark.bar@1: its fixture holds no item it, so none of params/anchor, params/fill, params/hide_at, params/offset, params/role is proven
+  mesh.logic@1: its fixture holds no item it, so none of params/chunks, params/colors, params/counts, params/indices, params/logic, params/max_indices, params/max_vertices, params/normals, params/positions, params/skin, params/uv0 is proven
+  mesh.ribbon@1: its fixture holds no item it, so none of params/dash, params/from, params/profile, params/scale, params/to, params/value, params/via is proven
+  fixture.world@1: no fixture to sweep its paths on, so none of params/bodies, params/buoyancy, params/floor, params/gravity, params/inputs, params/paint, params/restitution, params/span, params/step_hz is proven
+
+No path the base sweeps differs from its clean rebuild: every failure above is a path the base gives no patch to
+prove (one value, no fixture, a fixture without its item) or a light whose IES distribution the lights operator
+can't read though the bytes are staged in the evidence store.
+
+The planted twin, slab_size_as_shading, run through the same judge on slab@1 alone (the second test passes because
+this is its one failure; at the base the same sweep of slab@1 fails nothing):
+
+  slab@1 params/size: the frame after a patch from [1,1,1] to [2,1,1] differs from a clean rebuild at scene3d.build@it (after the patch 5f15c0e1145099427a91b4c2edbd5f8d 4255dc9ac19db1a3dfb7de40aed9da886700741c90fd99ef32d488cf1c82d620, clean 5f15c0e1145099427a91b4c2edbd5f8d 0ac8eaecafa07743150c0a71a661d7eb6c96fb672c028b8810677811ad989019)

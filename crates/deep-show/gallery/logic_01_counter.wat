@@ -1,0 +1,10 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (func (export "init") (param $seed i64))
+  (func (export "step") (param $k i64)
+    (local $count i32)
+    (local.set $count (i32.add (i32.load (i32.const 1024)) (i32.load (i32.const 0))))
+    (i32.store (i32.const 1024) (local.get $count))
+    (i32.store (i32.const 1032) (i32.ge_s (local.get $count) (i32.const 5)))))

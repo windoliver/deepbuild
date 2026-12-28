@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/lifecycle.ts": [
+    {
+      "find": [
+        "      this.previous[id] = { ...before, next: entry.folder };"
+      ],
+      "wrong": [
+        "      this.previous[id] = before;"
+      ]
+    }
+  ]
+}

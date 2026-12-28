@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/admission.ts": [
+    {
+      "find": [
+        "  if (declared !== undefined && declared > 0) return { mb: Math.max(1, Math.round(declared)), on: 'declared' };"
+      ],
+      "wrong": [
+        "  if (declared !== undefined && declared > 0) return { mb: 1, on: 'declared' };"
+      ]
+    }
+  ]
+}

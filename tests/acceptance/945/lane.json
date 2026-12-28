@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; web.test.ts plays each example's web bundle in headless Chrome with WebGPU and taste.test.ts exports stills, cross-machine.test.ts runs the linux/amd64 container lane, and every file builds deep-show or deep-logic with cargo into this checkout's target/", "slow": ["web.test.ts", "cross-machine.test.ts"] }

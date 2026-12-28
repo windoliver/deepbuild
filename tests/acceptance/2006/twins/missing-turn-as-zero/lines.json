@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "  return { tokens: { input: totals.input, output: totals.output, cache_write: totals.cache_write, cache_read: totals.cache_read }, turns: turns.map((t) => ({ turn: t.turn, tokens: t.usage ?? NOT_CAPTURED })), cost, messages };"
+      ],
+      "wrong": [
+        "  return { tokens: { input: totals.input, output: totals.output, cache_write: totals.cache_write, cache_read: totals.cache_read }, turns: turns.map((t) => ({ turn: t.turn, tokens: t.usage ?? zero() })), cost, messages };"
+      ]
+    }
+  ]
+}

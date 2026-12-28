@@ -1,0 +1,304 @@
+# #3890's acceptance tests at the base 2f4303fcdd (2f4303fcdd2d14c30d3b4cdb4dc99be3d96e1e46)
+
+One run of the folder at the base, with the base's own debug and release deep-gpu (the merge base was the base:
+git merge-base HEAD origin/main = 2f4303fcdd), under a test grant:
+
+  $ node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3890 --no-file-parallelism --testTimeout=7200000 --reporter=verbose
+
+Seven of nine tests fail, each at its own assertion, for the expected reason:
+- knockout: the paper-colored rect over the separated rect shows the ink (#28aae6) on every pixel, not the paper;
+  the planted twin is refused as bad_input (no prints_hidden_coverage at the base).
+- goldens: every look's limits hold the print-through sentence; the 2D goldens are the base's; no pixel of any
+  look's 2D frame changed from the merge base in the barge's cabin or the mill's foot (and none changed elsewhere).
+- budget: the four-ink frame prints each ink through its paper-colored rects, before anything is built or timed;
+  the planted twin is refused as bad_input (no knockout_pass_per_mark at the base).
+Two pass at the base, as their criteria hold there: the paper-colored rect drawn under the ink shows the ink, and
+#464's separations suite passes unchanged (criterion 2; its twin is inks_knock_out_inks, which the implementer adds).
+
+An earlier run of the first draft was refused before drawing (status_contrast on a cream paper) and its goldens
+test anchored on #152's 2D goldens, which the base's frames miss; both were replaced (README: Found at the base).
+
+----
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3890
+
+ × goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 each print@1 look's limits drop the sentence about print-through and keep at least one limit 12ms
+   → #3890.5fec1e82 the limits: print.relief_cut's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.engraving's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.litho's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.screen_print's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.duplicator's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.letterpress's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D do …
+ × goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 print@1's fourteen 2D goldens were recorded again, once, on the reference Mac the base's were, and its 3D goldens are the base's 8ms
+   → #3890.5fec1e82 the goldens: print.relief_cut.2d.golden.json holds the base's pixels f65a54a6644763df492e675438a2958a61a1f61989bd6189d4604af0da5d9cda: it was not recorded again; print.engraving.2d.golden.json holds the base's pixels d34eba423120cb9fa0d8e7148c773deda187edd6094e872b15385f50176c8600: it was not recorded again; print.litho.2d.golden.json holds the base's pixels 7f50bc472d45fbcd951f86d037e2897b23453b8e774aa0afcfaea494e7fb15a4: it was not recorded again; print.screen_print.2d.golden.json holds the base's pixels 4c4c92b53a6c26a743f69312243e8c995f364d74df095a6ca4e798b616abc119: it was not recorded again; print.duplicator.2d.golden.json holds the base's pixels 75525398bb9da57f815bbb0c254ea5804e83b9948935b6713d082e45e174c4ef: it was not recorded again; print.letterpress.2d.golden.json holds the base's pixels 42e958b4ad779647cf2384dab5d86036c00e7c556dc63c3861b27dba8ce73b9d: it was not recorded again; print.block.2d.golden.json holds the base's pixels 9b6b11fbd660a0ba0aa37b115651f3545076229ef1c8dc65c97a4103282d397d: it was not recorded again; print.spray_stencil.2d.golden.json holds the base's pixels cf84f9cb9bcf8dc6f02400edcd21989ad7c7120093594931c9534b21784362d5: it was  …
+ × goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 each print@1 look's 2D frame of the shared scene changes from the merge base's only where a shape in an unseparated role lies over an ink 2053494ms
+   → #3890.5fec1e82 where the 2D frames change from the merge base 2f4303fcdd2d: look print.relief_cut: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.relief_cut: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.engraving: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.engraving: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.litho: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.litho: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.screen_print: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.screen_print: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] c …
+ × budget.test.ts > #3890.d7c9b903 a 1080p frame with four separations costs at most 0.5 ms more GPU time than at the merge base > #3890.d7c9b903 a 1080p frame with four separations, each knocked out by paper-colored rects drawn over it, costs at most 0.5 ms more GPU time than at the merge base on a reference Mac 1316ms
+   → #3890.d7c9b903 the timed frame knocks out each of its four inks: the paper-colored rect 0, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 84) is #28aae6, (85, 84) is #28aae6, (86, 84) is #28aae6, (87, 84) is #28aae6; the paper-colored rect 0, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 224) is #28aae6, (85, 224) is #28aae6, (86, 224) is #28aae6, (87, 224) is #28aae6; the paper-colored rect 0, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 364) is #28aae6, (85, 364) is #28aae6, (86, 364) is #28aae6, (87, 364) is #28aae6; the paper-colored rect 1, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 84) is #28aae6, (285, 84) is #28aae6, (286, 84) is #28aae6, (287, 84) is #28aae6; the paper-colored rect 1, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 224) is #28aae6, (285, 224) is #28aae6, (286, 224) is #28aae6, (287, 224) is #28aae6; the paper-colored rect 1, 2 over the cyan ink (the paper): 8064 of 8064 pixels a …
+ × budget.test.ts > #3890.d7c9b903 a 1080p frame with four separations costs at most 0.5 ms more GPU time than at the merge base > #3890.d7c9b903 the budget fails a renderer planted to draw the knockout as a full-frame pass per covering rect 10ms
+   → deep-gpu run --planted knockout_pass_per_mark exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+ × knockout.test.ts > #3890.a7b7ce32 a paper-colored rect over a solid separated rect knocks out its ink > #3890.a7b7ce32 a paper-colored rect drawn over a solid separated rect shows the paper within one code value 1208ms
+   → #3890.a7b7ce32 drawn over: the paper-colored rect drawn over the ink (the paper): 18816 of 18816 pixels are more than one code value from #ffffff: (302, 252) is #28aae6, (303, 252) is #28aae6, (304, 252) is #28aae6, (305, 252) is #28aae6: expected [ Array(1) ] to deeply equal []
+ ✓ knockout.test.ts > #3890.a7b7ce32 a paper-colored rect over a solid separated rect knocks out its ink > #3890.a7b7ce32 the same paper-colored rect drawn under the separated rect shows the ink 102ms
+ × knockout.test.ts > #3890.a7b7ce32 a paper-colored rect over a solid separated rect knocks out its ink > #3890.a7b7ce32 a renderer planted to print hidden coverage fails the paper check, naming the pixel 11ms
+   → deep-gpu run --planted prints_hidden_coverage exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+ ✓ separations-464.test.ts > #3890.104892ac #464's separations suite passes unchanged > #3890.104892ac #464's separations suite, its files as at the base, passes both its tests: two separated rects still overprint to the multiply of their colors in the overlap 2212ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budget.test.ts > #3890.d7c9b903 a 1080p frame with four separations costs at most 0.5 ms more GPU time than at the merge base > #3890.d7c9b903 a 1080p frame with four separations, each knocked out by paper-colored rects drawn over it, costs at most 0.5 ms more GPU time than at the merge base on a reference Mac
+AssertionError: #3890.d7c9b903 the timed frame knocks out each of its four inks: the paper-colored rect 0, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 84) is #28aae6, (85, 84) is #28aae6, (86, 84) is #28aae6, (87, 84) is #28aae6; the paper-colored rect 0, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 224) is #28aae6, (85, 224) is #28aae6, (86, 224) is #28aae6, (87, 224) is #28aae6; the paper-colored rect 0, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 364) is #28aae6, (85, 364) is #28aae6, (86, 364) is #28aae6, (87, 364) is #28aae6; the paper-colored rect 1, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 84) is #28aae6, (285, 84) is #28aae6, (286, 84) is #28aae6, (287, 84) is #28aae6; the paper-colored rect 1, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 224) is #28aae6, (285, 224) is #28aae6, (286, 224) is #28aae6, (287, 224) is #28aae6; the paper-colored rect 1, 2 over the cyan ink (the paper): 8064 of 80 …
+
+- Expected
++ Received
+
+- []
++ [
++   "the paper-colored rect 0, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 84) is #28aae6, (85, 84) is #28aae6, (86, 84) is #28aae6, (87, 84) is #28aae6",
++   "the paper-colored rect 0, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 224) is #28aae6, (85, 224) is #28aae6, (86, 224) is #28aae6, (87, 224) is #28aae6",
++   "the paper-colored rect 0, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 364) is #28aae6, (85, 364) is #28aae6, (86, 364) is #28aae6, (87, 364) is #28aae6",
++   "the paper-colored rect 1, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 84) is #28aae6, (285, 84) is #28aae6, (286, 84) is #28aae6, (287, 84) is #28aae6",
++   "the paper-colored rect 1, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 224) is #28aae6, (285, 224) is #28aae6, (286, 224) is #28aae6, (287, 224) is #28aae6",
++   "the paper-colored rect 1, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 364) is #28aae6, (285, 364) is #28aae6, (286, 364) is #28aae6, (287, 364) is #28aae6",
++   "the paper-colored rect 2, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 84) is #28aae6, (485, 84) is #28aae6, (486, 84) is #28aae6, (487, 84) is #28aae6",
++   "the paper-colored rect 2, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 224) is #28aae6, (485, 224) is #28aae6, (486, 224) is #28aae6, (487, 224) is #28aae6",
++   "the paper-colored rect 2, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 364) is #28aae6, (485, 364) is #28aae6, (486, 364) is #28aae6, (487, 364) is #28aae6",
++   "the paper-colored rect 3, 0 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 84) is #28aae6, (685, 84) is #28aae6, (686, 84) is #28aae6, (687, 84) is #28aae6",
++   "the paper-colored rect 3, 1 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 224) is #28aae6, (685, 224) is #28aae6, (686, 224) is #28aae6, (687, 224) is #28aae6",
++   "the paper-colored rect 3, 2 over the cyan ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 364) is #28aae6, (685, 364) is #28aae6, (686, 364) is #28aae6, (687, 364) is #28aae6",
++   "the paper-colored rect 0, 0 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 84) is #e65a96, (1045, 84) is #e65a96, (1046, 84) is #e65a96, (1047, 84) is #e65a96",
++   "the paper-colored rect 0, 1 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 224) is #e65a96, (1045, 224) is #e65a96, (1046, 224) is #e65a96, (1047, 224) is #e65a96",
++   "the paper-colored rect 0, 2 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 364) is #e65a96, (1045, 364) is #e65a96, (1046, 364) is #e65a96, (1047, 364) is #e65a96",
++   "the paper-colored rect 1, 0 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 84) is #e65a96, (1245, 84) is #e65a96, (1246, 84) is #e65a96, (1247, 84) is #e65a96",
++   "the paper-colored rect 1, 1 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 224) is #e65a96, (1245, 224) is #e65a96, (1246, 224) is #e65a96, (1247, 224) is #e65a96",
++   "the paper-colored rect 1, 2 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 364) is #e65a96, (1245, 364) is #e65a96, (1246, 364) is #e65a96, (1247, 364) is #e65a96",
++   "the paper-colored rect 2, 0 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 84) is #e65a96, (1445, 84) is #e65a96, (1446, 84) is #e65a96, (1447, 84) is #e65a96",
++   "the paper-colored rect 2, 1 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 224) is #e65a96, (1445, 224) is #e65a96, (1446, 224) is #e65a96, (1447, 224) is #e65a96",
++   "the paper-colored rect 2, 2 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 364) is #e65a96, (1445, 364) is #e65a96, (1446, 364) is #e65a96, (1447, 364) is #e65a96",
++   "the paper-colored rect 3, 0 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 84) is #e65a96, (1645, 84) is #e65a96, (1646, 84) is #e65a96, (1647, 84) is #e65a96",
++   "the paper-colored rect 3, 1 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 224) is #e65a96, (1645, 224) is #e65a96, (1646, 224) is #e65a96, (1647, 224) is #e65a96",
++   "the paper-colored rect 3, 2 over the rose ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 364) is #e65a96, (1645, 364) is #e65a96, (1646, 364) is #e65a96, (1647, 364) is #e65a96",
++   "the paper-colored rect 0, 0 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 624) is #f2c94c, (85, 624) is #f2c94c, (86, 624) is #f2c94c, (87, 624) is #f2c94c",
++   "the paper-colored rect 0, 1 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 764) is #f2c94c, (85, 764) is #f2c94c, (86, 764) is #f2c94c, (87, 764) is #f2c94c",
++   "the paper-colored rect 0, 2 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (84, 904) is #f2c94c, (85, 904) is #f2c94c, (86, 904) is #f2c94c, (87, 904) is #f2c94c",
++   "the paper-colored rect 1, 0 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 624) is #f2c94c, (285, 624) is #f2c94c, (286, 624) is #f2c94c, (287, 624) is #f2c94c",
++   "the paper-colored rect 1, 1 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 764) is #f2c94c, (285, 764) is #f2c94c, (286, 764) is #f2c94c, (287, 764) is #f2c94c",
++   "the paper-colored rect 1, 2 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (284, 904) is #f2c94c, (285, 904) is #f2c94c, (286, 904) is #f2c94c, (287, 904) is #f2c94c",
++   "the paper-colored rect 2, 0 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 624) is #f2c94c, (485, 624) is #f2c94c, (486, 624) is #f2c94c, (487, 624) is #f2c94c",
++   "the paper-colored rect 2, 1 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 764) is #f2c94c, (485, 764) is #f2c94c, (486, 764) is #f2c94c, (487, 764) is #f2c94c",
++   "the paper-colored rect 2, 2 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (484, 904) is #f2c94c, (485, 904) is #f2c94c, (486, 904) is #f2c94c, (487, 904) is #f2c94c",
++   "the paper-colored rect 3, 0 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 624) is #f2c94c, (685, 624) is #f2c94c, (686, 624) is #f2c94c, (687, 624) is #f2c94c",
++   "the paper-colored rect 3, 1 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 764) is #f2c94c, (685, 764) is #f2c94c, (686, 764) is #f2c94c, (687, 764) is #f2c94c",
++   "the paper-colored rect 3, 2 over the yellow ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (684, 904) is #f2c94c, (685, 904) is #f2c94c, (686, 904) is #f2c94c, (687, 904) is #f2c94c",
++   "the paper-colored rect 0, 0 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 624) is #3a3f4b, (1045, 624) is #3a3f4b, (1046, 624) is #3a3f4b, (1047, 624) is #3a3f4b",
++   "the paper-colored rect 0, 1 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 764) is #3a3f4b, (1045, 764) is #3a3f4b, (1046, 764) is #3a3f4b, (1047, 764) is #3a3f4b",
++   "the paper-colored rect 0, 2 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1044, 904) is #3a3f4b, (1045, 904) is #3a3f4b, (1046, 904) is #3a3f4b, (1047, 904) is #3a3f4b",
++   "the paper-colored rect 1, 0 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 624) is #3a3f4b, (1245, 624) is #3a3f4b, (1246, 624) is #3a3f4b, (1247, 624) is #3a3f4b",
++   "the paper-colored rect 1, 1 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 764) is #3a3f4b, (1245, 764) is #3a3f4b, (1246, 764) is #3a3f4b, (1247, 764) is #3a3f4b",
++   "the paper-colored rect 1, 2 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1244, 904) is #3a3f4b, (1245, 904) is #3a3f4b, (1246, 904) is #3a3f4b, (1247, 904) is #3a3f4b",
++   "the paper-colored rect 2, 0 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 624) is #3a3f4b, (1445, 624) is #3a3f4b, (1446, 624) is #3a3f4b, (1447, 624) is #3a3f4b",
++   "the paper-colored rect 2, 1 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 764) is #3a3f4b, (1445, 764) is #3a3f4b, (1446, 764) is #3a3f4b, (1447, 764) is #3a3f4b",
++   "the paper-colored rect 2, 2 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1444, 904) is #3a3f4b, (1445, 904) is #3a3f4b, (1446, 904) is #3a3f4b, (1447, 904) is #3a3f4b",
++   "the paper-colored rect 3, 0 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 624) is #3a3f4b, (1645, 624) is #3a3f4b, (1646, 624) is #3a3f4b, (1647, 624) is #3a3f4b",
++   "the paper-colored rect 3, 1 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 764) is #3a3f4b, (1645, 764) is #3a3f4b, (1646, 764) is #3a3f4b, (1647, 764) is #3a3f4b",
++   "the paper-colored rect 3, 2 over the key ink (the paper): 8064 of 8064 pixels are more than one code value from #ffffff: (1644, 904) is #3a3f4b, (1645, 904) is #3a3f4b, (1646, 904) is #3a3f4b, (1647, 904) is #3a3f4b",
++ ]
+
+ ❯ none helpers.ts:54:67
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     55| }
+     56| export function requireGpu(): void {
+ ❯ budget.test.ts:86:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  budget.test.ts > #3890.d7c9b903 a 1080p frame with four separations costs at most 0.5 ms more GPU time than at the merge base > #3890.d7c9b903 the budget fails a renderer planted to draw the knockout as a full-frame pass per covering rect
+AssertionError: deep-gpu run --planted knockout_pass_per_mark exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:102:155
+    100|   const r = spawnSync(bin, args, { cwd: REPO, input: `${JSON.stringify…
+    101|   if (r.error) throw Error(`${label}: ${r.error.message}`);
+    102|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                           ^
+    103|   const lines = (r.stdout ?? '').split('\n').filter((l) => l !== '');
+    104|   expect(lines.length, `${label}: one answer line`).toBe(1);
+ ❯ knockedOut budget.test.ts:40:15
+ ❯ budget.test.ts:94:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 each print@1 look's limits drop the sentence about print-through and keep at least one limit
+AssertionError: #3890.5fec1e82 the limits: print.relief_cut's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.engraving's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.litho's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.screen_print's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.duplicator's limits still hold the sentence about print-through: "A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color"; print.letterpress's limits still hold the sentence about print-through: "A shape drawn over an i …
+
+- Expected
++ Received
+
+- []
++ [
++   "print.relief_cut's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.engraving's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.litho's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.screen_print's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.duplicator's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.letterpress's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.block's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.spray_stencil's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.linen_card's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.albumen's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.daguerreotype's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.silver_gelatin's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.instant's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++   "print.silent_film's limits still hold the sentence about print-through: \"A shape drawn over an ink in 2D does not knock it out: the ink lays its whole shape, so paper-colored shapes in front of it take its color\"",
++ ]
+
+ ❯ none helpers.ts:54:67
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     55| }
+     56| export function requireGpu(): void {
+ ❯ goldens.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 print@1's fourteen 2D goldens were recorded again, once, on the reference Mac the base's were, and its 3D goldens are the base's
+AssertionError: #3890.5fec1e82 the goldens: print.relief_cut.2d.golden.json holds the base's pixels f65a54a6644763df492e675438a2958a61a1f61989bd6189d4604af0da5d9cda: it was not recorded again; print.engraving.2d.golden.json holds the base's pixels d34eba423120cb9fa0d8e7148c773deda187edd6094e872b15385f50176c8600: it was not recorded again; print.litho.2d.golden.json holds the base's pixels 7f50bc472d45fbcd951f86d037e2897b23453b8e774aa0afcfaea494e7fb15a4: it was not recorded again; print.screen_print.2d.golden.json holds the base's pixels 4c4c92b53a6c26a743f69312243e8c995f364d74df095a6ca4e798b616abc119: it was not recorded again; print.duplicator.2d.golden.json holds the base's pixels 75525398bb9da57f815bbb0c254ea5804e83b9948935b6713d082e45e174c4ef: it was not recorded again; print.letterpress.2d.golden.json holds the base's pixels 42e958b4ad779647cf2384dab5d86036c00e7c556dc63c3861b27dba8ce73b9d: it was not recorded again; print.block.2d.golden.json holds the base's pixels 9b6b11fbd660a0ba0aa37b115651f3545076229ef1c8dc65c97a4103282d397d: it was not recorded again; print.spray_stencil.2d.golden.json holds the base's pixels cf84f9cb9bcf8dc6f02400edcd21989ad7c7120093594931c9534b21784362 …
+
+- Expected
++ Received
+
+- []
++ [
++   "print.relief_cut.2d.golden.json holds the base's pixels f65a54a6644763df492e675438a2958a61a1f61989bd6189d4604af0da5d9cda: it was not recorded again",
++   "print.engraving.2d.golden.json holds the base's pixels d34eba423120cb9fa0d8e7148c773deda187edd6094e872b15385f50176c8600: it was not recorded again",
++   "print.litho.2d.golden.json holds the base's pixels 7f50bc472d45fbcd951f86d037e2897b23453b8e774aa0afcfaea494e7fb15a4: it was not recorded again",
++   "print.screen_print.2d.golden.json holds the base's pixels 4c4c92b53a6c26a743f69312243e8c995f364d74df095a6ca4e798b616abc119: it was not recorded again",
++   "print.duplicator.2d.golden.json holds the base's pixels 75525398bb9da57f815bbb0c254ea5804e83b9948935b6713d082e45e174c4ef: it was not recorded again",
++   "print.letterpress.2d.golden.json holds the base's pixels 42e958b4ad779647cf2384dab5d86036c00e7c556dc63c3861b27dba8ce73b9d: it was not recorded again",
++   "print.block.2d.golden.json holds the base's pixels 9b6b11fbd660a0ba0aa37b115651f3545076229ef1c8dc65c97a4103282d397d: it was not recorded again",
++   "print.spray_stencil.2d.golden.json holds the base's pixels cf84f9cb9bcf8dc6f02400edcd21989ad7c7120093594931c9534b21784362d5: it was not recorded again",
++   "print.linen_card.2d.golden.json holds the base's pixels 850c14a8b9de5967d88e2ee701e1e5a995b196c837e65facbf18c6b66fcec730: it was not recorded again",
++   "print.albumen.2d.golden.json holds the base's pixels 1c525052571b0fa42ea1fcded4d45aa8f2b444d247c86ac19113367295a189cd: it was not recorded again",
++   "print.daguerreotype.2d.golden.json holds the base's pixels 8daa24c7b1c648ba0fda1a494dbbb6ef444fa31d4ba5f68521797bda4b234e8b: it was not recorded again",
++   "print.silver_gelatin.2d.golden.json holds the base's pixels f805a1fc01f53945b7c182751f70789848a62f962b817e00bd1f7b8509fe2e35: it was not recorded again",
++   "print.instant.2d.golden.json holds the base's pixels effb33e6b4146ec6f41188f966376db85baa30fb0e7ee8eb14dcfde90e4436a5: it was not recorded again",
++   "print.silent_film.2d.golden.json holds the base's pixels 0c23da9bcc198cd34bf11a59b2d7e41ab4c7df9ce499d5b106540e5349b7863a: it was not recorded again",
++ ]
+
+ ❯ none helpers.ts:54:67
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     55| }
+     56| export function requireGpu(): void {
+ ❯ goldens.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  goldens.test.ts > #3890.5fec1e82 print@1's 2D goldens change only where an unseparated shape lies over an ink, and the limits drop print-through > #3890.5fec1e82 each print@1 look's 2D frame of the shared scene changes from the merge base's only where a shape in an unseparated role lies over an ink
+AssertionError: #3890.5fec1e82 where the 2D frames change from the merge base 2f4303fcdd2d: look print.relief_cut: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.relief_cut: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.engraving: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.engraving: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.litho: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.litho: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50; look print.screen_print: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50; look print.screen_print: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, …
+
+- Expected
++ Received
+
+- []
++ [
++   "look print.relief_cut: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.relief_cut: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.engraving: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.engraving: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.litho: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.litho: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.screen_print: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.screen_print: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.duplicator: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.duplicator: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.letterpress: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.letterpress: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.block: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.block: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.spray_stencil: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.spray_stencil: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.linen_card: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.linen_card: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.albumen: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.albumen: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.daguerreotype: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.daguerreotype: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.silver_gelatin: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.silver_gelatin: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.instant: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.instant: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++   "look print.silent_film: the barge's cabin still takes the canal's ink: 0 pixels of [990, 740, 125, 70] changed from the merge base, not at least 50",
++   "look print.silent_film: the mill's foot still takes the dyke's ink: 0 pixels of [410, 580, 165, 70] changed from the merge base, not at least 50",
++ ]
+
+ ❯ none helpers.ts:54:67
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     55| }
+     56| export function requireGpu(): void {
+ ❯ goldens.test.ts:95:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  knockout.test.ts > #3890.a7b7ce32 a paper-colored rect over a solid separated rect knocks out its ink > #3890.a7b7ce32 a paper-colored rect drawn over a solid separated rect shows the paper within one code value
+AssertionError: #3890.a7b7ce32 drawn over: the paper-colored rect drawn over the ink (the paper): 18816 of 18816 pixels are more than one code value from #ffffff: (302, 252) is #28aae6, (303, 252) is #28aae6, (304, 252) is #28aae6, (305, 252) is #28aae6: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the paper-colored rect drawn over the ink (the paper): 18816 of 18816 pixels are more than one code value from #ffffff: (302, 252) is #28aae6, (303, 252) is #28aae6, (304, 252) is #28aae6, (305, 252) is #28aae6",
++ ]
+
+ ❯ none helpers.ts:54:67
+     52| }
+     53| export function none(failures: readonly string[], what: string): void {
+     54|   expect(failures, `${what}: ${failures.slice(0, 8).join('; ')}`).toEq…
+       |                                                                   ^
+     55| }
+     56| export function requireGpu(): void {
+ ❯ knockout.test.ts:37:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  knockout.test.ts > #3890.a7b7ce32 a paper-colored rect over a solid separated rect knocks out its ink > #3890.a7b7ce32 a renderer planted to print hidden coverage fails the paper check, naming the pixel
+AssertionError: deep-gpu run --planted prints_hidden_coverage exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu helpers.ts:102:155
+    100|   const r = spawnSync(bin, args, { cwd: REPO, input: `${JSON.stringify…
+    101|   if (r.error) throw Error(`${label}: ${r.error.message}`);
+    102|   expect(r.status, `${label} exits 0 (${r.signal ?? 'no signal'}); std…
+       |                                                                                                                                                           ^
+    103|   const lines = (r.stdout ?? '').split('\n').filter((l) => l !== '');
+    104|   expect(lines.length, `${label}: one answer line`).toBe(1);
+ ❯ drawn knockout.test.ts:23:15
+ ❯ knockout.test.ts:54:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  7 failed | 2 passed (9)
+   Start at  14:46:38
+   Duration  2060.50s (tests 100%)

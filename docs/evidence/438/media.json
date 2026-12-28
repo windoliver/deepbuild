@@ -1,0 +1,26 @@
+[
+  {
+    "name": "collection-proxy-sizes.png",
+    "bytes": 2378,
+    "sha256": "553de7a486c49ff10740c3e284dd2c2ce910d6cce33db5fc50706c8d170347f6",
+    "commit": "7b23de33f93346a83aade3b60ef4780d0336f676"
+  },
+  {
+    "name": "lod-proxy-sizes.png",
+    "bytes": 69298,
+    "sha256": "44aa6b1b29f2edb529740fa5eecd14335b11755b8d8e188dbcd240c4fad4168f",
+    "commit": "5ce9a36b6a1426de14a8ef7dee947212fddec7d8"
+  },
+  {
+    "name": "merge-proxy.png",
+    "bytes": 11395,
+    "sha256": "db455e5ab0f2633167ab7564020af34c4f43ac104e8ee77f355ed38aff99e29a",
+    "commit": "7b23de33f93346a83aade3b60ef4780d0336f676"
+  },
+  {
+    "name": "proxy-blend.apng",
+    "bytes": 81837,
+    "sha256": "865ba40606c7e98618bf54531503eb4a72a1451d963b9de0a1ecaa744577cbb8",
+    "commit": "7b23de33f93346a83aade3b60ef4780d0336f676"
+  }
+]

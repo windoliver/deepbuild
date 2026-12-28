@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/pages/cells.rs": [
+    {
+      "find": [
+        "                    || d <= f64::from(self.unload_radius) && stood.contains(cell)"
+      ],
+      "wrong": [
+        "                    || d <= f64::from(self.load_radius) && stood.contains(cell)"
+      ]
+    }
+  ]
+}

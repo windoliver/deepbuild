@@ -1,0 +1,13 @@
+{
+  "crates/deep-codecs/src/profile.rs": [
+    {
+      "find": [
+        "            Tag::None | Tag::Srgb => Plan::Keep,"
+      ],
+      "wrong": [
+        "            Tag::Srgb => Plan::Convert(Box::new(ColorProfile::new_srgb()), \"sRGB\".into()),",
+        "            Tag::None => Plan::Keep,"
+      ]
+    }
+  ]
+}

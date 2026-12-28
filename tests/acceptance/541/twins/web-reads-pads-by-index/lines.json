@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "      if (pad.mapping !== 'standard') {"
+      ],
+      "wrong": [
+        "      if (pad.mapping === null) {"
+      ]
+    }
+  ]
+}

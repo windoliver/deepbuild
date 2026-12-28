@@ -1,0 +1,175 @@
+This redraft doesn't build at the base: `deep_shell` doesn't exist there, so its `deep_shell::ui` imports are unresolved.
+
+Base: origin/main 66ea68178, run 2026-12-06 on this Mac (macOS, Apple silicon), dev profile,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. Registered for the run only, in crates/deep-replica/Cargo.toml as
+README.md says (the [[test]] acceptance_995 entry), then reverted.
+Home paths written as ~, the worktree as <worktree>; cargo's Compiling lines and its unused-patch warnings left out.
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_2117 --test acceptance_995 --no-run
+  (builds the dependencies, then fails with the errors below; exit 101)
+$ node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --test acceptance_995
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+ --> crates/deep-replica/../../tests/acceptance/995-redraft-4382/panel.rs:5:5
+  |
+5 | use deep_shell::ui::{
+  |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+  |
+  = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+error[E0599]: no method named `new` found for mutable reference `&mut gpui::app::App` in the current scope
+   --> crates/deep-replica/../../tests/acceptance/995-redraft-4382/panel.rs:213:36
+    |
+213 |                     let panel = cx.new(|_| CanvasPanel::new(evidence));
+    |                                    ^^^ this is an associated function, not a method
+    |
+    = note: found the following associated functions; to be used as methods, functions must have a `self` parameter
+note: the candidate is defined in the trait `Digest`
+   --> ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/digest-0.10.7/src/digest.rs:17:5
+    |
+ 17 |     fn new() -> Self;
+    |     ^^^^^^^^^^^^^^^^^
+    = help: items from traits can only be used if the trait is in scope
+help: use associated function syntax instead
+    |
+213 -                     let panel = cx.new(|_| CanvasPanel::new(evidence));
+213 +                     let panel = gpui::app::App::new(|_| CanvasPanel::new(evidence));
+    |
+help: trait `AppContext` which provides `new` is implemented but not in scope; perhaps you want to import it
+    |
+  1 + use gpui::AppContext;
+    |
+
+Some errors have detailed explanations: E0433, E0599.
+For more information about an error, try `rustc --explain E0433`.
+error: could not compile `deep-replica` (test "acceptance_995") due to 2 previous errors
+exit 101
+
+
+==== Not the record: the same file at the base with `deep_shell::ui` read as `gpui_kit` ====
+
+A check of the port only, not a run of the redraft. In a scratch copy of panel.rs, `deep_shell::ui` was replaced by
+`gpui_kit` (the names it stands for), and the [[test]] entry pointed at that copy for these runs, then reverted. The
+base already holds this issue's fix, so a right port passes here.
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_2117 --test acceptance_995 --no-run   (exit 0)
+$ node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --test acceptance_995
+     Running <scratch>/kitnames/kit_995.rs (target/debug/deps/acceptance_995-c71eb250c56aef19)
+running 3 tests
+the canvas panel's process held 257.0 MB after revision 10, 255.7 MB after revision 1000: 0.0 MB more
+test presenting_1000_revisions_each_with_a_new_1_mb_picture_leaves_memory_within_20_mb_of_its_level_after_the_first_10 ... ok
+test after_1000_revisions_the_panel_holds_only_the_pictures_a_shown_revision_uses ... ok
+test the_pictures_no_shown_revision_uses_are_freed_from_the_gpu ... ok
+test result: ok. 3 passed; 0 failed
+exit 0

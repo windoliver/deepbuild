@@ -1,0 +1,216 @@
+Base 90f939ca9, run 2026-12-01 on the Pro, Node 24.22.0, each file alone: node scripts/throttle.mjs test -- npx vitest run tests/acceptance/3396/<file>.
+deep-hook is not built in this lane (no cargo); the hub needs one to start, so target/debug/deep-hook was a copy of a debug build from another checkout.
+Every file fails at its assertion. Seven fail at proposed(): bob's deep mcp reaches no hub, since on the base it knows only its own home's socket.
+one-person.test.ts fails because #62's own AC10 test fails on the base (alone: npx vitest run tests/acceptance/62/evidence.test.ts -t AC10 fails the same way): main's failure, listed, not proven.
+
+===== found.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/found.test.ts > #3396.b6639df3 a quote found on the machine that holds the transcript > #3396.b6639df3 the record keeps the handle and a found result from bob's machine, the change applies to his session, the hub's state folder holds no quote, and a hub that stores it fails naming the file
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/found.test.ts:21:20
+ ❯ tests/acceptance/3396/found.test.ts:38:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:10
+   Duration  1.39s (tests 96%, import 2%, transform 1%)
+
+
+===== missing.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/missing.test.ts > #3396.a9f21613 a quote that isn't at its handle on the holding machine > #3396.a9f21613 the change is refused naming the handle and never applies, and a holder that reports every quote found applies it and fails naming the change
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/missing.test.ts:21:20
+ ❯ tests/acceptance/3396/missing.test.ts:35:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:17
+   Duration  1.08s (tests 95%, import 3%, transform 2%)
+
+
+===== away.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/away.test.ts > #3396.e7a771c7 a change whose quote's machine is away > #3396.e7a771c7 the change is held, applies nowhere and names bob's machine, then applies once his link returns; hubs that apply it unchecked or refuse it while he is away fail naming the change
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/away.test.ts:25:20
+ ❯ tests/acceptance/3396/away.test.ts:52:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:19
+   Duration  1.08s (tests 95%, import 3%, transform 2%)
+
+
+===== word.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/word.test.ts > #3396.7414b3a7 a proposal's own word about its quote counts for nothing > #3396.7414b3a7 a proposal saying its quote was checked is still checked on bob's machine, one whose quote isn't there is refused, and a hub that takes the proposal's word fails naming the proposal
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/word.test.ts:28:17
+ ❯ tests/acceptance/3396/word.test.ts:50:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:20
+   Duration  1.07s (tests 95%, import 3%, transform 2%)
+
+
+===== other.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/other.test.ts > #3396.17e8d628 a result from someone the session's events don't name > #3396.17e8d628 a found result for bob's quote sent over carol's connection leaves the change held, and a hub that accepts it fails naming the connection
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/other.test.ts:20:20
+ ❯ tests/acceptance/3396/other.test.ts:36:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:22
+   Duration  1.08s (tests 95%, import 3%, transform 2%)
+
+
+===== shared.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/shared.test.ts > #3396.404547b0 a change from a session whose transcript is shared with the project > #3396.404547b0 the hub reads the quote at append from the linked transcript with no other machine asked, the history lists it with its quote, and a hub that drops it fails naming the change
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/shared.test.ts:28:20
+ ❯ tests/acceptance/3396/shared.test.ts:42:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:23
+   Duration  1.48s (tests 96%, import 2%, transform 2%)
+
+
+===== history.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/history.test.ts > #3396.3fb7ea69 "What did you learn this week?" asked by the other person > #3396.3fb7ea69 carol's history lists bob's change with its handle and the machine its quote was checked on and no word of the quote, and a history that prints the quote fails naming the change
+AssertionError: bob's agent's deep_propose, through deep mcp on that person's own machine, must reach the project's hub over that person's connection and be recorded as a proposal for the session; it answered: {"code":"unavailable","retryable":true,"remediation":"The DeepBuild hub is unreachable (no answer on its socket); nothing was recorded. Call again once it is back.","path":"","actual":"","evidence":[]}: expected undefined to be truthy
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ proposed tests/acceptance/3396/helpers.ts:158:241
+
+ ❯ scenario tests/acceptance/3396/history.test.ts:22:20
+ ❯ tests/acceptance/3396/history.test.ts:40:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:25
+   Duration  1.12s (tests 94%, import 3%, transform 2%)
+
+
+===== one-person.test.ts
+Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3396/one-person.test.ts > #3396.1b758bdf a hub with one person reads and keeps quotes as #62 has it > #3396.1b758bdf #62's test that a quote not at its handle is refused passes unchanged, and the one-person record keeps a quote beside its handle
+AssertionError: #62's AC10 test passes unchanged: [{"title":"AC10 a quote from another message, a quote nowhere, a whole-session handle and a second bad handle are refused, each naming the handle; a quote at its handle up to NFC and whitespace is applied","status":"failed"}]; exit 1; JSON report written to $TMPDIR/deep-3396-PWV90n/report.json
+
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/3396/one-person.test.ts:27:160
+     25|     const ac10 = r.titles.filter((t) => t.title.startsWith('AC10'));
+     26|     expect(ac10.length, `#62's AC10 test ran: ${r.output}`).toBeGreate…
+     27|     expect(ac10.every((t) => t.status === 'passed') && r.code === 0, `…
+       |                                                                                                                                                                ^
+     28|
+     29|     const w = await openWorld();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  09:25:27
+   Duration  528ms (tests 90%, transform 5%, import 4%, setup 1%)

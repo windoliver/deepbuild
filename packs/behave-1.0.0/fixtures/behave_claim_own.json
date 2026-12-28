@@ -1,0 +1,58 @@
+{
+  "name": "behave_claim_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "b41d79fabd94bb15f47a24f58d9f3e5a1f8148d6a9ca7f58434f3ecd059f8a6b",
+      "writes": {
+        "held": {
+          "type": "i32",
+          "count": 8
+        },
+        "granted": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "held": [
+          0,
+          1,
+          2,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "granted": [
+          3
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "held": "agent"
+    }
+  },
+  "answer": "behave.claim by its own name: 8 agents each asking for any of 3 slots in one step, read in the order 5, 2, 7, 0, 3, 6, 1, 4: the 3 lowest IDs hold slots 0, 1 and 2."
+}

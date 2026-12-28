@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: manifest.test.ts builds deep-show full through scripts/throttle.mjs under target/acceptance/1635/ and renders each still on a reference Mac's Metal GPU, then reads the file with the pinned OpenEXR reader in a uv Python", "slow": ["manifest.test.ts"] }

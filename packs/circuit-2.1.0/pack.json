@@ -1,0 +1,127 @@
+{
+  "name": "circuit",
+  "version": "2.1.0",
+  "license": "Apache-2.0",
+  "description": "circuit@2's diagram (#3607): the kind circuit.diagram@1, which draws a logic item's own circuit as a graph@1 of one symbol a part, a junction a node three or more terminals share and a wire a pair of terminals one node joins, each state drawn from the solve; the graph.layout@1 entry ladder, a gen@1 provider that stands each source in the first column, lays parts in series on the rails and stacks each rung in its own column in the order the circuit declares them; and the kind rules circuit.draws and circuit.values with a planted twin each. Its symbol table is in diagram@1.json. Written by scripts/circuit-diagram-pack.mjs from src/ladder.rs.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "graph": ">=0.0.0",
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "providers": {
+    "ladder": {
+      "program": "30a3bd182bf710565644734eadec63ace0084890a83e6ae945ba9b6477bb6aaf",
+      "params": {},
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    }
+  },
+  "entries": {
+    "graph.layout@1": [
+      {
+        "name": "ladder",
+        "provider": "ladder",
+        "description": "A circuit's ladder: each source in the first column, parts in series on the top and bottom rails, each rung in its own column in the order its sets give, a two-pole part standing across both rails."
+      }
+    ]
+  },
+  "recipes": {
+    "circuit.diagram@1": "diagram@1.json"
+  },
+  "kinds": {
+    "circuit.diagram@1": {
+      "minor": 0,
+      "recipe": "circuit.diagram@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [
+        {
+          "code": "circuit.draws",
+          "expr": "misdrawn == 0",
+          "at": "rest",
+          "fix": "Name a load in draws, as one of box, lamp, heater, motor, bell, socket.",
+          "refuses": true
+        },
+        {
+          "code": "circuit.values",
+          "expr": "unvalued == 0",
+          "at": "rest",
+          "fix": "Ask values for one of i_rms, p, v, kwh.",
+          "refuses": true
+        }
+      ],
+      "examples": [
+        "c1163be202375aab5348c11d2e53228c3b071fc34707dd1aabb94bc21dfc8716",
+        "3eef14bf85c0e81eba1fe38a0c919787a591e4adcb361ce76443917b0a2bc3c7"
+      ],
+      "twins": [
+        {
+          "example": "12a5e0182dcd2a23cd015399247b5c92aea4088a75c49682bace4e49aa421cdb",
+          "expect": "circuit.draws"
+        },
+        {
+          "example": "7f4a645c21100cacbb8edee68ae3d8d658e44a54db62d72ead40849dc54936eb",
+          "expect": "circuit.values"
+        }
+      ],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.5,
+          "gpu_ms": 0.5,
+          "items": 40
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "path": "examples/lamp.json",
+      "sha256": "c1163be202375aab5348c11d2e53228c3b071fc34707dd1aabb94bc21dfc8716",
+      "size": 3927,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/doorbell.json",
+      "sha256": "3eef14bf85c0e81eba1fe38a0c919787a591e4adcb361ce76443917b0a2bc3c7",
+      "size": 4137,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/misdrawn.json",
+      "sha256": "12a5e0182dcd2a23cd015399247b5c92aea4088a75c49682bace4e49aa421cdb",
+      "size": 4090,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/unvalued.json",
+      "sha256": "7f4a645c21100cacbb8edee68ae3d8d658e44a54db62d72ead40849dc54936eb",
+      "size": 3860,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "objects/ladder.wasm",
+      "sha256": "30a3bd182bf710565644734eadec63ace0084890a83e6ae945ba9b6477bb6aaf",
+      "size": 14948,
+      "license": "Apache-2.0"
+    }
+  ]
+}

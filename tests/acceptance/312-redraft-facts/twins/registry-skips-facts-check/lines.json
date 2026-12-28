@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/index.ts": [
+    {
+      "find": [
+        "      if (failed) throw failed;"
+      ],
+      "wrong": [
+        "      if (failed && !failed.path.startsWith('/facts')) throw failed;"
+      ]
+    }
+  ]
+}

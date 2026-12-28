@@ -1,0 +1,27 @@
+The #346 acceptance suite on the base commit 513165b9d, before any implementation: NOT RUN, INCONCLUSIVE.
+
+Node:         v24.22.2, vitest 5.0.5, macOS (Darwin 27.2.0), a shared machine under heavy load
+Setup:        npm ci (node_modules present)
+Build:        node scripts/throttle.mjs build --wait 60 -- npm run build --workspaces
+              -> INCONCLUSIVE no grant: no build grant came within 60 min
+              node scripts/throttle.mjs build --wait 60 -- cargo build --locked -q -p deep-hook
+              -> INCONCLUSIVE no grant: no build grant came within 60 min
+              Neither build ran: packages/cli/dist/main.js and target/debug/deep-hook don't exist in this checkout. A build never
+              runs outside the throttle, and testing has an hour, grant waits included (AGENTS.md, Delivery), so the suite was not
+              run and no test's base failure is shown.
+Command:      node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/346 --no-file-parallelism --testTimeout=900000
+              (not run)
+Type check:   node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/346/tsconfig.json  -> exit 0
+
+What each test is expected to fail on at the base, read from the base's code and not observed:
+
+proof.test.ts       AC1  `deep rules draft --json` drafts no entry for the local-proof rule, or `kubectl --context shop-prod apply -f k8s/deploy.yaml`
+                         is allowed: nothing at the base reads production ("must be denied; deep-hook allowed it").
+triggers.test.ts    AC2  the Edit of .github/workflows/ci.yml adding a push trigger is allowed ("must be denied; deep-hook allowed it").
+triggers.test.ts    AC3  the Edit adding a push trigger is allowed under the no-CI rule, or the drafted entry doesn't name the rule.
+dispatch.test.ts    AC4  `gh workflow run recheck.yml` is denied by no-workflow-dispatch ("must go through; deep-hook ended deny").
+dispatch.test.ts    AC4 (wrong program) BLOCKED: plant frees-every-dispatch not listed in packages/hub/src/plant.ts.
+production.test.ts  AC5  with the hub up, `kubectl --context shop-prod apply -f k8s/deploy.yaml` is allowed ("must be denied; deep-hook allowed it").
+production.test.ts  AC5 (wrong program) BLOCKED: plant production-asks-hub-up-only not listed in packages/hub/src/plant.ts.
+
+To produce this file's run, run the build and test commands above once a grant comes, and replace this file with the failure list.

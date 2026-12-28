@@ -1,0 +1,20 @@
+[
+  {
+    "name": "recorded-result.png",
+    "bytes": 17550,
+    "sha256": "a582f462c7f76aa04a48441f5b5accfcfaa2f75523f8b7dcd97dfad3306e9981",
+    "commit": "5fca18eb8c2c97cbf64890cd535c5ab43e0a6a6f"
+  },
+  {
+    "name": "refused-with-grid.png",
+    "bytes": 41092,
+    "sha256": "808b502913fc58bcf3bcbf6633f548772f933ec693567e34366ff6a0c50e4dd2",
+    "commit": "5fca18eb8c2c97cbf64890cd535c5ab43e0a6a6f"
+  },
+  {
+    "name": "snapped-8x.png",
+    "bytes": 5563,
+    "sha256": "ebf02b29fb60b54b5e4f9f1165178002117aebe7379c3c3485e1367717d8a914",
+    "commit": "5fca18eb8c2c97cbf64890cd535c5ab43e0a6a6f"
+  }
+]

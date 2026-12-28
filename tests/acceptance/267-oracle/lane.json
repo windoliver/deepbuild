@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu with cargo into this checkout's target/, copies it out and draws two frames on the Metal device" }

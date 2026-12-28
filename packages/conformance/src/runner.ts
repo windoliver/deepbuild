@@ -4,7 +4,7 @@
 // broken fake by the exact codes it raises.
 import { checkViewBindings, ContractError, getSchema, parseDigest, parseHandle, registry, validate } from '@deepbuild/contracts';
 import type { ContractIssue, JsonValue, Schema, SchemaEntry } from '@deepbuild/contracts';
-import type { AdapterEvent, HookRequestLine, Mapped } from '@deepbuild/adapters';
+import { capsSchema, type AdapterEvent, type HookRequestLine, type Mapped } from '@deepbuild/adapters';
 import { codeFamilies } from './families.js';
 import { cleanFill, HARNESS } from './kit.js';
 import { FLAG_OF, isObject, OPERATIONS } from './types.js';
@@ -21,7 +21,9 @@ function load(fill: Fill): void {
   if (!isObject(fill as unknown) || !isObject(fill.adapter as unknown)) throw refuse('required', '/adapter', undefined, 'Give the fill its adapter.');
   const adapter = fill.adapter;
   if (!('facts' in adapter)) throw refuse('required', '/adapter/facts', undefined, 'Give the adapter its adapter.facts@1 data.');
-  const facts = validate('adapter.facts@1', adapter.facts);
+  // A later minor of the facts (pi's install, paseo's providers, #1330's sandbox) is held to its own schema, as the registry holds it.
+  const named = isObject(adapter.facts as unknown) ? (adapter.facts as { schema?: unknown }).schema : undefined;
+  const facts = validate(typeof named === 'string' && /^adapter\.facts@[2-9]$/.test(named) ? named : 'adapter.facts@1', adapter.facts);
   if (!facts.ok) { const first = facts.issues[0] as ContractIssue; throw new ContractError({ ...first, path: `/adapter/facts${first.path}` }); }
   if (typeof adapter.doctor !== 'function') throw refuse('required', '/adapter/doctor', undefined, 'Give the adapter a doctor() that lists its checks, each ok, warn, fail or skip.');
   let items: unknown;
@@ -33,7 +35,7 @@ function load(fill: Fill): void {
     if (!held.ok) { const first = held.issues[0] as ContractIssue; throw new ContractError({ ...first, path: `/adapter/doctor/${i}${first.path}` }); }
   });
   // The caps a case's flags read; a field the schema doesn't list is left to the schema's own check of the adapter.
-  const caps = validate('adapter.caps@1', adapter.caps);
+  const caps = validate(capsSchema(adapter.caps), adapter.caps);
   const capsIssue = caps.ok ? undefined : caps.issues.find((i) => i.code !== 'unlisted_field');
   if (capsIssue) throw new ContractError({ ...capsIssue, path: `/adapter/caps${capsIssue.path}` });
   if (typeof adapter.mapHook !== 'function') throw refuse('required', '/adapter/mapHook', undefined, 'Give the adapter a mapHook(); factsAdapter() builds one from its facts.');
@@ -53,7 +55,14 @@ function load(fill: Fill): void {
 
 /** Ends a case: a finding (FAIL) or a probe the harness can't make (BLOCKED). */
 class Stop extends Error {
-  constructor(readonly outcome: 'FAIL' | 'BLOCKED', readonly finding: string, readonly codes: string[]) { super(finding); }
+  constructor(readonly outcome: 'FAIL' | 'BLOCKED' | 'INVALID', readonly finding: string, readonly codes: string[]) { super(finding); }
+}
+/** Whether a fill's PermissionRequest fixture carries each ID its version's facts require; one lacking any never reaches the answer. */
+function fixtureReaches(fill: Fill): boolean {
+  if (!fill.permissionFixture) return true;
+  const facts = fill.adapter.facts as { events?: { versions?: { [v: string]: { PermissionRequest?: { required?: { [k: string]: string } } } } } };
+  const required = Object.keys(facts.events?.versions?.[fill.version]?.PermissionRequest?.required ?? {}).filter((field) => field.endsWith('_id'));
+  return required.every((field) => typeof fill.permissionFixture![field] === 'string');
 }
 
 /** A refusal of a reply as the case's finding: the pointer into the reply and the error@1 codes. */
@@ -111,8 +120,13 @@ function runCase(c: Case, fill: Fill, headless: boolean): Ran {
   const unsupported: Operation[] = [];
   const reach = <T>(list: T[], item: T): void => { if (!list.includes(item)) list.push(item); };
   const kinds = (events: AdapterEvent[]): void => { for (const event of events) reach(reached.kinds, event.kind); };
+  const answering = (): void => {
+    if (!fixtureReaches(fill)) throw new Stop('INVALID', 'declared answerPermission, never reached: the fixture payload lacks the request\'s ID', []);
+    reach(reached.flags, 'answerPermission');
+  };
   const h: Harness = {
     facts: fill.adapter.facts,
+    ...(fill.session === undefined ? {} : { session: fill.session }),
     hook(line: HookRequestLine) {
       let mapped: unknown;
       try { mapped = fill.adapter.mapHook(line, fill.version); } catch (error) { throw new Stop('FAIL', `mapHook threw: ${String(error)}`, ['type']); }
@@ -132,7 +146,7 @@ function runCase(c: Case, fill: Fill, headless: boolean): Ran {
       return held;
     },
     permission(request, session) {
-      reach(reached.flags, 'answerPermission');
+      answering();
       if (fill.adapter.caps.answerPermission !== true) throw new Stop('BLOCKED', `answerPermission is not declared, so the harness can't deliver an answer on ${fill.surface}`, []);
       const decision = isObject(request) && typeof request.decision === 'string' ? request.decision : 'allow';
       let delivery: unknown;
@@ -149,7 +163,13 @@ function runCase(c: Case, fill: Fill, headless: boolean): Ran {
         probes.push('reply');
         throw new Stop('BLOCKED', `the adapter has no permissionReply, so the harness can't read its reply on ${fill.surface}`, []);
       }
+      answering();
       try { return reply.call(fill.adapter, answer, request); } catch (error) { throw new Stop('FAIL', `permissionReply threw: ${String(error)}`, ['type']); }
+    },
+    context(event, text) {
+      const reply = fill.adapter.contextReply;
+      if (typeof reply !== 'function') throw new Stop('BLOCKED', `the adapter has no contextReply, so the harness can't read how it gives the model a block on ${fill.surface}`, []);
+      try { return reply.call(fill.adapter, event, text); } catch (error) { throw new Stop('FAIL', `contextReply threw: ${String(error)}`, ['type']); }
     },
     bounds(panel): Rect {
       probes.push('bounds');
@@ -167,7 +187,7 @@ function runCase(c: Case, fill: Fill, headless: boolean): Ran {
   return { outcome: 'PASS', message: '', codes: [], reached, probes, unsupported };
 }
 
-const PRECEDENCE: Verdict[] = ['FAIL', 'BLOCKED', 'INVALID', 'INCONCLUSIVE', 'PASS'];
+const PRECEDENCE: Verdict[] = ['FAIL', 'INVALID', 'BLOCKED', 'INCONCLUSIVE', 'PASS'];
 /** The verdict that decides a run: the first of PRECEDENCE among its verdicts; none is INCONCLUSIVE. */
 export const worst = (verdicts: Verdict[]): Verdict => (verdicts.length ? PRECEDENCE.find((v) => verdicts.includes(v))! : 'INCONCLUSIVE');
 

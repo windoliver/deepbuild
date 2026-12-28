@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/lifecycle.ts": [
+    {
+      "find": [
+        "const waitsFrom = (p: MergedPr, review: number): number => Math.max(p.opened_at, ...(p.ready_at ?? []).filter((t) => t <= review));"
+      ],
+      "wrong": [
+        "const waitsFrom = (p: MergedPr, review: number): number => Math.min(p.opened_at, review);"
+      ]
+    }
+  ]
+}

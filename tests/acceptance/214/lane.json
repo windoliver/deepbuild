@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; most files build deep-gpu and draw on Metal, some build deep-show, each assembles its logic programs with #544's assembler, ac7-budget reads a time and ac9-taste writes its pictures into docs/evidence/214/", "timed": ["ac7-budget.test.ts"], "slow": ["ac1-terrain.test.ts", "ac9-taste.test.ts"] }

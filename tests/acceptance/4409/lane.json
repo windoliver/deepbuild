@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the built CLI in packages/cli/dist; every file runs it as a child process, 13 runs in all, and starts no hub and no cargo" }

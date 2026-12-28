@@ -1,0 +1,101 @@
+Base 16ebe63b5, deep-show built at the base, given as DEEP_BIN_DIR; Node 24; 2026-12-04.
+Run: DEEP_BIN_DIR=<base build> node --test --test-concurrency=1 'tests/acceptance/4212/*.test.mjs'
+The planted core refuses-ended-sessions-calls is the base canvas_side.rs unchanged, so the AC3 failure below is its run too.
+
+✖ AC1 #4212.97459b5f after the session that drew a document ends, revisions reads the same numbers, hashes and states, and a render-back of the current revision is presented (1349.36475ms)
+✖ AC2 #4212.d6a0e794 a second writer's whole revision sent after the first writer's session ended takes the next revision number and presents both writer layers (1949.553125ms)
+✖ AC3 #4212.910639a9 over a seeded script of shows, session ends, session starts and core restarts, a core that lived through it and a core started at its end give the same revisions, deep_query rows and snapshot hashes for every document (37962.877334ms)
+✖ AC4 #4212.d9b2816a over that script no doc.patched of a document carries a revision number at or below an earlier one's (1.547417ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 41659.809167
+
+✖ failing tests:
+
+test at tests/acceptance/4212/ac1-ended-session.test.mjs:8:1
+✖ AC1 #4212.97459b5f after the session that drew a document ends, revisions reads the same numbers, hashes and states, and a render-back of the current revision is presented (1349.36475ms)
+  AssertionError [ERR_ASSERTION]: AC1 #4212.97459b5f: revisions of 01JC4212000000000000000001 after the drawing session ended reads [], before it [{"rev":1,"hash":"f438291383870a7bbe73ac7ae2f34343ad68e87bb305d9a1383952aa28d0025d","state":"current"}]
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     hash: 'f438291383870a7bbe73ac7ae2f34343ad68e87bb305d9a1383952aa28d0025d',
+  -     rev: 1,
+  -     state: 'current'
+  -   }
+  - ]
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/agent-a03bccdf1917d7a2c/tests/acceptance/4212/ac1-ended-session.test.mjs:21:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { rev: 1, hash: 'f438291383870a7bbe73ac7ae2f34343ad68e87bb305d9a1383952aa28d0025d', state: 'current' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4212/ac2-second-writer.test.mjs:9:1
+✖ AC2 #4212.d6a0e794 a second writer's whole revision sent after the first writer's session ended takes the next revision number and presents both writer layers (1949.553125ms)
+  AssertionError [ERR_ASSERTION]: AC2 #4212.d6a0e794: the second writer's revision after the first session ended is {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[],"changed":[],"unchanged":[],"created":["note-a","note-b"],"removed":[],"outcome":"presented","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"2ff205d09192569ed80b54f491dfe5d5960b71f6e30516b7c3e3bc42165445c4"}; doc.patched revisions recorded: [1,1]
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/agent-a03bccdf1917d7a2c/tests/acceptance/4212/ac2-second-writer.test.mjs:19:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4212/ac3-script.test.mjs:10:1
+✖ AC3 #4212.910639a9 over a seeded script of shows, session ends, session starts and core restarts, a core that lived through it and a core started at its end give the same revisions, deep_query rows and snapshot hashes for every document (37962.877334ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4212.910639a9: seed 4212, after start s0; show s0 01JC4212000000000000000104 presented 1; show s0 01JC4212000000000000000103 presented 1; show s0 01JC4212000000000000000103 presented 2; show s0 01JC4212000000000000000101 presented 1; start s1; show s1 01JC4212000000000000000102 presented 1; start s2; restart; restart; start s3; show s3 01JC4212000000000000000103 presented 3; start s4; show s0 01JC4212000000000000000104 presented 2; show s2 01JC4212000000000000000103 presented 4; show s1 01JC4212000000000000000104 presented 3; show s2 01JC4212000000000000000104 presented 4; show s4 01JC4212000000000000000103 presented 5; show s1 01JC4212000000000000000103 presented 6; restart; restart; end s3; end s4; show s0 01JC4212000000000000000104 presented 5; start s5; start s6; show s5 01JC4212000000000000000104 presented 6; show s2 01JC4212000000000000000104 presented 7; end s2; show s0 01JC4212000000000000000101 presented 2; show s0 01JC4212000000000000000104 presented 7; end s5; show s0 01JC4212000000000000000101 presented 3; end s6; show s0 01JC4212000000000000000101 presented 4; show s1 01JC4212000000000000000103 presented 7; show s0 01JC4212000000000000000104 presented 7; show s1 01JC4212000000000000000102 presented 2; end s1; start s7; restart; restart; show s0 01JC4212000000000000000102 presented 3; end s0; end s7; start s8; restart; end s8; start s9; start s10; show s10 01JC4212000000000000000101 presented 5; show s10 01JC4212000000000000000102 presented 4; show s10 01JC4212000000000000000103 presented 8; show s10 01JC4212000000000000000104 presented 8; end s10; start reader: document 01JC4212000000000000000101: its revisions differ first at entry 3 of 4 and 5: {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"current"} on the core that lived through the script, {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"superseded"} on a core started at its end
+  + actual - expected
+  
+  + 'document 01JC4212000000000000000101: its revisions differ first at entry 3 of 4 and 5: {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"current"} on the core that lived through the script, {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"superseded"} on a core started at its end'
+  - null
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/agent-a03bccdf1917d7a2c/tests/acceptance/4212/ac3-script.test.mjs:15:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'document 01JC4212000000000000000101: its revisions differ first at entry 3 of 4 and 5: {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"current"} on the core that lived through the script, {"rev":4,"writer":{"kind":"agent","id":"378671a3-22c1-441d-894a-8c98ddc846ab"},"hash":"78d9b1971b27fb37a6e0cdded7cffbeca6345b8d37d586eaac7f48433b9df38c","state":"superseded"} on a core started at its end',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4212/ac3-script.test.mjs:18:1
+✖ AC4 #4212.d9b2816a over that script no doc.patched of a document carries a revision number at or below an earlier one's (1.547417ms)
+  AssertionError [ERR_ASSERTION]: AC4 #4212.d9b2816a: seed 4212, document 01JC4212000000000000000104's doc.patched revisions in record order are [1,2,3,4,5,6,7,7,7,8]; after start s0; show s0 01JC4212000000000000000104 presented 1; show s0 01JC4212000000000000000103 presented 1; show s0 01JC4212000000000000000103 presented 2; show s0 01JC4212000000000000000101 presented 1; start s1; show s1 01JC4212000000000000000102 presented 1; start s2; restart; restart; start s3; show s3 01JC4212000000000000000103 presented 3; start s4; show s0 01JC4212000000000000000104 presented 2; show s2 01JC4212000000000000000103 presented 4; show s1 01JC4212000000000000000104 presented 3; show s2 01JC4212000000000000000104 presented 4; show s4 01JC4212000000000000000103 presented 5; show s1 01JC4212000000000000000103 presented 6; restart; restart; end s3; end s4; show s0 01JC4212000000000000000104 presented 5; start s5; start s6; show s5 01JC4212000000000000000104 presented 6; show s2 01JC4212000000000000000104 presented 7; end s2; show s0 01JC4212000000000000000101 presented 2; show s0 01JC4212000000000000000104 presented 7; end s5; show s0 01JC4212000000000000000101 presented 3; end s6; show s0 01JC4212000000000000000101 presented 4; show s1 01JC4212000000000000000103 presented 7; show s0 01JC4212000000000000000104 presented 7; show s1 01JC4212000000000000000102 presented 2; end s1; start s7; restart; restart; show s0 01JC4212000000000000000102 presented 3; end s0; end s7; start s8; restart; end s8; start s9; start s10; show s10 01JC4212000000000000000101 presented 5; show s10 01JC4212000000000000000102 presented 4; show s10 01JC4212000000000000000103 presented 8; show s10 01JC4212000000000000000104 presented 8; end s10; start reader
+  
+  7 !== -1
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/agent-a03bccdf1917d7a2c/tests/acceptance/4212/ac3-script.test.mjs:23:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 7,
+    expected: -1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

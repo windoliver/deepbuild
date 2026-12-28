@@ -1,0 +1,21 @@
+{
+  "format": 1, "profile": "figure", "title": "Paddle: catch three falling stars",
+  "description": "A rect@1 paddle follows the steer slider and a star@1 falls from a seeded place; three catches win.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"steer": {"kind": "slider", "class": "document", "label": "Steer", "role": "slider", "range": [20, 300], "default": 160, "increment": 4}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 168, 0]}, "params": {"font": "body", "size": 10, "box": {"w": 296, "h": 12}, "text": "Move the paddle under the falling star."}},
+    "paddle": {"id": "paddle", "kind": "rect@1", "name": "Paddle", "order": "a1", "params": {"box": [-24, 160, 48, 8], "paint": {"fill": {"role": "accent"}}}},
+    "star": {"id": "star", "kind": "star@1", "name": "Star", "order": "a2", "params": {"center": [0, 0], "points": 5, "outer_r": 8, "inner_r": 4, "paint": {"fill": {"role": "ink"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "08ca7d7ed704f35f640fcaa3d71d06b41c43f0bab080cce15fdf2e09e73ffafe", "reads": ["steer"], "writes": {"x": {"type": "f64"}, "star_x": {"type": "f64"}, "star_y": {"type": "f64"}, "caught": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "paddle_x": {"target": "items/paddle/at/pos/0", "expr": "x", "vars": {"x": "game.x"}},
+    "star_x": {"target": "items/star/at/pos/0", "expr": "x", "vars": {"x": "game.star_x"}},
+    "star_y": {"target": "items/star/at/pos/1", "expr": "y", "vars": {"y": "game.star_y"}}
+  },
+  "assets": {"game_program": {"sha256": "08ca7d7ed704f35f640fcaa3d71d06b41c43f0bab080cce15fdf2e09e73ffafe", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

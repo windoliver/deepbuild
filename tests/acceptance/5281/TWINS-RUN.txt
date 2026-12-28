@@ -1,0 +1,77 @@
+Twins laid on base e5a61b491633ac255c986314a24d62990cdd1dab on 2026-12-15 (unit blind5281-3 after GO blind5281-3): each in a
+scratch copy of scripts/, benchmarks/, package.json, docs/parallel-proof.md and this suite, its lines.json applied (every
+find matched), then node --test on the four files. Only the spec reporter's result lines were kept.
+
+At the base the budget-table and release-budgets twins are caught trivially, since the base itself reads no record and
+writes none; design-unnamed is the one twin the base tells apart: 12a's test passes at the base and fails on it.
+
+== twin design-unnamed
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds
+✖ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give
+✖ #5281.f997bddc check fails a record with no date, machine or method
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin
+ℹ pass 0
+ℹ fail 11
+== twin records-unread
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds
+✔ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give
+✖ #5281.f997bddc check fails a record with no date, machine or method
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin
+ℹ pass 1
+ℹ fail 10
+== twin numbers-ignored
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds
+✔ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give
+✖ #5281.f997bddc check fails a record with no date, machine or method
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin
+ℹ pass 1
+ℹ fail 10
+== twin fields-filled
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds
+✔ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give
+✖ #5281.f997bddc check fails a record with no date, machine or method
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin
+ℹ pass 1
+ℹ fail 10
+== twin release-record-bare
+✖ #5281.b4388c92 after the dogfood week and a release with a last release, the committed table reads a state for Stop holds and Release gates from committed records, and check holds
+✔ #5281.2e8ef678 parallel proof 12a names the dogfood stop-hold readings for Stop holds and the release budgets lane record for Release gates
+✖ #5281.f997bddc a release budgets run that compares with a last release writes its lane record with candidate, last release, margin, date, machine, method and each task's numbers
+✖ #5281.f997bddc collect copies the release budgets lane record to benchmarks/releases and the Release gates line reads it
+✖ #5281.f997bddc write gives the Stop holds line its record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc write gives the Release gates line the newest release record's result, date, machine and method, naming the record, and check holds it
+✖ #5281.f997bddc with no record each line is unmeasured naming the record it waits on, and a release record lacking hub-idle is unmeasured naming it
+✖ #5281.f997bddc check fails a Stop holds or Release gates line its record does not give
+✖ #5281.f997bddc check fails a record with no date, machine or method
+✖ #5281.f997bddc check fails a record whose state is not PASS, FAIL, INCONCLUSIVE or BLOCKED
+✖ #5281.f997bddc check fails a PASS its numbers do not give: no stops, a p95 over its budget, a longest hold over its hold, a release number beyond the margin
+ℹ pass 1
+ℹ fail 10

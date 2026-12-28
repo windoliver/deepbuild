@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU: item-scale.test.ts draws every picture on macOS's Metal device through deep-gpu, which it builds with cargo into this checkout's target folder unless DEEP_BIN_DIR names one" }

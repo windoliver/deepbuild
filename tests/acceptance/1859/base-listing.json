@@ -1,0 +1,147 @@
+{
+  "base": "f555c1195d067d6ec793455aa3de021a35bf7fc7",
+  "kind": {
+    "name": "vector",
+    "versions": [
+      {
+        "major": 1,
+        "minor": 0,
+        "params": [
+          {
+            "name": "src",
+            "form": "sha256",
+            "type": "Json(\"sha256\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "size",
+            "form": "[w: u, h: u]",
+            "type": "Json(\"[w: u, h: u]\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "colors",
+            "form": "{SVG color → role}",
+            "type": "Json(\"{SVG color → role}\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "lines",
+            "form": "{SVG stroke color | class → name (look line)}",
+            "type": "Json(\"{SVG stroke color | class → name (look line)}\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "hotspot",
+            "form": "[x: u, y: u]",
+            "type": "Json(\"[x: u, y: u]\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "alt",
+            "form": "string",
+            "type": "Json(\"string\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "numbers",
+            "form": "{text → path}",
+            "type": "Json(\"{text → path}\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "quote",
+            "form": "{source: sha256 (or ev:sha256), path, lines: [a, b]}",
+            "type": "Json(\"{source: sha256 (or ev:sha256), path, lines: [a, b]}\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "write_on",
+            "form": "{progress: 0..1, order: term}",
+            "type": "Json(\"{progress: 0..1, order: term}\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          },
+          {
+            "name": "parts",
+            "form": "[name (class)]",
+            "type": "Json(\"[name (class)]\")",
+            "unit": "",
+            "default": null,
+            "min": null,
+            "max": null,
+            "minor": 0,
+            "module": "",
+            "operator": ""
+          }
+        ]
+      }
+    ],
+    "migrations": 0,
+    "description": "an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula",
+    "draws": [
+      "glyphs"
+    ],
+    "draws_as": "path@1",
+    "module": "vector",
+    "module_version": "1.0.0"
+  },
+  "interface": {
+    "name": "vector@1",
+    "digest": "0de50548636508ccbcf2ee8a4efd85632b4bd29f4da366e88350cdf4b0df4f62",
+    "module_digest": "0de50548636508ccbcf2ee8a4efd85632b4bd29f4da366e88350cdf4b0df4f62"
+  }
+}

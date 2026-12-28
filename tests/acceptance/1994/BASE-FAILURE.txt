@@ -1,0 +1,215 @@
+Issue: #1994
+Base: 6dd1099cf (main; its last merge is #4099), the checkout's HEAD, with tests/acceptance/1994/ and
+      tests/acceptance/1994-oracle/ beside it, untracked, and nothing else changed.
+Acceptance tests: blind draft from the issue, the design, the Oracle page and the base (README.md).
+IDs: criterionId of scripts/proof-change.mjs over the issue body's six criterion lines: effb7a4f, 9d376ac6, 858fa8cd,
+      89f040c1, cf487e59 and 60040ca1.
+Paths: <checkout> is the worktree's root, which the logs print in full; ~ is the home folder.
+
+In short: ten of this folder's eleven tests fail on the base, each at an assertion of the suite's own (`none` in
+helpers.mjs), each for the reason its criterion gives of a wrong import. One passes: criterion 6's "refused in under
+1 s", since the base already refuses a node reached twice at once; its wrong program is the twin walks-every-path,
+which no run has built. No test read BLOCKED or INCONCLUSIVE, and the frame of criterion 5 was drawn on this Mac.
+
+== What was run at the base, and how
+
+When and where: 2026-11-30, a shared Mac of 18 cores, Node v24.22.0, rustc 1.99.1 (58cf8f9c3 2026-10-13). Load
+averages 30.79 36.85 42.81 at the first run's end and 44.66 43.77 42.88 at the second's.
+
+Build, by the job's caller, before the job's runs, in the job's checkout, exit 0:
+
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-gpu
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p deep-canvas-scene3d -p deep-canvas-loop
+
+Runs, by the job, from the checkout's root, each under one grant of the machine's throttle, with the same toolchain
+first on PATH. Each file's own cargo call found its build fresh. Each file ran once.
+
+  $ node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 tests/acceptance/1994/ac1-strips-fans.test.mjs
+      asked 21:10:17, granted after about 43 minutes, ended 21:53:53, exit 1, duration_ms 1166
+  $ node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 \
+      tests/acceptance/1994/ac2-lines-points.test.mjs tests/acceptance/1994/ac3-sparse.test.mjs \
+      tests/acceptance/1994/ac4-compressed.test.mjs tests/acceptance/1994/ac5-nearest.test.mjs \
+      tests/acceptance/1994/ac6-two-parents.test.mjs \
+      tests/acceptance/1994-oracle/upstream-geometry.test.mjs tests/acceptance/1994-oracle/upstream-replies.test.mjs
+      asked 21:54:27, ended 22:06:31, exit 1, duration_ms 34364 for the seven files, one after another
+
+The second command ran seven files under one grant, since a grant took up to 43 minutes to come: its totals
+(15 tests, 1 passed, 14 failed) are both folders'. This folder's ten tests in it are listed below.
+
+How long: about 26 s for this folder's six files with every build fresh (1.2, 6.9, 0.8, 4.0, 5.4 and 7.1 s, summed
+from each test's own time). A file's first use of the reader holds cargo's check and rustc on reader.rs (about 1 s);
+its first use of deep-gpu holds cargo's check and the copy of the binary (4 to 6 s). The frame of criterion 5 took
+0.9 s on the binary its file had already built.
+
+== Each test at the base
+
+  AC1  ac1-strips-fans          fails  nodes 2 to 5, the strip and the fan with and without indices, import with 0
+                                       triangles: the base skips them
+  AC2  ac2-lines-points (1)     fails  node 0 imports its 12 triangles; dropped lists 0 entries, and the receipt
+                                       holds no warning on the item: the base skips them without listing
+  AC2  ac2-lines-points (2)     fails  the lines-only file is not refused: the base admits it as an empty mesh
+  AC3  ac3-sparse (1)           fails  vertices 3, 50 and 99 are at their base values: the base ignores the block
+  AC3  ac3-sparse (2)           fails  refused, "params/sha256: a sparse accessor": the base refuses an accessor
+                                       with no buffer view
+  AC3  ac3-sparse (3)           fails  the file with a sparse index of 100 is not refused
+  AC4  ac4-compressed           fails  {"code":"out_of_range","reason":"items/asset/params/sha256: a sparse
+                                       accessor"}: the words are in the reply and nothing names the extension
+  AC5  ac5-nearest (1)          fails  the map imports with no filter
+  AC5  ac5-nearest (2)          fails  drawn on the Metal device: the 9728 frame holds 246 distinct colors and no
+                                       cell is one color; the 9729 frame holds more than 2, as its sentence says
+  AC6  ac6-two-parents (1)      fails  each of the three files is refused with the code out_of_range, its reason
+                                       "…: node_two_parents: node <n> is reached twice", naming nodes 1, 3 and 2
+  AC6  ac6-two-parents (2)      passes the 40-node file is refused inside the second
+
+Every failure is node's AssertionError whose innermost frame is `none` in tests/acceptance/1994/helpers.mjs.
+Before each of those, the test's judge passed the right answer it was given and failed each planted one.
+
+== What was not run
+
+- No twin was laid, built or run: strip-unturned, walks-every-path and admits-listed-twice are unbuilt. So no run
+  yet shows a wrong program failing criterion 6's second test, which has only been seen to pass.
+- No lane (affected, proof, preflight) was run. The lint scripts the lint lane runs were run and name no file of
+  these folders.
+- Each file ran once. Nothing was run on Linux, so the BLOCKED: reading of the frame off a Mac is unseen.
+
+== Output, first run (ac1-strips-fans.test.mjs)
+
+✖ AC1 #1994.effb7a4f a .glb of one unit quad as a triangle list, a triangle strip and a triangle fan, each with and without indices, imports all six with 2 triangles, every face normal within 1e-6 of +Z and the same four corner positions (1110.289625ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1166.130583
+
+✖ failing tests:
+
+test at tests/acceptance/1994/ac1-strips-fans.test.mjs:20:1
+✖ AC1 #1994.effb7a4f a .glb of one unit quad as a triangle list, a triangle strip and a triangle fan, each with and without indices, imports all six with 2 triangles, every face normal within 1e-6 of +Z and the same four corner positions (1110.289625ms)
+  AssertionError [ERR_ASSERTION]: the import of the unit quad three ways:
+    the triangle strip with indices (node 2) imports with 0 triangles, not 2
+    the triangle strip with indices (node 2): its triangles' corners are none, not the quad's four, 0 0 0, 0 1 0, 1 0 0, 1 1 0
+    the triangle strip without indices (node 3) imports with 0 triangles, not 2
+    the triangle strip without indices (node 3): its triangles' corners are none, not the quad's four, 0 0 0, 0 1 0, 1 0 0, 1 1 0
+    the triangle fan with indices (node 4) imports with 0 triangles, not 2
+    the triangle fan with indices (node 4): its triangles' corners are none, not the quad's four, 0 0 0, 0 1 0, 1 0 0, 1 1 0
+    the triangle fan without indices (node 5) imports with 0 triangles, not 2
+    the triangle fan without indices (node 5): its triangles' corners are none, not the quad's four, 0 0 0, 0 1 0, 1 0 0, 1 1 0
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac1-strips-fans.test.mjs:31:3)
+
+
+
+== Output, second run (the other five files of this folder; the totals are the seven files')
+
+✖ AC2 #1994.9d376ac6 a .glb with one mesh of three primitives (12 triangles, 4 line segments, 10 points) imports the triangles and lists exactly 2 entries in dropped, mode/lines and mode/points, each naming its primitive, with a warning on the item (6501.380875ms)
+✖ AC2 #1994.9d376ac6 a .glb whose only primitive is lines is refused with mode_unread, naming the primitive (425.635292ms)
+✖ AC3 #1994.858fa8cd a .glb whose POSITION accessor holds 100 vertices in a buffer view and a sparse block that replaces vertices 3, 50 and 99 imports those three at the sparse values and the other 97 unchanged, bit for bit in f32 (824.13925ms)
+✖ AC3 #1994.858fa8cd the same accessor with no buffer view imports 97 zeros and the three values (6.659125ms)
+✖ AC3 #1994.858fa8cd a sparse index of 100 is refused, naming the accessor (6.74325ms)
+✖ AC4 #1994.89f040c1 a .glb whose primitive carries a mesh compression extension the import can't read, with accessors that have no buffer view, is refused or listed under a code that names the extension, and the words "sparse accessor" appear nowhere in the reply (3959.384791ms)
+✖ AC5 #1994.cf487e59 a .glb whose base color is a 4 by 4 two-color checker with magFilter 9728 imports with filter: nearest on that map (4584.47425ms)
+✖ AC5 #1994.cf487e59 on an unlit quad that fills a 256 by 256 frame seen straight on, the frame of the file with magFilter 9728 holds exactly 2 distinct colors, each cell 64 by 64 px, and the same file with magFilter 9729 holds more than 2 (856.035708ms)
+✖ AC6 #1994.60040ca1 a .glb whose node 0 lists node 1 twice, one whose nodes 1 and 2 both list node 3, and one whose node lists itself are each refused with node_two_parents, naming the node (5370.688292ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 1
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34364.064916
+✔ AC6 #1994.60040ca1 a .glb of 40 nodes where each lists the next one twice is refused in under 1 s (1719.211167ms)
+
+✖ failing tests:
+
+test at tests/acceptance/1994/ac2-lines-points.test.mjs:38:1
+✖ AC2 #1994.9d376ac6 a .glb with one mesh of three primitives (12 triangles, 4 line segments, 10 points) imports the triangles and lists exactly 2 entries in dropped, mode/lines and mode/points, each naming its primitive, with a warning on the item (6501.380875ms)
+  AssertionError [ERR_ASSERTION]: the file of 12 triangles, 4 line segments and 10 points:
+    the file of 12 triangles, 4 line segments and 10 points: dropped lists 0 entries, not exactly 2: []
+    the file of 12 triangles, 4 line segments and 10 points: dropped has no entry {primitive: "0/1", input: "mode/lines"}: []
+    the file of 12 triangles, 4 line segments and 10 points: dropped has no entry {primitive: "0/2", input: "mode/points"}: []
+    the file of 12 triangles, 4 line segments and 10 points: the frame's receipt holds no warning on the item asset: {"decoded_bytes":0,"maps":[]}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac2-lines-points.test.mjs:59:3)
+
+test at tests/acceptance/1994/ac2-lines-points.test.mjs:62:1
+✖ AC2 #1994.9d376ac6 a .glb whose only primitive is lines is refused with mode_unread, naming the primitive (425.635292ms)
+  AssertionError [ERR_ASSERTION]: the file whose only primitive is lines:
+    the file whose only primitive is lines is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash…
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac2-lines-points.test.mjs:75:3)
+
+test at tests/acceptance/1994/ac3-sparse.test.mjs:60:1
+✖ AC3 #1994.858fa8cd a .glb whose POSITION accessor holds 100 vertices in a buffer view and a sparse block that replaces vertices 3, 50 and 99 imports those three at the sparse values and the other 97 unchanged, bit for bit in f32 (824.13925ms)
+  AssertionError [ERR_ASSERTION]: the accessor in a buffer view with a sparse block:
+    the accessor in a buffer view with a sparse block: vertex 3 is [-6.190000057220459, 0.43747201561927795, 0.1666666716337204], its base value, not its sparse value [101.25, -0.10000000149011612, 0.30000001192092896]
+    the accessor in a buffer view with a sparse block: vertex 50 is [11.199999809265137, -0.8133620619773865, 0.01886792480945587], its base value, not its sparse value [-202.5, 0.3333333432674408, 2.700000047683716]
+    the accessor in a buffer view with a sparse block: vertex 99 is [29.329999923706055, -3.097541093826294, 0.009803921915590763], its base value, not its sparse value [303.75, 5.550000190734863, -0.0010000000474974513]
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac3-sparse.test.mjs:70:3)
+
+test at tests/acceptance/1994/ac3-sparse.test.mjs:73:1
+✖ AC3 #1994.858fa8cd the same accessor with no buffer view imports 97 zeros and the three values (6.659125ms)
+  AssertionError [ERR_ASSERTION]: the accessor with no buffer view and a sparse block:
+    the accessor with no buffer view and a sparse block is refused: "params/sha256: a sparse accessor"
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac3-sparse.test.mjs:83:3)
+
+test at tests/acceptance/1994/ac3-sparse.test.mjs:86:1
+✖ AC3 #1994.858fa8cd a sparse index of 100 is refused, naming the accessor (6.74325ms)
+  AssertionError [ERR_ASSERTION]: the accessor whose sparse block names vertex 100 of its 100:
+    the accessor whose sparse block names vertex 100 of its 100 is not refused. The import returned {"imported":{"nodes":[{"index":0,"primitives":[{"positions":[[-7.300000190734863,0,0.3333333432674408],[-6.929999828338623,2.608560085296631,0.25],[-6.559999942779541,2.818821907043457,0.20000000298023224],[-6.190000057220459,0.43…
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac3-sparse.test.mjs:97:3)
+
+test at tests/acceptance/1994/ac4-compressed.test.mjs:32:1
+✖ AC4 #1994.89f040c1 a .glb whose primitive carries a mesh compression extension the import can't read, with accessors that have no buffer view, is refused or listed under a code that names the extension, and the words "sparse accessor" appear nowhere in the reply (3959.384791ms)
+  AssertionError [ERR_ASSERTION]: the file whose primitive is compressed:
+    the file whose primitive is compressed: the words "sparse accessor" are in the reply: {"code":"out_of_range","reason":"items/asset/params/sha256: a sparse accessor"}
+    the file whose primitive is compressed is refused with the code out_of_range, which doesn't name the extension KHR_draco_mesh_compression: {"code":"out_of_range","reason":"items/asset/params/sha256: a sparse accessor"}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac4-compressed.test.mjs:49:3)
+
+test at tests/acceptance/1994/ac5-nearest.test.mjs:52:1
+✖ AC5 #1994.cf487e59 a .glb whose base color is a 4 by 4 two-color checker with magFilter 9728 imports with filter: nearest on that map (4584.47425ms)
+  AssertionError [ERR_ASSERTION]: the checker with magFilter 9728:
+    the checker with magFilter 9728 imports with filter undefined on its base color map, not nearest: {"sha256":"8fbea2cb1eef3535730861a0d49d32e8ff7d39afd1c67056a1af8c868a3c151d","uv":"uv0","transform":{"offset":[0,0],"scale":[1,1],"rotation":0},"wrap":"repeat"}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac5-nearest.test.mjs:63:3)
+
+test at tests/acceptance/1994/ac5-nearest.test.mjs:66:1
+✖ AC5 #1994.cf487e59 on an unlit quad that fills a 256 by 256 frame seen straight on, the frame of the file with magFilter 9728 holds exactly 2 distinct colors, each cell 64 by 64 px, and the same file with magFilter 9729 holds more than 2 (856.035708ms)
+  AssertionError [ERR_ASSERTION]: the frames of the two checkers:
+    the frame of the file with magFilter 9728 holds 246 distinct colors, not exactly 2
+    the frame of the file with magFilter 9728: the cell at column 0, row 0 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 1, row 0 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 2, row 0 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 3, row 0 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 0, row 1 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 1, row 1 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 2, row 1 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 3, row 1 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 0, row 2 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 1, row 2 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 2, row 2 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 3, row 2 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 0, row 3 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 1, row 3 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 2, row 3 is not one color over its 64 by 64 px
+    the frame of the file with magFilter 9728: the cell at column 3, row 3 is not one color over its 64 by 64 px
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac5-nearest.test.mjs:82:3)
+
+test at tests/acceptance/1994/ac6-two-parents.test.mjs:18:1
+✖ AC6 #1994.60040ca1 a .glb whose node 0 lists node 1 twice, one whose nodes 1 and 2 both list node 3, and one whose node lists itself are each refused with node_two_parents, naming the node (5370.688292ms)
+  AssertionError [ERR_ASSERTION]: the three files with a node reached twice:
+    the file whose node 0 lists node 1 twice is refused with the code out_of_range, not with node_two_parents. The reply: {"code":"out_of_range","reason":"items/asset/params/sha256: node_two_parents: node 1 is reached twice"}
+    the file whose nodes 1 and 2 both list node 3 is refused with the code out_of_range, not with node_two_parents. The reply: {"code":"out_of_range","reason":"items/asset/params/sha256: node_two_parents: node 3 is reached twice"}
+    the file whose node 2 lists itself is refused with the code out_of_range, not with node_two_parents. The reply: {"code":"out_of_range","reason":"items/asset/params/sha256: node_two_parents: node 2 is reached twice"}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994/ac6-two-parents.test.mjs:31:3)
+
+

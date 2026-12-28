@@ -1,0 +1,10 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "  ['power', 'ac', 'power (mains)'],"
+      ],
+      "wrong": []
+    }
+  ]
+}

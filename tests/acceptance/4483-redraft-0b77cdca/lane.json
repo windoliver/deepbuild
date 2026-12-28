@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: latency.test.ts times the six process reads against their p95 budgets (1 ms, open-files-under-dir 20 ms on macOS), judged by scripts/benchmark.mjs's judgeLimit on a reference Mac, and counts this user's open files around each run; spawns.test.ts reruns its read tests under sandbox-exec", "timed": ["latency.test.ts"] }

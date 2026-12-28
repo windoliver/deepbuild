@@ -1,0 +1,12 @@
+{
+  "issue": 1374,
+  "criterion": "#1374.26e22626",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), on the owner's standing delegation of taste criteria (AGENTS.md: Delivery); not the owner's own call",
+  "when": "2026-12-16T17:01:09Z",
+  "screenshots": {
+    "rivers-and-ridges.png": "74678e38e8522560223323528b2d4e07aef6b44522dd13e064147babaccf81e3"
+  },
+  "note": "Read the whole map and two crops enlarged 4x. Silver River, drawn east to west, reads left to right above its line at the 1/2 stretch. Mill Brook sits below its line, upright, and turns with it at an 18 degree bend; its word space narrows at the tops there but still reads. East Ridge and Long Ridge sit on their nested arcs without touching. River Road repeats every 400 px. No name crosses a line or another name. Plain glyphs on a white ground: this judges placement, not finish.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+}

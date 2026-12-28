@@ -1,0 +1,13 @@
+diff --git a/crates/deep-replica/src/live.rs b/crates/deep-replica/src/live.rs
+index 7b00c688e..c95bd4a21 100644
+--- a/crates/deep-replica/src/live.rs
++++ b/crates/deep-replica/src/live.rs
+@@ -27,7 +27,7 @@ fn ready(active: bool, key: bool, appkit: Option<&str>, app: Option<&str>) -> Re
+             "the window to be key (GPUI says active {active}, AppKit says key {key})"
+         ));
+     }
+-    if appkit != app {
++    if app.is_some() && appkit != app {
+         return Err(format!(
+             "AppKit's focused element ({appkit:?}) to be the one the app focused ({app:?})"
+         ));

@@ -1,0 +1,20 @@
+{
+  "crates/deep-physics-rapier/src/hits.rs": [
+    {
+      "find": [
+        "                    let toi = c.shape().cast_ray(c.position(), ray, *max, true)?;",
+        "                    let normal = c",
+        "                        .shape()",
+        "                        .cast_ray_and_get_normal(c.position(), ray, *max, true)",
+        "                        .map_or(Vector::ZERO, |i| i.normal);",
+        "                    Some((toi, ray.point_at(toi), normal))"
+      ],
+      "wrong": [
+        "                    let hit = c",
+        "                        .shape()",
+        "                        .cast_ray_and_get_normal(c.position(), ray, *max, true)?;",
+        "                    Some((hit.time_of_impact, ray.point_at(hit.time_of_impact), hit.normal))"
+      ]
+    }
+  ]
+}

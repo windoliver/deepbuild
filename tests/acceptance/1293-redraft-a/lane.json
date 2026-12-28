@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts its own hub from packages/cli/dist through tests/acceptance/84/reach/helpers.ts, which runs deep-hook from target/ for a Codex session, and answers an ask through deep inbox answer" }

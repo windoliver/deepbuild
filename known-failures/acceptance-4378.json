@@ -1,0 +1,10 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4378/ac4-live.test.ts › AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job › AC4 #4378.db400cb3 each frame of the channel- and driver-bound formulas over 2 s at 120 Hz evaluates within 1/120 s (8.33 ms) at p99 by judgeLimit",
+      "note": "",
+      "reason": "retired by #4378's blind redraft: the first draft's frames call steps by \"1/120s\", which the design's time literals (seconds as a decimal, frames as <n>f) don't take, so deep-show run answers bad_input to the whole scenario on any program; tests/acceptance/4378-redraft-ac4-timing steps by \"0.00833s\" and judges the same 8.33 ms p99",
+      "redraft": "tests/acceptance/4378-redraft-ac4-timing"
+    }
+  ]
+}

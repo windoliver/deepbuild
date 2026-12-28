@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive with cargo (deep-app/test-confirm, and env-plants for the planted window and list) into this checkout's target/, copies it to $TMPDIR/dd4437w3-bin-<uid>/, and draws the replica's window on the Metal GPU", "timed": [], "slow": [] }

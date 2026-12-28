@@ -1,0 +1,99 @@
+#3985 at the base, c228d141b ("Merge pull request #4886 from windoliver/claude/4808-grazing-sun-acne"), in the blind
+job's worktree (a checkout of the base with only this folder added, uncommitted).
+
+Status: all four files ran at the base once and fail, each at its first serve call's presentation of the piece:
+net.server@1.0 does not define `delta_window`, so the arena piece is refused before serve runs. No file reached its
+judgement; ac3 never reached its control run and ac4 never reached its planted run.
+
+The run: 2026-12-06, 01:32:56Z (queued for the throttle's build grant; vitest started 01:47:00Z) to 01:59:44Z. macOS
+arm64, Node v24, cargo 1.99.1, vitest 5.0.5. The 1-minute load was 54.93 (5 and 15 min: 68.11, 73.57) before the run
+and 100.81 after it, shared with other sessions. Each file's 763 s is mostly its cargo build of deep-show under that
+load. The lease script found no `deep` on PATH and no built CLI, so the command ran under the throttle's build grant
+alone.
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 120 -- sh scripts/lease \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3985
+
+What this run doesn't show: since the piece is refused, the base's lack of a snapshot header, of `link`,
+`drop_snapshots`, `watch`, the `client` and `up` rows, and of the planted name isn't reached; each would fail next.
+
+Exit 1. Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/3985/tsconfig.json, exit 0.
+
+The output, with blank lines dropped and every home folder written as ~:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/3985` runs under the throttle's grant with no lease
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3985-46a0cf/agent-a22e8eb871ce198b1/tests/acceptance/3985
+ ❯ ac1-delta-bytes.test.ts (1 test | 1 failed) 762756ms
+   ❯ AC1 #3985.93a1226f delta snapshots on the 16-player arena (1)
+     × AC1 #3985.93a1226f over an idle interval and an interval where one player walks, every one of 16 clients' delta-compressed outbound bytes are at most 30% of its full snapshot's bytes per frame, and each client's rebuilt state matches the server's visible state 2886ms
+ ❯ ac2-predict-reconcile.test.ts (1 test | 1 failed) 763154ms
+   ❯ AC2 #3985.a04f59b2 client prediction and server reconciliation under 80 ms RTT and 5% seeded loss (1)
+     × AC2 #3985.a04f59b2 over 3600 steps at snapshot_rate 20, each walking player's input moves its shown position on the input step, and its shown position equals the server's exactly at every step 11 or more steps after the last dropped packet 2704ms
+ ❯ ac3-baseline-resync.test.ts (1 test | 1 failed) 763414ms
+   ❯ AC3 #3985.f247f4d7 20 consecutive dropped snapshots (1)
+     × AC3 #3985.f247f4d7 after 20 snapshots in a row to player 1 are dropped from step 600, the server sends a fresh baseline next, player 1 stays connected and matches the server's position and state, and its unacknowledged inputs and held snapshots stay bounded and end no higher than a match without the drop 2504ms
+ ❯ ac4-planted-replays-acked.test.ts (1 test | 1 failed) 763816ms
+   ❯ AC4 #3985.2d3d3683 a client that replays acknowledged inputs fails criterion 2 (1)
+     × AC4 #3985.2d3d3683 the shipped client passes criterion 2's judgement, and the planted client_replays_acked_inputs fails it on position convergence 2611ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-delta-bytes.test.ts > AC1 #3985.93a1226f delta snapshots on the 16-player arena > AC1 #3985.93a1226f over an idle interval and an interval where one player walks, every one of 16 clients' delta-compressed outbound bytes are at most 30% of its full snapshot's bytes per frame, and each client's rebuilt state matches the server's visible state
+AssertionError: AC1 arena: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena helpers.ts:84:3
+ ❯ ac1-delta-bytes.test.ts:18:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+ FAIL  ac2-predict-reconcile.test.ts > AC2 #3985.a04f59b2 client prediction and server reconciliation under 80 ms RTT and 5% seeded loss > AC2 #3985.a04f59b2 over 3600 steps at snapshot_rate 20, each walking player's input moves its shown position on the input step, and its shown position equals the server's exactly at every step 11 or more steps after the last dropped packet
+AssertionError: AC2 lossy match: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena helpers.ts:84:3
+ ❯ ac2-predict-reconcile.test.ts:11:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  ac3-baseline-resync.test.ts > AC3 #3985.f247f4d7 20 consecutive dropped snapshots > AC3 #3985.f247f4d7 after 20 snapshots in a row to player 1 are dropped from step 600, the server sends a fresh baseline next, player 1 stays connected and matches the server's position and state, and its unacknowledged inputs and held snapshots stay bounded and end no higher than a match without the drop
+AssertionError: AC3 dropped run: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena helpers.ts:84:3
+ ❯ ac3-baseline-resync.test.ts:24:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  ac4-planted-replays-acked.test.ts > AC4 #3985.2d3d3683 a client that replays acknowledged inputs fails criterion 2 > AC4 #3985.2d3d3683 the shipped client passes criterion 2's judgement, and the planted client_replays_acked_inputs fails it on position convergence
+AssertionError: AC4 shipped client: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena helpers.ts:84:3
+ ❯ ac4-planted-replays-acked.test.ts:11:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  4 failed (4)
+      Tests  4 failed (4)
+   Start at  17:47:00
+   Duration  764.72s (tests 100%)

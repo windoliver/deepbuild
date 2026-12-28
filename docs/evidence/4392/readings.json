@@ -1,0 +1,138 @@
+{
+  "base": "8a0374cf7",
+  "change": "f1eb5cf46",
+  "full_resolution": {
+    "before": {
+      "replace": {
+        "vs_equation_worst_255": 0.125,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      },
+      "over": {
+        "vs_equation_worst_255": 189.009,
+        "px_off_past_2_255": 115200,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint"
+          ],
+          [
+            "grade"
+          ]
+        ]
+      },
+      "add": {
+        "vs_equation_worst_255": 189.009,
+        "px_off_past_2_255": 115200,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint"
+          ],
+          [
+            "grade"
+          ]
+        ]
+      },
+      "multiply": {
+        "vs_equation_worst_255": 189.009,
+        "px_off_past_2_255": 115200,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint"
+          ],
+          [
+            "grade"
+          ]
+        ]
+      },
+      "screen": {
+        "vs_equation_worst_255": 189.009,
+        "px_off_past_2_255": 115200,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint"
+          ],
+          [
+            "grade"
+          ]
+        ]
+      }
+    },
+    "after": {
+      "replace": {
+        "vs_equation_worst_255": 0.125,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 115200,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      },
+      "over": {
+        "vs_equation_worst_255": 0.125,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 31524,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      },
+      "add": {
+        "vs_equation_worst_255": 0.249,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 31610,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      },
+      "multiply": {
+        "vs_equation_worst_255": 0.124,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 31343,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      },
+      "screen": {
+        "vs_equation_worst_255": 0.125,
+        "px_off_past_2_255": 0,
+        "px_changed_from_plain": 31479,
+        "fused_vs_unfused_worst_255": 0,
+        "fused_passes": [
+          [
+            "paint",
+            "grade"
+          ]
+        ]
+      }
+    }
+  }
+}

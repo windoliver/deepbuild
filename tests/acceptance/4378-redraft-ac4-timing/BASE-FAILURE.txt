@@ -1,0 +1,36 @@
+Read at base 83e775bba on macOS, one run, debug deep-show built in this tree's own target folder. The test's first
+scenario passed: a film with no live formula was presented and `frames {count: 240, from: "0s", step: "0.00833s"}`
+answered 240 frames at k x 5,877,648 flicks (lines 47-48), so the base's deep-show takes the step. It then failed at
+line 52, its first assertion of the new behavior: the live film is refused, vector@1.0 defining no `formula` and each
+item naming no `src`. The release build and the timed runs were not reached.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-aaaf8a28264e8a094/tests/acceptance/4378-redraft-ac4-timing
+
+ ❯ ac4-frame-time.test.ts (1 test | 1 failed) 179426ms
+   ❯ AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job (1)
+     × AC4 #4378.db400cb3 each frame of the channel- and driver-bound formulas over 2 s at 120 Hz, stepped 0.00833s apart, evaluates within 1/120 s (8.33 ms) at p99 by judgeLimit 179424ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-frame-time.test.ts > AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job > AC4 #4378.db400cb3 each frame of the channel- and driver-bound formulas over 2 s at 120 Hz, stepped 0.00833s apart, evaluates within 1/120 s (8.33 ms) at p99 by judgeLimit
+AssertionError: the film with the channel-bound formula fc and the driver-bound formula fd is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"bad_doc","severity":"error","ids":["fc"],"path":"items/fc/params/src","actual":null,"what":"A vector names its SVG by sha256.","fix":"See the issue."},{"check":"document.validate","code":"bad_doc","severity":"error","ids":["fd"],"path":"items/fd/params/src","actual":null,"what":"A vector names its SVG by sha256.","fix":"See the issue."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["fc"],"path":"items/fc/params/formula","actual":{"syntax":"latex_math","parts":[{"source":"r ="},{"source":"\\sqrt{\\value{k}}"}],"display":true,"font":"new_computer_modern_math","macros":[],"values":{"k":1}},"what":"vector@1.0 does not define `formula`","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["fd"],"path":"items/fd/params/formula","actual":{"syntax":"latex_math","parts":[{"source":"r ="},{"source":"\\sqrt{\\value{k}}"}],"display":true,"font":"new_computer_modern_math","macros":[],"values":{"k":1}},"what":"vector@1.0 does not define `formula`","fix":"Remove the field, or require the kind's minor that defines it."}],"issues_evidence":"0a780fc5a20919a9d3cc1f9c5348e85822eeebac527e11850f6be5477ab7b0dd","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"e78a13b91f3b401df: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ ac4-frame-time.test.ts:52:143
+     50|     const store = scratch();
+     51|     const live = runShow(debug, scenario(store, [present(DOC.a, liveFi…
+     52|     expect(live[0]?.['outcome'], `the film with the channel-bound form…
+       |                                                                                                                                               ^
+     53|     const errors = issuesOf(live[0]!, store).filter((i) => i['severity…
+     54|     expect(errors, `presenting the live formulas raises no error: ${sh…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:25:12
+   Duration  179.60s (tests 100%)
+

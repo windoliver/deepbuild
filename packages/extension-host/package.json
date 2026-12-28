@@ -10,13 +10,18 @@
     "development": "./src/index.ts",
     "default": "./dist/index.js"
   },
-  "scripts": { "build": "tsc -p tsconfig.json" },
+  "scripts": { "build": "tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist" },
   "dependencies": {
     "@deepbuild/adapters": "0.0.0",
     "@deepbuild/asks": "0.0.0",
     "@deepbuild/conformance": "0.0.0",
     "@deepbuild/contracts": "0.0.0",
+    "@deepbuild/evidence": "0.0.0",
+    "@deepbuild/leases": "0.0.0",
     "@deepbuild/record": "0.0.0",
-    "@deepbuild/supervisor": "0.0.0"
+    "@deepbuild/runner": "0.0.0",
+    "@deepbuild/supervisor": "0.0.0",
+    "better-sqlite3": "13.0.3",
+    "undici": "7.30.1"
   }
 }

@@ -1,0 +1,1 @@
+{"idle":[{"frame":0,"ms":200},{"frame":1,"ms":100},{"frame":2,"ms":100},{"frame":3,"ms":400}],"walk":[{"frame":4,"ms":80},{"frame":5,"ms":80},{"frame":6,"ms":120},{"frame":7,"ms":80},{"frame":8,"ms":80},{"frame":9,"ms":120}],"hit":[{"frame":10,"ms":60},{"frame":11,"ms":240}]}

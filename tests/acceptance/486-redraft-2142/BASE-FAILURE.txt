@@ -1,0 +1,72 @@
+The folder on its base, main at 6f374693a (2026-11-30, Mac, Metal device), deep-gpu built through scripts/lease.
+
+Command:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH DEEP_LEASE_WAIT=90 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/486-redraft-2142 --no-file-parallelism --testTimeout=600000
+
+Result: 6 tests; 5 fail on the base, 4 of them for the box's sign; the refusal test's final form holds on the base as
+read by a probe, not yet run in this folder (see "Runs" below).
+
+Two reasons reach these tests on the base. The first is the one the decision names: the base's unit box gives an
+unmirrored face handedness -1 (bitangent along +v), where the decision gives it +1 (bitangent toward -v), and a box
+mirrored in one axis +1 where the decision gives -1. The second is not the decision's: the operator check refuses every
+composed operator that calls core.bump@1, because the value proof finds core.bump@1's own inlined normalize of the
+world normal unproven (operator.value, zero_normalize). That refusal is the base's, not this folder's reading; it
+stops AC4's two shading tests before they draw.
+
+relief.test.ts (AC4 #486.5d0001c4)
+
+1. "the plate's tangent frame has handedness +1 and its twin's, mirrored so uv0.u runs the other way, -1": FAILS, the
+   box's sign alone.
+     plate: 100 of 100 interior pixels read handedness -1.000 (pixel 248, 152), not 1
+     twin: 100 of 100 interior pixels read handedness 1.000 (pixel 237, 361), not -1
+
+2. "a height of 0.2 x uv0.v at strength 1 shades the plate and its twin with a normal tilted 11.31° toward -v, within
+   0.5° at 100 interior pixels each": FAILS, the value check, not the sign:
+     relief-sun-0 was answered, not refused: {"code":"operator_compile","reason":"relief: the operator check refuses it:
+     operator.value: step bump_call__n (normalize@1) can produce a NaN or an infinity (zero_normalize) with x in [-1, 1];
+     put a guard step before it that bounds its input (max, clamp or select), or declare the input's range"}
+   Probe, not committed: the same three draws with the operator's origin set to "pack" (which the value proof exempts)
+   draw, and every sampled normal on both parts lies 0.002° from the analytic (0.1961, 0.9806, 0): this test's
+   measurement holds on the base once core.bump@1 is accepted, and the bump's world normal doesn't rest on the sign.
+
+3. "the planted bump that ignores handedness tilts the twin's normal toward +v, 22.6° from the analytic one, and fails
+   naming the twin": FAILS, the value check first (the same operator_compile refusal as test 2). Underneath it, the
+   box's sign: the probe above, under --planted bump_ignores_handedness, failed naming the plate, not the twin:
+     plate: 100 of 100 interior pixels shade with a normal more than 0.5° from the analytic [0.1961, 0.9806, 0.0000]
+     (tilted 11.31° toward -v); the worst, pixel (248, 152), shades with [-0.1961, 0.9806, -0.0000], 22.62° from it,
+     leaning toward +v
+   and the twin stayed 0.002° from the analytic normal, since on the base the plate is the -1 part and the twin the +1.
+   Under the decision the twin is the -1 part, so the plant moves it and leaves the plate.
+
+4. "a call to core.bump@1 inside a repeat that has a stop_if is refused with operator_kind_rule, naming the call; the
+   same repeat without one is not": PASSES.
+     with stop_if: {"code":"operator_compile","reason":"looped: the operator check refuses it: operator_kind_rule:
+     core.bump@1's body takes implicit derivatives, which need every pixel of a quad to run it together: not under a when
+     or in a repeat with a stop_if"}
+     without: refused only by operator.value (the zero_normalize above), not by operator_kind_rule.
+
+coat-normal.test.ts (AC5 #486.c1e9a9b8)
+
+5. "the coat's specular peak moves by the tilt while the base lobe's stays put, each within 0.5° of a CPU reference":
+   FAILS, the box's sign alone. The tangent-space coat normal (0, 0.2, 1) leans toward +v on the base's box, so the
+   coat's peak moves the other way; the base lobe's peak matches its reference (no failure line for it):
+     coat_tilt: the coat lobe's specular peak faces a half-vector tilted -7.38° toward -v from the plate's normal,
+     18.66° from the CPU reference's 11.28°
+   (The CPU reference with the coat normal tilted toward +v instead puts that peak at -7.44°, clipped by the frame's
+   edge as the drawn one is.)
+
+6. "the planted output that bends the base normal too moves both peaks and fails, naming the operator": FAILS, the box's
+   sign alone. The check does fail naming coat_tilt and the base lobe, but the base peak follows a coat normal that
+   leans toward +v:
+     the base lobe's peak moves with the coat's, by 11.31°; it read -7.09°: expected 18.40 to be less than or equal to 2
+
+Runs
+
+- The whole folder once (tests 1-6 above, test 4 in an earlier form that also required the no-stop_if operator to draw;
+  it failed then on the operator.value refusal). 5,150 s, nearly all of it two waits for a build grant.
+- After test 4 was changed to its final form, relief.test.ts was started again; its build hook timed out at 60 minutes
+  waiting for a build grant (load from other sessions), so no test in it ran. The hook's timeout now covers the
+  lease's wait (DEEP_LEASE_WAIT + 60 minutes). Test 4's final assertions were then read once against the same deep-gpu
+  binary, built from this base, through a probe file run under vitest and the GPU lease, and removed: the four checks
+  hold, as quoted under test 4. Its final form has not run inside this folder: INCONCLUSIVE until it does.

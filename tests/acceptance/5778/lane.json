@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: timing.test.ts runs the release calibration on the Metal GPU under the GPU lease, five timed runs of every graph, which other GPU work skews; goldens.test.ts draws fbm@1 on the same GPU; both build deep-gpu with cargo in a release build", "timed": ["timing.test.ts"], "slow": ["timing.test.ts", "goldens.test.ts"] }

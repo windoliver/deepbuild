@@ -1,0 +1,14 @@
+[
+  {
+    "name": "e2e-after.png",
+    "bytes": 993843,
+    "sha256": "70e994ed02653fac5252292b79217a87405bd4f33dd0bdf0c766a9ffee998506",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-before.png",
+    "bytes": 2051150,
+    "sha256": "da0bd4ecc10c0e4acfbc3e44fbe408f1da68b746922a9eb96a5b9c70a16fc611",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

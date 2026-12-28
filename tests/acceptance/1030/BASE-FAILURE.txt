@@ -1,0 +1,158 @@
+# #1030 acceptance suite on the base commit 91f756592ce521baf526015ce5dd0047ba37b5bd (main), macOS 27.2 darwin-arm64, Node 24.22.2, vitest 5.0.5, 2026-11-30
+# NO_COLOR=1 node scripts/throttle.mjs test --stall 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1030 --no-file-parallelism walk.test.ts cap.test.ts delivered.test.ts budgets.test.ts
+#   (the four files named are every test file of the suite; the checkout is written as <checkout>)
+# The base as built: node_modules installed and every workspace built from this commit (packages/*/dist)
+# load: 51.00 44.02 42.98 when the run began, 81.72 51.14 45.54 when it ended, on the 18 cores of a Mac17,10
+#
+# All six tests fail, each because no slice carries a link at the base:
+#   #1030.415ed7cb  FAIL: the session's slice links no ask, so no read leads on from the session; the message names
+#                   the session's handle. The planted slicer that returns no links fails the same check, naming the
+#                   handle (its line is printed before the failure)
+#   #1030.b46a06a8  FAIL: the session's slice doesn't link the ask the record holds for it, so "no link to ask 7"
+#                   is not yet a statement about links from the record. The planted slicer that links from text
+#                   fails the check naming the message, session:<id>#m3 (its line is printed before the failure)
+#   #1030.f135d097  FAIL: the slice of the session with 45 asks lists 0 links, says nothing was left out and gives
+#                   no cursor
+#   #1030.19b77fc6  FAIL: the given session's slice doesn't link the run that judged its claim, so no reading job
+#                   given the session alone can reach the run; deep read of a run handle and the job are not reached
+#   #1030.87ceafaa  FAIL twice: benchmarks/budgets.json holds no task whose first measurement names #1030; and the
+#                   read to be timed, on the record of 200 sessions, carries none of its session's four links, so
+#                   nothing is timed
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1030
+
+ ❯ budgets.test.ts (2 tests | 2 failed) 10768ms
+   × #1030.87ceafaa the perf lane holds a task whose first measurement names #1030, valid against the merge base's budgets, and the task runs 86ms
+   × #1030.87ceafaa links add under 5 ms to a read on a record of 200 sessions 10440ms
+ ❯ cap.test.ts (1 test | 1 failed) 1466ms
+   × #1030.f135d097 a session with 45 asks lists 20 links, says 25 were left out and gives a cursor that lists them, and the slice stays under the cap 1299ms
+stdout | walk.test.ts > #1030.415ed7cb from a session handle, two reads reach the decision that answered the session's ask, with no deep find; a planted slicer that returns no links fails, naming the handle
+a planted slicer that returns no links: session:ac694f2ddff5436d8efdf4e465bf72cd: its slice links no ask, where the record holds the one ask it raised, ask:01M8Q9KPBAFRZ875D5SZ5A47TE, so no read leads on from session:ac694f2ddff5436d8efdf4e465bf72cd
+read 1, deep read session:ac694f2ddff5436d8efdf4e465bf72cd --slice --json: {"handle":"session:ac694f2ddff5436d8efdf4e465bf72cd","covers":"messages 1 to 5 of 5","text":"[q1030m1] checkout branch timeout token query retry cart retry button index review cache refresh handler build preview preview query fixture handler test layout commit route cart page column total logger refresh\n[q1030m2] remember: web starts with `npm start` on port 5173.\n[q1030m3] The port is settled by ask:7, and ask:01M8Q9KPA4Z9PMM5R9NQMZJVQ1 is still open for the api cache, so the web store is what is left to settle.\n[q1030m4] token index refresh cart commit route preview total worker layout column handler retry total column commit the retry deploy index column review render render test render schema test cache handler logger\n[q1030m5] cache branch deploy refresh worker refresh handler cache column commit worker deploy retry the checkout queue branch column worker page refresh test cache preview total refresh the commit cart cart fixture","messages":[{"at":"session:ac694f2ddff5436d8efdf4e465bf72cd#m1","role":"user","outside":false,"start":0,"end":211},{"at":"session:ac694f2ddff5436d8efdf4e465bf72cd#m2","role":"user","outside":false,"start":212,"end":273},{"at":"session:ac694f2ddff5436d8efdf4e465bf72cd#m3","role":"assistant","outside":true,"start":274,"end":425},{"at":"session:ac694f2ddff5436d8efdf4e465bf72cd#m4","role":"user","outside":false,"start":426,"end":638},{"at":"session:ac694f2ddff5436d8efdf4e465bf72cd#m5","role":"assistant","outside":true,"start":639,"end":854}]}
+
+stdout | walk.test.ts > #1030.b46a06a8 a transcript message whose text holds "ask:7" adds no link to ask 7; a planted slicer that links from text fails, naming the message
+a planted slicer that links from text: session:ac694f2ddff5436d8efdf4e465bf72cd: its slice links no ask:01M8Q9KPBAFRZ875D5SZ5A47TE, which the record refers to from it; session:ac694f2ddff5436d8efdf4e465bf72cd#m3: its text holds ask:7, and the slice of session:ac694f2ddff5436d8efdf4e465bf72cd links ask:7, which nothing in the record refers to from that session; session:ac694f2ddff5436d8efdf4e465bf72cd#m3: its text holds ask:01M8Q9KPA4Z9PMM5R9NQMZJVQ1, and the slice of session:ac694f2ddff5436d8efdf4e465bf72cd links ask:01M8Q9KPA4Z9PMM5R9NQMZJVQ1, which nothing in the record refers to from that session
+
+ ❯ walk.test.ts (2 tests | 2 failed) 975ms
+   × #1030.415ed7cb from a session handle, two reads reach the decision that answered the session's ask, with no deep find; a planted slicer that returns no links fails, naming the handle 249ms
+   × #1030.b46a06a8 a transcript message whose text holds "ask:7" adds no link to ask 7; a planted slicer that links from text fails, naming the message 238ms
+ ❯ delivered.test.ts (1 test | 1 failed) 472ms
+   × #1030.19b77fc6 a finding that quotes a run reached only through a link is kept; one that quotes a run handle never delivered in that session is dropped 335ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #1030.87ceafaa the perf lane holds a task whose first measurement names #1030, valid against the merge base's budgets, and the task runs
+AssertionError: benchmarks/budgets.json holds a task whose first measurement names #1030: expected 0 to be greater than 0
+ ❯ budgets.test.ts:54:100
+     52|   validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['s…
+     53|   const tasks = current.tasks.filter((task) => /#1030\b/.test(String(t…
+     54|   expect(tasks.length, 'benchmarks/budgets.json holds a task whose fir…
+       |                                                                                                    ^
+     55|   for (const task of tasks) {
+     56|     const [command, ...args] = task.command;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  budgets.test.ts > #1030.87ceafaa links add under 5 ms to a read on a record of 200 sessions
+AssertionError: the read being timed carries the links of session:b113c22b93f64cba88f86bfd89852ea4: its two asks and the two runs that judged its claims: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "ask:01M8Q9KETV3V8G30ZFFK46DPVS",
++   "ask:01M8Q9KEV5WXBKS2NTQKC9PZYX",
++   "run:01M8Q9KEVR166KJSD8S88GKA8F",
++   "run:01M8Q9KEVVVGXAQ5CBFDHFB517",
++ ]
+
+ ❯ budgets.test.ts:69:192
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  cap.test.ts > #1030.f135d097 a session with 45 asks lists 20 links, says 25 were left out and gives a cursor that lists them, and the slice stays under the cap
+AssertionError: deep read session:bd7c5eccc0a54ad582df27fbb0937208 --slice --json, and the cursor it gives: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "session:bd7c5eccc0a54ad582df27fbb0937208: its slice lists 0 links, not 20 of its 45",
++   "session:bd7c5eccc0a54ad582df27fbb0937208: its slice says null links were left out, not 25",
++   "session:bd7c5eccc0a54ad582df27fbb0937208: its slice gives no cursor that lists the links it left out",
++   "session:bd7c5eccc0a54ad582df27fbb0937208: the cursor lists 0 links, not the 25 its slice left out; nothing lists ask:01M8Q9KMCQP2NMN28CD48RH8GP, ask:01M8Q9KMDJKZ5T5HSJJA0HA12B, ask:01M8Q9KMERE19K62V0WBHM1QES, ask:01M8Q9KMFCHXPC67650RGZ1QQC, ask:01M8Q9KMH3G0QPBSFM7Y9QDCYT, ask:01M8Q9KMHRB6RE7HC3KFJC13TQ, ask:01M8Q9KMJAW0YCXK116YTHX0D4, ask:01M8Q9KMJYCQNPYZQ3RN6NBZG1, ask:01M8Q9KMKFT6B662EHXJKG1KX5, ask:01M8Q9KMM5EKDN5J2TWE3FX627, ask:01M8Q9KMMW416V9PRZMXCC2WQJ, ask:01M8Q9KMNM0DZY8P9XYA4KB9MB, ask:01M8Q9KMP6WKYDX7HZED0RX7EZ, ask:01M8Q9KMPRNTXHN8K13PT044R6, ask:01M8Q9KMQCD5F8Y2WXH4E7ZFP4, ask:01M8Q9KMQXS5JHJK2MSDGQJRFV, ask:01M8Q9KMRGX0NFBHRYEDZS0P8N, ask:01M8Q9KMS4359Z62VZRMX7TDGJ, ask:01M8Q9KMSQZZMNF9S58P37TEY1, ask:01M8Q9KMT8ANYW0123C38QHXVN, ask:01M8Q9KMTX27YRG0D8J13RRXJR, ask:01M8Q9KMVE9G3Z5BPBCWYA8N8A, ask:01M8Q9KMW2CVJCNHJZJYHREHGE, ask:01M8Q9KMWJHTPSTS79HBST2BT2, ask:01M8Q9KMX1GWYSXQ562S8MHTRK, ask:01M8Q9KMXP8Y3XQVC8QBVJY8S7, ask:01M8Q9KMYAB9RPSCFCZQJJ74H2, ask:01M8Q9KMYWV2TJ12JGJVZ4QRQ4, ask:01M8Q9KMZE6JDW33MGZS731YJJ, ask:01M8Q9KN0180CCB1MCJSG5JTYG, ask:01M8Q9KN0NP3B61B97CS7Q22HG, ask:01M8Q9KN1KT3WWWDGH7DVFF19A, ask:01M8Q9KN25J7MPYGGMW9KYZZJY, ask:01M8Q9KN2PZ4C09PTWXCVHA4B4, ask:01M8Q9KN374HMKJ50MNX011KPM, ask:01M8Q9KN3SQ3E8WQJVSF1YF7ZE, ask:01M8Q9KN4CXMY92E3ZZSQQCPQN, ask:01M8Q9KN4VKMHCHYGJNE19GDN1, ask:01M8Q9KN5B8YDXSR06RW31HCPW, ask:01M8Q9KN5WTZ7JPS648WKCMCSR, ask:01M8Q9KN6C9PJ8YY2W6EVHPD17, ask:01M8Q9KN6ZXEBMC7R9WRTBPWVH, ask:01M8Q9KN7PGE65TBAH3XPFZFYY, ask:01M8Q9KN8A4715NNK9N9DWSJ6P, ask:01M8Q9KN8V1PZKMDYFEMF4H9ZV",
++ ]
+
+ ❯ cap.test.ts:29:138
+     27|     if (raised !== ASKS || decided !== 0) throw Error(`BLOCKED: the fi…
+     28|
+     29|     expect(leftOutProblems(deepRead(w.root), asking.handle, asks), `de…
+       |                                                                                                                                          ^
+     30|   } finally {
+     31|     await w.close();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  delivered.test.ts > #1030.19b77fc6 a finding that quotes a run reached only through a link is kept; one that quotes a run handle never delivered in that session is dropped
+AssertionError: session:fd138edc830145228a573fa9ba809ecd's slice links run:01M8Q9KQG8P76FFT2D017XW653, the run that judged its claim, so a job given the session alone can reach the run: expected [] to include 'run:01M8Q9KQG8P76FFT2D017XW653'
+ ❯ delivered.test.ts:24:150
+     22|     const links = (first.slice?.links ?? []).map((link) => link.handle…
+     23|     expect(first.problems, `deep read ${given.handle} --slice --json`)…
+     24|     expect(links, `${given.handle}'s slice links ${reached.run}, the r…
+       |                                                                                                                                                      ^
+     25|     expect(links, `${given.handle}'s slice doesn't link ${never.run}, …
+     26|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  walk.test.ts > #1030.415ed7cb from a session handle, two reads reach the decision that answered the session's ask, with no deep find; a planted slicer that returns no links fails, naming the handle
+AssertionError: the walk from session:ac694f2ddff5436d8efdf4e465bf72cd to decision:01M8Q9KPBS0SCT25VMGVHSNVXH: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "session:ac694f2ddff5436d8efdf4e465bf72cd: its slice links no ask, where the record holds the one ask it raised, ask:01M8Q9KPBAFRZ875D5SZ5A47TE, so no read leads on from session:ac694f2ddff5436d8efdf4e465bf72cd",
++ ]
+
+ ❯ walk.test.ts:45:76
+     43|   const walked = walkProblems((handle, cursor) => { reads.push(handle)…
+     44|   for (const [at, reply] of walked.replies.entries()) console.log(`rea…
+     45|   expect(walked.problems, `the walk from ${asking.handle} to ${decisio…
+       |                                                                            ^
+     46|   expect(reads, 'two reads, each a deep read').toEqual([asking.handle,…
+     47| }, 600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  walk.test.ts > #1030.b46a06a8 a transcript message whose text holds "ask:7" adds no link to ask 7; a planted slicer that links from text fails, naming the message
+AssertionError: the links of session:ac694f2ddff5436d8efdf4e465bf72cd are the record's, none from its text: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "session:ac694f2ddff5436d8efdf4e465bf72cd: its slice links no ask:01M8Q9KPBAFRZ875D5SZ5A47TE, which the record refers to from it",
++ ]
+
+ ❯ walk.test.ts:57:129
+     55|   expect(planted.join('\n'), 'the check fails on a slicer that links f…
+     56|
+     57|   expect(recordLinkProblems(real, asking.handle, record), `the links o…
+       |                                                                                                                                 ^
+     58| }, 600_000);
+     59|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  14:35:50
+   Duration  15.29s (tests 92%, import 6%, transform 1%)
+

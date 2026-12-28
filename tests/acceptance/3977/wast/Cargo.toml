@@ -1,0 +1,15 @@
+[package]
+name = "acceptance-3977-wast"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-3977-wast"
+path = "src/main.rs"
+
+[dependencies]
+wast = "=263.0.0"
+
+[workspace]

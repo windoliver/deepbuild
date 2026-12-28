@@ -1,0 +1,14 @@
+{
+  "#4394.b021192b": [
+    "embeds-cjk-face",
+    "ships-fonts-twice"
+  ],
+  "#4394.eecbd220": [
+    "reads-every-face-at-start",
+    "registers-by-first-grapheme"
+  ],
+  "#4394.61d32d56": [
+    "skips-digest",
+    "falls-back-to-system-font"
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the disk; burst.test.mjs writes a 600 MiB log, base-run.test.mjs a log past 512 MiB, and flood.test.mjs's run may reach one when nothing bounds it; clean.test.mjs runs #2627's and #3567's suites, each a scratch affected.mjs run against one throttle table", "slow": ["base-run.test.mjs", "burst.test.mjs", "clean.test.mjs"] }

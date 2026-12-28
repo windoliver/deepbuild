@@ -2,7 +2,818 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "0e5c05e60016233827951098f0f87785407dbdc5ff28985e89933157f9356d0a",
+  "set_digest": "1dc536eb7eeffb8b028ba9222f42f2226e8ac9e9e994cedbf9de9358e55668d0",
+  "runtime_digest": "e3bc3ce496fd199a58e1ae4391452032553e037f1c1b1852b7438026c8677205",
+  "interfaces": {
+    "building@1": {
+      "digest": "a1deb7a387994a975dea900156622ad71782f37ab38cfd2c18857892186658df",
+      "reference": "building",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "building",
+      "implementation": {
+        "name": "building",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "cells@1": {
+      "digest": "2b72c9757df0c5cc3a578bbc5ba4595714c8e291458c26958bd777c880549049",
+      "reference": "cells",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "cells",
+      "implementation": {
+        "name": "cells",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "data@1": {
+      "digest": "58d7d07a222a1ab1a8c09dd5cc69c7595894ecb75b8080736e7c689791d6a164",
+      "reference": "data",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "data",
+      "implementation": {
+        "name": "data",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "effects@1": {
+      "digest": "03be9e6f55c7fcd4ea3fa59ee1a278924009bfe789dface864b9d4e099bd53ac",
+      "reference": "effects",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "effects",
+      "implementation": {
+        "name": "effects",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "export@1": {
+      "digest": "287b76d8edb4326ce6362c24cc44af25bb4dc30dba1d0b2ee9bcaddeb09caea0",
+      "reference": "export",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "export",
+      "implementation": {
+        "name": "export",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "geo@1": {
+      "digest": "12eb8b219926054878ea4fda7b74b6fd72619ede60b9037774688e7f3963b4ce",
+      "reference": "geo",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "geo",
+      "implementation": {
+        "name": "geo",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "graph@1": {
+      "digest": "82d3e058f0b393b5e37c89910b0f611707648ca3f1acb4f853bc3977253eb2c9",
+      "reference": "graph",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "graph",
+      "implementation": {
+        "name": "graph",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "input@1": {
+      "digest": "0fceba80652de8539ad24b12ba6c4017b7fa91672f9b1f6d42b85d935655cac1",
+      "reference": "input",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "input",
+      "implementation": {
+        "name": "input",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "logic@1": {
+      "digest": "705d7304bce7bcd1604a17f9f2f33d892dbff970ee190e0186a76815d3fbfa4d",
+      "reference": "logic",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "logic",
+      "implementation": {
+        "name": "logic",
+        "version": "1.0.0",
+        "pins": {
+          "wasmtime": {
+            "version": "=49.0.5",
+            "features": [
+              "addr2line",
+              "cranelift",
+              "runtime",
+              "std"
+            ]
+          }
+        },
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "look@1": {
+      "digest": "6e85fd95006b91596f17c25bd0c3070dce4f3f1ac38a5f3c521422d4f9338001",
+      "reference": "look",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "look",
+      "implementation": {
+        "name": "look",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "loop@1": {
+      "digest": "0c0ee6ff700e41d55fa1e8913797402e56cbba9fe4c491bfa194f504375c073a",
+      "reference": "loop",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "loop",
+      "implementation": {
+        "name": "loop",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "marks2d@1": {
+      "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
+      "reference": "marks2d",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "marks2d",
+      "implementation": {
+        "name": "marks2d",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "media@1": {
+      "digest": "b42892bf9b0becb426e8e856083d7c110e14750bbabe04313e046ade3ad12c4e",
+      "reference": "media",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "media",
+      "implementation": {
+        "name": "media",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "motion@1": {
+      "digest": "cc62e0f2adedede4045606965e26d09db58ecb64b2ca26263bb14abf03f5cc50",
+      "reference": "motion",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "motion",
+      "implementation": {
+        "name": "motion",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "net@1": {
+      "digest": "867c6e89d3d4adf01c2d53360ab813c9506895e8c04daad96e1183babc1ee7be",
+      "reference": "net",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "net",
+      "implementation": {
+        "name": "net",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "physics@1": {
+      "digest": "87e5e41ef0051caf928181b3830a68e034c8f4a91742697a44b0db4a32d0269e",
+      "reference": "deep-physics-rapier",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references",
+        "behavior"
+      ],
+      "behavior": "none",
+      "module": "physics",
+      "implementation": {
+        "name": "deep-physics-rapier",
+        "version": "0.0.0",
+        "pins": {
+          "glam": {
+            "version": "0.33.12",
+            "features": [
+              "approx",
+              "approx-05",
+              "f64",
+              "i32",
+              "libm",
+              "nostd-libm",
+              "scalar-math",
+              "serde",
+              "std",
+              "u32"
+            ]
+          },
+          "glamx": {
+            "version": "0.3.1",
+            "features": [
+              "approx",
+              "glamx-serde",
+              "i32",
+              "libm",
+              "nalgebra",
+              "nostd-libm",
+              "scalar-math",
+              "serde",
+              "std"
+            ]
+          },
+          "libm": {
+            "version": "0.2.16",
+            "features": [
+              "arch",
+              "default"
+            ]
+          },
+          "parry3d": {
+            "version": "0.31.1",
+            "features": [
+              "alloc",
+              "dim3",
+              "downcast-rs",
+              "ena",
+              "enhanced-determinism",
+              "f32",
+              "hashbrown",
+              "indexmap",
+              "required-features",
+              "rstar",
+              "serde",
+              "serde-serialize",
+              "serde_arrays",
+              "slab",
+              "smallvec",
+              "std"
+            ]
+          },
+          "rapier3d": {
+            "version": "0.36.1",
+            "features": [
+              "alloc",
+              "dim3",
+              "enhanced-determinism",
+              "f32",
+              "serde-serialize",
+              "std"
+            ]
+          },
+          "simba": {
+            "version": "0.10.2",
+            "features": [
+              "libm",
+              "libm_force",
+              "std",
+              "wide"
+            ]
+          },
+          "vendor/glamx": {
+            "version": "a37182f3532e3a4a",
+            "features": []
+          },
+          "vendor/parry3d": {
+            "version": "e50df2559d3ba60e",
+            "features": []
+          },
+          "vendor/rapier3d": {
+            "version": "7eef581485f1a7c7",
+            "features": []
+          },
+          "wide": {
+            "version": "1.7.1",
+            "features": [
+              "std"
+            ]
+          }
+        },
+        "equivalence": "measured",
+        "state": "backend_bytes"
+      }
+    },
+    "popup@1": {
+      "digest": "31225e1e2e671816437dae791ab9619597bff93a58b56570d67abfe167402612",
+      "reference": "popup",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "popup",
+      "implementation": {
+        "name": "popup",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "record@1": {
+      "digest": "766a63ea3ec162989c12e89a87f9c6d1d78938dc0d37fc3f74b6d7198d6e483e",
+      "reference": "record",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "record",
+      "implementation": {
+        "name": "record",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "sandbox@1": {
+      "digest": "1b3c900593eee7ad9ccd5a20086677cb1a311dab4c88e6b7bae92692d57db833",
+      "reference": "sandbox",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references",
+        "sandbox"
+      ],
+      "behavior": "none",
+      "module": "sandbox",
+      "implementation": {
+        "name": "sandbox",
+        "version": "1.0.0",
+        "pins": {
+          "wasmtime": {
+            "version": "=49.0.5",
+            "features": [
+              "addr2line",
+              "cranelift",
+              "runtime",
+              "std"
+            ]
+          }
+        },
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "scene3d@1": {
+      "digest": "35bf23ab5d4c2045ecbb34bc527fbc444bf4400c8658abe9c27f6d3343413d1c",
+      "reference": "scene3d",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "scene3d",
+      "implementation": {
+        "name": "scene3d",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "sheet@1": {
+      "digest": "2e95dc90884799f26e95ce8ad59f06509d8e63e2daa07bc8f5a71ac4340aca0e",
+      "reference": "sheet",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "sheet",
+      "implementation": {
+        "name": "sheet",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "text@1": {
+      "digest": "1502d7ab23bc96adf289759c6f4b4440c1b42227fbc091f570a24dac6a9ec910",
+      "reference": "text",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "text",
+      "implementation": {
+        "name": "text",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    },
+    "vector@1": {
+      "digest": "76852d554296525744dbc9b9a1493531227e192194f6d99f4bef61c1e9526fd3",
+      "reference": "vector",
+      "kit": [
+        "fixtures",
+        "clean_rebuild",
+        "patch_fuzz",
+        "read_set",
+        "order",
+        "schedule",
+        "repair_loop",
+        "carried_state",
+        "late_entry",
+        "time_order",
+        "contribution",
+        "catalog",
+        "migration",
+        "bit",
+        "references"
+      ],
+      "behavior": "none",
+      "module": "vector",
+      "implementation": {
+        "name": "vector",
+        "version": "1.0.0",
+        "pins": {},
+        "equivalence": "bit",
+        "state": "canonical"
+      }
+    }
+  },
   "phases": {
     "validate": [
       {
@@ -20,6 +831,18 @@
     ],
     "plan": [
       {
+        "operator": "motion.arrange",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "refs"
+        ],
+        "writes": [
+          "motion.arranged"
+        ],
+        "per": "document"
+      },
+      {
         "operator": "motion.compile",
         "module": "motion",
         "version": "1.0.0",
@@ -30,9 +853,67 @@
           "motion.program"
         ],
         "per": "document"
+      },
+      {
+        "operator": "scene3d.rest",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "refs"
+        ],
+        "writes": [
+          "scene3d.rests"
+        ],
+        "per": "document"
+      }
+    ],
+    "build": [
+      {
+        "operator": "scene3d.scatter",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs"
+        ],
+        "writes": [
+          "scene3d.scattered"
+        ],
+        "per": "item"
+      }
+    ],
+    "simulate": [
+      {
+        "operator": "logic.step",
+        "module": "logic",
+        "version": "1.0.0",
+        "reads": [
+          "refs"
+        ],
+        "writes": [
+          "logic.state"
+        ],
+        "per": "document",
+        "step": 11760000
       }
     ],
     "items": [
+      {
+        "operator": "cells.grid",
+        "module": "cells",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "look",
+          "t",
+          "reading",
+          "refs"
+        ],
+        "writes": [
+          "cells.grid"
+        ],
+        "per": "item"
+      },
       {
         "operator": "core.fields",
         "module": "core",
@@ -70,6 +951,76 @@
         "per": "item"
       },
       {
+        "operator": "data.columns",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t",
+          "refs"
+        ],
+        "writes": [
+          "data.columns",
+          "data.mapped"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.follow_stream",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.follow"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.grid_image",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t",
+          "refs"
+        ],
+        "writes": [
+          "data.grid",
+          "data.grid_mapped"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.match",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.match"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.vector_field",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t"
+        ],
+        "writes": [
+          "data.vector_field"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "look.palette",
         "module": "look",
         "version": "1.0.0",
@@ -83,7 +1034,74 @@
         "per": "document"
       },
       {
-        "operator": "motion.channels",
+        "operator": "look.finish",
+        "module": "look",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "look.palette"
+        ],
+        "writes": [
+          "look.finish"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "marks2d.atlas_frame",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "marks2d.atlas_frame"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "marks2d.warp",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "t"
+        ],
+        "writes": [
+          "marks2d.warp"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "motion.arrangelive",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "motion.arrangelive"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "motion.clock",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t"
+        ],
+        "writes": [
+          "motion.next"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
         "module": "motion",
         "version": "1.0.0",
         "reads": [
@@ -92,8 +1110,172 @@
           "view(reduced_motion)"
         ],
         "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
+          "view(reduced_motion)",
+          "self"
+        ],
+        "writes": [
           "motion.at",
           "motion.fields"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "building.build",
+        "module": "building",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "motion.fields"
+        ],
+        "writes": [
+          "building.built"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "building.shade",
+        "module": "building",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "building.shaded"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "graph.bands",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "graph.bands"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "motion.flip",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "motion.flip"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "motion.placed",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.arranged"
+        ],
+        "writes": [
+          "motion.placed"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.build",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "motion.fields"
+        ],
+        "writes": [
+          "scene3d.built"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.lights",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "refs",
+          "t",
+          "look"
+        ],
+        "writes": [
+          "scene3d.lights"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "scene3d.mark",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "scene3d.marked"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.rebuild",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "motion.fields",
+          "t"
+        ],
+        "writes": [
+          "scene3d.livebuilt"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.restlive",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "refs",
+          "t",
+          "motion.program"
+        ],
+        "writes": [
+          "scene3d.restslive"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "scene3d.rested",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "scene3d.rests",
+          "scene3d.restslive"
+        ],
+        "writes": [
+          "scene3d.rested"
         ],
         "per": "item"
       },
@@ -107,6 +1289,75 @@
         ],
         "writes": [
           "core.world"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.ribbon",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "motion.program",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "scene3d.ribbon"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.shade",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "scene3d.shaded"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.stack",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self"
+        ],
+        "writes": [
+          "scene3d.stack"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "text.copy_columns",
+        "module": "text",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "view(locale)",
+          "table:text.plurals"
+        ],
+        "writes": [
+          "text.columns"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "data.decimate",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "data.decimated"
         ],
         "per": "item"
       },
@@ -135,19 +1386,6 @@
         "per": "item"
       },
       {
-        "operator": "motion.clock",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t"
-        ],
-        "writes": [
-          "motion.next"
-        ],
-        "per": "document"
-      },
-      {
         "operator": "record.salience",
         "module": "record",
         "version": "1.0.0",
@@ -172,14 +1410,31 @@
         "per": "item"
       },
       {
+        "operator": "text.copy",
+        "module": "text",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields",
+          "refs",
+          "t",
+          "view(locale)",
+          "table:text.plurals"
+        ],
+        "writes": [
+          "text.copy"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "text.counter",
         "module": "text",
         "version": "1.0.0",
         "reads": [
-          "core.lowered",
+          "core.fields",
           "refs",
           "reading",
-          "view(locale)"
+          "view(locale)",
+          "text.copy"
         ],
         "writes": [
           "text.counter"
@@ -194,10 +1449,42 @@
           "core.fields",
           "text.counter",
           "view(locale)",
-          "table:text.fonts"
+          "table:text.fonts",
+          "look"
         ],
         "writes": [
           "text.run"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "marks2d.relations",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "refs",
+          "core.world",
+          "core.transform",
+          "core.fields",
+          "text.run",
+          "text.counter",
+          "table:text.fonts"
+        ],
+        "writes": [
+          "marks2d.places"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "marks2d.place",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "core.world",
+          "marks2d.places"
+        ],
+        "writes": [
+          "marks2d.at"
         ],
         "per": "item"
       },
@@ -214,9 +1501,50 @@
           "text.animated"
         ],
         "per": "item"
+      },
+      {
+        "operator": "vector.glyphs",
+        "module": "vector",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "vector.glyphs"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "vector.paint",
+        "module": "vector",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields"
+        ],
+        "writes": [
+          "vector.paint"
+        ],
+        "per": "item"
       }
     ],
     "extract": [
+      {
+        "operator": "marks2d.item",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "core.fields",
+          "core.world",
+          "marks2d.at",
+          "text.counter",
+          "look.palette",
+          "view(locale)"
+        ],
+        "writes": [
+          "marks2d.item"
+        ],
+        "per": "item"
+      },
       {
         "operator": "marks2d.frame",
         "module": "marks2d",
@@ -225,11 +1553,14 @@
           "refs",
           "reading",
           "core.world",
+          "marks2d.at",
           "core.fields",
           "text.counter",
           "text.run",
           "text.animated",
-          "look.palette"
+          "look.palette",
+          "marks2d.item",
+          "view(locale)"
         ],
         "writes": [
           "marks2d.frame"
@@ -241,6 +1572,7 @@
         "module": "text",
         "version": "1.0.0",
         "reads": [
+          "look",
           "refs",
           "reading",
           "core.world",
@@ -257,13 +1589,29 @@
   },
   "contributions": {
     "core.fields": [
-      "motion.fields"
+      "data.columns",
+      "data.grid",
+      "data.match",
+      "data.vector_field",
+      "graph.bands",
+      "marks2d.atlas_frame",
+      "marks2d.warp",
+      "motion.fields",
+      "motion.flip",
+      "scene3d.ribbon",
+      "text.columns"
+    ],
+    "core.glyphs": [
+      "vector.glyphs"
     ],
     "core.status": [
       "look.status"
     ],
     "core.transform": [
-      "motion.at"
+      "data.follow",
+      "motion.at",
+      "motion.placed",
+      "scene3d.rested"
     ]
   }
 }

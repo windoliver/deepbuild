@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive with env-plants at the change through #184's helper into this checkout's target/ and at the merge base into target/acceptance-6001b-base with cargo, then starts a hub with the playtest extension and deep-drive replicas, as #1069's folder does", "slow": ["no-hazards.test.ts"] }

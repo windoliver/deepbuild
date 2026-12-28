@@ -1,0 +1,26 @@
+[
+  {
+    "name": "card-picked.png",
+    "bytes": 58752,
+    "sha256": "8dc9450dbc9c581d823a2fdae56e29ffc01800f7931f120123b26a51c59c4177",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "find-chang.png",
+    "bytes": 38233,
+    "sha256": "22ed74c7d4823eff12522ff7a998adfcd137981c38c5612fc85e9bb492914129",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "results-chang.png",
+    "bytes": 57199,
+    "sha256": "30acdce856b4a6da68c2c094ad0700b38d225c218c91c42f86f7184285c18e02",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "type-pick-goto.apng",
+    "bytes": 245800,
+    "sha256": "82b3545ce5100536c4380a0fb3092537c7233f7121b7951af67c24b2786320e6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

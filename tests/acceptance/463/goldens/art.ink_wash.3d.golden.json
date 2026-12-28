@@ -1,0 +1,10 @@
+{
+ "fixture": "art.ink_wash.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "193d080e7464d589d8cc8a9575e9dc8267036eb809eed074e442723665cf693d"
+}

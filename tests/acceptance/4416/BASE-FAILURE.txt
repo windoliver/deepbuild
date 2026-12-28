@@ -1,0 +1,62 @@
+# #4416 acceptance suite on the base commit 5aee25592, 2026-12-03, Node v26.14.0, macOS, 1-minute load 52 to 56.
+# Commands, from the checkout's root:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<tmp>/tla/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4416 --reporter=verbose
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/4416/tsconfig.json
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --locked --no-fail-fast -p deep-app \
+#     --test acceptance_4416_arming -- --test-threads 1
+# arming.rs was wired as the README's "Wiring the Rust tests" says, run once, and the wiring was reverted.
+# <toolchain> is a JRE 21 kept outside the checkout.
+#
+# At the base every test fails:
+#   #4416.6cbeb157  model.test.ts fails at its own assertion: formal/tla-trust/QuestionCardArming.tla does not exist.
+#   #4416.6cd0bd00, #4416.2ca19243, #4416.b424ab10  arming.rs does not compile against the base: no
+#     ConfirmationId or Confirming, no prompt field on Outcome::NeedsConfirmation, and confirmed takes one argument.
+#     This is a build failure against the new surfaces, which counts as the base failing. It is not a behavioural one.
+# tsc -p tests/acceptance/4416/tsconfig.json exits 0.
+#
+# Then arming.rs was run once on a scratch adaptation of the base, never committed and reverted after:
+#   - ConfirmationId and Confirming added.
+#   - One pending prompt, replaced by the next untrusted click.
+#   - confirmed answers only its own prompt.
+#   - press_down ticks only for a trusted, on-option, non-repeat press.
+# The same scratch adaptation was then run with each twin's lines.json applied.
+#   adaptation                                         4 passed
+#   + twins/confirmed-answers-the-pending-prompt       both #4416.6cd0bd00 tests fail (P0's yes answers option 1;
+#                                                      an id never issued answers); the other 2 pass
+#   + twins/press-down-ticks-on-its-own-stamp          #4416.2ca19243 fails (a synthetic down arms the card at
+#                                                      since + 499); the other 3 pass
+#   + twins/covering-keeps-the-card-armed              #4416.b424ab10 fails (covering leaves Armed { seq: 1 });
+#                                                      the other 3 pass
+
+== vitest ==
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4416-be0aed/agent-a459de5424f5a3839
+
+ × tests/acceptance/4416/model.test.ts > #4416.6cbeb157 TLC checks formal/tla-trust/QuestionCardArming.tla with its .cfg exhaustively and finds 0 violations of NoEarlyArmingBeforeRealHostTime, NoArmedWhileMovedOrCovered, NoConfusedDeputyOptionSwap 6ms
+   → ~/dev/claude-worktrees/github-issue-4416-be0aed/agent-a459de5424f5a3839/formal/tla-trust/QuestionCardArming.tla exists: expected false to be true // Object.is equality
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+== cargo test at the base ==
+error[E0432]: unresolved imports `deep_app::arming::ConfirmationId`, `deep_app::arming::Confirming`
+ --> crates/deep-app/../../tests/acceptance/4416/arming.rs:2:13
+error[E0026]: variant `deep_app::arming::Outcome::NeedsConfirmation` does not have a field named `prompt`
+  --> crates/deep-app/../../tests/acceptance/4416/arming.rs:56:62
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/deep-app/../../tests/acceptance/4416/arming.rs:67:23
+   --> crates/deep-app/src/arming.rs:410:12
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/deep-app/../../tests/acceptance/4416/arming.rs:86:21
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/deep-app/../../tests/acceptance/4416/arming.rs:89:14
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/deep-app/../../tests/acceptance/4416/arming.rs:164:25
+error: could not compile `deep-app` (test "acceptance_4416_arming") due to 6 previous errors
+
+== cargo test on the scratch adaptation ==
+test c2_an_os_prompt_answers_only_the_option_it_was_opened_for_and_an_id_never_issued_answers_nothing ... ok
+test c2_overlapping_untrusted_clicks_on_option_0_then_1_and_the_os_confirming_prompt_p0_never_answers_option_1 ... ok
+test c3_a_synthetic_repeat_or_off_option_press_down_stamped_since_plus_arm_after_never_arms_before_real_host_time_does ... ok
+test c4_moving_the_slot_by_1_pt_covering_the_card_or_changing_its_text_while_armed_disarms_it_cancels_its_down_and_prompt_and_needs_a_fresh_500_ms ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out

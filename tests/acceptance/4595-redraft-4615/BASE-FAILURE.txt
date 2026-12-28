@@ -1,0 +1,57 @@
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4595-redraft-4615 --no-file-parallelism --testTimeout=600000
+(base: origin/main 1cf239310 with the #1911 redraft 6f292ce14 cherry-picked)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4615-992b55/agent-a54494288614960f7/tests/acceptance/4595-redraft-4615
+
+ ❯ ac1-xatlas-joins-and-passes.test.ts (2 tests | 2 failed) 20189ms
+   ❯ AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 (2)
+     × deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest .glb at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored 11058ms
+     × a copy of the plug-in whose xatlas@1.0.0 halves the chest's TEXCOORD_1 joins unwrap and its chest run fails unwrap.charts on texel density 9101ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-xatlas-joins-and-passes.test.ts > AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 > deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest .glb at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored
+AssertionError: install exit 0 ""; unwrap lists ["planar-unwrap@1.0.0","xatlas@1.0.0"]; run reply {"status":"refused","reason":"unwrap: the mesh isn't JSON: Unexpected token 'g', \"glTF\u0002\u0000\u0000\u0000�\u0003\"... is not valid JSON","receipt":{"kind":"unwrap","tool":"xatlas@1.0.0","key":"ce88da9c28ea50cb613ecb5d9458d81724157f4873a6242001c8dd7131a96dbd","build":"d1:45d6116ef03f951e87a984dd4c26dc01bfef8745986acbcb6a2c9d2d37839d3e","cache":"miss","inputs":{"mesh":"0a0116a5ec30074dbdb45d9902659a4dc89cacee28e9d6188928fbe5d9f06c5f"},"triple":"arm64-darwin","same_bytes":false}}: expected 'refused' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "refused"
+
+ ❯ ac1-xatlas-joins-and-passes.test.ts:12:49
+     10|     expect(ran.install.code, said(ran)).toBe(0);
+     11|     expect(ran.tools, said(ran)).toContain(XATLAS);
+     12|     expect(ran.outcome.value.status, said(ran)).toBe('done');
+       |                                                 ^
+     13|     expect(ran.stored, said(ran)).toEqual({ mesh: true, receipt: true …
+     14|   }, 1_200_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-xatlas-joins-and-passes.test.ts > AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 > a copy of the plug-in whose xatlas@1.0.0 halves the chest's TEXCOORD_1 joins unwrap and its chest run fails unwrap.charts on texel density
+AssertionError: install exit 1 "REFUSED: deepbuild/unwrap's tool xatlas@1.0.0 fails unwrap's qualification at the fixture unit-plane: xatlas@1.0.0 exited 1, so deepbuild/unwrap@1.0.0 isn't installed\n"; unwrap lists []; run reply {"status":"refused","reason":"no installed package registers the job kind unwrap"}: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ ac1-xatlas-joins-and-passes.test.ts:19:41
+     17|     const ran = await installAndUnwrapTheChestWithXatlas(await unwrapC…
+     18|     proof('ac1-twin-halved-uvs.json', { params: PARAMS, tools: ran.too…
+     19|     expect(ran.install.code, said(ran)).toBe(0);
+       |                                         ^
+     20|     expect(ran.tools, said(ran)).toContain(XATLAS);
+     21|     expect(ran.outcome.value.status, said(ran)).toBe('failed');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  23:16:24
+   Duration  22.25s (tests 91%, transform 7%, import 1%)
+
+The first test fails for the expected reason: xatlas@1.0.0 is listed for unwrap, but its run on the chest .glb is refused, since at the base it reads only a JSON mesh ("the mesh isn't JSON").
+
+The twin fails at the base too, before its run: the base's qualification fixture is a JSON mesh, and the twin's entry reads its input as a .glb to count faces, so it exits 1 and the planted copy isn't installed. After #4615 that fixture is a one-plane .glb.

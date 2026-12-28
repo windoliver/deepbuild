@@ -1,0 +1,16 @@
+Not run under vitest here: each file builds deep-show and deep-gpu in beforeAll (cargo build), and this machine
+(Linux, no Metal) may not build for this job. Under vitest on Linux every test would stop at requireMetal as
+INCONCLUSIVE ("the GPU layer draws these pixels on macOS's Metal device; this is linux"), never PASS.
+
+What the base gives the gate itself, at 24996ee784, read without a build:
+
+  $ node --input-type=module -e "import * as b from './scripts/benchmark.mjs'; console.log('judgeMachine export:', typeof b.judgeMachine); ... b.judgeMachine() ..."
+  judgeMachine export: undefined
+  TypeError: b.judgeMachine is not a function
+
+So on a reference Mac at the base, onReferenceMacByMachineCheck's call through lane() exits non-zero and the test
+fails at "scripts/benchmark.mjs ran: ... TypeError: b.judgeMachine is not a function", before any reading counts.
+No test can PASS at the base.
+
+Typecheck: tsc -p tests/acceptance/2054-redraft-5560 --noEmit exits 0 (with a main tree's node_modules linked in,
+since this worktree's node_modules link is empty).

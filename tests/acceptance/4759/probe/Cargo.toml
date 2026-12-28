@@ -1,0 +1,23 @@
+[package]
+name = "acceptance-4759-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-4759-probe"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas = { path = "../../../../crates/deep-canvas" }
+deep-canvas-scene3d = { path = "../../../../crates/deep-canvas-scene3d" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.release]
+opt-level = 3
+debug = 0
+lto = false
+incremental = false
+
+[workspace]

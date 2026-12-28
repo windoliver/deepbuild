@@ -1,0 +1,15 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "  async release(lease: string, proof: string[]): Promise<number | undefined> {"
+      ],
+      "wrong": [
+        "  async release(lease: string, proof: string[]): Promise<number | undefined> {",
+        "    await this.sync();",
+        "    const planted = this.held.get(lease);",
+        "    if (planted) return this.end(planted, proof);"
+      ]
+    }
+  ]
+}

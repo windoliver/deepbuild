@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "find": ["        .filter(|(name, _)| name.starts_with(\"WEIGHTS_\") && name.as_str() != \"WEIGHTS_0\")"],
+      "wrong": ["        .filter(|_| false)"]
+    }
+  ]
+}

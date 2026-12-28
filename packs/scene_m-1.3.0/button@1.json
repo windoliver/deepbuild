@@ -1,0 +1,128 @@
+{
+  "id": "scene_m.button",
+  "version": "1.0",
+  "title": "Button",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A button as a frame hugging its label with the engine's 4 px content margin, and a press control on the frame.",
+  "inputs": {
+    "position": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Control.position in px, one for one in u: the box's top-left corner, y down in both"
+    },
+    "size": {
+      "type": "range",
+      "default": [
+        0,
+        0
+      ],
+      "unit": "u",
+      "about": "Control.size in px, one for one in u; [0, 0] hugs what it holds"
+    },
+    "size_flags_horizontal": {
+      "type": "choice",
+      "default": "SIZE_FILL",
+      "options": [
+        "SIZE_FILL",
+        "SIZE_EXPAND_FILL"
+      ],
+      "about": "SIZE_EXPAND_FILL, the expand flag, is `width: fill` in a container; SIZE_FILL hugs along a row and stretches across a column; other flags are refused"
+    },
+    "size_flags_vertical": {
+      "type": "choice",
+      "default": "SIZE_FILL",
+      "options": [
+        "SIZE_FILL",
+        "SIZE_EXPAND_FILL"
+      ],
+      "about": "SIZE_EXPAND_FILL, the expand flag, is `height: fill` in a container; SIZE_FILL hugs along a column and stretches across a row; other flags are refused"
+    },
+    "anchors_preset": {
+      "type": "choice",
+      "default": "PRESET_TOP_LEFT",
+      "options": [
+        "PRESET_TOP_LEFT",
+        "PRESET_FULL_RECT"
+      ],
+      "about": "PRESET_FULL_RECT takes the parent frame's box (the document's frame with no parent) with `resize: {h: both, v: both}`; PRESET_TOP_LEFT places the box at `position`; other presets are refused"
+    },
+    "text": {
+      "type": "text",
+      "default": "",
+      "about": "Button.text"
+    }
+  },
+  "let": {
+    "pw": "parent_box[2]",
+    "ph": "parent_box[3]",
+    "anchor": "anchors_preset == PRESET_FULL_RECT ? (pw > 0 && ph > 0 ? 1 : unmapped()) : 0",
+    "bx": "anchor == 1 ? parent_box[0] : position[0]",
+    "by": "anchor == 1 ? parent_box[1] : position[1]",
+    "bw": "anchor == 1 ? pw : size[0]",
+    "bh": "anchor == 1 ? ph : size[1]",
+    "held_w": "bw > 0 ? fixed : hug",
+    "held_h": "bh > 0 ? fixed : hug",
+    "wide": "size_flags_horizontal == SIZE_EXPAND_FILL ? fill : held_w",
+    "tall": "size_flags_vertical == SIZE_EXPAND_FILL ? fill : held_h",
+    "placed": "anchor == 1 ? absolute : flow",
+    "kept": "anchor == 1 ? both : start"
+  },
+  "steps": {
+    "frame": {
+      "op": "item",
+      "kind": "frame@1",
+      "params": {
+        "box": [
+          "bx",
+          "by",
+          "bw",
+          "bh"
+        ],
+        "width": "wide",
+        "height": "tall",
+        "position": "placed",
+        "resize": {
+          "h": "kept",
+          "v": "kept"
+        },
+        "paint": {
+          "fill": {
+            "role": "raised"
+          }
+        },
+        "radius": 3,
+        "padding": 4,
+        "layout": "row",
+        "align_main": "center",
+        "align_cross": "center"
+      }
+    },
+    "label": {
+      "op": "item",
+      "kind": "text@1",
+      "params": {
+        "text": "text",
+        "size": 16,
+        "align": "center"
+      },
+      "parent": "id(instance, frame)"
+    },
+    "press": {
+      "op": "control",
+      "params": {
+        "kind": "press",
+        "class": "document",
+        "role": "button",
+        "label": "text",
+        "targets": {
+          "press": "id(instance, frame)"
+        }
+      }
+    }
+  }
+}

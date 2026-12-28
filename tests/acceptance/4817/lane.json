@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cargo's package cache, which cargo metadata locks, and a clone of the checkout under the temp folder that check.test.mjs commits in and runs the check on", "slow": ["check.test.mjs"] }

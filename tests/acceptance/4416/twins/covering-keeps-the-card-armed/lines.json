@@ -1,0 +1,15 @@
+{
+  "crates/deep-app/src/arming.rs": [
+    {
+      "find": [
+        "    pub fn rearm(&mut self, on: Rearm, visible: [i64; 4], t: u64) -> bool {"
+      ],
+      "wrong": [
+        "    pub fn rearm(&mut self, on: Rearm, visible: [i64; 4], t: u64) -> bool {",
+        "        if on == (Rearm::Occluded { seen: false }) {",
+        "            return true;",
+        "        }"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+#2660.732be9a5 (AC5), its mesh half: a painted 1,000-triangle mesh allocates its vertices once, counted by the test
+
+Base 84146ee88 (origin/main). Nothing was built for this file. The job that wrote the redraft runs no cargo, and the
+base can't compile the redraft. What follows is the job's reading of the base's sources and of two registry releases
+of GPUI as crates.io serves them, gpui-pre 0.3.9 and 0.3.14 (~/.cache/deepbuild/vendor-releases/gpui-pre-0.3.9/ and
+gpui-pre-0.3.14/; lines are of each release's src/). It is no compiler's output.
+
+The base's pin
+  crates/deep-marks-render/Cargo.toml:46 and crates/deep-marks-gpui/Cargo.toml:14 take gpui-kit at rev 1676826d, 0.8.0
+  in Cargo.lock, and with it gpui-pre 0.3.9, which .cargo/config.toml:16 patches to vendor/gpui-pre: the 0.3.9 release
+  with DeepBuild's patch. The patch leaves paths as the release has them: vendor/gpui-pre/src/path_builder.rs is the
+  release's file byte for byte, and vendor/gpui-pre/src/scene.rs holds the release's Path, at line 827 where the
+  release has it at 789.
+
+What stops tests/acceptance/2660-redraft-3502/mesh.rs at the base
+  1. It imports gpui_kit::PaintedPath and reads curves and tiles through it. GPUI 0.3.9 has no PaintedPath, PathCurve,
+     PathTile or PathPaint anywhere in src/, and neither has vendor/gpui-pre/src. At 0.3.9 a painted path is the Path
+     itself, scaled (0.3.9 src/window.rs:4755-4767). 0.3.14 defines the four in src/scene.rs:1211-1306.
+  2. It names the type Path with no type argument, as what `path` answers and as what its reader takes. At 0.3.9 Path
+     is generic, `pub struct Path<P: Clone + Debug + Default + PartialEq>` (0.3.9 src/scene.rs:789), so `Path` alone
+     names no type there. At 0.3.14 it is `pub struct Path` (0.3.14 src/path_builder.rs:387).
+  3. deep_marks_gpui::path answers Option<Path<Pixels>> at the base (crates/deep-marks-gpui/src/lib.rs:25), and
+     PathBuilder::build answers Result<Path<Pixels>, Error> (0.3.9 src/path_builder.rs:244): a list of triangles with
+     public vertices (0.3.9 src/scene.rs:794), which has no tiles and no curves to read.
+  So at the base rustc must refuse the file at its import of PaintedPath and at each `Path`: an import that resolves
+  to nothing, and a struct named without its type argument. With this file as the path of acceptance_2660_mesh the
+  target would not compile, no test binary would be built and no test would run; nothing unrun passes (invariant 2).
+
+What stops the first draft, tests/acceptance/2660/mesh.rs, at 0.3.14
+  It is the same break from the other side. Its line 47 takes the path as Path<Pixels>, and 0.3.14's Path takes no
+  type argument (src/path_builder.rs:387). Its lines 53 and 59 read path.vertices, and 0.3.14's Path holds `curves`
+  and `even_odd`, both private (src/path_builder.rs:389-390). Its lines 65 and 67 call Path::new and push_triangle,
+  and 0.3.14's Path has only from_curves, even_odd and bin, each pub(crate) (src/path_builder.rs:393-410). So on a
+  tree pinned at 0.3.14 the target as registered at this base (crates/deep-marks-render/Cargo.toml:104-106) does not
+  compile either, and the criterion's mesh half has no test that runs there. That is what this redraft is for.
+
+The first draft at the base
+  The base registers the first draft, which reads that pin's Path. By its source, `path` at the base sizes its
+  vertices once before it pushes them (crates/deep-marks-gpui/src/lib.rs:30-36). Neither file was built or run at the
+  base by this job.
+
+The wrong program on a tree pinned at 0.3.14
+  A `path` that builds through the pin's PathBuilder, started empty, three points a triangle. The redraft builds that
+  path itself, prints its count beside the count of `path`, requires more than one allocation of it ("the counter
+  counts") and fails a `path` that allocates as many at its last assertion: "its vertices once is owed". By 0.3.14's
+  source that builder allocates the outline's vector, grown from empty (src/path_builder.rs:413-419, 440-445), and
+  the Arc it is copied into (src/path_builder.rs:394-399), besides lyon's own storage.
+
+Still to be shown, by the caller's run after the path is swapped on a tree pinned at 0.3.14
+  That tests/acceptance/2660-redraft-3502/mesh.rs compiles there under -D warnings, what it prints, that it passes on
+  the change and that it fails on the wrong program above. The job built it only against stand-ins of its own
+  (README.md, Proof at this base), which proves nothing of the pin.

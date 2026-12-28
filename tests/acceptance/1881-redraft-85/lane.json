@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: it runs #85's suites in one vitest call, whose hub files start real hubs on the real clock and real TCP ports for several minutes", "slow": ["suites-85.test.ts"] }

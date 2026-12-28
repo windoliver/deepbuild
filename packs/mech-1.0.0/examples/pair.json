@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "size": [640, 480],
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1",
+      "input": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/mech@1.0.0"
+  ],
+  "title": "An 18 and a 36-tooth gear meshing",
+  "description": "Two gears of module 1.5 mm with their centers 40.5 mm apart.",
+  "items": {
+    "pinion": {
+      "id": "pinion",
+      "name": "pinion",
+      "order": "a0000",
+      "kind": "mech.gear@1",
+      "params": {
+        "teeth": 18,
+        "module": 1.5,
+        "width": 6
+      },
+      "at": {
+        "pos": [0, 0, 0],
+        "rot": [0, 0, 0]
+      }
+    },
+    "wheel": {
+      "id": "wheel",
+      "name": "wheel",
+      "order": "a0001",
+      "kind": "mech.gear@1",
+      "params": {
+        "teeth": 36,
+        "module": 1.5,
+        "width": 6
+      },
+      "at": {
+        "pos": [0.0405, 0, 0],
+        "rot": [0, 0, 0]
+      }
+    },
+    "pair": {
+      "id": "pair",
+      "name": "pair",
+      "order": "a0002",
+      "kind": "mech.mesh@1",
+      "params": {
+        "driver": "pinion",
+        "driven": "wheel"
+      }
+    }
+  }
+}

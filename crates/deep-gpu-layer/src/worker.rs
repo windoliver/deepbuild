@@ -4,15 +4,18 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
-use deep_gpu::device::{Backend, Gpu, Withheld};
+use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::encode::Pool;
+use deep_gpu::failed::{plant_check, Check};
+use deep_gpu::seam::{Refusal, Startup};
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, View};
+use deep_gpu::wait::Render;
 
-use crate::scene::{Scene, SceneModule};
+use crate::scene::{Installed, Scene, SceneModule};
 
 /// A scene's session: its view, kept from one call to the next.
 pub struct Session {
@@ -20,6 +23,10 @@ pub struct Session {
     pub view: View,
     pub path: Path,
     pub workers: usize,
+    /// The module's own pipelines and those its last frame drew (#140).
+    pub installed: Arc<std::sync::Mutex<Installed>>,
+    /// The planted encode-sleep toggle (#3617).
+    pub sleeps_in_encode: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A `view3d` call's session: a GPU-layer view drawing scene3d (#378), and what its render module
@@ -27,6 +34,13 @@ pub struct Session {
 pub struct Scene3Session {
     pub view: View,
     pub shared: Arc<std::sync::Mutex<deep_scene3d_render::Shared>>,
+    /// The stub display's HDR surface, off screen (#177).
+    pub hdr: Option<wgpu::Texture>,
+    pub last: Option<(
+        Arc<deep_canvas_scene3d::scene::Scene>,
+        deep_canvas_scene3d::look::Look3,
+        usize,
+    )>,
 }
 
 pub struct State {
@@ -39,6 +53,12 @@ pub struct State {
     pub releases_early: bool,
     /// The test writer's textures, by writer (#379, `test-meter` builds only).
     pub allocations: HashMap<String, Vec<wgpu::Texture>>,
+    /// Vello GPU drawing 2D writer layers read back, and a 2D layer's surface (#385).
+    pub vello2d: Option<deep_marks_render::gpu::Vello2d>,
+    pub groups: Option<crate::groups::Groups>,
+    pub view2d: Option<View>,
+    /// #462: the look regions' composite, for `view3d`'s read-back renders.
+    pub regions: Option<crate::regions::Composite>,
 }
 
 /// The slot count every surface takes.
@@ -74,8 +94,10 @@ impl State {
             if self.submits_on_completion {
                 pool.plant_submit_on_completion();
             }
-            let module = Box::new(SceneModule::new(scene.clone()));
-            let view = View::new(self.gpu.clone(), config, module, pool)?;
+            let module = SceneModule::new(scene.clone());
+            let installed = module.installed();
+            let sleeps_in_encode = module.sleeps_in_encode();
+            let view = View::new(self.gpu.clone(), config, Box::new(module), pool)?;
             if self.releases_early {
                 view.ui().plant_early_release();
             }
@@ -86,6 +108,8 @@ impl State {
                     view,
                     path,
                     workers,
+                    installed,
+                    sleeps_in_encode,
                 },
             );
         }
@@ -99,59 +123,188 @@ impl State {
     }
 }
 
-type Work = Box<dyn FnOnce(&mut State) + Send>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlantedCall {
+    NeverAnswers,
+    Panics,
+}
+
+pub const PLANTED: [&str; 3] = [
+    "render_call_never_answers",
+    "render_call_panics",
+    "slot_never_frees",
+];
+
+pub trait OrStopped {
+    fn stopped(reason: String) -> Self;
+}
+
+impl OrStopped for serde_json::Value {
+    fn stopped(reason: String) -> Self {
+        crate::refused("render_thread", reason)
+    }
+}
+
+impl<T> OrStopped for Result<T, String> {
+    fn stopped(reason: String) -> Self {
+        Err(reason)
+    }
+}
+
+impl<T> OrStopped for Result<T, serde_json::Value> {
+    fn stopped(reason: String) -> Self {
+        Err(crate::refused("render_thread", reason))
+    }
+}
+
+impl OrStopped for () {
+    fn stopped(_: String) -> Self {}
+}
+
+impl<T> OrStopped for Option<T> {
+    fn stopped(_: String) -> Self {
+        None
+    }
+}
+
+impl<T> OrStopped for Vec<T> {
+    fn stopped(_: String) -> Self {
+        Vec::new()
+    }
+}
+
+impl<K, V> OrStopped for std::collections::BTreeMap<K, V> {
+    fn stopped(_: String) -> Self {
+        Self::new()
+    }
+}
+
+impl OrStopped for serde_json::Map<String, serde_json::Value> {
+    fn stopped(_: String) -> Self {
+        Self::default()
+    }
+}
+
+impl<A: OrStopped, B: OrStopped> OrStopped for (A, B) {
+    fn stopped(reason: String) -> Self {
+        (A::stopped(reason.clone()), B::stopped(reason))
+    }
+}
+
+impl<A: OrStopped, B: OrStopped, C: OrStopped> OrStopped for (A, B, C) {
+    fn stopped(reason: String) -> Self {
+        (
+            A::stopped(reason.clone()),
+            B::stopped(reason.clone()),
+            C::stopped(reason),
+        )
+    }
+}
 
 pub struct Worker {
-    tx: mpsc::Sender<Work>,
+    render: Render<State>,
     pub thread: String,
+    serving: Mutex<String>,
+    planted: Mutex<Option<PlantedCall>>,
+}
+
+pub type Answer<R> = mpsc::Receiver<Result<R, String>>;
+
+fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Worker {
     pub fn start(
         backend: Backend,
-        withheld: Withheld,
+        startup: &Startup,
         submits_on_completion: bool,
         releases_early: bool,
-    ) -> Result<Worker, String> {
-        let gpu = Gpu::open_withholding(backend, withheld)?;
-        let (tx, rx) = mpsc::channel::<Work>();
+    ) -> Result<Worker, Refusal> {
+        let gpu = Gpu::start(backend, startup)?;
         let name = "deep-gpu render".to_string();
-        thread::Builder::new()
-            .name(name.clone())
-            .spawn(move || {
-                let mut state = State {
-                    gpu,
-                    sessions: HashMap::new(),
-                    scene3d: None,
-                    current: None,
-                    submits_on_completion,
-                    releases_early,
-                    allocations: HashMap::new(),
-                };
-                for work in rx {
-                    work(&mut state);
-                }
-            })
-            .map_err(|e| format!("no render thread: {e}"))?;
-        Ok(Worker { tx, thread: name })
+        let render = Render::start(&name, move || State {
+            gpu,
+            sessions: HashMap::new(),
+            scene3d: None,
+            current: None,
+            submits_on_completion,
+            releases_early,
+            allocations: HashMap::new(),
+            vello2d: None,
+            groups: None,
+            view2d: None,
+            regions: None,
+        })
+        .map_err(|e| Refusal::no_device(format!("no render thread: {e}")))?;
+        Ok(Worker {
+            render,
+            thread: name,
+            serving: Mutex::new("startup".to_string()),
+            planted: Mutex::new(None),
+        })
     }
 
-    /// Runs `f` on the render thread and waits for its answer.
-    pub fn call<R: Send + 'static>(&self, f: impl FnOnce(&mut State) -> R + Send + 'static) -> R {
-        self.send(f).recv().expect("the render thread answers")
+    pub fn serve(&self, call: &str) {
+        *held(&self.serving) = call.to_string();
     }
 
-    /// Runs `f` on the render thread; its answer comes on the returned channel.
+    pub fn plant(&self, planted: &str) {
+        deep_canvas_scene3d::gltf::plant(planted);
+        deep_physics_rapier::ragdoll::plant(planted);
+        match planted {
+            "render_call_never_answers" => {
+                *held(&self.planted) = Some(PlantedCall::NeverAnswers);
+            }
+            "render_call_panics" => *held(&self.planted) = Some(PlantedCall::Panics),
+            "slot_never_frees" => deep_gpu::wait::plant_slots_never_free(),
+            "trusts_work_done" => plant_check(Check::TrustsWorkDone),
+            "frees_abandoned_at_once" => plant_check(Check::FreesAbandonedAtOnce),
+            "reads_last_buffer_only" => plant_check(Check::LastBufferOnly),
+            "reads_fence_only" => plant_check(Check::FenceOnly),
+            "poll_stops_at_first_unfinished" => plant_check(Check::StopsAtFirstUnfinished),
+            _ => {}
+        }
+    }
+
+    pub fn dead(&self) -> Option<String> {
+        self.render.dead()
+    }
+
+    pub fn run<R: OrStopped + Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut State) -> R + Send + 'static,
+    ) -> R {
+        self.call(f).unwrap_or_else(R::stopped)
+    }
+
+    pub fn call<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut State) -> R + Send + 'static,
+    ) -> Result<R, String> {
+        let answer = self.send(f)?;
+        self.answer(&answer)
+    }
+
     pub fn send<R: Send + 'static>(
         &self,
         f: impl FnOnce(&mut State) -> R + Send + 'static,
-    ) -> mpsc::Receiver<R> {
-        let (tx, rx) = mpsc::channel();
-        self.tx
-            .send(Box::new(move |state| {
-                let _ = tx.send(f(state));
-            }))
-            .expect("the render thread is alive");
-        rx
+    ) -> Result<Answer<R>, String> {
+        let serving = held(&self.serving).clone();
+        match held(&self.planted).take() {
+            Some(PlantedCall::NeverAnswers) => self.render.send(&serving, |_| -> R {
+                loop {
+                    thread::park();
+                }
+            }),
+            Some(PlantedCall::Panics) => self.render.send(&serving, |_| -> R {
+                panic!("the planted render_call_panics")
+            }),
+            None => self.render.send(&serving, f),
+        }
+    }
+
+    pub fn answer<R>(&self, answer: &Answer<R>) -> Result<R, String> {
+        self.render.answer(&held(&self.serving), answer)
     }
 }

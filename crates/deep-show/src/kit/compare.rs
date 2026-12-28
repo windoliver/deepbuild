@@ -2,13 +2,14 @@
 //! within N code values on P% of pixels, a ceiling no pixel may pass, and a bound on the pixels
 //! off in any small window, so a small defect in one place, such as a wrong status dot or a
 //! missing glyph, can't hide inside the share. A pixel is off when any channel differs by more
-//! than `within`. (Skia Gold's fuzzy and sample-area matchers check the same two bounds.)
+//! than `within`.
 
 use std::path::Path;
 
 use serde_json::{json, Value};
 
 use crate::hub::{Hub, Planted};
+use crate::optional;
 
 /// A tolerance class.
 #[derive(Clone, Copy, Debug)]
@@ -33,17 +34,13 @@ impl Tolerance {
     pub fn read(v: &Value) -> Option<Tolerance> {
         let within = u8::try_from(v.get("within")?.as_u64()?).ok()?;
         let on = v.get("on")?.as_f64()?;
-        let ceiling = match v.get("ceiling") {
-            None => None,
-            Some(c) => Some(u8::try_from(c.as_u64()?).ok()?),
-        };
-        let window = match v.get("window") {
-            None => None,
-            Some(w) => Some((
+        let ceiling = optional(v.get("ceiling"), |c| u8::try_from(c.as_u64()?).ok())?;
+        let window = optional(v.get("window"), |w| {
+            Some((
                 u32::try_from(w.get("size")?.as_u64()?).ok()?,
                 u32::try_from(w.get("off")?.as_u64()?).ok()?,
-            )),
-        };
+            ))
+        })?;
         Some(Tolerance {
             within,
             on,

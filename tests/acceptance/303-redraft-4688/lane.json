@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: prompt-hook.test.ts times five runs of 200 prompt-hook pairs through a real hub, judged per run with its cores idle, and any other work on the machine moves the hook times", "timed": ["prompt-hook.test.ts"] }

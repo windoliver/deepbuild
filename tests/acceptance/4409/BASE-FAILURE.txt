@@ -1,0 +1,28 @@
+Issue #4409, the suite run once at the base b9f09a6bf (macOS, Node 24, after npm ci and npm run build --workspaces; no cargo build).
+Command: node node_modules/vitest/vitest.mjs run tests/acceptance/4409
+Result: 4 files, 11 tests, 11 failed, each at an assertion, since the base has no deep completions.
+
+ FAIL  tests/acceptance/4409/drift.test.ts > #4409.2d9e81d3 the three scripts hold the usage table's commands and flags > #4409.2d9e81d3 every command word and --flag of the usage table is in the zsh, bash and fish scripts
+AssertionError: packages/cli/src/main.ts's usage table must list deep completions itself: expected [ '--address', '--agent', …(89) ] to include 'completions'
+ FAIL  tests/acceptance/4409/drift.test.ts > #4409.2d9e81d3 the three scripts hold the usage table's commands and flags > #4409.2d9e81d3 a command and a flag planted in the usage table alone fail the same check, each named for each shell
+AssertionError: deep completions zsh must exit 0 before its script is read: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected 2 to be +0 // Object.is equality
+ FAIL  tests/acceptance/4409/exits.test.ts > #4409.ee482c9e deep completions exits by the shell it is given > #4409.ee482c9e deep completions zsh exits 0 with a script on stdout and nothing on stderr
+AssertionError: deep completions zsh must exit 0 and write nothing to stderr: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected { code: 2, …(1) } to deeply equal { code: +0, stderr: '' }
+ FAIL  tests/acceptance/4409/exits.test.ts > #4409.ee482c9e deep completions exits by the shell it is given > #4409.ee482c9e deep completions bash exits 0 with a script on stdout and nothing on stderr
+AssertionError: deep completions bash must exit 0 and write nothing to stderr: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected { code: 2, …(1) } to deeply equal { code: +0, stderr: '' }
+ FAIL  tests/acceptance/4409/exits.test.ts > #4409.ee482c9e deep completions exits by the shell it is given > #4409.ee482c9e deep completions fish exits 0 with a script on stdout and nothing on stderr
+AssertionError: deep completions fish must exit 0 and write nothing to stderr: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected { code: 2, …(1) } to deeply equal { code: +0, stderr: '' }
+ FAIL  tests/acceptance/4409/exits.test.ts > #4409.ee482c9e deep completions exits by the shell it is given > #4409.ee482c9e deep completions with no shell exits 2 with its usage on stderr
+AssertionError: stderr must hold the usage of deep completions, naming zsh, bash and fish: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected 'Unsupported command "completions". Ru…' to match /Usage: deep completions\b[^\n]*\bzsh\…/
+ FAIL  tests/acceptance/4409/exits.test.ts > #4409.ee482c9e deep completions exits by the shell it is given > #4409.ee482c9e deep completions bogus exits 2 with its usage on stderr
+AssertionError: stderr must hold the usage of deep completions, naming zsh, bash and fish: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected 'Unsupported command "completions". Ru…' to match /Usage: deep completions\b[^\n]*\bzsh\…/
+ FAIL  tests/acceptance/4409/help.test.ts > #4409.e75c18d1 the new command keeps the help and exit-code rules every command has > #4409.e75c18d1 deep completions --help prints its usage on stdout and exits 0, and deep --help still ends on the exit table
+AssertionError: deep completions --help must exit 0 with nothing on stderr: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected { code: 2, …(1) } to deeply equal { code: +0, stderr: '' }
+ FAIL  tests/acceptance/4409/syntax.test.ts > #4409.e2d81c61 the scripts parse, and Start here keeps its five > #4409.e2d81c61 the bash script passes its shell's -n with exit 0
+AssertionError: deep completions bash must exit 0 before its script is checked: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected 2 to be +0 // Object.is equality
+ Test Files  4 failed (4)
+      Tests  11 failed (11)
+ FAIL  tests/acceptance/4409/syntax.test.ts > #4409.e2d81c61 the scripts parse, and Start here keeps its five > #4409.e2d81c61 the zsh script passes its shell's -n with exit 0
+AssertionError: deep completions zsh must exit 0 before its script is checked: exit 2, stdout "", stderr "Unsupported command \"completions\". Run deep --help for available commands.\n": expected 2 to be +0 // Object.is equality
+ FAIL  tests/acceptance/4409/syntax.test.ts > #4409.e2d81c61 the scripts parse, and Start here keeps its five > #4409.e2d81c61 deep --help lists deep completions, and its Start here is still the five lines of #1814
+AssertionError: deep --help must list deep completions:

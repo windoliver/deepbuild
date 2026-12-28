@@ -1,0 +1,104 @@
+#1823's acceptance tests at the base
+
+Base: 9cfbd1cd77f42a8c4b34c47447d9a8e7fdc36b18 (origin/main when the job started; its last merge is #3594), in
+<checkout>, a worktree detached there, with this folder added and nothing else changed. No work on the issue existed
+there, so the base is the merge base, the first wrong program criterion 1 names.
+Binary: the base's debug deep-show with its default features (the full build set), built by the caller from the
+unedited base (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-show --bin deep-motion)
+and supplied as <inputs>/base-bin/deep-show, sha256
+a659b0435c83bc3adbb6053741b02aaef313cf9faef5fe9c6988fc1e459c5e51, the binary merge-base-registry.json names. No test
+starts deep-motion.
+Host: Mac17,10, 18 cores, shared with other sessions; the one-minute load was 2.5 over these runs. Node 24.22.0.
+November 30, 2026, 02:50 PST.
+
+The tests are the blind job's first run's. These runs are its second run's, of the files as the first left them: each
+file once, through the machine's throttle, which gave a grant at once each time. Each result is the same as the first
+run's of the same file at a load of 34 (01:41 the same day: 1 fail in 0.44 s, 2 pass in 0.79 s, 5 pass in 0.06 s).
+
+  ac1-refused.test.mjs    1 test,  1 fail   0.36 s   criterion 1 (#1823.0be25731)
+  ac2-registry.test.mjs   2 tests, 2 pass   0.60 s   criterion 2 (#1823.de7c0d5e)
+  judges.test.mjs         5 tests, 5 pass   0.04 s   the judges alone; no criterion ID in a name
+
+Criterion 1's test fails at its own assertion: node:assert's AssertionError [ERR_ASSERTION], thrown from settle
+(judges.mjs:8), called from the test's file (ac1-refused.test.mjs:9). The base answered the scenario, checked the
+document whose constraint is a spring_chain clean (outcome "presented", no error issue), which is the defect, and
+checked the two controls clean too: the only findings are the refusal's. Criterion 2's tests pass, as they must: they
+hold what the change may not move, and each fails on the planted fix (README: The wrong programs).
+
+
+1. ac1-refused.test.mjs
+-----------------------
+
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/ac1-refused.test.mjs
+asked 02:50:38, one-, five- and fifteen-minute load 2.50 3.83 5.47
+✖ #1823.0be25731 a document with a spring_chain constraint on an item is refused at check with module_missing, naming the constraint's kind field as follow_stream's refusal does, while the same document checks clean with a follow_path constraint and without its constraint (322.615417ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 360.6995
+
+✖ failing tests:
+
+test at tests/acceptance/1823/ac1-refused.test.mjs:7:1
+✖ #1823.0be25731 a document with a spring_chain constraint on an item is refused at check with module_missing, naming the constraint's kind field as follow_stream's refusal does, while the same document checks clean with a follow_path constraint and without its constraint (322.615417ms)
+  AssertionError [ERR_ASSERTION]: #1823.0be25731: the document whose constraint sway on the item tail is a spring_chain isn't refused at check: its outcome is "presented" and no issue is an error, so it checks clean
+  all 2 findings:
+    the document whose constraint sway on the item tail is a spring_chain isn't refused at check: its outcome is "presented" and no issue is an error, so it checks clean
+    the document whose constraint sway on the item tail is a spring_chain has no error issue with the code module_missing: it has no error issue
+      at settle (file://<checkout>/tests/acceptance/1823/judges.mjs:8:10)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1823/ac1-refused.test.mjs:9:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1 at 02:50:38, 0.5 s with the wait for the grant, load 2.50 3.83 5.47
+
+2. ac2-registry.test.mjs
+------------------------
+
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/ac2-registry.test.mjs
+asked 02:50:38, one-, five- and fifteen-minute load 2.50 3.83 5.47
+✔ #1823.de7c0d5e the constraint registry's listing equals the merge base's byte for byte, on a build that still checks a document with no spring_chain clean (285.08675ms)
+ℹ the merge base's listing, 16851 bytes: recorded from the merge base's build at 9cfbd1cd7
+✔ #1823.de7c0d5e the constraint kit's results for spring_chain equal the merge base's byte for byte, and a build that drops spring_chain from the registry fails here, naming the kind, while it passes the first criterion (273.549208ms)
+ℹ the merge base's listing, 16851 bytes: recorded from the merge base's build at 9cfbd1cd7
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 596.5975
+exit 0 at 02:50:39, 0.7 s with the wait for the grant, load 2.54 3.82 5.45
+
+3. judges.test.mjs
+------------------
+
+$ DEEP_BIN_DIR=<inputs>/base-bin node scripts/throttle.mjs test --wait 20 -- node --test tests/acceptance/1823/judges.test.mjs
+asked 02:50:39, one-, five- and fifteen-minute load 2.54 3.82 5.45
+✔ the registry judges pass the merge base's own listing, and fail it with the spring_chain entry taken out, naming the kind (2.722583ms)
+✔ the registry judges fail the merge base's listing with one byte of spring_chain's kit result or of its kit fixture changed, naming the kind and which (1.610042ms)
+✔ the registry judges fail a reply that lists no constraint@1, and a reply's row is read byte for byte (1.212708ms)
+✔ the refusal judge passes a refusal in follow_stream's shape, and fails a clean check, another code, an issue that names the constraint but not its kind field, and nothing (0.195708ms)
+✔ the clean judge passes a presented document with no error, and fails a refused one, an error and nothing (0.079959ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 42.468
+exit 0 at 02:50:39, 0.1 s with the wait for the grant, load 2.54 3.82 5.45

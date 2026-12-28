@@ -1,0 +1,31 @@
+Mon Nov 30 16:26:02 PST 2026
+== linux/arm64 
+{"state":"PASS","platform":"linux/arm64","image":"deepbuild-headless:cf219bf153db","key":"cf219bf153dbf284b58ea893c9384b58ce692086dad99ad8554e71a97c53da7c","built":true,"emulated":false,"features":"full","without":null}
+Mon Nov 30 16:30:08 PST 2026
+== linux/arm64 --without adapter
+{"state":"PASS","platform":"linux/arm64","image":"deepbuild-headless:0cb66c42d6ae","key":"0cb66c42d6aefa5a558a7d6f663500059a8958c238455747c4ce7cb22eafea93","built":true,"emulated":false,"features":"full","without":"adapter"}
+Mon Nov 30 16:30:12 PST 2026
+== linux/arm64 --without aac-tool
+{"state":"PASS","platform":"linux/arm64","image":"deepbuild-headless:f11724eb2586","key":"f11724eb2586aa27a7a79a324c06424b1e46438b51fb39461918059cd9865069","built":true,"emulated":false,"features":"full","without":"aac-tool"}
+Mon Nov 30 16:30:14 PST 2026
+== linux/arm64 --features full,test-leave-out-scene3d
+{"state":"PASS","platform":"linux/arm64","image":"deepbuild-headless:83bd9227fcc3","key":"83bd9227fcc3273325a4f862c5fe4c277a8cc74e8a025c1e1a65a0414946fa1e","built":true,"emulated":false,"features":"full,test-leave-out-scene3d","without":null}
+Mon Nov 30 16:30:31 PST 2026
+== linux/arm64 --features full,test-leave-out-scene3d,test-export-needs-scene3d
+{"state":"PASS","platform":"linux/arm64","image":"deepbuild-headless:3837c88cad8d","key":"3837c88cad8dff20531401f889e22c0a0fa91d995f209c1cd8d54458ab346cff","built":true,"emulated":false,"features":"full,test-leave-out-scene3d,test-export-needs-scene3d","without":null}
+Mon Nov 30 16:30:46 PST 2026
+== linux/amd64 
+{"state":"PASS","platform":"linux/amd64","image":"deepbuild-headless:daae86473655","key":"daae8647365521c4f1e2e8e494d7a5091f997bf10a1f7c5a27d907347243cfbe","built":true,"emulated":true,"features":"full","without":null}
+Mon Nov 30 16:36:37 PST 2026
+== linux/amd64 --without adapter
+{"state":"PASS","platform":"linux/amd64","image":"deepbuild-headless:aab3bff01757","key":"aab3bff0175780bdf2369509acb94410bb998708a31bf6f3052be3815a4c358e","built":true,"emulated":true,"features":"full","without":"adapter"}
+Mon Nov 30 16:36:41 PST 2026
+== linux/amd64 --without aac-tool
+{"state":"PASS","platform":"linux/amd64","image":"deepbuild-headless:1c9e1b154c40","key":"1c9e1b154c407a5a49514e355a96af53f698c46c68526138c5f806fb8df1bf16","built":true,"emulated":true,"features":"full","without":"aac-tool"}
+Mon Nov 30 16:36:43 PST 2026
+== linux/amd64 --features full,test-leave-out-scene3d
+{"state":"PASS","platform":"linux/amd64","image":"deepbuild-headless:1942862a120c","key":"1942862a120c5d1ac9a0d45abee2a2c074743cf87d20f25b783bf4240e9ce33d","built":true,"emulated":true,"features":"full,test-leave-out-scene3d","without":null}
+Mon Nov 30 16:38:03 PST 2026
+== linux/amd64 --features full,test-leave-out-scene3d,test-export-needs-scene3d
+{"state":"PASS","platform":"linux/amd64","image":"deepbuild-headless:0215a844b59b","key":"0215a844b59b8c4491e64a6477bd654691ec73043e8315071e2ecfb828b4d165","built":true,"emulated":true,"features":"full,test-leave-out-scene3d,test-export-needs-scene3d","without":null}
+Mon Nov 30 16:39:11 PST 2026

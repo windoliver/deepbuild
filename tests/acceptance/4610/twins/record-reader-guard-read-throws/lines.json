@@ -1,0 +1,13 @@
+{
+  "scripts/record-reader-guard.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('record reader', 'record-reader-guard');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('record reader', 'record-reader-guard');",
+        "process.getBuiltinModule('node:fs').readdirSync(`${root}/crates/deep-app/src`);"
+      ]
+    }
+  ]
+}

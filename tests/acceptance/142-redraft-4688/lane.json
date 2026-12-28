@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: expand.test.ts times the largest explain@1 example's expansion at check and frames.test.ts plays each example on the GPU against the canvas frame budget, on a reference Mac", "timed": ["expand.test.ts", "frames.test.ts"] }

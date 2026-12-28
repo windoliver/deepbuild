@@ -1,0 +1,20 @@
+{
+  "#924.26d4e749": [
+    "platform_no_carry"
+  ],
+  "#924.8e33ed4e": [
+    "platform_carry_after_move"
+  ],
+  "#924.dd92c8e2": [
+    "platform_leave_adds_once"
+  ],
+  "#924.d9925a8f": [
+    "checkpoint_drops_stands_on"
+  ],
+  "#924.7ecbbcee": [
+    "walker-boards-closed-ride"
+  ],
+  "#924.ffe1ad8b": [
+    "platform_carry_by_tangential_velocity"
+  ]
+}

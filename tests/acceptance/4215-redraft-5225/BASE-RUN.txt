@@ -1,0 +1,13 @@
+Base run of tests/acceptance/4215-redraft-5225 at b93f8a96fe (origin/main) on the Spark: INCONCLUSIVE (no grant).
+
+Asked coord-test-runs for a test grant (queue line "ASK r5225a 2026-12-10T22:04:55Z") to run, on the base deep-show at
+~/runs/i5225a/bin-base:
+
+  npm ci --ignore-scripts
+  DEEP_BIN_DIR=~/runs/i5225a/bin-base node node_modules/vitest/vitest.mjs run tests/acceptance/4215-redraft-5225
+
+No GO came in 60 minutes (to 2026-12-10T23:05Z), and the base deep-show hadn't been built there yet. Nothing ran.
+
+Expected at this base: all three tests pass. The base core lists every writer layer on the panel in each presented
+answer, so the held layer list equals the last answer's list, and #4215 is closed at this base (a render-back and a
+deep_query build no presentation).

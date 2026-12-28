@@ -1,0 +1,18 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        query::set_room(None);",
+        "        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {"
+      ],
+      "wrong": [
+        "        query::set_room(None);",
+        "        let mut reply = reply;",
+        "        if let Some(Value::Array(rows)) = reply.get_mut(\"rows\") {",
+        "            rows.pop();",
+        "        }",
+        "        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {"
+      ]
+    }
+  ]
+}

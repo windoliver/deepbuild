@@ -1,0 +1,115 @@
+# #5632 suite at the base: both tests fail at their first expect, for the cleanup the issue names
+
+Base: 8695da84c7 ("Merge pull request #5624 …"), with only this job's files added. #532's `inChrome`
+(tests/acceptance/532/helpers.ts:590-592) sends Chrome's group SIGKILL and calls `rmSync` on the profile at once,
+from its `finally`, so a removal error replaces the replies it already has.
+Host: this Mac (macOS, arm64), Node 24.22.0. No real Chrome was started: CHROME_BIN is this suite's fake.
+
+What was run, once per change, from the checkout root (home and temp paths redacted):
+
+  export PATH=~/.nvm/versions/node/v24.22.0/bin:$PATH
+  NO_COLOR=1 NODE_OPTIONS=--conditions=development npx vitest run --configLoader native tests/acceptance/5632
+
+  (Plain `npx vitest run tests/acceptance/5632` stops before any test in this checkout: vitest.config.ts imports
+  scripts/lanes.mjs, which reaches @deepbuild/config-eval, whose dist/ isn't built here. The two flags resolve its
+  `development` export, src/index.ts, instead. A built checkout runs the plain command.)
+
+Both tests fail at the base, at the expect each names, on every run (three runs, the same two lines):
+
+  #5632.73ebe401 — cleanup.test.ts:91
+    AssertionError: inChrome keeps the bake it already has while Chrome is still exiting:
+    expected { Object (error) } to deeply equal { result: { …(2) } }
+    + "error": "Error: ENOTEMPTY, Directory not empty: '$TMPDIR/deep-532-chrome-…'"
+
+  #5632.80f231b6 — cleanup.test.ts:107
+    AssertionError: the check result the test already has is kept, not replaced by the cleanup failure:
+    expected { Object (error) } to deeply equal { result: { …(2) } }
+    + "error": "Error: ENOTEMPTY, Directory not empty: '$TMPDIR/deep-532-chrome-…'"
+
+Full output:
+
+
+ RUN  v5.0.5 /private/tmp/claude-501/s/026125534310/scratchpad/base5632a
+
+ ❯ tests/acceptance/5632/cleanup.test.ts (2 tests | 2 failed) 479ms
+   × #5632.73ebe401 inChrome removes the profile only once Chrome's process group has exited (or retries), so a Chrome still writing never fails the test 260ms
+   × #5632.80f231b6 a cleanup that still cannot remove the profile leaves the folder, says so, and keeps the check result 96ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5632/cleanup.test.ts > #5632.73ebe401 inChrome removes the profile only once Chrome's process group has exited (or retries), so a Chrome still writing never fails the test
+AssertionError: inChrome keeps the bake it already has while Chrome is still exiting: expected { Object (error) } to deeply equal { result: { …(2) } }
+
+- Expected
++ Received
+
+  {
+-   "result": {
+-     "replies": [
+-       {
+-         "echo": {
+-           "bake": "one",
+-         },
+-       },
+-       {
+-         "echo": {
+-           "bake": "two",
+-         },
+-       },
+-     ],
+-     "userAgent": "fake-chrome/5632",
+-   },
++   "error": "Error: ENOTEMPTY, Directory not empty: '$TMPDIR/deep-532-chrome-bQrL23'",
+  }
+
+ ❯ tests/acceptance/5632/cleanup.test.ts:91:91
+     89|   const outcome = await run();
+     90|   const { profile } = info();
+     91|   expect(outcome, 'inChrome keeps the bake it already has while Chrome…
+       |                                                                                           ^
+     92|   expect(existsSync(profile), `the profile ${profile} is removed once …
+     93| }, 60_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/5632/cleanup.test.ts > #5632.80f231b6 a cleanup that still cannot remove the profile leaves the folder, says so, and keeps the check result
+AssertionError: the check result the test already has is kept, not replaced by the cleanup failure: expected { Object (error) } to deeply equal { result: { …(2) } }
+
+- Expected
++ Received
+
+  {
+-   "result": {
+-     "replies": [
+-       {
+-         "echo": {
+-           "bake": "one",
+-         },
+-       },
+-       {
+-         "echo": {
+-           "bake": "two",
+-         },
+-       },
+-     ],
+-     "userAgent": "fake-chrome/5632",
+-   },
++   "error": "Error: ENOTEMPTY, Directory not empty: '$TMPDIR/deep-532-chrome-NlV7Ai'",
+  }
+
+ ❯ tests/acceptance/5632/cleanup.test.ts:107:105
+    105|   const outcome = await run();
+    106|   const { profile } = info();
+    107|   expect(outcome, 'the check result the test already has is kept, not …
+       |                                                                                                         ^
+    108|   expect(existsSync(profile), `the profile ${profile} it could not rem…
+    109|   expect(said.join('\n'), 'the cleanup says it left the profile, namin…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  13:33:40
+   Duration  586ms (tests 94%, import 3%, transform 1%, setup 1%)
+

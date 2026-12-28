@@ -1,0 +1,16 @@
+{
+  "scene": "gltf-morph-layouts",
+  "format": 1,
+  "about": "Parity fixture for #528 AC4: morph layouts as glTF's text allows them since its September 2026 revision, after the example in its Morph Targets section. Each name is a .glb that tests/acceptance/528/import/fixtures.ts builds (LAYOUTS): one node and one mesh named morph_layouts, default weights [0.5, 1.75], three one-triangle primitives. Primitive 0 has POSITION and NORMAL and no targets; primitive 1 has POSITION and NORMAL and two targets that each move both; primitive 2 has POSITION and COLOR_0, and its first target moves POSITION alone and its second COLOR_0 alone. imports holds what the example must import as: two targets, the COLOR_0 deltas listed in the probe's dropped and never applied, primitive 0 kept bit for bit. refused holds its two twins, each refused with the Khronos glTF Validator's code at the validator's JSON pointer. The pinned validator 2.0.0-dev.3.10 also reports MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT at /meshes/0/primitives/1/targets and /meshes/0/primitives/2/targets and MESH_INVALID_WEIGHTS_COUNT at /meshes/0/weights on all three, because it counts the targetless primitive 0 against the others; glTF's text now allows that, so none of those refuses, except the twin's primitive 2 whose one target disagrees with primitive 1's two.",
+  "mesh": "morph_layouts",
+  "imports": {
+    "gltf-example": {
+      "targets": 2,
+      "dropped": [{ "primitive": "0/2", "input": "targets/1/COLOR_0" }]
+    }
+  },
+  "refused": {
+    "third-primitive-one-target": { "code": "MESH_PRIMITIVES_UNEQUAL_TARGETS_COUNT", "path": "/meshes/0/primitives/2/targets", "names_mesh": true },
+    "normal-target-without-normals": { "code": "MESH_PRIMITIVE_MORPH_TARGET_NO_BASE_ACCESSOR", "path": "/meshes/0/primitives/2/targets/0/NORMAL" }
+  }
+}

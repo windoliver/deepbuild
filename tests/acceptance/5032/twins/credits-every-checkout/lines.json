@@ -1,0 +1,12 @@
+{
+  "scripts/issue-time.mjs": [
+    {
+      "find": [
+        "    const over = waits.filter((wait) => wait.checkout === checkout).map((wait) => ({ from: Math.max(wait.from, span.from), to: Math.min(wait.to, span.to) })).filter((wait) => wait.to > wait.from).sort((a, b) => a.from - b.from);"
+      ],
+      "wrong": [
+        "    const over = waits.map((wait) => ({ from: Math.max(wait.from, span.from), to: Math.min(wait.to, span.to) })).filter((wait) => wait.to > wait.from).sort((a, b) => a.from - b.from);"
+      ]
+    }
+  ]
+}

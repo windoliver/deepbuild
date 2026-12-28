@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "    const sha = file?.sha256 ?? joined?.sha256 ?? hashOf(bytes as Uint8Array);"
+      ],
+      "wrong": [
+        "    const sha = file?.sha256 ?? joined?.sha256 ?? hashOf(bytes as Uint8Array);",
+        "    if (bytes instanceof Uint8Array) for (let k = 0; k < 100; k++) hashOf(bytes);"
+      ]
+    }
+  ]
+}

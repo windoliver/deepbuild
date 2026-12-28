@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/arming.rs": [
+    {
+      "find": [
+        "    pub fn confirmed(&mut self, prompt: ConfirmationId, confirmed: bool) -> Outcome {"
+      ],
+      "wrong": [
+        "    pub fn confirmed(&mut self, prompt: ConfirmationId, confirmed: bool) -> Outcome {",
+        "        let prompt = self.confirming().map_or(prompt, |pending| pending.prompt);"
+      ]
+    }
+  ]
+}

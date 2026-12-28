@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu with cargo into this checkout's target/ and copies it out, and the view3d readings draw on the Metal device; ac7-budget.test.ts reads the particles pass's GPU time", "timed": ["ac7-budget.test.ts"] }

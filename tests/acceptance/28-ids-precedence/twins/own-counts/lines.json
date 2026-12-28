@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["  } else if (atDepth.every((j) => j.check.source === 'own')) {"],"wrong":["  } else if (atDepth.every((j) => j.check.source === 'own') && atDepth.length < 0) {"]}]}

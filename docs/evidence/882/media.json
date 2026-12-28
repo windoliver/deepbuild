@@ -1,0 +1,26 @@
+[
+  {
+    "name": "needs-you-dark.png",
+    "bytes": 296961,
+    "sha256": "73c10935b9797845495faba9913dda656794fe1c21d82692624fb9ea60237b1e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "needs-you-light.png",
+    "bytes": 308754,
+    "sha256": "e99bb991e08cc1a22b8b604a88fe0cd8c83d0611ac604ff728084d54cd5f8f5b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "session-dark.png",
+    "bytes": 115236,
+    "sha256": "f1c81c19e76a5728a16621070e583aea34c9be8fe92e15e2e415af11d903cc1e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "session-light.png",
+    "bytes": 113954,
+    "sha256": "1954dd1b31109fce01a104a55e15d5e3ed9d7449f8c1d83b2f589271594094e7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

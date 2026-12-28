@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/bevel.rs": [
+    {
+      "find": [
+        "            let turned = b.plants.miter_first_corner && c == h.start[f as usize] as usize;"
+      ],
+      "wrong": [
+        "            let turned = c == h.start[f as usize] as usize;"
+      ]
+    }
+  ]
+}

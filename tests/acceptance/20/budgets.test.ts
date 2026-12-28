@@ -17,6 +17,7 @@ import {
   AC, allEvents, allocated, archiveModule, archivedOf, copyText, dataOf, DAY, evidenceOf, HOUR, makeClock, MINUTE, NODE, openArchiveOn, openWorld,
   redacted, REPO, removeTemps, T0, tempDir,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(removeTemps);
 
@@ -63,16 +64,16 @@ const problem = environmentProblem();
 
 interface Task { id: string; command: string[]; initialReason?: string }
 function archiveTasks(): Task[] {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   return current.tasks.filter((t) => /#20\b/.test(String(t.initialReason)) && t.command.some((part) => part.endsWith('benchmarks/archive.mjs')));
 }
 
 describe(`AC7 ${AC[7]} budgets, compared with the merge base in the local preflight`, () => {
   it("AC7 the perf lane has the archive's three tasks, one per budget, each a #20 first measurement running benchmarks/archive.mjs, valid against the merge base's budgets", async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as unknown;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as unknown;
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = archiveTasks();
     expect(tasks.map((t) => t.id), 'budgets.json has a #20 task for each of the three budgets (live sessions, 30 days, 1 GB backlog)').toHaveLength(3);
   });

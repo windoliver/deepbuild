@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, since every file builds deep-show with cargo and presents, renders back or composes 3D frames on the Metal device, and panel-placeholder.test.ts draws the window through GPUI's offscreen Metal renderer" }

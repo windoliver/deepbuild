@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["    if (!isStatusQuestion(prompt) || this.options.plant === 'status-from-model' || from !== 'person') return undefined;"],
+      "wrong": [
+        "    void from;",
+        "    if (!isStatusQuestion(prompt) || this.options.plant === 'status-from-model') return undefined;"
+      ]
+    }
+  ]
+}

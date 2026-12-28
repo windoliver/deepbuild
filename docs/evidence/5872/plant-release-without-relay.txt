@@ -1,0 +1,14 @@
+claim claim:01MA4GC83A47S020RRR11S7XQX: BLOCKED
+verdict verdict:01MA4GC8W245GYZF1SVWNYDM59
+check run run:01MA4GC88KFTW18GWQ53283WCS: sh '.deepbuild/checks/relay.json'
+reason: .deepbuild/checks/relay.json: missing BLOCKED: this release holds no relay/deep-relay-linux-arm64. Install a release of DeepBuild that holds it, owner you
+requirement req:session2e5e855d7dae43eda993f98ffd5f8a810#R1: BLOCKED (0 of 1 clean runs)
+
+The receipt in deep report claim:01MA4GC83A47S020RRR11S7XQX:
+BLOCKED on dea243e534ae91462a682dbf2357417584c2e967
+.deepbuild/checks/relay.json: missing BLOCKED: this release holds no relay/deep-relay-linux-arm64. Install a release of DeepBuild that holds it, owner you
+req:session2e5e855d7dae43eda993f98ffd5f8a810#R1: BLOCKED by .deepbuild/checks/relay.json (code)
+
+$ deep host relay
+BLOCKED: this release holds no relay/deep-relay-linux-arm64. Install a release of DeepBuild that holds it.
+exit 3

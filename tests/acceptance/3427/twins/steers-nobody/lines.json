@@ -1,0 +1,12 @@
+{
+  "packages/paseo/server/plugin.ts": [
+    {
+      "find": [
+        "          if (s && !open && (s.status === 'idle' || (s.status === 'running' && a.held.every((w) => w.steer)))) {"
+      ],
+      "wrong": [
+        "          if (s && !open && s.status === 'idle') {"
+      ]
+    }
+  ]
+}

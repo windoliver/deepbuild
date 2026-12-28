@@ -1,0 +1,17 @@
+{
+  "id": "replica-cold-start",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "replica-cold-start"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "first_settled_ms": 300
+  },
+  "initialReason": "Issue #854 first measurement: the merge base times no replica's cold start. Each run spawns a fresh release deep-gpu on a fixture document in the app's headless window and reads, from the process's own start time, when its first settled frame was drawn, and which pipelines it compiled during that frame, five runs after a warm-up one. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#854.0393e70f"
+  ]
+}

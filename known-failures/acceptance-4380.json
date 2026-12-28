@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4380/ktx2.test.ts › AC2 #4380.350422fe the pure-Rust KTX2 transcoder › AC2 #4380.350422fe planted twins: a transcoder that drops mip levels and one that swaps a normal map's channels each fail the chain check, naming what is wrong",
+      "note": "",
+      "reason": "retired by #5297: deep-codecs reads DEEP_CODECS_PLANT only in a build with its env-plants feature, so a release deep-show names no planted program's variable and release-stage stops refusing it. This twin sets the variable on binaries built without the feature, so it runs a right program and fails. tests/acceptance/4380-redraft-5297/ builds the same wrong program with the feature and judges it the same way. It still runs and reads as LISTED.",
+      "approval": "#5297's Scope: the suites that set the plant on a plain build build their planted binary with the feature instead, through a blind redraft; approved by the merge",
+      "redraft": "tests/acceptance/4380-redraft-5297/"
+    }
+  ]
+}

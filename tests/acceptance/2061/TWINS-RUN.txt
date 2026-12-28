@@ -1,0 +1,43 @@
+#2061 AC8 against its two plants, laid into the base by hand
+Base commit 79a905b89; this Mac, aarch64, cargo 1.99.1 through scripts/lease; run 2026-11-28. Temp folders are written <tmp>.
+
+The base's helper knows neither plant name, so the committed test can only show them refused there (BASE-FAILURE.txt).
+To show each plant fails AC8 by name, each was laid into crates/deep-show of this checkout as a scratch edit, built,
+and ac8-same-as-base.test.mjs was run unchanged. The checkout's tree then differs from the merge base, so the test
+exported 79a905b89 with git archive into <tmp>, built its deep-show there and compared against it. The edits were
+reverted afterwards (git status shows only tests/acceptance/2061/) and the base binaries built again.
+
+First, both plants keyed on the world's planted name: main.rs takes the two names as module plants; hub.rs, after
+the document check, adds ref_unresolved at drivers/<id>/target for every driver whose target has an index; and the
+vector read in inline_vectors, the look read in look_file and inline_tables each refuse every name. The test passed:
+the unplanted helper read as the merge base, and each planted helper failed it naming its path. The same helpers'
+readings, read again outside the test:
+
+===== node --test tests/acceptance/2061/ac8-same-as-base.test.mjs
+✔ #2061 AC8 ... (171247 ms)
+unplanted helper 77316: issues none; frames 185c166d8ccab206f5604a0ecc34f41604f80986bf9edff7d794354de6326204, da86e62ab26df38926bb9d5c08420c35ebc58b2dbeb1bd5c9c833f3149ee1ce3; p box [[16,40,120,40],[16,40,120,60]]; p pos [[10,0,0],[50,0,0]]
+planted check_refuses_indexed_driver_targets, helper 77320: issues here, not unplanted: ref_unresolved at drivers/d/target; frames none
+planted read_refuses_every_name, helper 77322: issues here, not unplanted: asset_missing at assets; asset_missing at items/v/params/src; frames none
+
+Then each plant laid in alone, with no name to key on, so the helper under test is the wrong program:
+
+===== the check that refuses every indexed driver target: node --test tests/acceptance/2061/ac8-same-as-base.test.mjs
+✖ #2061 AC8 ...
+  AssertionError [ERR_ASSERTION]: helper 86460 against the merge base's 86452:
+    ref_unresolved at drivers/d/target here, not on the merge base
+    items/p/params/box at 0s and 1s is null here, [[16,40,120,40],[16,40,120,60]] on the merge base
+    items/p/at/pos at 0s and 1s is null here, [[10,0,0],[50,0,0]] on the merge base
+    items/v/params/outline at 0s and 1s is null here, [{"d":"M 0 20 L 30 20 L 30 60 L 0 60 Z M 45 0 L 75 0 L 75 60 L 45 60 Z M 90 30 L 120 30 L 120 60 L 90 60 Z","parts":{"bars":"M 0 20 L 30 20 L 30 60 L 0 60 Z M 4 on the merge base
+    the frames at 0s and 1s hash to nothing here, 185c166d8ccab206f5604a0ecc34f41604f80986bf9edff7d794354de6326204, da86e62ab26df38926bb9d5c08420c35ebc58b2dbeb1bd5c9c833f3149ee1ce3 on the merge base
+exit 1 after 136 s
+
+===== the read that refuses every name: node --test tests/acceptance/2061/ac8-same-as-base.test.mjs
+✖ #2061 AC8 ...
+  AssertionError [ERR_ASSERTION]: helper 95264 against the merge base's 95143:
+    asset_missing at assets here, not on the merge base
+    asset_missing at items/v/params/src here, not on the merge base
+    items/p/params/box at 0s and 1s is null here, [[16,40,120,40],[16,40,120,60]] on the merge base
+    items/p/at/pos at 0s and 1s is null here, [[10,0,0],[50,0,0]] on the merge base
+    items/v/params/outline at 0s and 1s is null here, [{"d":"M 0 20 L 30 20 L 30 60 L 0 60 Z M 45 0 L 75 0 L 75 60 L 45 60 Z M 90 30 L 120 30 L 120 60 L 90 60 Z","parts":{"bars":"M 0 20 L 30 20 L 30 60 L 0 60 Z M 4 on the merge base
+    the frames at 0s and 1s hash to nothing here, 185c166d8ccab206f5604a0ecc34f41604f80986bf9edff7d794354de6326204, da86e62ab26df38926bb9d5c08420c35ebc58b2dbeb1bd5c9c833f3149ee1ce3 on the merge base
+exit 1 after 134 s

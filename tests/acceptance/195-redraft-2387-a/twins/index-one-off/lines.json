@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/common.mjs": [
+    {
+      "find": [
+        "  return { columns, rows, at: (k) => [padding + (k % columns) * (w + 2 * padding), padding + Math.floor(k / columns) * (h + 2 * padding)] };"
+      ],
+      "wrong": [
+        "  return { columns, rows, at: (k) => [padding + ((k + 1) % columns) * (w + 2 * padding), padding + Math.floor((k + 1) / columns) * (h + 2 * padding)] };"
+      ]
+    }
+  ]
+}

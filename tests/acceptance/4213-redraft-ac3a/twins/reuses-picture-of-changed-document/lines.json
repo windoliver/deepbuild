@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/hub/presented.rs": [
+    {
+      "find": [
+        "                            && k.rev == revision.rev",
+        "                            && k.hash == revision.hash",
+        "                            && k.size == size"
+      ],
+      "wrong": [
+        "                            && k.size == size"
+      ]
+    }
+  ]
+}

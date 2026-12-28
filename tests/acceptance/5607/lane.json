@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, the hardware encoder and the build slots, since every file builds deep-show with test-export-guards and test-encode-tools and exports 3D films through the GPU and a macOS encoder", "slow": ["closing-page.test.ts", "failed-buffer.test.ts", "second-draw.test.ts"] }

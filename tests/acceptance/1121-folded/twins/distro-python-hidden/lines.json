@@ -1,0 +1,13 @@
+{
+  "packages/supervisor/src/bubblewrap.ts": [
+    {
+      "find": [
+        "  for (const p of unread) if (existsSync(p)) mounts.push('--ro-bind', '/dev/null', real(p));"
+      ],
+      "wrong": [
+        "  for (const p of unread) if (existsSync(p)) mounts.push('--ro-bind', '/dev/null', real(p));",
+        "  if (existsSync('/usr/bin/python3')) mounts.push('--ro-bind', '/dev/null', real('/usr/bin/python3'));"
+      ]
+    }
+  ]
+}

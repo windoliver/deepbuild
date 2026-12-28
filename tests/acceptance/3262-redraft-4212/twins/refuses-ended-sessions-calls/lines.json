@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        if !calls.is_empty() {",
+        "            input.insert(\"sessions\".into(), self.sessions_played(&input));",
+        "        }"
+      ],
+      "wrong": []
+    }
+  ]
+}

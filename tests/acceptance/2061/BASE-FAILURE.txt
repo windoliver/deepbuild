@@ -1,0 +1,57 @@
+#2061 blind acceptance tests on the merge base
+Base commit 79a905b89 (HEAD of this checkout, its own merge base with origin/main); this Mac, aarch64, cargo 1.99.1 through scripts/lease; run 2026-11-28.
+Command: node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/2061/<each of the eight files>, in that order. Home folders are written ~, temp folders <tmp>, the checkout <checkout>; stack frames and the reporter's actual/expected dumps are left out.
+Each test fails at its assertion. The helper's process IDs and the refused or unrefused paths are as printed.
+
+✖ #2061 AC1 a vector whose 64-byte src is no hash and reaches an SVG outside the store reads asset_missing at items/v/params/src, and the drawn form holds no outline for v (8069.781875ms)
+✖ #2061 AC2 a vector src and a look sha256 of 64 bytes with a two-byte character across byte 2 are each answered, the vector with asset_missing, by one helper whose process ID is the same before and after both (4742.178708ms)
+✖ #2061 AC3 a store file changed after it was stored reads asset_mismatch at items/v/params/src for a vector, and a look naming it is answered as a look naming a hash the store does not hold, with the same issues and frame hash (5245.870084ms)
+✖ #2061 AC4 a table column and an image asset in a deep-canvas-render request, each named by 64 bytes that are no hash and reach an existing file outside the store, each read asset_missing (2522.874042ms)
+✖ #2061 AC5 a driver whose target or path var names index 1,000,000 of a 4-element list is refused at check with ref_unresolved naming drivers/d/target or the var, as a channel with that target is (5291.741875ms)
+✖ #2061 AC6 a clip channel targeting slot:s at index 1,000,000 of the list, placed with s bound to p, is refused at check with ref_unresolved naming the clip channel and p (4068.168291ms)
+✖ #2061 AC7 the motion module given the driver document with no core check evaluates t = 0 with the list still at 4 elements and returns an error naming the field (715.564292ms)
+✖ #2061 AC8 a driver on index 3 of the list, a channel on at/pos/0, and a vector, a look and a table naming held files evaluate and draw as on the merge base; a check refusing every indexed driver target fails this naming the driver, and a read refusing every name fails it naming the vector (4359.972917ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 0
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35443.893084
+
+✖ failing tests:
+
+test at tests/acceptance/2061/ac1-outside-vector.test.mjs:6:1
+✖ #2061 AC1 a vector whose 64-byte src is no hash and reaches an SVG outside the store reads asset_missing at items/v/params/src, and the drawn form holds no outline for v (8069.781875ms)
+  AssertionError [ERR_ASSERTION]: helper 99035: the check reads no issue, not asset_missing at items/v/params/src; the drawn form's outline for v is {"d":"M 10 10 L 110 10 L 110 50 L 10 50 Z","parts":{"outside":"M 10 10 L 110 10 L 110 50 L 10 50 Z"},"role":"ink","svg":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 60\" width=\"120\" height=\"60\">\n<g id=\"outside\" fill=\"#000000\"><path d=\"M10 10h100v40h-100z\"/></g>\n</svg>\n"} (the file outside the store: <store>/../outside-vector-2061-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.svg)
+
+test at tests/acceptance/2061/ac2-split-name.test.mjs:5:1
+✖ #2061 AC2 a vector src and a look sha256 of 64 bytes with a two-byte character across byte 2 are each answered, the vector with asset_missing, by one helper whose process ID is the same before and after both (4742.178708ms)
+  AssertionError [ERR_ASSERTION]: the helper's process ID was 99112 before both and is 99143 after them (exited):
+    ac2-split-vector: helper 99112 exited and the hub reads canvas_core_exited, saying: thread 'main' (1759640) panicked at crates/deep-show/src/hub.rs:1293:58: end byte index 2 is not a char boundary; it is inside 'é' (bytes 1..3 of string)
+    ac2-split-look: helper 99143 exited and the hub reads canvas_core_exited, saying: thread 'main' (1759810) panicked at crates/deep-show/src/scene3d/look.rs:66:50: end byte index 2 is not a char boundary; it is inside 'é' (bytes 1..3 of string)
+test at tests/acceptance/2061/ac3-changed-file.test.mjs:21:1
+✖ #2061 AC3 a store file changed after it was stored reads asset_mismatch at items/v/params/src for a vector, and a look naming it is answered as a look naming a hash the store does not hold, with the same issues and frame hash (5245.870084ms)
+  AssertionError [ERR_ASSERTION]: vector, helper 99167: reads no issue, not asset_mismatch at items/v/params/src; its drawn outline is "M 0 0 L 120 0 L 120 60 L 0 60 Z"
+  look: the changed look draws frame 454e7b85981247a5f5db81aa17c7345bd75abdc1e67f5bb976b067df1f99e3ee (helper 99448), an absent look frame b1806875679d6ac384f6cc378d27b06dc8cce23e42869026c840bb8a45ff208f (helper 99449)
+test at tests/acceptance/2061/ac4-render-request.test.mjs:16:1
+✖ #2061 AC4 a table column and an image asset in a deep-canvas-render request, each named by 64 bytes that are no hash and reach an existing file outside the store, each read asset_missing (2522.874042ms)
+  AssertionError [ERR_ASSERTION]: the table column reads asset_mismatch, not asset_missing naming items/bars/: {"ok":false,"code":"asset_mismatch","path":"items/bars/params/columns/key: ..outside-table-2061-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.csv"}
+  the image asset reads bad_asset, bad_asset, not asset_missing naming items/pic/: {"ok":false,"code":"bad_asset","issues":[{"check":"document.validate","code":"bad_asset","severity":"error","ids":["pic"],"path":"items/pic/params/asset","actual":null,"what":"marks2d refuses it","fix":"Change the item so the 2D marks module can draw it."}]}
+test at tests/acceptance/2061/ac5-driver-check.test.mjs:12:1
+✖ #2061 AC5 a driver whose target or path var names index 1,000,000 of a 4-element list is refused at check with ref_unresolved naming drivers/d/target or the var, as a channel with that target is (5291.741875ms)
+  AssertionError [ERR_ASSERTION]: ac5-driver-target, helper 99555: the check reads bad_doc at items/p/params/box, not ref_unresolved at drivers/d/target; item p evaluated at t = 0 holds a list of 1,000,001 entries
+test at tests/acceptance/2061/ac6-clip-check.test.mjs:7:1
+✖ #2061 AC6 a clip channel targeting slot:s at index 1,000,000 of the list, placed with s bound to p, is refused at check with ref_unresolved naming the clip channel and p (4068.168291ms)
+  AssertionError [ERR_ASSERTION]: helper 99567: the check reads bad_doc at items/p/params/box, not ref_unresolved at clips/c/channels/w naming p: [{"check":"document.validate","code":"bad_doc","severity":"error","ids":[],"path":"items/p/params/box","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]
+
+test at tests/acceptance/2061/ac7-motion-write.test.mjs:15:1
+✖ #2061 AC7 the motion module given the driver document with no core check evaluates t = 0 with the list still at 4 elements and returns an error naming the field (715.564292ms)
+  AssertionError [ERR_ASSERTION]: at t = 0 item p's list holds 1,000,001 entries, and the answer names no error naming items/p/params/box/1000000 (answer outside its frames: {"ok":true,"order":["p.driver","p.transform"],"markers":{},"cuts":[],"hash":"7aed8c6c250e88c07e164c39465cd688a36501dcaec6597e8124117ec86fc2b3"})
+
+test at tests/acceptance/2061/ac8-same-as-base.test.mjs:63:1
+✖ #2061 AC8 a driver on index 3 of the list, a channel on at/pos/0, and a vector, a look and a table naming held files evaluate and draw as on the merge base; a check refusing every indexed driver target fails this naming the driver, and a read refusing every name fails it naming the vector (4359.972917ms)
+  AssertionError [ERR_ASSERTION]: the planted check_refuses_indexed_driver_targets (helper 99830) does not fail this test naming the driver (drivers/d/target): the helper refused the world {"planted":"check_refuses_indexed_driver_targets"}: {"ok":false,"code":"bad_input"}
+  the planted read_refuses_every_name (helper 99831) does not fail this test naming the vector (items/v/params/src): the helper refused the world {"planted":"read_refuses_every_name"}: {"ok":false,"code":"bad_input"}
+exit 1 after 35 s

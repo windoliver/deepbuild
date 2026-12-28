@@ -1,0 +1,14 @@
+[
+  {
+    "name": "lamp.png",
+    "bytes": 9857,
+    "sha256": "f91dd566aa2b02b1370e410c42d8afa37c999aa5cdc59bc0fd3be8b6da752ebd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slider.apng",
+    "bytes": 581676,
+    "sha256": "227966be3f3d18e4f8f526a0a300063ce5de2eacad5978155b8c14fad39dee9f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

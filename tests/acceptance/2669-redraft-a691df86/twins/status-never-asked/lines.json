@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/verdict-chat.ts": [
+    {
+      "find": [
+        "export const isStatusQuestion = (prompt: string): boolean => STATUS.some((re) => re.test(prompt));"
+      ],
+      "wrong": [
+        "export const isStatusQuestion = (prompt: string): boolean => false && STATUS.some((re) => re.test(prompt));"
+      ]
+    }
+  ]
+}

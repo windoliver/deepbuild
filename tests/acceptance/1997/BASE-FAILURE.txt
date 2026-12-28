@@ -1,0 +1,44 @@
+One run at base 762da65bf (detached), 2026-12-01, load average about 14 on a Mac17,10 (arm64).
+Command: node --test --test-concurrency=1 tests/acceptance/1997/ac1-decode.test.mjs tests/acceptance/1997/ac2-table.test.mjs
+The build throttle granted no build within 20 min; the run was stopped by PID after 21 min, past the hour's budget.
+ac3-arch-lint, ac4-shadow and ac5-picture were not run: INCONCLUSIVE, unrun. No probe has compiled yet.
+
+✖ AC1 #1997.ef6987a4 each sRGB decode in deep-canvas-scene3d returns the core's value for all 256 codes, bit for bit (1200193.968875ms)
+✖ AC1 #1997.ef6987a4 decode of 0.04045 equals 0.04045 / 12.92 within 1e-12 from both branches (0.602ms)
+✖ AC1 #1997.ef6987a4 encode(decode(c)) × 255 rounds to c for all 256 codes, for the core and each decode site (0.08075ms)
+
+Interrupted while running:
+
+⚠ tests/acceptance/1997/ac1-decode.test.mjs (tests/acceptance/1997/ac1-decode.test.mjs:1:1)
+✖ tests/acceptance/1997/ac1-decode.test.mjs (1299532.258666ms)
+✖ tests/acceptance/1997/ac2-table.test.mjs
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 2
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1299536.799
+
+✖ failing tests:
+
+test at tests/acceptance/1997/ac1-decode.test.mjs:11:1
+✖ AC1 #1997.ef6987a4 each sRGB decode in deep-canvas-scene3d returns the core's value for all 256 codes, bit for bit (1200193.968875ms)
+  Error: INCONCLUSIVE: cargo build --release --bin acceptance-1997-table --manifest-path ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/table/Cargo.toml --target-dir ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/out: no build grant within 20 min
+
+test at tests/acceptance/1997/ac1-decode.test.mjs:17:1
+✖ AC1 #1997.ef6987a4 decode of 0.04045 equals 0.04045 / 12.92 within 1e-12 from both branches (0.602ms)
+  Error: INCONCLUSIVE: cargo build --release --bin acceptance-1997-table --manifest-path ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/table/Cargo.toml --target-dir ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/out: no build grant within 20 min
+
+test at tests/acceptance/1997/ac1-decode.test.mjs:21:1
+✖ AC1 #1997.ef6987a4 encode(decode(c)) × 255 rounds to c for all 256 codes, for the core and each decode site (0.08075ms)
+  Error: INCONCLUSIVE: cargo build --release --bin acceptance-1997-table --manifest-path ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/table/Cargo.toml --target-dir ~/.local/share/opencode/worktree/05ff91/blind-1997/target/acceptance-1997/out: no build grant within 20 min
+
+test at tests/acceptance/1997/ac1-decode.test.mjs:1:1
+✖ tests/acceptance/1997/ac1-decode.test.mjs (1299532.258666ms)
+  'Promise resolution is still pending but the event loop has already resolved'
+
+test at tests/acceptance/1997/ac2-table.test.mjs:1:1
+✖ tests/acceptance/1997/ac2-table.test.mjs
+  'Promise resolution is still pending but the event loop has already resolved'

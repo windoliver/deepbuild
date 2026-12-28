@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/live.rs": [
+    {
+      "find": [
+        "        let due = t / len + ahead;"
+      ],
+      "wrong": [
+        "        let due = t / len + ahead + 1;"
+      ]
+    }
+  ]
+}

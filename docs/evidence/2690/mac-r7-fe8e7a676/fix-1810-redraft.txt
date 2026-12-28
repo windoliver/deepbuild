@@ -1,0 +1,9 @@
+
+ RUN  v5.0.5 ~/mac-runs/d2880r7/tests/acceptance/1810
+
+
+ Test Files  2 passed (2)
+      Tests  6 passed (6)
+   Start at  08:39:15
+   Duration  67.89s (tests 100%)
+

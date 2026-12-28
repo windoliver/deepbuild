@@ -1,0 +1,37 @@
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has its review check's second model run as a Codex job, by Codex's read-only job launch, as a Codex session's is, while a Claude Code session's runs as a Claude Code job (6732.614334ms)
+ℹ claude-code stop: {"v":1,"ack":"01M9CWJ3444VGZX4YMFGNR7T63","hold_until_ms":1796802737893}
+ℹ claude-code review job: {"job":"run:01M9CWJ42EHJJXV9J80XRMTWFJ","kind":"review","agent":"claude-code","account":"acct-d1689r-claude","state":"stopped","folder":"<home>/.deepbuild/jobs/01M9CWJ42EHJJXV9J80XRMTWFJ","binary":{"path":"<home>/bin/claude","version":"2.1.308"},"pid":51442,"pgid":51442,"start":"Tue Dec  8 23:51:18 2026","ran":{"from":1796802678966,"to":1796802679056},"model":"unknown","stop":{"cause":"agent_crashed"},"output":"review-agent stub claude ran: -p --output-format stream-json --verbose --model haiku --strict-mcp-config --setting-sources user --permission-mode dontAsk --mcp-config {\"mcpServers\":{}} --tools Read,Grep,Glob\n"}
+ℹ codex stop: {"v":1,"ack":"01M9CWJ4GPWNAEZ76DDAQ6WVWS","hold_until_ms":1796802739319}
+ℹ codex review job: {"job":"run:01M9CWJ5C9QXWBCCT1FWA65J69","kind":"review","agent":"codex","account":"acct-d1689r-codex","state":"stopped","folder":"<home>/.deepbuild/jobs/01M9CWJ5C9QXWBCCT1FWA65J69","binary":{"path":"<home>/bin/codex","version":"0.166.0-alpha.5.1"},"pid":52542,"pgid":52542,"start":"Tue Dec  8 23:51:20 2026","ran":{"from":1796802680278,"to":1796802680339},"model":"unknown","stop":{"cause":"agent_crashed"},"output":"review-agent stub codex ran: exec --json -s danger-full-access --skip-git-repo-check --ignore-user-config -m gpt-reserve -c model_reasoning_effort=\"low\" -\n"}
+ℹ tamsin stop: {"v":1,"ack":"01M9CWJ5XD6Z9M0W5A58JBN041","hold_until_ms":1796802740749}
+ℹ tamsin review job: {"job":"run:01M9CWJ6EPD8BCC599Z5YJY17D","kind":"review","agent":"claude-code","account":"acct-d1689r-claude","state":"stopped","folder":"<home>/.deepbuild/jobs/01M9CWJ6EPD8BCC599Z5YJY17D","binary":{"path":"<home>/bin/claude","version":"2.1.308"},"pid":53571,"pgid":53571,"start":"Tue Dec  8 23:51:21 2026","ran":{"from":1796802681305,"to":1796802681380},"model":"unknown","stop":{"cause":"agent_crashed"},"output":"review-agent stub claude ran: -p --output-format stream-json --verbose --model haiku --strict-mcp-config --setting-sources user --permission-mode dontAsk --mcp-config {\"mcpServers\":{}} --tools Read,Grep,Glob\n"}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6778.168416
+
+✖ failing tests:
+
+test at tests/acceptance/1689-review-agent/ac2-review-agent.test.mjs:17:1
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has its review check's second model run as a Codex job, by Codex's read-only job launch, as a Codex session's is, while a Claude Code session's runs as a Claude Code job (6732.614334ms)
+  AssertionError [ERR_ASSERTION]: the review job of the fake adapter tamsin, which declares Codex's facts and parts, is a claude-code job, not a Codex job as a Codex session's is: {"job":"run:01M9CWJ6EPD8BCC599Z5YJY17D","kind":"review","agent":"claude-code","account":"acct-d1689r-claude","state":"stopped","folder":"<home>/.deepbuild/jobs/01M9CWJ6EPD8BCC599Z5YJY17D","binary":{"path":"<home>/bin/claude","version":"2.1.308"},"pid":53571,"pgid":53571,"start":"Tue Dec  8 23:51:21 2026","ran":{"from":1796802681305,"to":1796802681380},"model":"unknown","stop":{"cause":"agent_crashed"},"output":"review-agent stub claude ran: -p --output-format stream-json --verbose --model haiku --strict-mcp-config --setting-sources user --permission-mode dontAsk --mcp-config {\"mcpServers\":{}} --tools Read,Grep,Glob\n"}
+  + actual - expected
+  
+  + 'claude-code'
+  - 'codex'
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689-review-agent/ac2-review-agent.test.mjs:34:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'claude-code',
+    expected: 'codex',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

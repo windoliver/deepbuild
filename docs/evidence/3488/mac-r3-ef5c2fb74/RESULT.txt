@@ -1,0 +1,10 @@
+git rev-parse origin/main: 0f0029f3a776505c26dc7d245954f28e52e0d499 (fetched at 13:08:20 PST)
+git merge-base HEAD origin/main: 2d588ffee549bd782e8a271638d2069678293bbe
+#3488 r3 at ef5c2fb74f1497472e13e805168565d1901a7c89, Mac18,1, on AC, 2026-11-29 13:08:20-13:09:23 PST, in the owner's window after #2880's #1172 AC3. deep-live --view needs-you under throttle.mjs test, TZ=UTC.
+26 samples, Finder frontmost in all, no lock, no Claude window.
+plain-1: counted. exit 0 in 2 s, file written, .focus "card-option:yes".
+hide-then-show: no attempt counted in 6. kept-hidden: no attempt counted in 6.
+ In 11 of the 12 attempts osascript reported the deep-live process hidden at 0.12-0.14 s, yet deep-live wrote its file in 4-5 s, exit 0, .focus "card-option:yes"; in hide-show-1 the hide never succeeded (vis-err.txt).
+ The script's label "capture finished before the hide took hold" is an assumption. Two readings fit and nothing recorded tells them apart: (a) the hide landed before deep-live's window existed and did not apply to it, so the thing under test never happened; (b) the window was hidden and deep-live captured anyway, which would be a FAIL of #3488's fix. No window-visibility sample was taken.
+RULING (merger, 2026-11-29): INCONCLUSIVE; it proves nothing for or against the fix. Re-run in the next owner window, hiding only after deep-live's window exists (wait on the window list, not a fixed delay) and sampling window visibility through the run, with the verdict rule fixed in writing before the run.
+Setup (re-prep 10:49-10:57 PST): clean clone, npm ci, build --workspaces, deep-live, deep-replica, deep-hook, deep-show through throttle.mjs build; hub smoke PASS; replica smoke needs-you written; deep-live refused --first-screen with exit 2. An earlier setup's BLOCKED line (03:15) was a checker fault, corrected and accepted by the Mac coordinator.

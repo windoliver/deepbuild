@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/scope/nav.rs": [
+    {
+      "find": [
+        "                ground_step(view.pose(), step)"
+      ],
+      "wrong": [
+        "                step"
+      ]
+    }
+  ]
+}

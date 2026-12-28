@@ -1,0 +1,79 @@
+# #5936's twins, run once each on the base 2500bfa8d8 (origin/main)
+
+On a Mac17,10, Node v26.14.0. Each twin's `lines.json` laid on the base's product files in this job's worktree (whole
+lines, each `find` matching once), deep-gpu rebuilt under scripts/lease, the test run under the throttle, then the files
+restored with `git checkout`. Every home folder is written `~` and every temporary folder `<tmp>`.
+
+## Results
+
+| Twin | Criterion | Test | Result |
+|---|---|---|---|
+| `no-bias` | AC2 `#5936.c1d859f3` | `ac2-suites-unchanged.test.ts`: #2033's four files | FAILS: #2033's AC1, AC3 and AC4 fail on it (AC2 passes), e.g. "elevation 15°, cascade 0 (texel 0.0127 m): 117229 of 117286 sunlit px differ" |
+
+AC1 `#5936.3b6f5c99` has no twin: both its tests fail on the base at their assertion (`BASE-FAILURE.txt`).
+
+## no-bias, 04:19 on Dec 18 (load averages 16.16 26.79 26.94 a minute before)
+
+```
+node <tmp>/apply-twin.mjs . tests/acceptance/5936/twins/no-bias/lines.json
+CARGO_TARGET_DIR=<tmp>/target-5936 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-gpu
+CARGO_TARGET_DIR=<tmp>/target-5936 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --stall 120 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5936/ac2-suites-unchanged.test.ts -t "#2033's four files" --testTimeout=25200000 --no-file-parallelism --reporter=verbose
+git checkout -- crates/deep-scene3d-render/src/scene3d.wgsl crates/deep-scene3d-render/src/sun_plane.wgsl crates/deep-scene3d-render/src/local_lit.wgsl
+```
+
+```
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5936-25e5cb/agent-aba114930ec5851c1
+
+stdout | tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #2033's four files (sun and local lights, lit pixels and the plane behind the wall) pass unchanged
+AC2 #5936.c1d859f3 #2033: 1 passed, 3 failed, 0 not judged here, in 70 s
+  failed: tests/acceptance/2033/ac1-sun-lit.test.ts › AC1 #2033.572c2d31 sun-lit pixels match the frame with the sun's shadow off › AC1 #2033.572c2d31 at every elevation 15°–75° and with the fixture in each of 4 ca (AssertionError: sunlit pixels against the frame with shadow: false, by elevation and cascade: /   elevation 15°, cascade 0 (texel 0.0127 m): 117229 of 117286 sunlit px differ from the frame with shadow: false by more than 4 codes (sphere2 3086, plane 104907, box 3448, sphere4 5788), worst 92 codes a)
+  passed: tests/acceptance/2033/ac2-sun-wall.test.ts › AC2 #2033.6912f5fe the plane behind the wall stays as dark as with the sun off › AC2 #2033.6912f5fe at every elevation 15°–75° and with the fixture in each of 4
+  failed: tests/acceptance/2033/ac3-local-lit.test.ts › AC3 #2033.51cea4a6 pixels a local light lights match the frame with its shadow off › AC3 #2033.51cea4a6 for the spot and the point light at 1, 4 and 16 m, every (AssertionError: pixels a local light lights against its own frame with shadow: false, by light and distance: /   the spot light at 1 m (sphere2): 64772 of 78302 lit px differ from its frame with shadow: false by more than 4 codes (plane 58907, sphere2 5865), worst 236 codes at (519, 199) /   the spo)
+  failed: tests/acceptance/2033/ac4-local-wall.test.ts › AC4 #2033.4b94b05f the plane behind the wall stays as dark as with the local light off › AC4 #2033.4b94b05f for the spot and the point light at 1, 4 and 16 m, e (AssertionError: the plane behind the wall against the frame with the local light off, by light and distance: /   the spot light at 4 m: of 131308 px the rays call lit, only 78039 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing )
+
+ × tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #2033's four files (sun and local lights, lit pixels and the plane behind the wall) pass unchanged 69736ms
+   → #2033's tests, run unchanged:
+  tests/acceptance/2033/ac1-sun-lit.test.ts › AC1 #2033.572c2d31 sun-lit pixels match the frame with the sun's shadow off › AC1 #2033.572c2d31 at every elevation 15°–75° and with the fixture in each of 4 cascades, every lit pixel 0.25 m from a sh fails: AssertionError: sunlit pixels against the frame with shadow: false, by elevation and cascade: /   elevation 15°, cascade 0 (texel 0.0127 m): 117229 of 117286 sunlit px differ from the frame with shadow: false by more than 4 codes (sphere2 3086, plane 104907, box 3448, sphere4 5788), worst 92 codes at (528, 292); the first lies in cascade 0 by the splits /   elevation 15°, cascade 1 (texel 0.0105 m): 104898 of 104936 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 93208, sphere2 3272, box 3253, sphere4 5165), worst 91 codes at (488, 256); the first lies in cascade 1 by the splits /   elevation 15°, cascade 2 (texel 0.0100 m): 99907 of 99961 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 88610, sphere2 3437, box 3055, sphere4 4805), worst 90 codes at (473, 224); the first lies in cascade 2 by the splits
+  tests/acceptance/2033/ac3-local-lit.test.ts › AC3 #2033.51cea4a6 pixels a local light lights match the frame with its shadow off › AC3 #2033.51cea4a6 for the spot and the point light at 1, 4 and 16 m, every lit pixel 0.25 m from a shadow edge and fails: AssertionError: pixels a local light lights against its own frame with shadow: false, by light and distance: /   the spot light at 1 m (sphere2): 64772 of 78302 lit px differ from its frame with shadow: false by more than 4 codes (plane 58907, sphere2 5865), worst 236 codes at (519, 199) /   the spot light at 1 m (sphere4): 62978 of 76830 lit px differ from its frame with shadow: false by more than 4 codes (plane 57234, sphere4 5744), worst 228 codes at (495, 199) /   the spot light at 1 m (box): 88424 of 115437 lit px differ from its frame with shadow: false by more than 4 codes (plane 84702, box 3722), worst 232 codes at (476, 213)
+  tests/acceptance/2033/ac4-local-wall.test.ts › AC4 #2033.4b94b05f the plane behind the wall stays as dark as with the local light off › AC4 #2033.4b94b05f for the spot and the point light at 1, 4 and 16 m, every plane pixel whose ray to the light  fails: AssertionError: the plane behind the wall against the frame with the local light off, by light and distance: /   the spot light at 4 m: of 131308 px the rays call lit, only 78039 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 1 m: of 60819 px the rays call lit, only 36386 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 4 m: of 143187 px the rays call lit, only 93905 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing: expected [ …(3) ] to deeply equal []: expected [ …(3) ] to deeply equal []
+ ↓ tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #1297's files (the convex sphere under a casting sun, and the flat face's shadow edge through #424's and #422's suites) pass unchanged
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #2033's four files (sun and local lights, lit pixels and the plane behind the wall) pass unchanged
+AssertionError: #2033's tests, run unchanged:
+  tests/acceptance/2033/ac1-sun-lit.test.ts › AC1 #2033.572c2d31 sun-lit pixels match the frame with the sun's shadow off › AC1 #2033.572c2d31 at every elevation 15°–75° and with the fixture in each of 4 cascades, every lit pixel 0.25 m from a sh fails: AssertionError: sunlit pixels against the frame with shadow: false, by elevation and cascade: /   elevation 15°, cascade 0 (texel 0.0127 m): 117229 of 117286 sunlit px differ from the frame with shadow: false by more than 4 codes (sphere2 3086, plane 104907, box 3448, sphere4 5788), worst 92 codes at (528, 292); the first lies in cascade 0 by the splits /   elevation 15°, cascade 1 (texel 0.0105 m): 104898 of 104936 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 93208, sphere2 3272, box 3253, sphere4 5165), worst 91 codes at (488, 256); the first lies in cascade 1 by the splits /   elevation 15°, cascade 2 (texel 0.0100 m): 99907 of 99961 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 88610, sphere2 3437, box 3055, sphere4 4805), worst 90 codes at (473, 224); the first lies in cascade 2 by the splits
+  tests/acceptance/2033/ac3-local-lit.test.ts › AC3 #2033.51cea4a6 pixels a local light lights match the frame with its shadow off › AC3 #2033.51cea4a6 for the spot and the point light at 1, 4 and 16 m, every lit pixel 0.25 m from a shadow edge and fails: AssertionError: pixels a local light lights against its own frame with shadow: false, by light and distance: /   the spot light at 1 m (sphere2): 64772 of 78302 lit px differ from its frame with shadow: false by more than 4 codes (plane 58907, sphere2 5865), worst 236 codes at (519, 199) /   the spot light at 1 m (sphere4): 62978 of 76830 lit px differ from its frame with shadow: false by more than 4 codes (plane 57234, sphere4 5744), worst 228 codes at (495, 199) /   the spot light at 1 m (box): 88424 of 115437 lit px differ from its frame with shadow: false by more than 4 codes (plane 84702, box 3722), worst 232 codes at (476, 213)
+  tests/acceptance/2033/ac4-local-wall.test.ts › AC4 #2033.4b94b05f the plane behind the wall stays as dark as with the local light off › AC4 #2033.4b94b05f for the spot and the point light at 1, 4 and 16 m, every plane pixel whose ray to the light  fails: AssertionError: the plane behind the wall against the frame with the local light off, by light and distance: /   the spot light at 4 m: of 131308 px the rays call lit, only 78039 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 1 m: of 60819 px the rays call lit, only 36386 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 4 m: of 143187 px the rays call lit, only 93905 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing: expected [ …(3) ] to deeply equal []: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "tests/acceptance/2033/ac1-sun-lit.test.ts › AC1 #2033.572c2d31 sun-lit pixels match the frame with the sun's shadow off › AC1 #2033.572c2d31 at every elevation 15°–75° and with the fixture in each of 4 cascades, every lit pixel 0.25 m from a sh fails: AssertionError: sunlit pixels against the frame with shadow: false, by elevation and cascade: /   elevation 15°, cascade 0 (texel 0.0127 m): 117229 of 117286 sunlit px differ from the frame with shadow: false by more than 4 codes (sphere2 3086, plane 104907, box 3448, sphere4 5788), worst 92 codes at (528, 292); the first lies in cascade 0 by the splits /   elevation 15°, cascade 1 (texel 0.0105 m): 104898 of 104936 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 93208, sphere2 3272, box 3253, sphere4 5165), worst 91 codes at (488, 256); the first lies in cascade 1 by the splits /   elevation 15°, cascade 2 (texel 0.0100 m): 99907 of 99961 sunlit px differ from the frame with shadow: false by more than 4 codes (plane 88610, sphere2 3437, box 3055, sphere4 4805), worst 90 codes at (473, 224); the first lies in cascade 2 by the splits",
++   "tests/acceptance/2033/ac3-local-lit.test.ts › AC3 #2033.51cea4a6 pixels a local light lights match the frame with its shadow off › AC3 #2033.51cea4a6 for the spot and the point light at 1, 4 and 16 m, every lit pixel 0.25 m from a shadow edge and fails: AssertionError: pixels a local light lights against its own frame with shadow: false, by light and distance: /   the spot light at 1 m (sphere2): 64772 of 78302 lit px differ from its frame with shadow: false by more than 4 codes (plane 58907, sphere2 5865), worst 236 codes at (519, 199) /   the spot light at 1 m (sphere4): 62978 of 76830 lit px differ from its frame with shadow: false by more than 4 codes (plane 57234, sphere4 5744), worst 228 codes at (495, 199) /   the spot light at 1 m (box): 88424 of 115437 lit px differ from its frame with shadow: false by more than 4 codes (plane 84702, box 3722), worst 232 codes at (476, 213)",
++   "tests/acceptance/2033/ac4-local-wall.test.ts › AC4 #2033.4b94b05f the plane behind the wall stays as dark as with the local light off › AC4 #2033.4b94b05f for the spot and the point light at 1, 4 and 16 m, every plane pixel whose ray to the light  fails: AssertionError: the plane behind the wall against the frame with the local light off, by light and distance: /   the spot light at 4 m: of 131308 px the rays call lit, only 78039 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 1 m: of 60819 px the rays call lit, only 36386 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing /   the point light at 4 m: of 143187 px the rays call lit, only 93905 read more than 4 codes over the frame with the light off: the light doesn't light them, so the comparison proves nothing: expected [ …(3) ] to deeply equal []",
++ ]
+
+ ❯ none tests/acceptance/5936/helpers.ts:41:60
+     39| }
+     40| export function none(problems: readonly string[], what: string): void {
+     41|   expect(problems, `${what}:\n  ${problems.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     42| }
+     43| export const repoJson = (path: string): JsonObject => obj(JSON.parse(r…
+ ❯ judgeSuite tests/acceptance/5936/ac2-suites-unchanged.test.ts:33:3
+ ❯ tests/acceptance/5936/ac2-suites-unchanged.test.ts:41:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  04:19:45
+   Duration  69.95s (tests 100%)
+
+exit 1
+```

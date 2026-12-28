@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  const paths = [...text.matchAll(/^[ \\t]*\\*\\*\\*[ \\t]*(?:Add File|Update File|Delete File|Move to)[ \\t]*:[ \\t]*(.+?)[ \\t]*$/gm)].map((match) => resolvePosix(base, match[1]));"
+      ],
+      "wrong": [
+        "  const paths = [...text.matchAll(/^[ \\t]*\\*\\*\\*[ \\t]*(?:Update File)[ \\t]*:[ \\t]*(.+?)[ \\t]*$/gm)].map((match) => resolvePosix(base, match[1]));"
+      ]
+    }
+  ]
+}

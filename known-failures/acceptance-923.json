@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/923/ac2-own-frame.test.ts › #923.113ec427 the driver steers in its unit's own frame › #923.113ec427 a planted driver that writes steer in world axes steers right, misses gate 1 and fails playtest.goal_missed, naming the goal",
+      "note": "",
+      "reason": "retired by #923: from the turned start the world-axes plant steers right first (x -31) but, once its x passes below 0, its world bearing to the line turns left and it loops back through +Z, crossing the first draft's g1 (z 10 to 14) at about 4.75 s, so the twin passes on a plant that does what the first README defines; tests/acceptance/923-redraft/ (g1 at z 3 to 7) and tests/acceptance/923-redraft-2/ (g1 at z 2 to 6) place gate 1 where the plant's swing is off the line, and both pass on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (923-redraft and 923-redraft-2, 2026-12-07)",
+      "redraft": "tests/acceptance/923-redraft/ac2-world-steer.test.ts"
+    }
+  ]
+}

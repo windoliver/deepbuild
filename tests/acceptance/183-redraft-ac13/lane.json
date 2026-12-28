@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and slow: ac13-classes.test.ts builds deep-physics and deep-logic with cargo into this checkout's target/ and copies them out through #2009's and #532's helpers, as tests/acceptance/183 does, and bakes the 128 × 128 m class plate three times", "timed": [], "slow": ["ac13-classes.test.ts"] }

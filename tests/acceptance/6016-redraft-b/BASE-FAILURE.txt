@@ -1,0 +1,41 @@
+tests/acceptance/6016-redraft-b at 6a231f2f19 (main before #6028), Spark run i6016b, 2026-12-18: node node_modules/vitest/vitest.mjs run --root tests/acceptance/6016-redraft-b --no-file-parallelism, after npm ci, the workspace build and cargo build --locked -p deep-hook -p deep-js-list -p deep-evidence. Exit 1.
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/6016-redraft-b
+
+ ❯ spool-order.test.ts (2 tests | 1 failed) 2951ms
+   ❯ #6016.78b94270 claim-replay writes its spool only once the hooks sent before it are recorded (2)
+     × #6016.78b94270 at the spool's write the record already holds session.start, user.ask and the edit's tool.before, and no tool.after 2950ms
+     ✓ #6016.78b94270 claim-replay passes with its assertions unchanged, its hook rows in the order its comment describes 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  spool-order.test.ts > #6016.78b94270 claim-replay writes its spool only once the hooks sent before it are recorded > #6016.78b94270 at the spool's write the record already holds session.start, user.ask and the edit's tool.before, and no tool.after
+AssertionError: the session's hook rows in the record as the spool is written: expected [] to deeply equal [ 'session.start', 'user.ask', …(1) ]
+
+- Expected
++ Received
+
+- [
+-   "session.start",
+-   "user.ask",
+-   "tool.before",
+- ]
++ []
+
+ ❯ spool-order.test.ts:69:105
+     67|     const writes = spoolWrites(r);
+     68|     expect(writes.length, `claim-replay writes spool.jsonl once: ${r.s…
+     69|     expect(hookOrder(writes[0]!.rows), "the session's hook rows in the…
+       |                                                                                                         ^
+     70|   }, 360_000); // deadline: bounds the child Vitest run of claim-repla…
+     71|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  02:03:48
+   Duration  3.08s (tests 99%, transform 1%)
+

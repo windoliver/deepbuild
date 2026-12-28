@@ -1,0 +1,2 @@
+deep-live: frame 8 at 1512.0x982.0, 190 nodes
+live $TMPDIR/h-base.json: 190 nodes, 0 canvas items

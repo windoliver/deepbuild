@@ -1,0 +1,12 @@
+{
+  "packages/reading/src/slices.ts": [
+    {
+      "find": [
+        "        return textSlice(handle, m.text, cursor, cap, m);"
+      ],
+      "wrong": [
+        "        return textSlice(handle, (await transcript(handle, msg[1]!)).map((x) => x.text).join('\\n'), cursor, cap, m);"
+      ]
+    }
+  ]
+}

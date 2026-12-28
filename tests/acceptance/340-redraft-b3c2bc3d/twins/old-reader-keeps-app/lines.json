@@ -1,0 +1,12 @@
+{
+  "packages/conformance/src/closures.ts": [
+    {
+      "find": [
+        "    if (typeof v === 'string' && Array.isArray(s.enum) && !s.enum.includes(v)) return mark(s['x-closure'] as Closure | undefined) === 'extensible' && s.enum.includes('unknown') ? 'unknown' : v;"
+      ],
+      "wrong": [
+        "    if (typeof v === 'string' && Array.isArray(s.enum) && !s.enum.includes(v)) return v;"
+      ]
+    }
+  ]
+}

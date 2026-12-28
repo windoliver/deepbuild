@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: checkpoint.test.ts unpacks HEAD with the worktree laid over it into two folders and builds a release probe against each through scripts/lease into its own CARGO_TARGET_DIR, once plain and once with the planted warm-start feature, then steps two 200-box piles 360 steps each per side", "slow": ["checkpoint.test.ts"] }

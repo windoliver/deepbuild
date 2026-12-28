@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts the project's hub in a temp home with a network listener and a TCP link on 127.0.0.1, restarts it, runs this checkout's target/debug/deep-hook from a second home and an agent stand-in's deep mcp, and asks the box through deep; the hub's archive and brief jobs run in the background for minutes", "slow": ["shared.test.ts"] }

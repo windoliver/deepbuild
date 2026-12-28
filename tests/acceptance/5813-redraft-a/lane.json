@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: size.test.ts builds every binary that links deep-canvas-vector at HEAD and the four the issue names at the merge base, strips and scans them; outlines.test.ts builds deep-show and deep-canvas-render on both sides and plays two exported bundles in headless Chrome on WebGPU; bundle.test.ts runs scripts/app-bundle, which builds deep-app" }

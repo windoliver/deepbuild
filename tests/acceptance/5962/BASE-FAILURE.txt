@@ -1,0 +1,26 @@
+Base commit: 2529ed0beb7809d05df27bbb9b4530f13eebbf34.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5962 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+Date: 2026-12-19 05:17-05:18 UTC, Linux arm64 (the Spark), Node 24.22.0, after npm run build --workspaces and cargo build --locked -p deep-hook in the same tree; load about 19.
+Runs: b5962a, then b5962b (coord-test-runs GO for each). b5962a's AC1 stopped in this suite's own helper: it read the
+readings from receipt.readings, as ../936/helpers.ts does, where the base keeps them flat on the receipt, so it read
+nothing. The helper was fixed before the first commit (helpers.ts, reading); b5962b is the reading below.
+
+Result at the base: FAIL, 2 files, 2 of 2 tests, each at its assertion.
+
+ac1-seam-every-level.test.ts, AC1 #5962.6d792ab1: the set is done (lod0 1,090 triangles, lod1 800, lod2 200), then
+  AssertionError: levels drawing 0.1% or more of their surface from the wrong piece: [{"level":0,"triangles":1090,"samples":40000,"wrong":686,"share":0.01715,"strict_wrong":857,"strict_share":0.021425,"texcoord_sets":[0],"images":1},{"level":1,"triangles":800,"samples":40000,"wrong":710,"share":0.01775,"strict_wrong":846,"strict_share":0.02115,"texcoord_sets":[0],"images":1},{"level":2,"triangles":200,"samples":40000,"wrong":721,"share":0.018025,"strict_wrong":858,"strict_share":0.02145,"texcoord_sets":[0],"images":1}]: expected [ { level: +0, …(8) }, …(2) ] to deeply equal []
+  LOD 0 reads 2.14% with no reach past the seam (the issue's 2.3%), 1.72% judged with the 1/256 m reach.
+
+ac2-six-hundred-pieces.test.ts, AC2 #5962.0381e932: FAILS at passed(game):
+  AssertionError: asset.game: status BLOCKED; reply {"status":"BLOCKED","on":{"kind":"simplify","tool":"meshoptimizer@1.3.0","key":"58e8923994b3646d9b0988cd5aae12815a25e102e846de18f5f81104db6bf01c","status":"failed","reason":"meshoptimizer@1.3.0's output fails simplify's output check simplify.levels (failed: lod1 has 1068 triangles, over its max_triangles 800; a larger error lets the simplifier reach it; lod2 has 1068 triangles, over its max_triangles 200; a larger error lets the simplifier reach it); nothing was kept, so no item can name it","check":"simplify.levels"}, ...}: expected { status: 'BLOCKED', reason: '' } to deeply equal { status: 'done', reason: '' }
+  LOD 0 (the remesh) is within 2,000 at the base; the set can't be done because the levels after it keep the uv0 seams of 600 pieces.
+
+Checked without a hub (probes in a scratch folder, Node 24, the base's packages/jobs/asset-tools/mesh/remesh.mjs called directly):
+  The given crate measured as its own asset reads 0 wrong (both readings).
+  remesh isotropic, 900 faces, keep [uv0], on AC1's crate: 1,080 triangles, 1.69% judged, 2.07% strict.
+  The same with twins/seams-held/lines.json laid: 1,102 triangles, 0 judged and strict.
+  A uv1 bake of the base's remesh (per-side projection at about 320 px/m in 1,024 px, each texel the given piece at the
+  nearest point, 4 px dilation), drawn through TEXCOORD_1: 0 judged (0.26% strict) at 1,080 triangles, 0 judged at 126.
+  AC2's crate: remesh 1,098 triangles; with seams-held laid 7,514.
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/5962/tsconfig.json reports no error.
+node scripts/comment-ratchet.mjs: PASS. node scripts/wait-ratchet.mjs: PASS. node scripts/twins-lint.mjs: no finding for 5962.

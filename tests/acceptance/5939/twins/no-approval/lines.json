@@ -1,0 +1,13 @@
+{
+  "packages/hub/test/approve-checks.ts": [
+    {
+      "find": [
+        "  const say = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());"
+      ],
+      "wrong": [
+        "  return;",
+        "  const say = await client(join(root, 'hub.sock'), readFileSync(join(root, 'control.token'), 'utf8').trim());"
+      ]
+    }
+  ]
+}

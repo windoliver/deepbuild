@@ -6,14 +6,33 @@
   "license": "Apache-2.0",
   "engines": { "node": ">=24.22.0" },
   "exports": {
-    "types": "./src/index.ts",
-    "development": "./src/index.ts",
-    "default": "./dist/index.js"
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./ids": {
+      "types": "./src/ids.d.ts",
+      "default": "./src/ids.js"
+    },
+    "./meta": {
+      "types": "./src/meta.ts",
+      "development": "./src/meta.ts",
+      "default": "./dist/meta.js"
+    },
+    "./read-since": {
+      "types": "./src/read-since.ts",
+      "development": "./src/read-since.ts",
+      "default": "./dist/read-since.js"
+    }
   },
-  "scripts": { "build": "tsc -p tsconfig.json" },
+  "scripts": { "build": "node build-versions.mjs && tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist && node build-fold.mjs" },
   "dependencies": {
     "@deepbuild/contracts": "0.0.0",
     "@deepbuild/evidence": "0.0.0",
     "better-sqlite3": "13.0.3"
+  },
+  "devDependencies": {
+    "@deepbuild/adapters": "0.0.0"
   }
 }

@@ -1,0 +1,239 @@
+{
+  "title": "work.attempt@3",
+  "description": "An attempt on a work run's issue (#1332; design: Attempt and plan) started or ended: its number, its session's start, the agent and model, its worktree and branch, why it went to that agent, and how it ended, from the closed set. @2 adds landed with your call open (#1345). Only the core appends it. @3 (#5164): an attempt in a race names the brief it started from by digest, and its score and the claim that read it; one that passed while its race was open ends passed in its race, and one whose PASS lost on its score ends again, replaced by a better score. Neither counts toward the breaker.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 3,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "work.attempt"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^(task|ask|claim|verdict|run|req|decision|plan|lease|reading|notice|doc|ev|session):[0-9A-Za-z]+(#[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+      "description": "The record object this event is about."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "pattern": "^ask:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The run's approval: the start.approve ask it was raised as."
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "started",
+            "ended"
+          ],
+          "description": "started, or ended with its cause.",
+          "x-closure": {
+            "closed": "an attempt's two steps",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "issue": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The issue."
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The attempt's number on its issue, from 1."
+        },
+        "run": {
+          "type": "string",
+          "pattern": "^run:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The session's start (#1330)."
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The agent."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The model, where the record names it."
+        },
+        "worktree": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "started: the worktree it works in."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "started: its branch."
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "started: why it went first and to this agent."
+        },
+        "cause": {
+          "type": "string",
+          "enum": [
+            "none",
+            "PASS",
+            "landed with the budget window open",
+            "landed with your call open",
+            "gave up its slot",
+            "replaced by you",
+            "sent back past its rounds",
+            "stalled",
+            "context full",
+            "plan window or spend cap",
+            "crashed or interrupted",
+            "passed in its race",
+            "replaced by a better score"
+          ],
+          "description": "ended: how it ended, from the closed set Attempt and plan names, or landed with only the budget window's requirement open, or landed with only calls on you open under a standing rule or a topic's card (#1345), or gave up its slot when its issue waited on a person (none of these is replaced); none when it started. In a race (#5164), passed in its race while the race is open, and replaced by a better score for a PASS that lost; neither is replaced either.",
+          "x-closure": {
+            "closed": "the causes Attempt and plan names, the three a work run adds, or none, and the two a race adds",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "verdict": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "ended: its verdict line."
+        },
+        "brief": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "started: the SHA-256 of the brief text it started from, so a race's start that repeats an attempt's agent, model and brief is refused (#5164); null when ended.",
+          "maxLength": 8192
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991,
+          "description": "ended: the score its check reported on its change's merge with main, for a race's attempt (#5164); null for none."
+        },
+        "claim": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^claim:[0-9A-Za-z]+$",
+          "description": "ended: the claim its change was judged as on its merge with main, for a race's attempt that passed (#5164); null otherwise.",
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "ask",
+        "step",
+        "issue",
+        "attempt",
+        "run",
+        "agent",
+        "model",
+        "worktree",
+        "branch",
+        "reason",
+        "cause",
+        "verdict",
+        "brief",
+        "score",
+        "claim"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

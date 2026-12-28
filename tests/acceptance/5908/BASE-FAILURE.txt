@@ -1,0 +1,222 @@
+Base commit: cf99b7386d6ceb1ed9292d5b616446da2033baa5 (origin/main)
+Command: npx vitest run tests/acceptance/5908
+All 15 tests fail at setup, none at an assertion: the 12 tests of tally.test.ts and sentence.test.ts at helpers.ts's 'packages/readings/src/index.ts exports no tally' (the readings entry has no tally, checkTally, readingSentence or checkSentence), and the 3 tests of crawler.test.ts at reading the missing fixture packages/readings/fixtures/crawler-qualification.json (ENOENT).
+
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/5908/sentence.test.ts (4 tests | 4 failed) 74ms
+   ❯ #5908.081690b7 the reading's sentence holds the count, the interval, the agent, the model, the effort and the date (4)
+     × #5908.081690b7 on the page the sentence holds all six parts and passes the view's check 2ms
+     × #5908.081690b7 on the hand-off the sentence holds all six parts and passes the view's check 0ms
+     × #5908.081690b7 a planted sentence that reads "met" alone fails the view's check, naming each missing part 0ms
+     × #5908.081690b7 a planted sentence missing only the effort fails naming the effort and no part it holds 0ms
+ ❯ tests/acceptance/5908/crawler.test.ts (3 tests | 3 failed) 79ms
+   ❯ #5908.25919f46 the tally of #561's crawler fixture keeps its count, with the new fields beside it (3)
+     × #5908.25919f46 the crawler fixture's tally gives the count it gave before, with what built it and the interval beside it 1ms
+     × #5908.25919f46 a planted change of -1 to the crawler's count fails naming the qualification 0ms
+     × #5908.25919f46 a planted change of 1 to the crawler's count fails naming the qualification 0ms
+ ❯ tests/acceptance/5908/tally.test.ts (8 tests | 8 failed) 76ms
+   ❯ #5908.f8f64ea5 a fixture qualification of five scripted sessions reads 4 of 5 with its interval and what built it (2)
+     × #5908.f8f64ea5 four passing and one failing a check read "4 of 5 (0.38 to 0.96)" with the recorded agent, version, model, effort, caps and date 2ms
+     × #5908.f8f64ea5 a planted tally that takes the model from the last message, which names another, fails naming the field 0ms
+   ❯ #5908.3262c51f builds on two models are two rows, never pooled, each BLOCKED until its own 5 have run (2)
+     × #5908.3262c51f five builds of which two ran on a second model give rows of 3 and 2 builds, each BLOCKED with one unblock ask 0ms
+     × #5908.3262c51f a planted tally that pools the two models and reads met fails naming the two builds 0ms
+   ❯ #5908.9982c5a6 a build stopped by its token cap counts as not passed and is listed with that cap (2)
+     × #5908.9982c5a6 the capped build is listed with the token cap, not passed, and stays in the 5 0ms
+     × #5908.9982c5a6 a planted tally that leaves the capped build out and reads 4 of 4 fails naming the build 0ms
+   ❯ #5908.08ecc09b a build whose effort changed after its third turn is listed as mixed and counts toward no row (2)
+     × #5908.08ecc09b the changed build is listed as mixed and is in no row 0ms
+     × #5908.08ecc09b a planted tally that counts it under its first effort fails naming the turn where it changed 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5908/crawler.test.ts > #5908.25919f46 the tally of #561's crawler fixture keeps its count, with the new fields beside it > #5908.25919f46 the crawler fixture's tally gives the count it gave before, with what built it and the interval beside it
+Error: ENOENT: no such file or directory, open '<checkout>/packages/readings/fixtures/crawler-qualification.json'
+ ❯ crawlerFixture tests/acceptance/5908/helpers.ts:112:21
+    110| export function crawlerFixture(): CrawlerFixture {
+    111|   const path = fileURLToPath(new URL(`../../../${CRAWLER_FIXTURE}`, im…
+    112|   return JSON.parse(readFileSync(path, 'utf8')) as CrawlerFixture;
+       |                     ^
+    113| }
+    114|
+ ❯ tests/acceptance/5908/crawler.test.ts:6:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  tests/acceptance/5908/crawler.test.ts > #5908.25919f46 the tally of #561's crawler fixture keeps its count, with the new fields beside it > #5908.25919f46 a planted change of -1 to the crawler's count fails naming the qualification
+ FAIL  tests/acceptance/5908/crawler.test.ts > #5908.25919f46 the tally of #561's crawler fixture keeps its count, with the new fields beside it > #5908.25919f46 a planted change of 1 to the crawler's count fails naming the qualification
+Error: ENOENT: no such file or directory, open '<checkout>/packages/readings/fixtures/crawler-qualification.json'
+ ❯ crawlerFixture tests/acceptance/5908/helpers.ts:112:21
+    110| export function crawlerFixture(): CrawlerFixture {
+    111|   const path = fileURLToPath(new URL(`../../../${CRAWLER_FIXTURE}`, im…
+    112|   return JSON.parse(readFileSync(path, 'utf8')) as CrawlerFixture;
+       |                     ^
+    113| }
+    114|
+ ❯ tests/acceptance/5908/crawler.test.ts:27:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  tests/acceptance/5908/sentence.test.ts > #5908.081690b7 the reading's sentence holds the count, the interval, the agent, the model, the effort and the date > #5908.081690b7 on the page the sentence holds all six parts and passes the view's check
+ FAIL  tests/acceptance/5908/sentence.test.ts > #5908.081690b7 the reading's sentence holds the count, the interval, the agent, the model, the effort and the date > #5908.081690b7 on the hand-off the sentence holds all six parts and passes the view's check
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/sentence.test.ts:11:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  tests/acceptance/5908/sentence.test.ts > #5908.081690b7 the reading's sentence holds the count, the interval, the agent, the model, the effort and the date > #5908.081690b7 a planted sentence that reads "met" alone fails the view's check, naming each missing part
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/sentence.test.ts:18:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  tests/acceptance/5908/sentence.test.ts > #5908.081690b7 the reading's sentence holds the count, the interval, the agent, the model, the effort and the date > #5908.081690b7 a planted sentence missing only the effort fails naming the effort and no part it holds
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/sentence.test.ts:26:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.f8f64ea5 a fixture qualification of five scripted sessions reads 4 of 5 with its interval and what built it > #5908.f8f64ea5 four passing and one failing a check read "4 of 5 (0.38 to 0.96)" with the recorded agent, version, model, effort, caps and date
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:20:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.f8f64ea5 a fixture qualification of five scripted sessions reads 4 of 5 with its interval and what built it > #5908.f8f64ea5 a planted tally that takes the model from the last message, which names another, fails naming the field
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:34:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.3262c51f builds on two models are two rows, never pooled, each BLOCKED until its own 5 have run > #5908.3262c51f five builds of which two ran on a second model give rows of 3 and 2 builds, each BLOCKED with one unblock ask
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:57:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.3262c51f builds on two models are two rows, never pooled, each BLOCKED until its own 5 have run > #5908.3262c51f a planted tally that pools the two models and reads met fails naming the two builds
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:74:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.9982c5a6 a build stopped by its token cap counts as not passed and is listed with that cap > #5908.9982c5a6 the capped build is listed with the token cap, not passed, and stays in the 5
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:92:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.9982c5a6 a build stopped by its token cap counts as not passed and is listed with that cap > #5908.9982c5a6 a planted tally that leaves the capped build out and reads 4 of 4 fails naming the build
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:100:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.08ecc09b a build whose effort changed after its third turn is listed as mixed and counts toward no row > #5908.08ecc09b the changed build is listed as mixed and is in no row
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:126:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  tests/acceptance/5908/tally.test.ts > #5908.08ecc09b a build whose effort changed after its third turn is listed as mixed and counts toward no row > #5908.08ecc09b a planted tally that counts it under its first effort fails naming the turn where it changed
+Error: packages/readings/src/index.ts exports no tally
+ ❯ need tests/acceptance/5908/helpers.ts:47:39
+     45| const need = <K extends keyof Surface>(name: K): Surface[K] => {
+     46|   const fn = surface[name];
+     47|   if (typeof fn !== 'function') throw new Error(`packages/readings/src…
+       |                                       ^
+     48|   return fn as Surface[K];
+     49| };
+ ❯ tally tests/acceptance/5908/helpers.ts:51:51
+ ❯ tests/acceptance/5908/tally.test.ts:138:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  15 failed (15)
+   Start at  23:26:12
+   Duration  155ms (tests 81%, import 7%, transform 7%, setup 4%, worker 1%)
+

@@ -1,0 +1,3 @@
+head 858be136d72cd883091fc695019195e63199a594 Merge main 8d680e732 into #3488's branch (#2880's merge, for the Mac r4)
+-rwxr-xr-x  1 user  staff  204329112 Nov 29 16:15 target/debug/deep-live
+-rwxr-xr-x  1 user  staff  306056176 Nov 29 16:15 target/debug/deep-replica

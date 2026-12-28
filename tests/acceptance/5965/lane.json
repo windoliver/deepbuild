@@ -1,0 +1,7 @@
+{
+  "alone": true,
+  "why": "binary: every file opens an extension host with the real supervisor and runs the pinned engine release headless in the platform sandbox, for up to half a minute a step, and ac4 waits out a check's deadline",
+  "slow": [
+    "ac4-hang-crash.test.ts"
+  ]
+}

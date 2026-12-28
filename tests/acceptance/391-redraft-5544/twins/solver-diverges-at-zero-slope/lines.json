@@ -1,0 +1,21 @@
+{
+  "crates/deep-canvas-motion/src/curve.rs": [
+    {
+      "find": [
+        "        let mut s = if x_hi > x_lo {",
+        "            lo + (u - x_lo) / (x_hi - x_lo) * (hi - lo)",
+        "        } else {",
+        "            0.5 * (lo + hi)",
+        "        };"
+      ],
+      "wrong": [
+        "        let _ = (x_lo, x_hi);",
+        "        let mut s = 0.0;"
+      ]
+    },
+    {
+      "find": ["            } else if slope.abs() < 1e-6 || !(newton >= lo && newton <= hi) {"],
+      "wrong": ["            } else if false {"]
+    }
+  ]
+}

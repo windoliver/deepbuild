@@ -1,0 +1,18 @@
+{
+  "id": "logic-metering",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/3530/ac4-metering.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "app_times_record": 1.5,
+    "web_times_record": 1.5
+  },
+  "initialReason": "Issue #3530 first measurement (#3530.80a29246): the merge base has no such task. The metering benchmark, whose program stores once in the 40 instructions of an iteration, rewritten with the store's page marked without a call; the vitest file runs the blind acceptance test itself, which runs node benchmarks/logic.mjs once (a release deep-logic's five readings in the app and five in headless Chrome) and judges each host's five as multiples of the record, crates/deep-logic/metering.json, against 1.5 by scripts/benchmark.mjs's judgeLimit (PASS only on the record's reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#3530.80a29246"
+  ]
+}

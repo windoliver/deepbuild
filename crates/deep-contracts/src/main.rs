@@ -32,18 +32,29 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let mut out = std::io::stdout().lock();
-    for line in std::io::stdin().lock().lines() {
-        let line = line.unwrap_or_else(|error| {
-            eprintln!("stdin: {error}");
-            std::process::exit(1);
-        });
-        match step(&line) {
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    let mut input = std::io::stdin().lock();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match input.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(error) => {
+                out.flush().expect("stdout");
+                eprintln!("stdin: {error}");
+                std::process::exit(1);
+            }
+        }
+        let text = line.strip_suffix('\n').unwrap_or(&line);
+        match step(text.strip_suffix('\r').unwrap_or(text)) {
             Ok(text) => writeln!(out, "{text}").expect("stdout"),
             Err(error) => {
+                out.flush().expect("stdout");
                 eprintln!("{error}");
                 std::process::exit(1);
             }
         }
     }
+    out.flush().expect("stdout");
 }

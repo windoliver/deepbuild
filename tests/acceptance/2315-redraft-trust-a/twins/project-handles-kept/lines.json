@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/lifecycle.ts": [
+    {
+      "find": [
+        "  const stopped = await Promise.allSettled([...ext.environmentStops].map((down) => down()));"
+      ],
+      "wrong": [
+        "  const stopped = await Promise.allSettled([...ext.environmentStops].filter(() => ext.project === null).map((down) => down()));"
+      ]
+    }
+  ]
+}

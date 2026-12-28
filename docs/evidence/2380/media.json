@@ -1,0 +1,32 @@
+[
+  {
+    "name": "2380-control-main-head-system.png",
+    "bytes": 3600,
+    "sha256": "205fd02ff9924636e24c56725d61c64c9a3edc0953f2256d04da28cef6aff407",
+    "commit": "efc92a4c55ed4dcd019182b12ed81ee6f7b17272"
+  },
+  {
+    "name": "2380-gamma1-main-head-system.png",
+    "bytes": 5253,
+    "sha256": "a4677d83ad02da1bd121e5c042280306bad9d73be20eff6337d5072c1d7faab1",
+    "commit": "efc92a4c55ed4dcd019182b12ed81ee6f7b17272"
+  },
+  {
+    "name": "2380-p3-main-head-system.png",
+    "bytes": 4886,
+    "sha256": "2fca840ef7152ceda1f689f34b1c827b6fdb6e0fb924eb78641332e7c3b4d196",
+    "commit": "efc92a4c55ed4dcd019182b12ed81ee6f7b17272"
+  },
+  {
+    "name": "head-p3-render.png",
+    "bytes": 1850,
+    "sha256": "9f7ba2e68d0a9b7c63feac7fd78c937baf5f19d9ed485b403fda15dfe108bc73",
+    "commit": "efc92a4c55ed4dcd019182b12ed81ee6f7b17272"
+  },
+  {
+    "name": "main-p3-render.png",
+    "bytes": 1850,
+    "sha256": "5f0cc380b20baf120c4c281347ec71f81b29681ef234b2c26ddfbbc645571b0d",
+    "commit": "efc92a4c55ed4dcd019182b12ed81ee6f7b17272"
+  }
+]

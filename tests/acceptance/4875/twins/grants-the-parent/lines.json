@@ -1,0 +1,12 @@
+{
+  "packages/checks-command/src/index.ts": [
+    {
+      "find": [
+        "  return own ? root : real;"
+      ],
+      "wrong": [
+        "  return own ? dirname(root) : real;"
+      ]
+    }
+  ]
+}

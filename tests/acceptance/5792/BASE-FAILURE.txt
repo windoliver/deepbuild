@@ -1,0 +1,123 @@
+The suite run once at the base, 62627a1b5640aa87207c6cea4377d4119e66cc40, on an Apple-silicon Mac, through the throttle:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5792 --testTimeout=3600000 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4867-c166cb/agent-a7ca2af3e271e9a85/tests/acceptance/5792
+
+ ❯ ac3-visible-emission.test.ts (2 tests | 2 failed) 3157ms
+   ❯ #5792.678ccda2 the emission target holds only the visible face's emission (2)
+     × #5792.678ccda2 every pixel of the fixture's visible face holds its own emission and none of the hidden faces', at msaa 1 and at the view's MSAA count 1804ms
+     × #5792.678ccda2 (planted) emission_hidden_face_through_bias puts a hidden face's emission on pixels of the visible face and fails naming it 16ms
+ ❯ ac1-visible-normal.test.ts (1 test | 1 failed) 2551ms
+   ❯ #5792.a3528566 the normal target holds the visible face's normal (1)
+     × #5792.a3528566 every pixel of a face toward the camera reads its own normal in the normal target, with faces behind it at 85, 87, 89 and 89.5° to the view, at msaa 1 and at the view's MSAA count 1846ms
+ ❯ ac2-planted-twin.test.ts (1 test | 1 failed) 2558ms
+   ❯ #5792.0dc89627 the hidden face's normal written through the current bias fails the fixture (1)
+     × #5792.0dc89627 (planted) normal_hidden_face_through_bias puts a hidden face's normal on pixels of the visible face and fails the fixture naming it 1546ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-visible-normal.test.ts > #5792.a3528566 the normal target holds the visible face's normal > #5792.a3528566 every pixel of a face toward the camera reads its own normal in the normal target, with faces behind it at 85, 87, 89 and 89.5° to the view, at msaa 1 and at the view's MSAA count
+AssertionError: the visible face in the normal target:
+  the call with msaa 1 drew at 4 samples a pixel, not 1
+  at msaa 1: 248 of 20976 pixels of the visible face don't hold its own normal (0, 0, 1): (60, 86) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 86) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 86) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 86) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view; (60, 87) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 87) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 87) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 87) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view
+  at the view's MSAA count: 248 of 20976 pixels of the visible face don't hold its own normal (0, 0, 1): (60, 86) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 86) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 86) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 86) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view; (60, 87) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 87) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 87) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 87) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the call with msaa 1 drew at 4 samples a pixel, not 1",
++   "at msaa 1: 248 of 20976 pixels of the visible face don't hold its own normal (0, 0, 1): (60, 86) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 86) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 86) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 86) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view; (60, 87) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 87) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 87) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 87) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view",
++   "at the view's MSAA count: 248 of 20976 pixels of the visible face don't hold its own normal (0, 0, 1): (60, 86) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 86) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 86) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 86) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view; (60, 87) reads (-0.996, 0.000, -0.087), 95.0° off: a hidden face's normal, nearest the plate at 85° to the view; (120, 87) reads (-0.999, 0.000, -0.052), 93.0° off: a hidden face's normal, nearest the plate at 87° to the view; (180, 87) reads (-1.000, 0.000, -0.017), 91.0° off: a hidden face's normal, nearest the plate at 89° to the view; (240, 87) reads (-1.000, 0.000, -0.009), 90.5° off: a hidden face's normal, nearest the plate at 89.5° to the view",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac1-visible-normal.test.ts:10:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac2-planted-twin.test.ts > #5792.0dc89627 the hidden face's normal written through the current bias fails the fixture > #5792.0dc89627 (planted) normal_hidden_face_through_bias puts a hidden face's normal on pixels of the visible face and fails the fixture naming it
+AssertionError: deep-gpu run --planted normal_hidden_face_through_bias exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ drawFixture helpers.ts:84:19
+ ❯ ac2-planted-twin.test.ts:10:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac3-visible-emission.test.ts > #5792.678ccda2 the emission target holds only the visible face's emission > #5792.678ccda2 every pixel of the fixture's visible face holds its own emission and none of the hidden faces', at msaa 1 and at the view's MSAA count
+AssertionError: the visible face in the emission target:
+  the call with msaa 1 drew at 4 samples a pixel, not 1
+  at msaa 1: 62 of 20976 pixels of the visible face don't hold its own emission (0.000, 1.000, 0.000): (180, 86) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 87) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 88) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 89) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 90) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 91) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 92) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 93) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000)
+  at the view's MSAA count: 62 of 20976 pixels of the visible face don't hold its own emission (0.000, 1.000, 0.000): (180, 86) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 87) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 88) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 89) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 90) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 91) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 92) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 93) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000): expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the call with msaa 1 drew at 4 samples a pixel, not 1",
++   "at msaa 1: 62 of 20976 pixels of the visible face don't hold its own emission (0.000, 1.000, 0.000): (180, 86) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 87) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 88) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 89) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 90) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 91) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 92) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 93) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000)",
++   "at the view's MSAA count: 62 of 20976 pixels of the visible face don't hold its own emission (0.000, 1.000, 0.000): (180, 86) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 87) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 88) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 89) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 90) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 91) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 92) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000); (180, 93) reads (4.000, 0.000, 0.000): a hidden face's emission (4.000, 0.000, 0.000)",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ ac3-visible-emission.test.ts:10:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac3-visible-emission.test.ts > #5792.678ccda2 the emission target holds only the visible face's emission > #5792.678ccda2 (planted) emission_hidden_face_through_bias puts a hidden face's emission on pixels of the visible face and fails naming it
+AssertionError: deep-gpu run --planted emission_hidden_face_through_bias exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../449/helpers.ts:229:151
+    227|   if (run.error) throw Error(`${what}: ${run.error.message}`);
+    228|   const stdout = run.stdout ?? '';
+    229|   expect(run.status, `${what} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    230|   const lines = stdout.split('\n').filter((l) => l !== '');
+    231|   expect(lines.length, `${what}: one answer line for the one scenario …
+ ❯ drawFixture helpers.ts:84:19
+ ❯ ac3-visible-emission.test.ts:15:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  4 failed (4)
+   Start at  17:51:51
+   Duration  8.85s (tests 99%, import 1%)
+

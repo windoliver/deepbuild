@@ -1,0 +1,12 @@
+{
+  "scripts/reach.mjs": [
+    {
+      "find": [
+        "  const built = commands.flatMap((command) => cargoCommands(command)).map((args) => cargoCrates(args, workspace));"
+      ],
+      "wrong": [
+        "  const built = commands.flatMap((command) => cargoCommands(command)).slice(-1).map((args) => cargoCrates(args, workspace));"
+      ]
+    }
+  ]
+}

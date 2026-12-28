@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; castle-guard.test.ts draws the castle on Metal through deep-gpu's view3d, with this checkout's deep-gpu and the merge base's, both built by the suite itself (the merge base's from an export seeded by a clone of the checkout's target folder)" }

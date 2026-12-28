@@ -1,0 +1,33 @@
+Base 850a2d2bf1, Dec 11, macOS arm64: NOT RUN, no grant.
+
+The worktree had no node_modules and no packages/cli/dist. The install never started:
+
+scripts/lease npm ci
+INCONCLUSIVE no grant: no build grant came within 30 min
+DEEP_LEASE_WAIT=20 scripts/lease npm ci
+INCONCLUSIVE no grant: no build grant came within 20 min
+
+Without node_modules there is no vitest, so the suite's command was never started:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2373/pixel --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+No test here has a recorded result at the base. What a probe read instead, with node alone and vitest, the
+extension host and the 125 world stubbed out (a probe, not a test run, and proving nothing about the hub tests):
+
+- The fixtures the tests build match their pinned pixel hashes: the AC1 expected frame 877cb2c4…, its 1,024 px
+  result 06b71207… with exactly 300 distinct colors (17,550 PNG bytes), the AC2 result a790f2e5…; the AC3 block-tie
+  fixture 237d68a0… / b2d2bdc7… was read by a JavaScript copy of the test's builder.
+- The base's packages/jobs/asset-tools/check/pixel.mjs gridHolds returns [] for the walk at its own size, the walk
+  enlarged 4 times (walk-big, cell 16), the walk enlarged 3.5 times (walk-uneven, 224 × 56, cell 8) and the set with
+  a flat frame and a frame of 2 px checks. So ac4-upscaled's first test should fail at its assertion (no
+  pixel.upscaled line) and ac5-mixed-size's first test at its own (no pixel.mixed_size line). The twin tests should
+  pass at the base, since the base reads as both plants do.
+- A reference reading of the walks: own size, shortest inner run 1 in every frame and no whole blocks; walk-big,
+  whole 4 × 4 blocks and no larger; walk-uneven, shortest inner run 3 in every frame and no whole blocks, frame 1's
+  pixel (25, 11) in a 3 px run along its row and its column; the set, shortest runs 1, 1, 2, 1, 1 over its frames of
+  more than one color.
+- Read from the base's code, not run: meshgen's tool/pixel.mjs snaps by nearest sampling (each block's top left
+  pixel) and the nearest palette color in RGB, writes no made_by.snap and has no pixel.no_grid refusal. So
+  ac1-snap's, ac2-no-grid's, ac3-ties' and ac7-taste's first tests should fail on behavior once a hub runs: no
+  made_by.snap, the mixed-grid result done and kept rather than refused, and the #140d6a tie pixels drawn #4de9b7
+  in both palette orders. That is expected, not observed.

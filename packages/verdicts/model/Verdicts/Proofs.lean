@@ -132,7 +132,7 @@ theorem check_pass_requires {reqs : List Req} {k : Counter} {c : Check}
   have e3 := row_absent h3 (by decide)
   have e4 := row_absent h4 (by decide)
   have e5 := row_absent h5 (by decide)
-  have e6 := row_absent h6 (by decide)
+  have e8 := row_absent h8 (by decide)
   have e9 := row_absent h9 (by decide)
   have e10 := row_absent h10 (by decide)
   have e11 := row_absent h11 (by decide)
@@ -146,10 +146,10 @@ theorem check_pass_requires {reqs : List Req} {k : Counter} {c : Check}
       cases hp : (count k c.spec isPass == 0) <;>
         cases hi : (!has k c.spec (fun r => isFail r && !onBase c.spec (isFix reqs c.spec) r)) <;>
         simp_all
-  refine ⟨hs, hr, e2, e6, e5, e4, hfail, ?_, ?_⟩
+  refine ⟨hs, hr, e2, e5, e4, e3, hfail, ?_, ?_⟩
   · intro hfix
     cases hb : baseProves c.spec.base
-    · simp [hfix, hb] at e3
+    · simp [hfix, hb, e12] at e8
     · rfl
   · cases hn : c.spec.need with
     | none => simp [hn] at e1
@@ -403,9 +403,7 @@ theorem rows_persist :
         · exact hs
         · exact h'
       simp only [checkRows, hs, ↓reduceIte, List.mem_append] at hx
-      have hst : staticRows cl'.reqs c.spec = staticRows cl.reqs c.spec := by
-        simp only [staticRows, isFix_eq L.reqs]
-      simp only [checkRows, hs', ↓reduceIte, List.mem_append, hspec, hst]
+      simp only [checkRows, hs', ↓reduceIte, List.mem_append, hspec]
       rcases hx with (hx | hx) | hx
       · exact Or.inl (Or.inl hx)
       · exact Or.inl (Or.inr (runRows_mono c.spec (has_mono L c.spec) (conflict_mono L c.spec.id) x hx))

@@ -1,0 +1,17 @@
+{
+  "crates/deep-physics-rapier/src/runner/audit.rs": [
+    {
+      "find": [
+        "        for o in b.written(&w, max_depth, None) {",
+        "            failures.push(json!({\"rule\": \"penetration\", \"id\": o.a, \"ids\": [o.a, o.b], \"step\": 0, \"measured\": o.depth, \"limit\": max_depth,",
+        "                \"what\": o.what(0, max_depth), \"fix\": o.fix()}));",
+        "            written.push((o.a, o.b));",
+        "            parts.push(Some(o.depth));",
+        "        }"
+      ],
+      "wrong": [
+        "        parts.clear();"
+      ]
+    }
+  ]
+}

@@ -3,41 +3,48 @@
 //! question card's slot, every cell at its exact size with room for its highlights' marks, and
 //! its captions, one node per item.
 
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Registrar};
+use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
-use crate::{captions, place, Cell};
+use crate::{captions, place, Cell, Placed};
+
+/// What `sheet.placed` holds: the card's slot, the sheet, each cell's rect and highlight marks,
+/// and the captions.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sheet {
+    pub placed: Placed,
+    pub captions: Vec<String>,
+}
+
+impl deep_canvas::schedule::Canonical for Sheet {
+    fn encode(&self, out: &mut Vec<u8>) {
+        deep_canvas::schedule::Canonical::encode(&(&self.placed, &self.captions), out);
+    }
+}
 
 /// The sheet module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: Manifest {
-            name: "sheet".into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "sheet".into(),
-            license: "Apache-2.0".into(),
-            implements: "sheet@1".into(),
-        },
+        manifest: Manifest::first("sheet", &["marks2d"], &[]),
         register,
     }
 }
 
 fn register(r: &mut Registrar) {
+    let params = [
+        ("view", "[w: u32, h: u32]", Value::Null),
+        ("card", "[w: u32, h: u32]", Value::Null),
+        ("cells", "[{id: ID, size: [w: u32, h: u32], label?: string, look?: name, highlights?: [[x: u32, y: u32, w: u32, h: u32]]}]", json!([])),
+        ("columns", "u32", Value::Null),
+        ("gap", "u32", json!(8)),
+    ];
+    let param = |(name, form, default)| Param::json(name, form, default);
+    r.kind(Entry::first("", "sheet", params.map(param).into()), &[], "")
+        .drawn(Value::clone)
+        .described("a contact sheet: cells side by side, each a render at exact device pixels, with highlights");
     r.array("sheet.placed", "placed", "item", "geometry", "items");
     r.operator("place", "items", &["core.fields"], &["sheet.placed"])
         .applies(is_sheet)
@@ -77,8 +84,9 @@ fn size(v: &Value) -> Option<[u32; 2]> {
 /// The sheet's card slot, its box, each cell's rect and highlight marks, and its captions.
 fn placed(v: &mut View<'_>) -> Result<(), OpError> {
     let fields = v
-        .json("core.fields")?
-        .ok_or_else(|| OpError::new("input_missing", v.path()))?;
+        .typed::<Fields>("core.fields")?
+        .ok_or_else(|| OpError::new("input_missing", v.path()))?
+        .to_json();
     let path = format!("items/{}/params", v.id().unwrap_or_default());
     let bad = || OpError::new("bad_doc", path.clone());
     let p = &fields["params"];
@@ -140,10 +148,10 @@ fn placed(v: &mut View<'_>) -> Result<(), OpError> {
         place(view, card, &cells, columns, gap).map_err(|code| OpError::new(code, path.clone()))?;
     v.write(
         "sheet.placed",
-        Val::json(
-            json!({"card": placed.card, "sheet": placed.sheet, "cells": placed.cells,
-                         "marks": placed.marks, "captions": captions(&cells, &labels)}),
-        ),
+        Val::typed(Sheet {
+            placed,
+            captions: captions(&cells, &labels),
+        }),
     )
 }
 
@@ -152,7 +160,7 @@ fn board() -> Value {
     json!({
         "format": 1, "profile": "board", "seed": 388, "title": "Variants",
         "description": "Three candidate stills on a variant sheet beside the question card's slot: the sheet module's fixture.",
-        "size": [800, 400],
+        "size": [800, 400], "requires": {"modules": {"sheet": "^1"}},
         "items": {
             "sheet": {"id": "sheet", "kind": "sheet@1", "name": "Variants", "order": "a0",
                       "params": {"view": [800, 400], "card": [240, 160], "gap": 8,

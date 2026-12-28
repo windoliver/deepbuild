@@ -1,0 +1,303 @@
+{
+  "format": 1,
+  "id": "physics-with-sound",
+  "profile": "film",
+  "title": "Two drops",
+  "description": "Two blocks dropped from different heights onto a floor bounce and settle; each hit the world raises plays a clack over a low bed.",
+  "size": [
+    1280,
+    720
+  ],
+  "camera": "cam",
+  "look": {
+    "asset": "clean@1",
+    "theme": "light"
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "transport": {
+    "span": "10s",
+    "frame_rate": [
+      30,
+      1
+    ],
+    "sample_rate": 48000
+  },
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "physics": "^1",
+      "media": "^1"
+    }
+  },
+  "assets": {
+    "clean": {
+      "sha256": "0871a696920e76b6aed4753972137c9805e4f503844d154c883457a928954002",
+      "license": {
+        "id": "Apache-2.0",
+        "terms": "Apache License 2.0.",
+        "shareable": true,
+        "credit": "A look bundled with DeepBuild."
+      }
+    },
+    "clack": {
+      "sha256": "06e55329cffe734a898284c9755f230ce404274f9340f9bec54dc54f3a268185",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      }
+    },
+    "bed": {
+      "sha256": "2b8dc525600a1fe11d801fb1181e50006302224080d15995a857fa026a538bcf",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a00",
+      "params": {
+        "projection": "perspective",
+        "target": [
+          0,
+          0.8,
+          0
+        ],
+        "orbit": {
+          "azimuth": 20,
+          "elevation": 10,
+          "distance": 4.4
+        },
+        "fov": 40
+      }
+    },
+    "floor": {
+      "id": "floor",
+      "kind": "mark.box@1",
+      "name": "Floor",
+      "order": "a01",
+      "params": {
+        "size": [
+          4,
+          0.2,
+          4
+        ],
+        "paint": {
+          "fill": {
+            "role": "raised"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          -0.1,
+          0
+        ]
+      }
+    },
+    "red": {
+      "id": "red",
+      "kind": "mark.box@1",
+      "name": "Red ball",
+      "order": "a02",
+      "params": {
+        "size": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          -0.4,
+          1.6,
+          0
+        ]
+      }
+    },
+    "blue": {
+      "id": "blue",
+      "kind": "mark.box@1",
+      "name": "Blue ball",
+      "order": "a03",
+      "params": {
+        "size": [
+          0.2,
+          0.2,
+          0.2
+        ],
+        "paint": {
+          "fill": {
+            "role": "focus"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0.4,
+          1.1,
+          0
+        ]
+      }
+    }
+  },
+  "worlds": {
+    "drop": {
+      "kind": "physics.world@1",
+      "dimensions": 3,
+      "step_rate": 120,
+      "substeps": 4,
+      "gravity": [
+        0,
+        -9.81,
+        0
+      ],
+      "seed": 77,
+      "mode": "dynamic",
+      "capacity": {
+        "bodies": 4,
+        "shapes": 4,
+        "joints": 0,
+        "contacts": 16,
+        "particles": 0
+      },
+      "backend": {
+        "name": "rapier3d",
+        "version": "=0.36.1"
+      },
+      "contact_materials": {
+        "stone": {
+          "friction": 0.5,
+          "restitution": 0.6,
+          "density": 1000
+        },
+        "rubber": {
+          "friction": 0.5,
+          "restitution": 0.6,
+          "density": 1000
+        }
+      },
+      "shapes": {
+        "floor": {
+          "kind": "box",
+          "half": [
+            2,
+            0.1,
+            2
+          ]
+        },
+        "ball": {
+          "kind": "sphere",
+          "radius": 0.1
+        }
+      },
+      "bodies": {
+        "floor": {
+          "kind": "static",
+          "shapes": [
+            {
+              "shape": "floor",
+              "contact_material": "stone"
+            }
+          ],
+          "pose": {
+            "pos": [
+              0,
+              -0.1,
+              0
+            ]
+          }
+        },
+        "red": {
+          "kind": "dynamic",
+          "shapes": [
+            {
+              "shape": "ball",
+              "contact_material": "rubber"
+            }
+          ],
+          "pose": {
+            "pos": [
+              -0.4,
+              1.6,
+              0
+            ]
+          },
+          "sleep": false
+        },
+        "blue": {
+          "kind": "dynamic",
+          "shapes": [
+            {
+              "shape": "ball",
+              "contact_material": "rubber"
+            }
+          ],
+          "pose": {
+            "pos": [
+              0.4,
+              1.1,
+              0
+            ]
+          },
+          "sleep": false
+        }
+      },
+      "outputs": {
+        "red": {
+          "from": "red",
+          "read": "pose",
+          "to": "items/red/at"
+        },
+        "blue": {
+          "from": "blue",
+          "read": "pose",
+          "to": "items/blue/at"
+        }
+      }
+    }
+  },
+  "spawns": {
+    "clack": {
+      "on": {
+        "list": "drop.occurrences",
+        "kinds": [
+          "hit"
+        ]
+      },
+      "play": {
+        "src": {
+          "asset": "06e55329cffe734a898284c9755f230ce404274f9340f9bec54dc54f3a268185"
+        },
+        "in": 0,
+        "out": "0.1s"
+      }
+    }
+  },
+  "strips": {
+    "bed": {
+      "track": 0,
+      "src": "2b8dc525600a1fe11d801fb1181e50006302224080d15995a857fa026a538bcf",
+      "start": 0,
+      "in": 0,
+      "out": "4s",
+      "loop": true
+    }
+  }
+}

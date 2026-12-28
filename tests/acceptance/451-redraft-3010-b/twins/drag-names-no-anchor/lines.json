@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-effects/src/particles/rule.rs": [
+    {
+      "find": [
+        "                \"{id}: a world-space emitter's anchor {anchor} can't be read at earlier birth buckets: a live drag moves it\"",
+        "            ),",
+        "        )",
+        "        .with(Value::from(anchor))",
+        "        .naming(item),"
+      ],
+      "wrong": [
+        "                \"{id}: a world-space emitter's anchor can't be read at earlier birth buckets: a live drag moves it\"",
+        "            ),",
+        "        ),"
+      ]
+    }
+  ]
+}

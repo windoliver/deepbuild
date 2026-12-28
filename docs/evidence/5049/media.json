@@ -1,0 +1,14 @@
+[
+  {
+    "name": "levels-3799-sets-before-after.png",
+    "bytes": 212204,
+    "sha256": "f3aee5e2cb6e02ef279a7fd524cd6b9cafaf0179e540bf56f65a53bf7bccb887",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "levels-ramp-before-after.png",
+    "bytes": 92055,
+    "sha256": "efd43b6a80718f7ca682bdc4243732f6b02e34dd420f681ecd7a4317268ea05d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

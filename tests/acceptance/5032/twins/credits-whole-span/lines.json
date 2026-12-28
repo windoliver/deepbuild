@@ -1,0 +1,12 @@
+{
+  "scripts/issue-time.mjs": [
+    {
+      "find": [
+        "    return { ...line, spans: placeGrants(line.spans, waits), session: session.session };"
+      ],
+      "wrong": [
+        "    return { ...line, spans: line.spans, session: session.session };"
+      ]
+    }
+  ]
+}

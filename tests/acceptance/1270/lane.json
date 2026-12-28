@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show (full) with cargo into this checkout's target/, as #172's helpers build it, exports the map to the web and plays the bundle in headless Chrome with WebGPU", "timed": [], "slow": ["ac1-view-link.test.ts", "ac2-share.test.ts", "ac3-fragments.test.ts", "ac4-goto.test.ts", "ac5-viewer-class.test.ts", "ac6-taste.test.ts"] }

@@ -1,0 +1,19 @@
+import { describe, it, test } from 'node:test';
+
+test('top', () => {});
+test('marks todo', (t) => { t.todo(); });
+test('marks skip', (t) => { t.skip(); });
+test('options only', { only: true }, () => {});
+describe('outer', () => {
+  it('first', () => {});
+  it.only('focused', () => {});
+  describe('inner', () => {
+    test('deep', () => {});
+  });
+});
+describe.only('focused suite', () => {
+  it('in focused suite', () => {});
+  describe('nested under focus', () => {
+    it('deep under focus', () => {});
+  });
+});

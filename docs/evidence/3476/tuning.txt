@@ -1,0 +1,28 @@
+# #3476 tuning run i3476t, 2026-12-01T05:59Z to 06:04Z, head 92a5787d6 in a scratch tree, Linux arm64, not a reference Mac, load per line.
+# One process per reading (~/runs/i3476/mem.mjs): indexTranscripts() on #2365's 100 MB fixture, first index and after a 1 MB gain; memoryUsage and a 5 ms timer sampled.
+# v0 = the head (256 KiB commits); v1 = copyLines holds a split line's pieces and joins them once; -16/-64/-256 = COMMIT_TEXT_BYTES in KiB. v1-64 landed in 219ae0a12.
+# variant reading load ms riseMB maxGapMs
+v0 first-1 11.54 7633 119.6 89.3
+v0 first-2 11.42 7738 116.6 104.6
+v0 gain-1 11.42 105 10.6 43.1
+v0 gain-2 11.47 106 10.6 45.3
+v0 gain-3 11.47 115 10.4 51.1
+v0 gain-4 11.47 117 10.6 52
+v1-256 first-1 11.20 7644 58.3 93.9
+v1-256 first-2 10.86 7533 58.8 93.6
+v1-256 gain-1 10.86 103 8.5 41.6
+v1-256 gain-2 10.86 117 8.5 43.8
+v1-256 gain-3 10.86 117 8.5 49.5
+v1-256 gain-4 10.86 114 8.3 51.2
+v1-16 first-1 10.84 16180 42.7 149.8
+v1-16 first-2 10.90 16296 41.6 131.6
+v1-16 gain-1 10.90 655 7.5 456.5
+v1-16 gain-2 10.91 643 8 462.3
+v1-16 gain-3 10.91 676 7.8 443
+v1-16 gain-4 10.91 636 7.8 424.8
+v1-64 first-1 11.08 9997 43.2 89.2
+v1-64 first-2 10.76 10016 41.3 84.1
+v1-64 gain-1 10.76 84 7.8 31.2
+v1-64 gain-2 10.76 83 8.5 29.2
+v1-64 gain-3 10.76 83 8.3 29.6
+v1-64 gain-4 10.76 84 7.8 29.5

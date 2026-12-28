@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/inset.rs": [
+    {
+      "find": [
+        "        let at = recess.map_or(face_at, |r| crate::recess::floor(&face_at, r));"
+      ],
+      "wrong": [
+        "        let at = face_at;"
+      ]
+    }
+  ]
+}

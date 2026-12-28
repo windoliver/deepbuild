@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: lane.test.ts runs scripts/lanes.mjs's unit lane in a copy of the checkout, which starts cargo to build deep-evidence into that copy's target/ and runs a child Vitest there" }

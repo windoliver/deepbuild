@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "size": [640, 480],
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1",
+      "input": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/mech@1.0.0"
+  ],
+  "title": "A rack",
+  "description": "A rack of 10 teeth and module 2 mm.",
+  "items": {
+    "rack": {
+      "id": "rack",
+      "name": "rack",
+      "order": "a0000",
+      "kind": "mech.rack@1",
+      "params": {
+        "teeth": 10,
+        "module": 2,
+        "width": 6,
+        "height": 10
+      },
+      "at": {
+        "pos": [0, 0, 0],
+        "rot": [0, 0, 0]
+      }
+    }
+  }
+}

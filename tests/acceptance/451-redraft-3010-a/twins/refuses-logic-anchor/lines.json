@@ -1,0 +1,17 @@
+{
+  "crates/deep-canvas-effects/src/particles/rule.rs": [
+    {
+      "find": ["        .any(|(_, c)| c[\"handle\"][\"item\"].as_str() == Some(item));", "    if !dragged {"],
+      "wrong": [
+        "        .any(|(_, c)| c[\"handle\"][\"item\"].as_str() == Some(item));",
+        "    let logic_moved = doc[\"drivers\"].as_object().into_iter().flatten().any(|(_, d)| {",
+        "        d[\"target\"].as_str().is_some_and(|t| t.starts_with(&format!(\"items/{item}/\")))",
+        "            && d[\"vars\"].as_object().into_iter().flatten().any(|(_, v)| {",
+        "                v.as_str().and_then(|s| s.split_once('.')).is_some_and(|(o, _)| doc[\"items\"][o][\"kind\"] == \"logic@1\")",
+        "            })",
+        "    });",
+        "    if !dragged && !logic_moved {"
+      ]
+    }
+  ]
+}

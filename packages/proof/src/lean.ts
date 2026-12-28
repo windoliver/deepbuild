@@ -9,8 +9,7 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { CheckContext, Failure } from '@deepbuild/conformance';
 import {
-  approve, cantFail, clock, escape, exec, finish, LEAN_FLAGS, lineAt, Missing, missingRun, Overran, overranRun, redact, sources, toolsOf,
-  unfoundCause, workCopy,
+  approve, cantFail, clock, escape, exec, finish, inCopy, lineAt, Missing, missingRun, Overran, overranRun, redact, sources, unfoundCause, versionOf,
 } from './run.js';
 import type { Exec, Locate } from './run.js';
 import type { Cause, Checked, Fault, MutantReport, ProofSpec } from './types.js';
@@ -21,6 +20,8 @@ const CHALLENGE = 'DeepProofChallenge';
 const SOLUTION = 'DeepProofSolution';
 /** Mutants tried per check, at most. */
 const MUTANTS = 12;
+const LEAN_FLAGS = process.platform === 'darwin' ? ['--inadvisably-no-sandbox'] : [];
+const toolsOf = (version: string): Record<string, string> => ({ lean4: version, 'lean4.comparator': LEAN_FLAGS.join(' ') });
 
 type Lake = (args: string[], into?: string) => Exec;
 /** Where a theorem is declared: its file, the line of `theorem <name>`, and the last line before the next declaration. */
@@ -96,8 +97,7 @@ function setup(spec: ProofSpec, fault: Fault, work: string, ctx: CheckContext): 
 }
 
 export function lean(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked {
-  const work = workCopy(ctx.checkout);
-  try {
+  return inCopy(ctx.checkout, (work) => {
     const { lake, version } = setup(spec, fault, work, ctx);
     const read = sources(work, ['.lean', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json', 'lean-toolchain']);
     const { unfound, proposals } = approve(work, spec, locateLean, false);
@@ -107,7 +107,7 @@ export function lean(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked 
     const failures: Failure[] = [];
     const evidence = [`lean ${version}`];
     const done = (receipt: string, testsRun = 0): Checked =>
-      finish({ testsRun, failures, causes, proposals, tools: toolsOf(spec, version), read, evidence, receipt: `comparator on Lean ${version}: ${receipt}`, smallest: null });
+      finish({ testsRun, failures, causes, proposals, tools: toolsOf(version), read, evidence, receipt: `comparator on Lean ${version}: ${receipt}`, smallest: null });
 
     // The build is never the result, but a failed one is the checker refusing at the file and line it names.
     const built = lake(['build']);
@@ -151,6 +151,7 @@ export function lean(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked 
     evidence.push(redact(c.out, work));
     if (c.status === 2) throw new Missing(`comparator could not start: ${c.out.trim().split('\n').pop() ?? ''}`);
     const said = c.out.split('\n').find((l) => l.startsWith('error')) ?? '';
+    if (c.status === null || (c.status !== 0 && !said)) throw new Missing(`comparator exited ${String(c.status)} without naming a refusal: ${c.out.trim().split('\n').pop() ?? ''}`);
     const illegal = /Illegal axiom detected: '(.+?)'/.exec(said)?.[1];
     const mismatch = /statement do not match: '(.+?)'/.exec(said)?.[1];
     if (illegal) {
@@ -171,13 +172,7 @@ export function lean(spec: ProofSpec, ctx: CheckContext, fault: Fault): Checked 
     }
     const where = process.platform === 'darwin' ? 'unsandboxed (macOS has no bubblewrap), in a hermetic run of the check\'s temporary checkout' : 'in comparator\'s sandbox';
     return done(`${found.join(', ')} judged against the approved statements, on exports the runner built, ${where}`, found.length);
-  } catch (error) {
-    if (error instanceof Overran) return overranRun(spec, ctx.deadline);
-    if (error instanceof Missing) return missingRun(spec, error.message);
-    throw error;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  }, (e) => (e instanceof Overran ? overranRun(toolsOf(versionOf(spec)), ctx.deadline) : missingRun(toolsOf(versionOf(spec)), e.message)));
 }
 
 /** Mutants of a target's definition: each operator, numeral and boolean of its body swapped, one at a time. */
@@ -212,9 +207,8 @@ function mutantsOf(text: string, file: string, symbol: string): { name: string; 
  * rests on an axiom outside the permitted ones, fails on it.
  */
 export function leanMutants(spec: ProofSpec, ctx: CheckContext): MutantReport {
-  const work = workCopy(ctx.checkout);
   const lines = spec.theorems.map((theorem) => ({ theorem, killed: [] as string[], survived: [] as string[] }));
-  try {
+  return inCopy(ctx.checkout, (work) => {
     const { lake } = setup(spec, 'none', work, ctx);
     const permitted = new Set([...STANDARD, ...spec.assumptions]);
     const decls = new Map(spec.theorems.map((t) => [t, declOf(work, spec, t)]));
@@ -243,11 +237,5 @@ export function leanMutants(spec: ProofSpec, ctx: CheckContext): MutantReport {
       }
     }
     return { theorems: lines, cantFail: cantFail(lines) };
-  } catch (error) {
-    if (error instanceof Overran) return { theorems: lines, cantFail: cantFail(lines, `past the ${ctx.deadline} ms deadline`) };
-    if (error instanceof Missing) return { theorems: lines, cantFail: cantFail(lines, error.message) };
-    throw error;
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  }, (e) => ({ theorems: lines, cantFail: cantFail(lines, e instanceof Overran ? `past the ${ctx.deadline} ms deadline` : e.message) }));
 }

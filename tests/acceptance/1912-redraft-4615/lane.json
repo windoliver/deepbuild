@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test starts a real hub under /tmp/dh4615-* that installs the unwrap and bake plug-ins, and the planted test a planted bake tool, and runs job tools through the supervisor in the platform sandbox", "slow": ["ac3-padding.test.ts"] }

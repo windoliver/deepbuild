@@ -1,0 +1,54 @@
+#3464 acceptance suite on the base e678f7a3c (origin/main), run by the blind job on Dec 1, 2026.
+Machine: Mac (arm64, macOS 27.2), 1-minute load about 140 (other sessions), FFmpeg 7.1 at /usr/local/bin, Node 24.22.0.
+Binaries: cargo build --offline --bin deep-show and --bin deep-canvas-render (CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0);
+--locked fails here because the parent ~/private/deepbuild-core/.cargo/config.toml patches rquickjs (patch.unused), so --offline was
+used and Cargo.lock restored after. fixtures/opus-reply.json was written from this deep-show's answer before the run.
+Command per file: DEEP_BIN_DIR="$PWD/target/debug" NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3464 --no-file-parallelism --reporter=default <file>
+Every test fails at its own assertion; none is BLOCKED, skipped or fails to load.
+
+==== probe.test.ts
+     × #3464.e7bae42f the journey driver's WebM, kept by hash, probes as one vp9 video stream whose size, frame count and frame times equal FFmpeg's demuxer
+     × #3464.31e611d3 a VP8 WebM is refused naming vp8, a TrackEntry whose size runs past the file is refused naming it, and an Opus WebM gives the merge base's reply byte for byte
+     × #3464.f47eca77 a worker started as if the platform had no VP9 decoder answers the probe and refuses a decode naming vp9, which the decode criteria read as BLOCKED
+ FAIL  probe.test.ts > #3464 the decode worker probes a WebM video track and refuses what it cannot read by name > #3464.e7bae42f the journey driver's WebM, kept by hash, probes as one vp9 video stream whose size, frame count and frame times equal FFmpeg's demuxer
+AssertionError: probing the journey WebM: the probe answers, not refused; the reply is {"refused":{"code":"unreadable","why":"an audio file its container can't hold"},"worker":{"pid":<pid>},"code":"unreadable","why":"an audio file its container can't hold","core":"core@0.0.0","set_digest":"ccb0c6050e5a3b948d3274498334fc052a4866e9afb45fbd72625463143a379e"}: expected { code: 'unreadable', …(1) } to be null
+ FAIL  probe.test.ts > #3464 the decode worker probes a WebM video track and refuses what it cannot read by name > #3464.31e611d3 a VP8 WebM is refused naming vp8, a TrackEntry whose size runs past the file is refused naming it, and an Opus WebM gives the merge base's reply byte for byte
+AssertionError: the VP8 WebM is refused naming vp8, in place of unreadable; the reply is {"refused":{"code":"unreadable","why":"an audio file its container can't hold"},"worker":{"pid":<pid>},"code":"unreadable","why":"an audio file its container can't hold","core":"core@0.0.0","set_digest":"ccb0c6050e5a3b948d3274498334fc052a4866e9afb45fbd72625463143a379e"}: expected false to be true // Object.is equality
+ FAIL  probe.test.ts > #3464 the decode worker probes a WebM video track and refuses what it cannot read by name > #3464.f47eca77 a worker started as if the platform had no VP9 decoder answers the probe and refuses a decode naming vp9, which the decode criteria read as BLOCKED
+AssertionError: the journey WebM on a worker without VP9: deep-show run answers the scenario with the planted `platform_lacks_vp9` (README: Planted programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+      Tests  3 failed (3)
+   Duration  7.19s (tests 97%, transform 2%, import 1%)
+
+==== frames.test.ts
+     × #3464.1d3bb241 frame 0, the last frame and 10 seeded frames decode to the planes of a decode from the start and of FFmpeg's decode
+     × #3464.1d3bb241 on a WebM whose blocks are unevenly spaced each frame keeps its block's time, and a planted reader that takes times from the frame rate fails naming the frame
+ FAIL  frames.test.ts > #3464 a WebM's VP9 frames decode to FFmpeg's planes, each at its own block's time > #3464.1d3bb241 frame 0, the last frame and 10 seeded frames decode to the planes of a decode from the start and of FFmpeg's decode
+AssertionError: decoding the picked frames: decoded, not refused; the reply is {"refused":{"code":"unreadable","why":"an audio file its container can't hold"},"worker":{"pid":<pid>},"code":"unreadable","why":"an audio file its container can't hold","core":"core@0.0.0","set_digest":"ccb0c6050e5a3b948d3274498334fc052a4866e9afb45fbd72625463143a379e"}: expected { code: 'unreadable', …(1) } to be null
+ FAIL  frames.test.ts > #3464 a WebM's VP9 frames decode to FFmpeg's planes, each at its own block's time > #3464.1d3bb241 on a WebM whose blocks are unevenly spaced each frame keeps its block's time, and a planted reader that takes times from the frame rate fails naming the frame
+AssertionError: probing the uneven WebM: the probe answers, not refused; the reply is {"refused":{"code":"unreadable","why":"an audio file its container can't hold"},"worker":{"pid":<pid>},"code":"unreadable","why":"an audio file its container can't hold","core":"core@0.0.0","set_digest":"ccb0c6050e5a3b948d3274498334fc052a4866e9afb45fbd72625463143a379e"}: expected { code: 'unreadable', …(1) } to be null
+      Tests  2 failed (2)
+   Duration  4.65s (tests 98%, transform 1%, import 1%)
+
+==== seek.test.ts
+     × #3464.f70b3d9c a seek to the last second of a 60 s WebM decodes from the key frame before it and no frame earlier
+     × #3464.f70b3d9c a planted seek that decodes from the start fails the same count, naming it
+ FAIL  seek.test.ts > #3464 a seek in a WebM decodes from the key frame before it > #3464.f70b3d9c a seek to the last second of a 60 s WebM decodes from the key frame before it and no frame earlier
+AssertionError: the seek decodes frames 750 to 893: expected 'session didn\'t run the document: it …' to be null
+"session didn't run the document: it answered {\"ok\":false,\"code\":\"asset_undecodable\",\"path\":\"items/rec/params/asset\"}"
+ FAIL  seek.test.ts > #3464 a seek in a WebM decodes from the key frame before it > #3464.f70b3d9c a planted seek that decodes from the start fails the same count, naming it
+AssertionError: the planted seek `seek_decodes_from_start` is in this binary (README: Planted programs); session answered {"ok":false,"code":"bad_input"}: expected true to be false // Object.is equality
+      Tests  2 failed (2)
+   Duration  17.25s (tests 99%)
+
+==== bytes.test.ts
+     × #3464.920dc102 played through at a 640 × 360 output, the worker holds under 8 MB of frame bytes
+ FAIL  bytes.test.ts > #3464 the journey WebM decoded at 640 × 360 holds under 8 MB of frames in the worker > #3464.920dc102 played through at a 640 × 360 output, the worker holds under 8 MB of frame bytes
+AssertionError: the worker holds under 8,000,000 bytes of frames: expected 'session didn\'t run the document: it …' to be null
+"session didn't run the document: it answered {\"ok\":false,\"code\":\"asset_undecodable\",\"path\":\"items/rec/params/asset\"}"
+      Tests  1 failed (1)
+   Duration  3.07s (tests 97%, transform 2%, import 1%)
+
+Document check (not a suite test, not kept): the bytes.test.ts document and judge with fixtures/journey.webm transcoded to
+H.264 MP4 (libx264, -bf 0) passed on this base: 94 frames shown in order, frame_bytes {"app":691200,"worker":345600}; a
+one-step seek to frame 80 gave decodes [{"frame":80,"samples":28},{"frame":81,"samples":1}]. So the WebM's
+asset_undecodable above is the base's refusal of the WebM, not a fault of the document.

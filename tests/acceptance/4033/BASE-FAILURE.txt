@@ -1,0 +1,23 @@
+Acceptance tests for #4033 on the base b05010601 (origin/main, no implementation) with only this suite added
+(6866ce51f), run on 2026-12-02 on a Linux arm64 machine (not a reference Mac), Node 24.22.0, after npm ci and
+npm run build --workspaces (run i4033a):
+
+  node node_modules/vitest/vitest.mjs run tests/acceptance/4033 --no-file-parallelism
+
+Trimmed to each failure's reason. No local path appears in what is kept.
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+
+FAIL  ac01-titles-timed.test.ts > #4033.cfe7202c ten session titles ...
+FAIL  ac02-scrub-and-budget.test.ts > #4033.428ea624 a diff holding a planted GitHub token ...
+FAIL  ac02-scrub-and-budget.test.ts > #4033.428ea624 a call whose price exceeds the approved budget ...
+FAIL  ac03-unset-fallback.test.ts > #4033.682584dc with utility_model unset ...
+FAIL  ac04-planted-callers.test.ts > #4033.1fe358a5 ... planted to pass tool definitions ...
+FAIL  ac04-planted-callers.test.ts > #4033.1fe358a5 ... planted to skip secret scrubbing ...
+      TypeError: world.runner.utility is not a function   (ac01, ac02's budget test, ac03)
+      TypeError: w.runner.utility is not a function       (helpers.ts summarizeDiffWithSecret: ac02's scrub test, ac04)
+
+Every test fails because the base's runner has no utility(): the surface doesn't exist there, so none reaches its
+own assertion. What each assertion catches is shown by the planted twins in twins.json instead, each a wrong
+utility() the criterion's test fails at its assertion.

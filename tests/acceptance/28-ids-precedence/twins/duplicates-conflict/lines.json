@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["      const copies = records.length === 1 ? records : [...new Map(records.map((r) => [canonical(r), r])).values()];"],"wrong":["      const copies = records;"]}]}

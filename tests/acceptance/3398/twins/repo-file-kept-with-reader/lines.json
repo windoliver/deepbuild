@@ -1,0 +1,12 @@
+{
+  "packages/wiki/src/index.ts": [
+    {
+      "find": [
+        "      await apply(CORE, { target: `slice:${c.page}`, diff: [...(was ? [`- ${was}`] : []), `+ ${text}`].join('\\n'), evidence, scope: c.scope === 'all' ? `repo:${repo}` : c.scope, applied_by, supersedes: null });"
+      ],
+      "wrong": [
+        "      await apply(CORE, { target: `slice:${c.page}`, diff: [...(was ? [`- ${was}`] : []), `+ ${text}`].join('\\n'), evidence, scope: checked.some((s) => 'path' in s.kept) ? 'you' : c.scope === 'all' ? `repo:${repo}` : c.scope, applied_by, supersedes: null });"
+      ]
+    }
+  ]
+}

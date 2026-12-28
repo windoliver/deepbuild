@@ -1,0 +1,95 @@
+BASE-RUN: the blind redraft of #1992's criterion 5 (#1992.597ff532) for #4914's criterion (#4914.8b845210).
+
+At base 7eea0e46c73fcbc29f97ef81c63bef4cd0699816 (HEAD is the merge base with origin/main; no tracked change), on the
+shared Mac, Dec 7, 2026, load 40 to 87 from other sessions. This checkout's target/debug was already built from this
+commit. The checkout path reads <repo>; ANSI colors are dropped.
+
+  source ~/.nvm/nvm.sh; nvm use 24
+  export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1992-redraft-4914 --no-file-parallelism --testTimeout=7200000 castle-guard.test.ts
+  node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1992-redraft-4914/tsconfig.json
+  -> exit 0
+
+----------------------------------------------------------------------------------------------------------------
+Run 1, on the base as is: 2 passed, in 983 s (03:24:29 to 03:40:52). target/acceptance/1992-redraft-4914 did not
+exist, so the merge base's renderer was built in this run.
+
+  ✓ AC5 #1992.597ff532 #4914.8b845210 the castle as committed names no new field, and its frames at the four
+    quarter-turns of its orbit, alone and with labels that name none either, have the merge base renderer's pixel
+    hash on this machine with no pixel differing
+  ✓ AC5 #1992.597ff532 #4914.8b845210 a planted default of fog: true on text, drawn as the labelled castle with
+    fog: true written on each label, fails the same judge at every sampled frame, naming its first differing pixel,
+    and dims each label against the sky behind it
+   Test Files  1 passed (1)
+        Tests  2 passed (2)
+     Duration  983.20s (tests 100%)
+
+Vitest prints no console output of a passing file, so the build's log line isn't shown. The kept folder's marker,
+<repo>/target/acceptance/1992-redraft-4914/base-7eea0e46c73fcbc29f97ef81c63bef4cd0699816/PROVEN.json, records it:
+sha 7eea0e46c73f, built 2026-12-07T11:40:26Z in 794 s, 60 workspace and vendor crates compiled in the export
+(accesskit_macos, deep-app, deep-canvas ... deep-fonts, deep-gpu, deep-gpu-layer ... deep-text, wasmi), 644
+third-party units reused, and 18 files under fonts/ (the export's crates/deep-text/fonts: Inter, Caveat,
+JetBrainsMono, NotoEmoji, NotoSansArabic, NotoSansSC, STIXTwoMath and their licenses) beside deep-gpu. The kept
+folder is 220 MB; the export and its target clone (work/) were deleted. With the export gone, the kept binary drew
+the castle (#4914's comment reports the first redraft's font-less kept binary answering render_failed; not rerun here), and every frame matched this
+checkout's. On this base #1992 is implemented, so the planted test passes: fog: true on the labels changes their
+pixels at each frame and lowers each label's contrast.
+
+----------------------------------------------------------------------------------------------------------------
+Run 2, under the twin sky-fog-doubled (crates/deep-canvas-scene3d/src/sky.rs, laid by hand):
+    let fog_density = f("fog_density", 0.0)?;   ->   let fog_density = f("fog_density", 0.0)? * 2.0;
+1 failed, 1 passed, in 508 s. The kept merge base binary was reused; this checkout's deep-gpu was rebuilt.
+
+AC5 #1992.597ff532 #4914.8b845210: the merge base 7eea0e46c73f's deep-gpu is kept in <repo>/target/acceptance/1992-redraft-4914/base-7eea0e46c73fcbc29f97ef81c63bef4cd0699816 with its font pack beside it, its marker holds
+  × AC5 #1992.597ff532 #4914.8b845210 the castle as committed names no new field, ... with no pixel differing
+AssertionError: this checkout draws the castle with the merge base renderer's pixel hash, no pixel differing:
+  the castle as committed, frame 0 (t = 0s): the first differing pixel is (877, 191): the merge base draws rgba(228, 191, 136, 255), this draws rgba(229, 191, 136, 255); 489368 of 1024000 pixels differ; pixel_hash cba3b0d662142d6e… against the merge base's da942fe173ebda53…
+  the castle as committed, frame 180 (t = 6s): the first differing pixel is (399, 191): the merge base draws rgba(228, 191, 136, 255), this draws rgba(229, 191, 136, 255); 482111 of 1024000 pixels differ; pixel_hash f7f704c5aaff2f03… against the merge base's 9db8b69455d3be87…
+  the castle as committed, frame 360 (t = 12s): the first differing pixel is (15, 190): the merge base draws rgba(228, 191, 136, 255), this draws rgba(229, 191, 136, 255); 501012 of 1024000 pixels differ; pixel_hash e6b87309734d0f4f… against the merge base's 7f94e3dcd1119298…
+  the castle as committed, frame 540 (t = 18s): the first differing pixel is (246, 209): the merge base draws rgba(231, 197, 133, 255), this draws rgba(232, 197, 133, 255); 498770 of 1024000 pixels differ; pixel_hash e36b9493a052b859… against the merge base's c10f87203ca54d25…
+  the castle with labels, frame 0 (t = 0s): the first differing pixel is (666, 170): the merge base draws rgba(226, 188, 138, 255), this draws rgba(227, 188, 138, 255); 489797 of 1024000 pixels differ; pixel_hash 4f46f1120051afc3… against the merge base's 4c94a3c6289707b0…
+  the castle with labels, frame 180 (t = 6s): the first differing pixel is (779, 65): the merge base draws rgba(220, 177, 143, 255), this draws rgba(220, 178, 143, 255); 482530 of 1024000 pixels differ; pixel_hash 8a030e90aa4719c4… against the merge base's 3a0ff3b74173eccc…
+  the castle with labels, frame 360 (t = 12s): the first differing pixel is (772, 142): the merge base draws rgba(224, 185, 139, 255), this draws rgba(224, 185, 140, 255); 500604 of 1024000 pixels differ; pixel_hash fde185b1a2a430f2… against the merge base's ba3606dc000c3037…
+  the castle with labels, frame 540 (t = 18s): the first differing pixel is (518, 63): the merge base draws rgba(219, 177, 143, 255), this draws rgba(220, 177, 143, 255); 498293 of 1024000 pixels differ; pixel_hash cfac5d6aca1f1fe1… against the merge base's bb6ffd461fa475e5…
+ ❯ castle-guard.test.ts:42:5
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Duration  508.45s (tests 100%)
+
+The planted test passed under this twin. The file was then restored (git checkout -- <file>; touch <file>).
+
+----------------------------------------------------------------------------------------------------------------
+Run 3, under the twin text-fog-unread (crates/deep-canvas-scene3d/src/scene/rest.rs, laid by hand):
+        fog: fog(params, false),   ->   fog: false,
+1 failed, 1 passed, in 386 s. The kept merge base binary was reused.
+
+AC5 #1992.597ff532 #4914.8b845210: the merge base 7eea0e46c73f's deep-gpu is kept in <repo>/target/acceptance/1992-redraft-4914/base-7eea0e46c73fcbc29f97ef81c63bef4cd0699816 with its font pack beside it, its marker holds
+  × AC5 #1992.597ff532 #4914.8b845210 a planted default of fog: true on text, ... and dims each label against the sky behind it
+AssertionError: the planted fog: true on the castle's labels fails the guard's judge, but the judge found no differing pixel: this renderer draws the labels as the merge base does: expected 0 to be greater than 0
+ ❯ castle-guard.test.ts:50:198
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Duration  385.78s (tests 100%)
+
+The guard passed under this twin. The file was then restored (git checkout -- <file>; touch <file>); git status
+shows only tests/acceptance/1992-redraft-4914/.
+
+----------------------------------------------------------------------------------------------------------------
+Run 4, after the before lane reported the guard "fails on the change (Error: Test timed out in 5000ms.)": the lane
+runs vitest with no --testTimeout, so each `it` now ends `}, 1_800_000);` (the builds stay in beforeAll's own
+7,200,000 ms), and lane.json's `why` starts `shared: the GPU`. Run as the lane runs it, with no --testTimeout:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1992-redraft-4914 --no-file-parallelism castle-guard.test.ts
+
+On branch claude/issue-4914-castle-base (HEAD 1427a170a, merge base with origin/main 8a0374cf7d03), Dec 7, 2026,
+load 24 to 118, with no target/ folder at the start, so this checkout's deep-gpu and the merge base's were both built
+in this run: 2 passed, in 882 s (05:05:37 to 05:20:19).
+
+   Test Files  1 passed (1)
+        Tests  2 passed (2)
+     Duration  881.82s (tests 100%)
+
+The merge base build printed cargo's warning that `vendor/fontdb`'s patch "was not used in the crate graph" (in the
+export, <repo>/target/acceptance/1992-redraft-4914/work/src). Its marker records: sha 8a0374cf7d03, built in 375 s,
+56 workspace and vendor crates compiled in the export, 383 third-party units reused, 18 files under fonts/. The
+target/ folder was deleted after the run.

@@ -1,0 +1,10 @@
+{
+ "fixture": "print.silver_gelatin.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "7b5998ac6222eb6ca1860798a8db2c00d7e9361b7b21e81c92dfbeb4360a66cb"
+}

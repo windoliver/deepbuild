@@ -1,0 +1,21 @@
+{
+  "crates/deep-gpu-layer/src/view3d/views.rs": [
+    {
+      "find": [
+        "    let open = pointer.and_then(|_| reading::open(doc, scene, &viewer, smallest));"
+      ],
+      "wrong": [
+        "    let open = pointer.and_then(|_| reading::open(doc, scene, &viewer, smallest));",
+        "    let anywhere = reading::Viewer {",
+        "        pointer: None,",
+        "        focus: reading::texts(doc).first().map(|t| (t.item.clone(), 1)),",
+        "    };",
+        "    let open = open.or_else(|| {",
+        "        let mut open = reading::open(doc, scene, &anywhere, smallest)?;",
+        "        open.at = pointer?;",
+        "        Some(open)",
+        "    });"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+PASS enum closures: every enum carries its closure
+PASS code mappings: every family code maps to a verdict
+PASS kit adapter@1: 29 fakes killed, 77 planted codes raised alone
+PASS slot kit check.kind@1: 7 rules, each refusing its one planted fill
+PASS slot kit index@1: 4 rules, each refusing its one planted fill
+PASS slot kit environment@1: 4 rules, each refusing its one planted fill
+PASS slot kit source@1: 4 rules, each refusing its one planted fill
+PASS slot kit reading.source@1: 3 rules, each refusing its one planted fill
+PASS slot kit resolver@1: 4 rules, each refusing its one planted fill
+PASS slot kit panel@1: 8 rules, each refusing its one planted fill
+PASS slot kit route@1: 3 rules, each refusing its one planted fill
+PASS slot kit action@1: 3 rules, each refusing its one planted fill
+PASS slot kit channel@1: 3 rules, each refusing its one planted fill
+PASS slot kit state-source@1: 3 rules, each refusing its one planted fill
+PASS slot kit job.kind@1: 2 rules, each refusing its one planted fill
+PASS slot kit asset.library@1: 4 rules, each refusing its one planted fill
+PASS slot kit port@1: 1 rules, each refusing its one planted fill

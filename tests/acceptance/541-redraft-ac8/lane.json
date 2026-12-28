@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-input with cargo into this checkout's target/ and copies it out, as the file it stands in for, tests/acceptance/541/ac08-outer.test.ts, does" }

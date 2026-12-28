@@ -1,0 +1,71 @@
+Base run, Fri Dec  4 00:05:22 PST 2026, worktree at 3a263e36f (from origin/main a5b319ce2).
+
+7 pass. The resolver test fails at the base: crates/deep-typeset's locked cargo metadata exits 101 ('cannot update the lock file ... because --locked was passed'). The 4370 draft hits the same failure, so it is main's, not #4375's. rsa reads 0.10.0, with quickjs-jit-stdlib as its only dependent at the base.
+
+✔ AC1 #2359.74e0b9bf: locked rsa in every package of its lock (52.447333ms)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (89.770125ms)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (9.013459ms)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (92.849208ms)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (6.39525ms)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (73.648416ms)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (1671.637167ms)
+ℹ rsa: 0.10.0
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (0.634625ms)
+ℹ Suppression configs inspected: none present. #2298 advisory result is NOT covered; see README.md.
+ℹ tests 8
+ℹ suites 0
+ℹ pass 7
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2110.182458
+
+✖ failing tests:
+
+test at tests/acceptance/2359-redraft-4375/dependencies.test.mjs:144:1
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (1671.637167ms)
+  AssertionError [ERR_ASSERTION]: FAIL/BLOCKED: offline locked resolution failed; no resolver proof
+  warning: patch `accesskit_macos v0.26.3 (<repo>/vendor/accesskit_macos)` was not used in the crate graph
+  warning: patch `glamx v0.3.1 (<repo>/vendor/glamx)` was not used in the crate graph
+  warning: patch `gpui-pre v0.3.14 (<repo>/vendor/gpui-pre)` was not used in the crate graph
+  warning: patch `gpui-pre-apple v0.3.14 (<repo>/vendor/gpui-pre-apple)` was not used in the crate graph
+  warning: patch `gpui-pre-macos v0.3.14 (<repo>/vendor/gpui-pre-macos)` was not used in the crate graph
+  warning: patch `gpui-pre-windows v0.3.14 (<repo>/vendor/gpui-pre-windows)` was not used in the crate graph
+  warning: patch `nalgebra v0.35.0 (<repo>/vendor/nalgebra)` was not used in the crate graph
+  warning: patch `parry2d v0.31.1 (<repo>/vendor/parry2d)` was not used in the crate graph
+  warning: patch `parry3d v0.31.1 (<repo>/vendor/parry3d)` was not used in the crate graph
+  warning: patch `quickjs-jit-runtime v0.14.1 (<repo>/vendor/quickjs-jit-runtime)` was not used in the crate graph
+  warning: patch `quickjs-jit-stdlib v0.14.1 (<repo>/vendor/quickjs-jit-stdlib)` was not used in the crate graph
+  warning: patch `rapier2d v0.36.1 (<repo>/vendor/rapier2d)` was not used in the crate graph
+  warning: patch `rapier3d v0.36.1 (<repo>/vendor/rapier3d)` was not used in the crate graph
+  warning: patch `resvg v0.45.1 (<repo>/vendor/resvg)` was not used in the crate graph
+  warning: patch `symphonia-codec-vorbis v0.6.1 (<repo>/vendor/symphonia-codec-vorbis)` was not used in the crate graph
+  warning: patch `tiny-skia v0.11.4 (<repo>/vendor/tiny-skia)` was not used in the crate graph
+  help: Check that the patched package version and available features are compatible
+        with the dependency requirements. If the patch has a different version from
+        what is locked in the Cargo.lock file, run `cargo update` to use the new
+        version. This may also occur with an optional dependency that is not enabled.
+  error: cannot update the lock file <repo>/crates/deep-typeset/Cargo.lock because --locked was passed to prevent this
+  help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+  
+  
+  101 !== 0
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/2359-redraft-4375/dependencies.test.mjs:155:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 101,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

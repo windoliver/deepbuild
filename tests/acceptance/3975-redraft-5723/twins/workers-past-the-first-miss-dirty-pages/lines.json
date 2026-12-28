@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/world/step_blocks/run.rs": [
+    {
+      "find": [
+        "                    let fresh = |page: &u32| w >= synced || !current.contains(page);"
+      ],
+      "wrong": [
+        "                    let fresh = |page: &u32| w == 0 && (w >= synced || !current.contains(page));"
+      ]
+    }
+  ]
+}

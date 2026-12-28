@@ -1,0 +1,8 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": ["  \"mcpHandshake\": {"],
+      "wrong": ["  \"mcpHandshakeRemoved\": {"]
+    }
+  ]
+}

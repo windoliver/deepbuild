@@ -1,0 +1,127 @@
+Issue: #1994, Oracle lane
+Base: 6dd1099cf (main; its last merge is #4099), the checkout's HEAD, with tests/acceptance/1994/ and
+      tests/acceptance/1994-oracle/ beside it, untracked, and nothing else changed.
+Paths: <checkout> is the worktree's root, which the logs print in full.
+
+In short: all five tests of this folder fail on the base, each at an assertion of the suite's own (`none` in
+tests/acceptance/1994/helpers.mjs), each for the reason the #1994 suite's own tests fail there. No test read
+BLOCKED or INCONCLUSIVE. Nothing here draws.
+
+== What was run at the base, and how
+
+2026-11-30, a shared Mac of 18 cores, Node v24.22.0, rustc 1.99.1 (58cf8f9c3 2026-10-13), load averages
+44.66 43.77 42.88 at the run's end. The build was the job's caller's, as tests/acceptance/1994/BASE-FAILURE.txt gives
+it. The two files ran once, at the end of one command of seven files under one grant of the machine's throttle, one
+file after another:
+
+  $ node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 \
+      tests/acceptance/1994/ac2-lines-points.test.mjs tests/acceptance/1994/ac3-sparse.test.mjs \
+      tests/acceptance/1994/ac4-compressed.test.mjs tests/acceptance/1994/ac5-nearest.test.mjs \
+      tests/acceptance/1994/ac6-two-parents.test.mjs \
+      tests/acceptance/1994-oracle/upstream-geometry.test.mjs tests/acceptance/1994-oracle/upstream-replies.test.mjs
+      asked 21:54:27, ended 22:06:31, exit 1, duration_ms 34364 for the seven files
+
+Its totals (15 tests, 1 passed, 14 failed) are both folders'; the one that passed is the #1994 suite's. This
+folder's two files took about 9.4 s of it (1.6 s and 7.8 s, summed from each test's own time), cargo's check, rustc
+on the reader and the copy of deep-gpu included.
+
+== Each test at the base
+
+  #1994.effb7a4f  upstream-geometry (1)  fails  Mesh_PrimitiveMode 04, 05, 11 and 12 each import with 0 triangles:
+                                                the base skips a strip and a fan
+  #1994.858fa8cd  upstream-geometry (2)  fails  Accessor_Sparse 02 and 03: mesh B imports mesh A's two triangles,
+                                                since the base ignores the sparse block; mesh A imports as it holds
+  #1994.9d376ac6  upstream-replies (1)   fails  Mesh_PrimitiveMode 00 to 03 and 07 to 10 are each admitted, none
+                                                refused
+  #1994.cf487e59  upstream-replies (2)   fails  Texture_Sampler 05 and 13, the two with magFilter 9728, import with no
+                                                filter; the other seventeen samplers import as their test asks, wraps
+                                                included
+  #1994.60040ca1  upstream-replies (3)   fails  both node files are refused with the code out_of_range, the reason
+                                                naming node 2 and node 0 after "node_two_parents:"
+
+== What was not run
+
+No twin and no lane. Each file ran once. The upstream files themselves were not run: each case is re-expressed in its
+test (README.md: Sources).
+
+== Output (this folder's part of the run; the totals are the seven files')
+
+✖ AC1 #1994.effb7a4f glTF Asset Generator's Mesh_PrimitiveMode models 04, 05, 11 and 12, a quad as a triangle strip and a triangle fan with and without indices, each import with 2 triangles facing +Z over the quad's four corners (1614.510875ms)
+✖ AC3 #1994.858fa8cd glTF Asset Generator's Accessor_Sparse models 02 and 03, a quad whose POSITION and whose indices a sparse accessor replaces two values of, import mesh B at the replaced values and mesh A as its buffer view holds it (31.947084ms)
+✖ AC2 #1994.9d376ac6 glTF Asset Generator's Mesh_PrimitiveMode models 00 to 03 and 07 to 10, whose only primitive is points, lines, a line loop or a line strip, are each refused with mode_unread, naming the primitive (6262.735542ms)
+✖ AC5 #1994.cf487e59 the samplers of glTF Asset Generator's Texture_Sampler models 00 to 13 and of glTF Sample Assets' TextureSettingsTest each import with filter: nearest where the sampler's magFilter is 9728 and linear where it isn't, with the sampler's wraps (1131.394709ms)
+✖ AC6 #1994.60040ca1 glTF Validator's node_parent_override.gltf, whose node 2 has two parents, and node_loop.gltf, whose three nodes list each other in a ring, are each refused with node_two_parents, naming the node reached twice (379.50175ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 1
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34364.064916
+
+✖ failing tests:
+
+test at tests/acceptance/1994-oracle/upstream-geometry.test.mjs:21:1
+✖ AC1 #1994.effb7a4f glTF Asset Generator's Mesh_PrimitiveMode models 04, 05, 11 and 12, a quad as a triangle strip and a triangle fan with and without indices, each import with 2 triangles facing +Z over the quad's four corners (1614.510875ms)
+  AssertionError [ERR_ASSERTION]: the strip and fan models of Mesh_PrimitiveMode:
+    the triangle strip without indices (node 0) imports with 0 triangles, not 2
+    the triangle strip without indices (node 0): its triangles' corners are none, not the quad's four, -0.5 -0.5 0, -0.5 0.5 0, 0.5 -0.5 0, 0.5 0.5 0
+    the triangle fan without indices (node 0) imports with 0 triangles, not 2
+    the triangle fan without indices (node 0): its triangles' corners are none, not the quad's four, -0.5 -0.5 0, -0.5 0.5 0, 0.5 -0.5 0, 0.5 0.5 0
+    the triangle strip with indices 0, 3, 1, 2 (node 0) imports with 0 triangles, not 2
+    the triangle strip with indices 0, 3, 1, 2 (node 0): its triangles' corners are none, not the quad's four, -0.5 -0.5 0, -0.5 0.5 0, 0.5 -0.5 0, 0.5 0.5 0
+    the triangle fan with indices 0, 3, 2, 1 (node 0) imports with 0 triangles, not 2
+    the triangle fan with indices 0, 3, 2, 1 (node 0): its triangles' corners are none, not the quad's four, -0.5 -0.5 0, -0.5 0.5 0, 0.5 -0.5 0, 0.5 0.5 0
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994-oracle/upstream-geometry.test.mjs:29:3)
+
+test at tests/acceptance/1994-oracle/upstream-geometry.test.mjs:82:1
+✖ AC3 #1994.858fa8cd glTF Asset Generator's Accessor_Sparse models 02 and 03, a quad whose POSITION and whose indices a sparse accessor replaces two values of, import mesh B at the replaced values and mesh A as its buffer view holds it (31.947084ms)
+  AssertionError [ERR_ASSERTION]: the POSITION and indices models of Accessor_Sparse:
+    the import of Accessor_Sparse_02: mesh B (node 1) imports the triangles
+  -0.5 -0.5 0 | 0.5 -0.5 0 | 0.5 0.5 0
+  -0.5 -0.5 0 | 0.5 0.5 0 | -0.5 0.5 0
+  not its two
+  -0.25 0.5 0 | -0.5 -0.5 0 | 0.5 0.5 0
+  -0.5 -0.5 0 | 0.25 -0.5 0 | 0.5 0.5 0
+    the import of Accessor_Sparse_03: mesh B (node 1) imports the triangles
+  -0.5 -0.5 0 | 0.5 -0.5 0 | 0.5 0.5 0
+  -0.5 -0.5 0 | 0.5 0.5 0 | -0.5 0.5 0
+  not its two
+  -0.25 0.5 0 | -0.5 -0.5 0 | 0.5 0.5 0
+  -0.5 -0.5 0 | 0.25 -0.5 0 | 0.5 0.5 0
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994-oracle/upstream-geometry.test.mjs:89:3)
+
+test at tests/acceptance/1994-oracle/upstream-replies.test.mjs:36:1
+✖ AC2 #1994.9d376ac6 glTF Asset Generator's Mesh_PrimitiveMode models 00 to 03 and 07 to 10, whose only primitive is points, lines, a line loop or a line strip, are each refused with mode_unread, naming the primitive (6262.735542ms)
+  AssertionError [ERR_ASSERTION]: the point and line models of Mesh_PrimitiveMode:
+    Mesh_PrimitiveMode_00 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_01 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_02 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_03 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_07 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_08 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_09 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+    Mesh_PrimitiveMode_10 is not refused: the reply holds no refusal code. The reply: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null}],"passes"…
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994-oracle/upstream-replies.test.mjs:44:3)
+
+test at tests/acceptance/1994-oracle/upstream-replies.test.mjs:66:1
+✖ AC5 #1994.cf487e59 the samplers of glTF Asset Generator's Texture_Sampler models 00 to 13 and of glTF Sample Assets' TextureSettingsTest each import with filter: nearest where the sampler's magFilter is 9728 and linear where it isn't, with the sampler's wraps (1131.394709ms)
+  AssertionError [ERR_ASSERTION]: the samplers of Texture_Sampler and TextureSettingsTest:
+    Texture_Sampler_05 imports with filter undefined on its base color map, not nearest: {"sha256":"8fbea2cb1eef3535730861a0d49d32e8ff7d39afd1c67056a1af8c868a3c151d","uv":"uv0","transform":{"offset":[0,0],"scale":[1,1],"rotation":0},"wrap":"repeat"}
+    Texture_Sampler_13 imports with filter undefined on its base color map, not nearest: {"sha256":"8fbea2cb1eef3535730861a0d49d32e8ff7d39afd1c67056a1af8c868a3c151d","uv":"uv0","transform":{"offset":[0,0],"scale":[1,1],"rotation":0},"wrap":"clamp"}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994-oracle/upstream-replies.test.mjs:79:3)
+
+test at tests/acceptance/1994-oracle/upstream-replies.test.mjs:87:1
+✖ AC6 #1994.60040ca1 glTF Validator's node_parent_override.gltf, whose node 2 has two parents, and node_loop.gltf, whose three nodes list each other in a ring, are each refused with node_two_parents, naming the node reached twice (379.50175ms)
+  AssertionError [ERR_ASSERTION]: the two node files of the validator:
+    node_parent_override.gltf is refused with the code out_of_range, not with node_two_parents. The reply: {"code":"out_of_range","reason":"items/asset/params/sha256: node_two_parents: node 2 is reached twice"}
+    node_loop.gltf is refused with the code out_of_range, not with node_two_parents. The reply: {"code":"out_of_range","reason":"items/asset/params/sha256: node_two_parents: node 0 is reached twice"}
+      at none (<checkout>/tests/acceptance/1994/helpers.mjs:35:10)
+      at TestContext.<anonymous> (<checkout>/tests/acceptance/1994-oracle/upstream-replies.test.mjs:96:3)
+
+

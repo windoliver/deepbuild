@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts its own deep hub run from the built CLI, a paseo stand-in with the plugin loaded and deep mcp, and runs the repo's done.yaml check through the done gate on the claim and on its merge base", "timed": [], "slow": ["merge-base.test.ts"] }

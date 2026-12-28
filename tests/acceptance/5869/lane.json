@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: load reads a release deep-relay's CPU time, forward time and memory with 8,192 connections held, and tasks runs the perf tasks that do; both build deep-relay with cargo, and kit runs scripts/relay-kit.mjs, which builds deep-show", "timed": ["load.test.ts", "tasks.test.ts"], "slow": ["load.test.ts", "tasks.test.ts", "kit.test.ts"] }

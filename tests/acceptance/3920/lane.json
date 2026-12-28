@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: late-hub.test.ts runs deep-hook from target/debug, which sibling files rebuild with cargo, and starts a real hub from packages/cli/dist on a home of its own under /tmp, pauses it with SIGSTOP and stops it by PID; nothing it asserts reads a clock" }

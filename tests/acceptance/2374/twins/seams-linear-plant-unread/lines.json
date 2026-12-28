@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/seams.mjs": [
+    {
+      "find": [
+        "      if (SEAMS_PLANT !== 'seams_evidence_linear') {"
+      ],
+      "wrong": [
+        "      {"
+      ]
+    }
+  ]
+}

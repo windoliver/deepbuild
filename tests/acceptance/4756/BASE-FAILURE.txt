@@ -1,0 +1,96 @@
+# #4756 acceptance suite run once on the base commit 8bb1ff2e8 (no implementation), 2026-12-04, darwin-arm64, load ~65-110.
+# node node_modules/vitest/vitest.mjs run --root tests/acceptance/4756 --no-file-parallelism --testTimeout=3600000
+# ac1 test 1 (parity with the recorded base answers) PASSES by nature; the planted names don't exist at the base, so the twin tests fail at 'deep-physics --planted <name> exits 0' (exit 2, bad_input); ac2 test 1 fails because calls.uses is 0 after a bake.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-4756-2d-step-maps-3cf9c5/tests/acceptance/4756
+
+ ❯ ac1-parity.test.ts (3 tests | 2 failed) 61674ms
+   ❯ #4756.44c3b87b the 2D step keeps the merge base's hashes, rows, series and key (3)
+     × #4756.44c3b87b a planted step that reads each body's velocity after the solve, not before, writes other hit rows and is caught 19ms
+     × #4756.44c3b87b a planted step whose touching pairs are never cleared between steps writes other contact rows and is caught 11ms
+ ❯ ac2-no-lookup-per-step.test.ts (2 tests | 2 failed) 71347ms
+   ❯ #4756.2e05ae8e the 2D step builds no all-collider lookup (2)
+     × #4756.2e05ae8e calls.uses counts the lookup at build only: at least once per bake, and as often for 480 steps as for 60 895ms
+     × #4756.2e05ae8e a planted step that rebuilds the lookup every step is caught: calls.uses grows with the steps 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-parity.test.ts > #4756.44c3b87b the 2D step keeps the merge base's hashes, rows, series and key > #4756.44c3b87b a planted step that reads each body's velocity after the solve, not before, writes other hit rows and is caught
+AssertionError: deep-physics --planted flat_hit_speed_after_solve exits 0 (stdout: {"ok":false,"code":"bad_input"}
+; stderr: ): expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics helpers.ts:77:130
+
+ ❯ run ac1-parity.test.ts:15:17
+ ❯ ac1-parity.test.ts:29:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac1-parity.test.ts > #4756.44c3b87b the 2D step keeps the merge base's hashes, rows, series and key > #4756.44c3b87b a planted step whose touching pairs are never cleared between steps writes other contact rows and is caught
+AssertionError: deep-physics --planted flat_touching_never_cleared exits 0 (stdout: {"ok":false,"code":"bad_input"}
+; stderr: ): expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics helpers.ts:77:130
+
+ ❯ run ac1-parity.test.ts:15:17
+ ❯ ac1-parity.test.ts:35:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-no-lookup-per-step.test.ts > #4756.2e05ae8e the 2D step builds no all-collider lookup > #4756.2e05ae8e calls.uses counts the lookup at build only: at least once per bake, and as often for 480 steps as for 60
+AssertionError: calls.uses is 0 after a bake: the all-collider lookup is counted when the world is built, once at least, and wasn't: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "calls.uses is 0 after a bake: the all-collider lookup is counted when the world is built, once at least, and wasn't",
++ ]
+
+ ❯ ac2-no-lookup-per-step.test.ts:15:43
+     13|   it(`${ID} calls.uses counts the lookup at build only: at least once …
+     14|     const failures = lookupFailures(measure(bin(COUNTING)));
+     15|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     16|   }, TIMEOUT);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac2-no-lookup-per-step.test.ts > #4756.2e05ae8e the 2D step builds no all-collider lookup > #4756.2e05ae8e a planted step that rebuilds the lookup every step is caught: calls.uses grows with the steps
+AssertionError: deep-physics --planted flat_lookup_per_step exits 0 (stdout: {"ok":false,"code":"bad_input"}
+; stderr: ): expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ physics helpers.ts:77:130
+
+ ❯ measure helpers.ts:152:13
+ ❯ ac2-no-lookup-per-step.test.ts:19:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed | 1 passed (5)
+   Start at  19:47:05
+   Duration  133.57s (tests 100%)
+

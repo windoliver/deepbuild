@@ -1,0 +1,12 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": [
+        "  const place = request.nested ? {} : { checkout: checkout() };"
+      ],
+      "wrong": [
+        "  const place = {};"
+      ]
+    }
+  ]
+}

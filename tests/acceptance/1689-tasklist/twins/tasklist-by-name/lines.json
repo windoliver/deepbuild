@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["      taskList: (agent) => (adapterOf(agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined,"],
+      "wrong": ["      taskList: (agent) => (adapterOf(agent === 'codex' ? 'codex' : 'claude-code')?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined,"]
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+#4390's acceptance tests at the base, 3a68dae8d (origin/main), on this Mac (Apple M5 Max, load average about 5), 2026-12-02.
+Each run: the two [[test]] entries of README.md (Run them) added to crates/deep-scene3d-render/Cargo.toml for the run
+and removed after; toolchain 1.99.1; built and run with
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease nice -n 10 cargo test --locked -p deep-scene3d-render \
+    --no-fail-fast --test acceptance_4390_ellipsoid --test acceptance_4390_mirror -- --nocapture --test-threads=1
+(scripts/lease said it runs unleased). Both files build at the base with no error and no warning. Output as printed,
+blank lines dropped; the worktree's temp path is shortened to <worktree>.
+
+=== Run 1: the base as it stands (its non-material branch, out.normal = M · n, is AC1's planted wrong program) ===
+AC1 (ellipsoid.rs) FAILS both tests: normals 45.4° off on average, 61.96° at worst (the issue's 61.9° at 45°), and
+5.3 levels a channel of shading. AC2 (mirror.rs) PASSES: see the note after Run 2.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `nice -n 10 cargo test --locked -p deep-scene3d-render --no-fail-fast --test acceptance_4390_ellipsoid --test acceptance_4390_mirror -- --nocapture --test-threads=1` runs under the throttle's grant with no lease
+   Compiling deep-scene3d-render v0.0.0 (<worktree>/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 3.42s
+     Running ../../tests/acceptance/4390/ellipsoid.rs (target/debug/deps/acceptance_4390_ellipsoid-c8ead4995ee1958a)
+
+running 2 tests
+test ac1_a_default_shaded_ball_scaled_4_1_1_has_the_normals_of_the_ellipsoid_it_draws ... #4390.d4686d26: the ball's normals are 45.432° from the explicit ellipsoid's and 45.433° (max 61.957°) from the gradient; the explicit ellipsoid's are 0.007° (max 0.533°) from it, over 8828 pixels
+
+thread 'ac1_a_default_shaded_ball_scaled_4_1_1_has_the_normals_of_the_ellipsoid_it_draws' (79121422) panicked at crates/deep-scene3d-render/../../tests/acceptance/4390/ellipsoid.rs:86:5:
+#4390.d4686d26: the ball scaled [4, 1, 1] has normals 45.432° from the explicit ellipsoid's on average and 45.433° (max 61.957°) from the ellipsoid's gradient, over 8828 pixels; the limit is 1°
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test ac1_a_default_shaded_ball_scaled_4_1_1_lit_from_plus_y_shades_as_the_explicit_ellipsoid ... #4390.d4686d26: the ball and the explicit ellipsoid differ by 5.316 levels a channel on average over 8828 pixels
+
+thread 'ac1_a_default_shaded_ball_scaled_4_1_1_lit_from_plus_y_shades_as_the_explicit_ellipsoid' (79121433) panicked at crates/deep-scene3d-render/../../tests/acceptance/4390/ellipsoid.rs:105:5:
+#4390.d4686d26: the ball scaled [4, 1, 1] lit from +Y differs from the explicit ellipsoid by 5.32 of 255 levels a channel on average over 8828 pixels; the limit is 3
+FAILED
+
+failures:
+
+failures:
+    ac1_a_default_shaded_ball_scaled_4_1_1_has_the_normals_of_the_ellipsoid_it_draws
+    ac1_a_default_shaded_ball_scaled_4_1_1_lit_from_plus_y_shades_as_the_explicit_ellipsoid
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_4390_ellipsoid`
+     Running ../../tests/acceptance/4390/mirror.rs (target/debug/deps/acceptance_4390_mirror-5e536209161d8933)
+
+running 2 tests
+test ac2_a_default_shaded_ball_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light ... #4390.9a1e0fc8: the mirrored ball: 0 of 8200 pixels face away from the eye, normals 0.001° from the unmirrored ball's, its +X face reads Some(97.66497890295359) and the face across Some(75.70508474576272), 0.000 levels a channel from the unmirrored ball
+ok
+test ac2_a_default_shaded_box_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light ... #4390.9a1e0fc8: the mirrored box: 0 of 12200 pixels face away from the eye, normals 0.000° from the unmirrored box's, its +X face reads Some(98.95111111111112) and the face across Some(71.11617961511048), 0.000 levels a channel from the unmirrored box
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+error: 1 target failed:
+    `-p deep-scene3d-render --test acceptance_4390_ellipsoid`
+exit 101
+
+=== Run 2: a probe, AC2's planted twin: the cofactor normal for every solid, with its determinant sign dropped ===
+The base's scene3d.wgsl mesh_out() patched for this run and reverted after: `out.normal = cof;` for every solid (the
+issue's scope), and `cof` without its `* sign(dot(c0, cross(c1, c2)))`, a fix that loses the mirror. AC1 passes (the
+change's half that the issue asks for) and AC2 fails both tests, naming inward normals and the unlit face.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `nice -n 10 cargo test --locked -p deep-scene3d-render --no-fail-fast --test acceptance_4390_ellipsoid --test acceptance_4390_mirror -- --nocapture --test-threads=1` runs under the throttle's grant with no lease
+   Compiling deep-scene3d-render v0.0.0 (<worktree>/crates/deep-scene3d-render)
+    Finished `test` profile [unoptimized] target(s) in 2.72s
+     Running ../../tests/acceptance/4390/ellipsoid.rs (target/debug/deps/acceptance_4390_ellipsoid-c8ead4995ee1958a)
+
+running 2 tests
+test ac1_a_default_shaded_ball_scaled_4_1_1_has_the_normals_of_the_ellipsoid_it_draws ... #4390.d4686d26: the ball's normals are 0.028° from the explicit ellipsoid's and 0.029° (max 0.945°) from the gradient; the explicit ellipsoid's are 0.007° (max 0.533°) from it, over 8828 pixels
+ok
+test ac1_a_default_shaded_ball_scaled_4_1_1_lit_from_plus_y_shades_as_the_explicit_ellipsoid ... #4390.d4686d26: the ball and the explicit ellipsoid differ by 0.004 levels a channel on average over 8828 pixels
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+     Running ../../tests/acceptance/4390/mirror.rs (target/debug/deps/acceptance_4390_mirror-5e536209161d8933)
+
+running 2 tests
+test ac2_a_default_shaded_ball_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light ... #4390.9a1e0fc8: the mirrored ball: 8200 of 8200 pixels face away from the eye, normals 179.999° from the unmirrored ball's, its +X face reads None and the face across None, 16.262 levels a channel from the unmirrored ball
+
+thread 'ac2_a_default_shaded_ball_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light' (79121922) panicked at crates/deep-scene3d-render/../../tests/acceptance/4390/mirror.rs:93:5:
+#4390.9a1e0fc8: a default-shaded ball scaled [-1, 1, 1], over 8200 pixels:
+8200 of 8200 pixels of the mirrored ball have a world normal turned away from the eye, pointing inward
+the mirrored ball's normals are 179.999° from the unmirrored ball's on average, over the limit 1°
+the mirrored ball's face toward the light (+X) reads None of 255 and a face across it reads None: the lit face isn't the one toward the light
+the mirrored ball differs from the unmirrored ball by 16.26 of 255 levels a channel on average, over the limit 3
+FAILED
+test ac2_a_default_shaded_box_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light ... #4390.9a1e0fc8: the mirrored box: 12200 of 12200 pixels face away from the eye, normals 180.000° from the unmirrored box's, its +X face reads None and the face across None, 12.432 levels a channel from the unmirrored box
+
+thread 'ac2_a_default_shaded_box_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light' (79121928) panicked at crates/deep-scene3d-render/../../tests/acceptance/4390/mirror.rs:93:5:
+#4390.9a1e0fc8: a default-shaded box scaled [-1, 1, 1], over 12200 pixels:
+12200 of 12200 pixels of the mirrored box have a world normal turned away from the eye, pointing inward
+the mirrored box's normals are 180.000° from the unmirrored box's on average, over the limit 1°
+the mirrored box's face toward the light (+X) reads None of 255 and a face across it reads None: the lit face isn't the one toward the light
+the mirrored box differs from the unmirrored box by 12.43 of 255 levels a channel on average, over the limit 3
+FAILED
+
+failures:
+
+failures:
+    ac2_a_default_shaded_ball_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light
+    ac2_a_default_shaded_box_scaled_minus_1_1_1_has_outward_normals_and_lights_the_face_toward_the_light
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_4390_mirror`
+error: 1 target failed:
+    `-p deep-scene3d-render --test acceptance_4390_mirror`
+exit 101
+
+=== Run 3 (not kept verbatim): the issue's fix as its scope reads, `out.normal = cof;` for every solid, the sign kept ===
+All four tests pass: AC1's ball normals 0.028° from the explicit ellipsoid's (max 0.945°), shading 0.004 levels a
+channel apart; AC2's mirrored box and ball 0 inward pixels, normals within 0.001° of the unmirrored ones, 0 levels apart.
+The guard for "no NaN at a zero-scale axis" was not part of that patch and isn't tested here (README: Not tested).
+
+=== Note: AC2 at the base ===
+The issue says a default-shaded solid scaled [-1, 1, 1] has its normals "inverted along the mirrored axis" today. On
+this base it doesn't: for M = diag(-1, 1, 1), M is its own inverse transpose, so M · n is the outward normal of the
+mirrored surface, and AC2 passes at the base on both the box and the ball (Run 1). So the base is not AC2's planted
+wrong program; Run 2's unsigned cofactor is, the wrong program a fix that moves every solid onto `cof` can make. AC2
+holds the change to keep the mirror right; it can't show a defect the base doesn't have.

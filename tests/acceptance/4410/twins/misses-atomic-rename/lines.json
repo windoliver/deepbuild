@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/show.ts": [
+    {
+      "find": ["import { basename, dirname } from 'node:path';"],
+      "wrong": ["import { basename } from 'node:path';"]
+    },
+    {
+      "find": ["    watcher = watch(dirname(file), (_event, changed) => {"],
+      "wrong": ["    watcher = watch(file, (_event, changed) => {"]
+    }
+  ]
+}

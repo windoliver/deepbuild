@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1938-redraft-contrast/oracle-contrast.test.ts › #1938.f19b61dd oracle: the WCAG 2 contrast ratio and its 4.5:1 minimum, run against render.contrast › #1938.f19b61dd text at or over 4.5:1 by WCAG 2's ratio passes render.contrast and text under it fails, naming the text with the formula's ratio",
+      "note": "",
+      "reason": "retired by #1938's two blind redrafts: since #1593 (33c05627d7) the clean look's light accent is graphite #1b1d22, so the first draft's accent boards, expected at 2.95:1 against their ground, read 16.86:1 and its oracle test fails, on the work and on the merge base alike (#5664). tests/acceptance/1938-redraft-contrast-a/ (2 of 2) and tests/acceptance/1938-redraft-contrast-b/ (2 of 2), written blind from the issue and the design at fe2f7046 with their own looks, pass on the work and on the base, and each fails its planted twin contrast_min_3",
+      "approval": "#5664, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to close the gaps PR #5648 found (\"show me video and vldiate for me and close whtarver gaps\")",
+      "redraft": "tests/acceptance/1938-redraft-contrast-a/",
+      "retired": true
+    }
+  ]
+}

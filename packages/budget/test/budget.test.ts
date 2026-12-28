@@ -50,21 +50,11 @@ afterEach(async () => {
 });
 
 /** The same record behind another object: a ledger on it folds the log afresh. */
-const wrap = (store: RecordStore): RecordStore => ({
-  append: (connection, event) => store.append(connection, event),
-  read: (query) => store.read(query),
-  table: (name) => store.table(name),
-  session: (id) => store.session(id),
-  rebuild: () => store.rebuild(),
-  raw: (sql) => store.raw(sql),
-  sync: () => store.sync(),
-  startSlice: (id) => store.startSlice(id),
-  rollBack: (connection, what) => store.rollBack(connection, what),
-  close: () => store.close(),
-});
+const wrap = (store: RecordStore, own: Partial<RecordStore> = {}): RecordStore =>
+  new Proxy(store, { get: (to, key) => (key in own ? Reflect.get(own, key) : (Reflect.get(to, key) as (...a: unknown[]) => unknown).bind(to)) });
 const approve = (cap: number): Promise<string> => ledger.approve(card, { scope: { kind: 'issue', ref: ISSUE }, cap_usd: cap, ends: T0 + 30 * DAY });
 const askOf = (o: Outcome): string => (o as { ask: string }).ask;
-const yes = (ask: string): Promise<void> => asks.answer(card, ask, { option: 'approve', token: `click-${ask}` });
+const yes = async (ask: string): Promise<void> => asks.answer(card, ask, { option: 'approve', plan_hash: (await asks.card(ask)).plan!.hash, token: `click-${ask}` });
 const finished = async (r: RunRequest, outcome: string): Promise<void> => {
   await record.append(core, {
     v: 1, id: runId().slice(4), kind: 'run.finished', subject: r.run, ts: T0,
@@ -118,6 +108,21 @@ it('one raise asks for every covering budget without room, and your yes starts t
   expect([(await ledger.budget(issue)).left_usd, (await ledger.budget(gpu)).left_usd]).toEqual([2, 1]);
 });
 
+it('a budget that counts runs: the run past its count asks, and your yes adds one run and its price (#332)', async () => {
+  const budget = await ledger.approve(card, { scope: { kind: 'issue', ref: ISSUE }, runs: 2, cap_usd: 100, ends: T0 + 30 * DAY });
+  expect((await ledger.request(core, run('a'))).status).toBe('started');
+  expect((await ledger.request(core, run('b'))).status).toBe('started');
+  const c = run('c');
+  const blocked = await ledger.request(core, c);
+  expect(blocked).toMatchObject({ status: 'BLOCKED', cause: 'budget', budget });
+  const raised = (await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === 'ask.created' && JSON.stringify(e).includes(askOf(blocked).slice(4)));
+  expect(JSON.stringify(raised), 'the ask names the runs it adds as well as the price').toContain('from 2 runs and $100.00 to 3 runs and $103.00');
+  await yes(askOf(blocked));
+  expect(await ledger.request(agent, run('d')), 'a run you never said yes to').toMatchObject({ status: 'BLOCKED', cause: 'budget', budget });
+  expect((await ledger.request(core, c)).status).toBe('started');
+  expect(await ledger.budget(budget)).toMatchObject({ runs: 3, runs_used: 3, cap_usd: 103 });
+});
+
 it('a yes to re-run failed inputs covers one run, and a run that overran counts as failed', async () => {
   await approve(100);
   for (const outcome of ['failed', 'overran', 'stopped']) {
@@ -130,6 +135,20 @@ it('a yes to re-run failed inputs covers one run, and a run that overran counts 
     expect((await ledger.request(agent, run(outcome))).status).toBe('started');
     expect((await ledger.request(agent, run(outcome))).status, 'a second re-run on the one yes').toBe('asked');
   }
+});
+
+it('a paid check whose re-run passed is not asked about again on the same inputs (#2129)', async () => {
+  await approve(100);
+  const first = run('a');
+  expect((await ledger.request(core, first)).status).toBe('started');
+  await finished(first, 'failed');
+  await yes(askOf(await ledger.request(core, run('a'))));
+  const again = run('a');
+  expect((await ledger.request(agent, again)).status).toBe('started');
+  await finished(again, 'passed');
+  const asked = (await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === 'ask.created').length;
+  expect((await ledger.request(agent, run('a'))).status).toBe('started');
+  expect((await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === 'ask.created')).toHaveLength(asked);
 });
 
 it('a yes to re-run failed inputs is for its issue and resource: the same inputs elsewhere still ask, and use no yes', async () => {
@@ -164,8 +183,7 @@ it('a cost reading past the reservation is spent in full, and the next run that 
 
 it("a resolver's answer whose reservation failed to append strands no money, and its retry, past the ask's deadline and in a reopened ledger, starts the run", async () => {
   let failOnce = true;
-  const flaky: RecordStore = {
-    ...wrap(record),
+  const flaky = wrap(record, {
     append: async (connection, event) => {
       if (event.kind === 'spend.reserved' && failOnce) {
         failOnce = false;
@@ -173,7 +191,7 @@ it("a resolver's answer whose reservation failed to append strands no money, and
       }
       return record.append(connection, event);
     },
-  };
+  });
   const resolving = await openLedger({ record: flaky, asks, now, price });
   const work = await resolving.approve(card, { scope: { kind: 'work', ref: 'paid-checks' }, cap_usd: 10, ends: T0 + 3 * DAY });
   const asked = await resolving.request(core, run('a', 'windoliver/deepbuild#77'));

@@ -1,0 +1,37 @@
+Base run of tests/acceptance/183-redraft-ac13 at be119be4f (base 5aee25592 plus the first draft's tests; no
+implementation of #183), 2026-12-03, on this Mac (arm64-darwin), after `npm ci && npm run build --workspaces
+--if-present`, once:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    NO_COLOR=1 DEEP_LEASE_WAIT=90 scripts/lease node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/183-redraft-ac13 --no-file-parallelism --testTimeout=3600000
+
+The command waited about 34 minutes in the throttle's queue for its build grant (the machine was loaded: other
+trees' builds held it), then ran under that grant. The lease said:
+
+  The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --root
+  tests/acceptance/183-redraft-ac13 --no-file-parallelism --testTimeout=3600000` runs with no lease.
+
+The file took 470 s, nearly all of it the imported helpers' setup (their cargo builds into this checkout's target/); the
+two tests took 93 ms and 1 ms. Both
+tests then failed at their first read of the surface #183 adds, and none failed at load:
+
+  × #183.467142ed on the 128 × 128 m plate each class's graph keeps its own cells, the hover's straight from the
+    lake's north shore to its south shore, and nav.reach passes for each class's goals
+  × #183.467142ed a planted bake that uses the land mask for every class (land_mask_all_classes) lets no hover cross
+    the lake, and a hover's stored path straight across it fails nav.reach, naming the class and the segment
+
+Each message:
+
+  AssertionError: the asset-tools plug-in registers one navigate tool, run by Node from its own folder:
+  packages/jobs/asset-tools registers 0 tools for the job kind navigate, not one; it registers table.derive:
+  table-derive@1.0.0, impostor: impostor-ring@1.0.0, convex: coacd-wasm@1.0.11, bone_map: humanoid-map@1.0.0,
+  retarget: deep-retarget@1.0.0
+    at navTool ../183/helpers.ts:50, bakeRun ../183/helpers.ts:56, bakeClasses ../183/helpers.ts:81
+
+  Test Files  1 failed (1)
+       Tests  2 failed (2)
+
+At the base no test reached a bake, nav.reach or deep-logic, so those legs haven't run here. The crossing's points
+were checked on their own with the first draft's `landHeight` (README: The points); `tsc -p
+tests/acceptance/183-redraft-ac13/tsconfig.json` passes.

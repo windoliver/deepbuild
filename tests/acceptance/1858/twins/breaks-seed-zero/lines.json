@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-drawn/src/geometry.rs": [
+    {
+      "find": [
+        "    let mut h = 0xcbf2_9ce4_8422_2325u64 ^ seed;"
+      ],
+      "wrong": [
+        "    let _ = seed;",
+        "    let mut h = 0xcbf2_9ce4_8422_2325u64;"
+      ]
+    }
+  ]
+}

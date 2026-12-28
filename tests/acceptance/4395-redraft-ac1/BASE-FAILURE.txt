@@ -1,0 +1,116 @@
+{"method":"inbox.read","judged":{"status":"INCONCLUSIVE","limit":2,"runs":[2.168582999998762,1.927332999999635,2.2147919999988517,2.5057919999999285,1.9409169999998994],"margin":0.2892295000001468,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is \"battery\", not \"ac\"; thermal state is \"fair\", not \"nominal\""},"loads":[{"start":10.009765625,"end":10.009765625},{"start":10.009765625,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375}]}
+{"method":"inbox.read","judged":{"status":"FAIL","min":10,"ratios":[0.8363180012016604,1.0572682561862556,1.0435332076333605,0.961971304881588,1.1384871171732696],"reason":"every round's unindexed p95 is under 10x its indexed p95"},"indexedMs":[2.168582999998762,1.927332999999635,2.2147919999988517,2.5057919999999285,1.9409169999998994],"unindexedMs":[1.813624999998865,2.0377079999998386,2.311208999999508,2.4105000000017753,2.2097090000024764],"dropped":["claims_0","decisions_0","learned_layer_0","learned_layer_1","learned_layer_2","learned_layer_3","rows_0","runs_0"]}
+{"method":"sessions.read","judged":{"status":"INCONCLUSIVE","limit":2,"runs":[0.46670799999992596,0.46083400000134134,0.5485000000007858,0.4459580000002461,0.5163329999995767],"margin":0.05127100000026985,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is \"battery\", not \"ac\"; thermal state is \"fair\", not \"nominal\""},"loads":[{"start":10.009765625,"end":10.009765625},{"start":10.009765625,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375},{"start":9.6083984375,"end":9.6083984375}]}
+{"method":"sessions.read","judged":{"status":"FAIL","min":10,"ratios":[0.8914396153500892,1.1102153920884654,0.9076280765674605,0.970477040437372,1.0180774810096096],"reason":"every round's unindexed p95 is under 10x its indexed p95"},"indexedMs":[0.46670799999992596,0.46083400000134134,0.5485000000007858,0.4459580000002461,0.5163329999995767],"unindexedMs":[0.41604200000074343,0.5116249999991851,0.4978339999979653,0.4327919999996084,0.5256670000017039],"dropped":["claims_0","decisions_0","learned_layer_0","learned_layer_1","learned_layer_2","learned_layer_3","rows_0","runs_0"]}
+▶ #4395 criterion 1: inbox.read and sessions.read on a 30-day record
+  ✖ inbox.read answers in under 2 ms at p95 on a 30-day record of 100k events, 5k claims and 2k asks (122.090083ms)
+  ✖ inbox.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped (0.260709ms)
+  ✖ sessions.read answers in under 2 ms at p95 on a 30-day record of 100k events, 5k claims and 2k asks (100.335875ms)
+  ✖ sessions.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped (0.087791ms)
+✖ #4395 criterion 1: inbox.read and sessions.read on a 30-day record (33855.089459ms)
+ℹ tests 4
+ℹ suites 1
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63994.677125
+
+✖ failing tests:
+
+test at tests/acceptance/4395-redraft-ac1/latency.test.mjs:63:5
+✖ inbox.read answers in under 2 ms at p95 on a 30-day record of 100k events, 5k claims and 2k asks (122.090083ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: inbox.read p95 per run 2.169, 1.927, 2.215, 2.506, 1.941 ms against 2 ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; thermal state is "fair", not "nominal"
+  + actual - expected
+  
+  + 'INCONCLUSIVE'
+  - 'PASS'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-ac1/tests/acceptance/4395-redraft-ac1/latency.test.mjs:67:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at node:internal/test_runner/test:1948:71
+      at node:internal/per_context/primordials:505:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:479:3)
+      at node:internal/per_context/primordials:505:9
+      at Array.map (<anonymous>) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'INCONCLUSIVE',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4395-redraft-ac1/latency.test.mjs:70:5
+✖ inbox.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped (0.260709ms)
+  AssertionError [ERR_ASSERTION]: FAIL: inbox.read unindexed/indexed p95 per round 0.84, 1.06, 1.04, 0.96, 1.14 against 10x (indexes dropped: claims_0, decisions_0, learned_layer_0, learned_layer_1, learned_layer_2, learned_layer_3, rows_0, runs_0): every round's unindexed p95 is under 10x its indexed p95
+  
+  'FAIL' !== 'PASS'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-ac1/tests/acceptance/4395-redraft-ac1/latency.test.mjs:76:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4395-redraft-ac1/latency.test.mjs:63:5
+✖ sessions.read answers in under 2 ms at p95 on a 30-day record of 100k events, 5k claims and 2k asks (100.335875ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: sessions.read p95 per run 0.467, 0.461, 0.549, 0.446, 0.516 ms against 2 ms: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "battery", not "ac"; thermal state is "fair", not "nominal"
+  + actual - expected
+  
+  + 'INCONCLUSIVE'
+  - 'PASS'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-ac1/tests/acceptance/4395-redraft-ac1/latency.test.mjs:67:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'INCONCLUSIVE',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4395-redraft-ac1/latency.test.mjs:70:5
+✖ sessions.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped (0.087791ms)
+  AssertionError [ERR_ASSERTION]: FAIL: sessions.read unindexed/indexed p95 per round 0.89, 1.11, 0.91, 0.97, 1.02 against 10x (indexes dropped: claims_0, decisions_0, learned_layer_0, learned_layer_1, learned_layer_2, learned_layer_3, rows_0, runs_0): every round's unindexed p95 is under 10x its indexed p95
+  
+  'FAIL' !== 'PASS'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft-ac1/tests/acceptance/4395-redraft-ac1/latency.test.mjs:76:14)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

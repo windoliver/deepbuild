@@ -1,0 +1,58 @@
+tests/acceptance/5916 at 25340c4800 (main before #5929), Spark run k5916e, 2026-12-17: node --test 'tests/acceptance/5916/*.test.mjs' after cargo build --locked -p deep-show --bin deep-show. Both tests fail at their first assertion: the document is refused with the issue's bad_doc at items/vase/params/outline.
+
+✖ #5916.b1c21445 the potter whose driver targets items/vase/params/outline/2/0 presents with no issue at the vase's outline, and at h = 0 the point reads 0.27 (815328.864992ms)
+✖ #5916.b1c21445 after five pulls raise game.height to 1 the driver moves the vase's outline point 2 to 0.37 as the clay ball's driver moves its radius to 0.05, with no issue at the vase's outline (266.652145ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 815680.622877
+
+✖ failing tests:
+
+test at tests/acceptance/5916/outline-driver.test.mjs:11:1
+✖ #5916.b1c21445 the potter whose driver targets items/vase/params/outline/2/0 presents with no issue at the vase's outline, and at h = 0 the point reads 0.27 (815328.864992ms)
+  AssertionError [ERR_ASSERTION]: the document presents: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"bad_doc","severity":"error","ids":[],"path":"items/vase/params/outline","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}],"issues_evidence":"a21f34185713091f0ad4e37a974bd6c1fbf73c5849e807db1c3bb6baf828a132","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2"}
+  + actual - expected
+  
+  + 'refused'
+  - 'presented'
+  
+      at TestContext.<anonymous> (file://~/runs/k5916e/repo/tests/acceptance/5916/outline-driver.test.mjs:13:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'refused',
+    expected: 'presented',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5916/outline-driver.test.mjs:24:1
+✖ #5916.b1c21445 after five pulls raise game.height to 1 the driver moves the vase's outline point 2 to 0.37 as the clay ball's driver moves its radius to 0.05, with no issue at the vase's outline (266.652145ms)
+  AssertionError [ERR_ASSERTION]: the document presents: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"bad_doc","severity":"error","ids":[],"path":"items/vase/params/outline","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}],"issues_evidence":"a21f34185713091f0ad4e37a974bd6c1fbf73c5849e807db1c3bb6baf828a132","snapshots":[],"outcome":"refused","backends":{"fonts":{"name":"fonts.bundled","version":"1.1.0"},"cpu":{"name":"aarch64","version":"1.0.0"}},"core":"core@0.0.0","set_digest":"635e37545e4f4b49c1126364207f6ee0de2f18df8fd72323bb568a926bfe1ab2"}
+  + actual - expected
+  
+  + 'refused'
+  - 'presented'
+  
+      at TestContext.<anonymous> (file://~/runs/k5916e/repo/tests/acceptance/5916/outline-driver.test.mjs:26:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'refused',
+    expected: 'presented',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

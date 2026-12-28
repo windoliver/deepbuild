@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show (full) with cargo through #549's useBuilds, as the parent 3983 suite does, and serves matches of up to 300 steps in process" }

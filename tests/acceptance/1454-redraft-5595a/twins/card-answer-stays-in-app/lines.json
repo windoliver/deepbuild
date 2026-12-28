@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/answer.rs": [
+    {
+      "find": ["pub fn send(params: &Value) -> Result<Value, HubError> {", "    signed(\"ask.answer\", params)", "}"],
+      "wrong": ["pub fn send(params: &Value) -> Result<Value, HubError> {", "    Ok(params.clone())", "}"]
+    }
+  ]
+}

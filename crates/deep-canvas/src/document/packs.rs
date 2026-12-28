@@ -1,0 +1,2646 @@
+//! Packs and recipe expansion (canvas primitives: Pack; Recipe; Pack: retired and missing;
+//! issue #306).
+//!
+//! A pack is data a caller admits once per version through [`Packs::admit`], which runs the
+//! pack check: its envelope, its `requires.modules` against the sealed build, and each recipe's
+//! shape. A document names `owner/name@version` in `packs`, and the check resolves each entry
+//! through [`resolve`]: a version the build lacks refuses the document whole with
+//! `pack_missing`, two packs of one name are refused naming both IDs, and a pack whose module
+//! the build lacks is `module_missing`. An item whose kind is `<pack>.<recipe>@<major>` is an
+//! instance: [`expand`] checks its params against the recipe's inputs and writes its derived
+//! items `<instance>.<step>[.<index>]` into the lowered document, keyed by
+//! `hash(recipe@version, inputs, broken_out)` so equal expansions share a key, and seeded by
+//! `(instance, step, index)`. Nothing here runs per frame: expansion is part of the check.
+//!
+//! The planted wrong programs the acceptance suite names are runtime variants on
+//! [`Planted`], never features: this crate has none.
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::{json, Map, Value};
+
+use super::pack_kinds::check_kinds;
+use super::{member, Issue};
+use crate::canon::number;
+use crate::document::{elements_in, entries_in};
+use crate::expr::MAX_NEST;
+use crate::ops;
+use crate::registry::{self, Range, Sealed, Semver};
+use crate::schedule::{canonical, Hasher};
+pub(super) use inputs::{input_fault, named};
+pub(super) use moved::{moved_notice, moved_to, removals, removed};
+use parser::Parser;
+pub use step_ops::section_of;
+use step_ops::STEP_OPS;
+
+mod aliases;
+mod captured;
+pub mod census;
+pub mod deps;
+mod driven;
+pub use driven::driven_counts;
+mod each;
+mod kind_recipe;
+pub use each::Each;
+mod entries;
+mod inputs;
+pub mod module_fields;
+pub use module_fields::Ran;
+mod moved;
+mod parser;
+mod parts;
+mod passed;
+mod place;
+pub mod programs;
+mod refused;
+pub mod retired;
+mod rules;
+mod step_ops;
+mod tokens;
+pub(super) use rules::read_rule_list;
+
+/// The most derived items one repeat makes (Recipe: cost).
+pub const MAX_REPEAT: u64 = 1024;
+
+/// The planted wrong programs of #306's and #202's acceptance criteria, each off by default.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Planted {
+    /// #202: the `kind_rules` check evaluates a pack kind's recipe rules a second time.
+    pub rules_twice: bool,
+    /// #202: the kind kit tests each kind at its defaults only, never at its params' extremes.
+    pub kit_defaults_only: bool,
+    /// #202: an expander that walks an instance's inputs in this order, not the recipe's. The
+    /// core holds no hash map (canvas lint), so the caller plants one.
+    pub walk_inputs: Option<WalkInputs>,
+    /// Seeds derived items by expansion order, not by `(instance, step, index)`.
+    pub seed_by_order: bool,
+    /// #458: an expansion makes one stroked derived item without its stroke.
+    pub drops_stroke: bool,
+    /// A re-expansion writes over a broken-out item.
+    pub overwrite_broken_out: bool,
+    /// The pack check admits a pack without reading `requires.modules`.
+    pub skip_requires_modules: bool,
+    pub bare_from_any_pack: bool,
+    /// Packs resolve by name alone, so the first pack listed wins a name.
+    pub key_by_name: bool,
+    /// #2015: a repeat over elements seeds each item with the part's element count too.
+    pub each_by_count: bool,
+    /// #2015: a repeat over faces walks the part's triangles (the elements function's plant).
+    pub each_per_triangle: bool,
+    /// #1956: the pack check of a kind's migration stops at its first fault.
+    pub migration_first_fault: bool,
+    /// #1959: the loader takes one saved major, the lowest a pack-kind item holds, for the whole document.
+    pub migrate_one_major: bool,
+    /// #1959: the migrator treats a param set to 0 as one the document leaves out.
+    pub migrate_zero_as_absent: bool,
+    /// #1960: the migrator renames params only, and carries no path that names one.
+    pub migrate_params_only: bool,
+    /// #1960: the migrator carries channel targets, and no other path that names a param.
+    pub migrate_channels_only: bool,
+    /// #1962: the load drops every instance of a kind its pack's version moved.
+    pub drops_moved: bool,
+    /// #1961: a load under a version that no longer derives a broken-out ID drops the item.
+    pub orphan_drops: bool,
+    /// #1961: that load hands the broken-out ID to the new expansion, which writes it.
+    pub orphan_hands_id: bool,
+    pub module: Option<&'static str>,
+    /// #222: a canvas module's planted wrong expansion of its own kind, by name.
+    pub expander: Option<&'static str>,
+    /// #1857: the expansion's count refuses nothing until everything is expanded.
+    pub counts_after_expanding: bool,
+    /// #1857: a nested recipe step copies the document's items for each nested instance.
+    pub copies_items_per_nested: bool,
+    pub reads_authored: bool,
+}
+
+/// A planted expander's walk over an instance's inputs (#202).
+pub type WalkInputs = fn(Map<String, Value>) -> Map<String, Value>;
+
+/// `owner/name@major.minor.patch`, as a document's `packs` entry names a pack version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackId {
+    /// `owner/name`.
+    pub id: String,
+    /// The name half: what `<pack>` in a kind's name is.
+    pub name: String,
+    pub version: Semver,
+}
+
+impl PackId {
+    /// Parses `owner/name@version`; the version is written whole (`1.0.0`).
+    pub fn parse(text: &str) -> Option<PackId> {
+        let (id, version) = text.rsplit_once('@')?;
+        let version = exact_version(version)?;
+        let (owner, name) = id.split_once('/')?;
+        if !well_named(owner) || !well_named(name) {
+            return None;
+        }
+        Some(PackId {
+            id: id.to_string(),
+            name: name.to_string(),
+            version,
+        })
+    }
+
+    /// `owner/name@version`.
+    pub fn text(&self) -> String {
+        format!("{}@{}", self.id, self.version)
+    }
+}
+
+/// `[a-z0-9][a-z0-9_-]*` (the package envelope's ID halves).
+fn well_named(part: &str) -> bool {
+    let mut chars = part.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+}
+
+/// A version written with all three parts, so one version has one spelling.
+fn exact_version(text: &str) -> Option<Semver> {
+    if text.split('.').count() != 3 {
+        return None;
+    }
+    Semver::parse(text)
+}
+
+/// One input of a recipe (Recipe: `inputs`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Input {
+    pub ty: String,
+    pub default: Value,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub soft: (Option<f64>, Option<f64>),
+    pub options: Vec<String>,
+    pub signature: BTreeMap<String, String>,
+}
+
+/// One step of a recipe (Recipe: `steps`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub id: String,
+    pub op: String,
+    pub kind: String,
+    /// Each param a literal or an expression, in the recipe's order.
+    pub params: Vec<(String, Template)>,
+    pub at: Option<Template>,
+    pub lets: Vec<(String, Template)>,
+    /// `{count, as}`; `None` makes one item.
+    pub repeat: Option<(Template, String)>,
+    /// `{over, as}`: a list the repeat runs over, each element under `as` and its index under
+    /// `i`, such as a film recipe's cues (#142).
+    pub over: Option<Template>,
+    /// A repeat along a curve (#420): the curve (an input naming a `curve@1` item, or literal
+    /// points) and the spacing that counts the copies when no count does.
+    pub along: Option<(Template, Option<Template>)>,
+    /// A repeat over the elements of a builder's named part (#2015): the `ID` input that holds
+    /// the builder item, the part and the domain.
+    pub each: Option<Each>,
+    /// Its condition, over the recipe's inputs and lets: false leaves the step out (#420).
+    pub when: Option<Template>,
+    /// The material its items name (Recipe: a step's `material`; #429).
+    pub material: Option<Value>,
+    /// Its own channels, each targeting a field of its items (`params/size/0`), written into the
+    /// document as `<item>.<channel>` as it expands (#429).
+    pub channels: Vec<(String, Value)>,
+    /// The group each item hangs from and its own adjustments (opacity and the rest), each an
+    /// expression, so a recipe nests what it derives (#142).
+    pub parent: Option<Template>,
+    pub adjust: Option<Template>,
+    pub drivers: Option<Template>,
+    pub logic: Option<programs::Bound>,
+}
+
+/// A recipe as its pack ships it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recipe {
+    /// `pack.name`.
+    pub id: String,
+    pub major: u64,
+    pub minor: u64,
+    pub inputs: BTreeMap<String, Input>,
+    pub lets: Vec<(String, Template)>,
+    pub values: Vec<(String, Template)>,
+    pub steps: Vec<Step>,
+    /// Its channels, each targeting a step (`step:<id>/<field>…`), written into the document
+    /// with derived targets when it expands (#420).
+    pub channels: Vec<(String, Value)>,
+    /// Its kind rules (#490), read by the core's `kind_rules` check at rest: each instance
+    /// whose params make one read 0 raises the rule's code.
+    pub rules: Vec<KindRule>,
+    /// The parameters it refuses by name, each with its fix (#233).
+    pub refuses: BTreeMap<String, String>,
+}
+
+/// A recipe's kind rule: `<pack>.<rule>`, an expression of the closed function list over the
+/// recipe's inputs that holds where it reads anything but 0, and its fix.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KindRule {
+    pub code: String,
+    pub expr: crate::expr::Expr,
+    pub at: At,
+    pub fix: String,
+    /// `over: <input>` (#142): a rule over a cue list input, its expression a recipe
+    /// expression read once per cue (`cue`), or once per pair (`cue` and an earlier `other`)
+    /// when it reads `other`, after the list's times resolve.
+    pub over: Option<(String, Template)>,
+    pub refuses: bool,
+    pub names: Vec<(String, Template)>,
+}
+
+/// When a kind rule reads its instance (Pack: kind rules): at rest, at each of its times in
+/// flicks, or bounded over a sweep.
+#[derive(Clone, Debug, PartialEq)]
+pub enum At {
+    Rest,
+    Times(Vec<i64>),
+    Sweep,
+}
+
+/// The issue code a failed kind rule raises; its JSON names the rule's own code.
+pub const KIND_RULE: &str = "kind_rule";
+
+/// A param's number as a rule reads it: a bool as 0 or 1, anything else NaN.
+pub(super) fn rule_number(value: Option<&Value>) -> f64 {
+    match value {
+        Some(Value::Number(v)) => v.as_f64().unwrap_or(f64::NAN),
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        _ => f64::NAN,
+    }
+}
+
+impl KindRule {
+    /// Whether the rule holds for an instance's inputs.
+    pub(super) fn holds(&self, inputs: &Map<String, Value>) -> bool {
+        let vars: Vec<f64> = self
+            .expr
+            .vars
+            .iter()
+            .map(|n| rule_number(inputs.get(n)))
+            .collect();
+        let v = self.expr.eval_num(&vars);
+        v.is_finite() && v != 0.0
+    }
+}
+
+/// What a kind rule's expression resolves through: the build's `ease@1`, when it has one.
+pub(super) struct RuleScope<'a>(pub(super) &'a Sealed);
+
+impl crate::expr::Resolve for RuleScope<'_> {
+    fn eases(&self) -> Result<(), String> {
+        match self.0.registry("ease@1") {
+            Some(_) => Ok(()),
+            None => Err(registry::EASES_OUTSIDE_CORE.to_string()),
+        }
+    }
+}
+
+/// How deep recipes nest: a recipe step four recipes down is the last (#420).
+pub const MAX_DEPTH: usize = 4;
+
+/// An admitted pack version.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pack {
+    pub id: PackId,
+    pub requires_modules: BTreeMap<String, String>,
+    /// `requires.packs`: each pack it builds on, at an exact version (#1957).
+    pub requires_packs: Vec<deps::Dep>,
+    /// By `pack.name`.
+    pub recipes: BTreeMap<String, Recipe>,
+    /// `d1:` SHA-256 of the manifest's canonical form: a version's bytes, frozen.
+    pub digest: String,
+    /// The entries it fills into registries the build declares, each admitted by its registry's
+    /// kit at the pack check (#200).
+    pub entries: Vec<registry::lists::SealedEntry>,
+    /// A familiar-names pack's words (Pack: math@1's `aliases`): each word, the kind it maps to
+    /// and the conversion the pack states for it, `{target, conversion, renamed_from?}`, by word.
+    pub aliases: BTreeMap<String, Value>,
+    /// Its census (#1493): each name of its reference, and each parameter of a name it maps,
+    /// mapped, refused or open.
+    pub census: Vec<census::Row>,
+    /// Its kinds backed by recipes, by `<pack>.<name>@<major>`, each with its kit's result (#202).
+    pub kinds: BTreeMap<String, super::pack_kinds::PackKind>,
+    /// The kinds it moved, each to the kind it became, `<pack>.<name>@<major>`, and those it
+    /// removed, each with its reason (#1962).
+    pub moved: BTreeMap<String, String>,
+    pub removed: BTreeMap<String, String>,
+}
+
+impl Pack {
+    pub fn left(&self) -> Value {
+        let entries: Vec<Value> = self.entries.iter().map(|e| {
+            json!({"registry": e.registry, "name": e.name, "kit": e.kit.kept(), "twin": e.twin.as_ref().map(|t| t.kept())})
+        }).collect();
+        let kinds: Map<String, Value> = self
+            .kinds
+            .iter()
+            .map(|(name, k)| {
+                (
+                    name.clone(),
+                    json!({"kit": k.kit, "at_extremes": k.at_extremes, "meshes": k.meshes}),
+                )
+            })
+            .collect();
+        json!({"entries": entries, "kinds": kinds})
+    }
+}
+
+/// The input types this slice reads.
+const INPUT_TYPES: &[&str] = &[
+    "number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records",
+    "record", "word", "recipe",
+];
+
+/// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
+/// paths; a module the build lacks is `module_missing` naming it.
+pub fn check_pack(manifest: &Value, sealed: &Sealed, planted: Planted) -> Result<Pack, Vec<Issue>> {
+    run_check(manifest, sealed, planted, (None, None), &mut Ran::default())
+}
+
+fn run_check(
+    manifest: &Value,
+    sealed: &Sealed,
+    planted: Planted,
+    (left, pool): (Option<&Value>, Option<&dyn crate::schedule::Pool>),
+    ran: &mut Ran,
+) -> Result<Pack, Vec<Issue>> {
+    let mut issues = Vec::new();
+    let bad = |path: &str, actual: Value, what: &str| {
+        Issue::envelope("out_of_range", path.to_string(), actual, what)
+    };
+    let Some(fields) = manifest.as_object() else {
+        return Err(vec![bad("", manifest.clone(), "a pack is an object")]);
+    };
+    let text = |key: &str| member(manifest, key).and_then(Value::as_str);
+    let name = text("name").unwrap_or_default();
+    let id = text("id").unwrap_or_default();
+    let version = text("version").unwrap_or_default();
+    let id = match PackId::parse(&format!("{id}@{version}")) {
+        Some(id) if id.name == name => id,
+        _ => {
+            issues.push(bad(
+                "name",
+                json!({"id": id, "name": name, "version": version}),
+                "a pack names `owner/name`, with `name` its name half, and a whole `version`",
+            ));
+            return Err(issues);
+        }
+    };
+    for (key, what) in [
+        ("license", "not an SPDX string"),
+        ("description", "not a string"),
+    ] {
+        if text(key).is_none() {
+            let actual = fields.get(key).cloned().unwrap_or(Value::Null);
+            issues.push(bad(key, actual, what));
+        }
+    }
+    if captured::by_name(sealed, &id.name, fields) {
+        issues.push(bad(
+            "name",
+            json!(id.name),
+            "a canvas module's name or kind family; a pack names its own",
+        ));
+    }
+    let (mut requires_modules, mut requires_packs) = (BTreeMap::new(), Vec::new());
+    if let Some(requires) = fields.get("requires") {
+        match requires.as_object() {
+            None => issues.push(bad("requires", requires.clone(), "not an object")),
+            Some(req) => {
+                for (key, value) in req {
+                    match key.as_str() {
+                        // The range of cores the pack runs on against the build's own (#2058).
+                        "core" => match value.as_str().and_then(Range::parse) {
+                            None => issues.push(bad(
+                                "requires/core",
+                                value.clone(),
+                                "not a version range",
+                            )),
+                            Some(range) => {
+                                let build = registry::core_semver();
+                                if !range.matches(build) {
+                                    issues.push(bad(
+                                        "requires/core",
+                                        value.clone(),
+                                        &format!(
+                                            "pack `{}` requires core {range}; this build has core {build}",
+                                            id.text()
+                                        ),
+                                    ));
+                                }
+                            }
+                        },
+                        "modules" => match value.as_object() {
+                            None => {
+                                issues.push(bad("requires/modules", value.clone(), "not an object"))
+                            }
+                            Some(modules) => {
+                                for (module, range) in modules {
+                                    let path = format!("requires/modules/{module}");
+                                    let Some(parsed) = range.as_str().and_then(Range::parse) else {
+                                        issues.push(bad(
+                                            &path,
+                                            range.clone(),
+                                            "not a version range",
+                                        ));
+                                        continue;
+                                    };
+                                    if !registry::well_named(module) {
+                                        issues.push(bad(&path, range.clone(), "not a module name"));
+                                        continue;
+                                    }
+                                    requires_modules.insert(
+                                        module.clone(),
+                                        range.as_str().unwrap_or_default().to_string(),
+                                    );
+                                    if planted.skip_requires_modules {
+                                        continue;
+                                    }
+                                    if !sealed.satisfies(module, &parsed) {
+                                        let (code, what) = match sealed.module(module) {
+                                            None => (
+                                                "module_missing",
+                                                format!("pack `{}` requires the {module} module, which this build lacks", id.text()),
+                                            ),
+                                            Some(m) => (
+                                                "out_of_range",
+                                                format!("pack `{}` requires the {module} module at {parsed}; this build has {}", id.text(), m.version),
+                                            ),
+                                        };
+                                        issues.push(Issue::envelope(
+                                            code,
+                                            path,
+                                            range.clone(),
+                                            &what,
+                                        ));
+                                    }
+                                }
+                            }
+                        },
+                        "packs" => requires_packs = deps::read(value, &id, &mut issues),
+                        other => issues.push(Issue::envelope(
+                            "unknown_field",
+                            format!("requires/{other}"),
+                            value.clone(),
+                            "not a field of requires",
+                        )),
+                    }
+                }
+            }
+        }
+    }
+    let mut recipes = BTreeMap::new();
+    match fields.get("recipes") {
+        None => {}
+        Some(Value::Object(map)) => {
+            for (key, recipe) in map {
+                let path = format!("recipes/{key}");
+                match check_recipe(&id.name, key, recipe, sealed, &path) {
+                    Ok(mut r) => {
+                        programs::resolve(&id.name, fields, &mut r, &path, &mut issues, &planted);
+                        let recipe_id = r.id.clone();
+                        if recipes.insert(recipe_id.clone(), r).is_some() {
+                            issues.push(bad(
+                                &path,
+                                json!(key),
+                                &format!("a second entry for `{recipe_id}`"),
+                            ));
+                        }
+                    }
+                    Err(more) => issues.extend(more),
+                }
+            }
+        }
+        Some(other) => issues.push(bad("recipes", other.clone(), "not an object")),
+    }
+    deps::undeclared(manifest, &id, &requires_packs, &mut issues);
+    // Providers, layouts' validators and program entries are programs the sandbox module admits
+    // and runs (#238): a build without it refuses them, whatever `requires.modules` says.
+    for key in ["providers", "layouts"] {
+        if fields.contains_key(key) && sealed.module(SANDBOX).is_none() {
+            issues.push(Issue::envelope(
+                "module_missing",
+                key.into(),
+                json!({"module": SANDBOX}),
+                &format!("pack `{}`'s {key} are programs the sandbox module runs, which this build lacks", id.text()),
+            ));
+        }
+    }
+    let assets = fields
+        .get("assets")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let entries = match fields.get("entries") {
+        None => Vec::new(),
+        Some(e) => {
+            let recipes = fields.get("recipes");
+            let shipped = planted.bare_from_any_pack || entries::ships(&id, &digest(manifest));
+            check_entries(
+                (&id, shipped),
+                e,
+                (assets.as_slice(), recipes, fields.get("providers")),
+                sealed,
+                (left, &mut *ran),
+                &mut issues,
+            )
+        }
+    };
+    let kinds = check_kinds(
+        &id,
+        fields,
+        &recipes,
+        &assets,
+        (sealed, planted),
+        &mut issues,
+    );
+    let aliases = match fields.get("aliases") {
+        None => BTreeMap::new(),
+        Some(a) => {
+            let (pack, requires) = (id.name.as_str(), requires_packs.as_slice());
+            let holds = aliases::Holds {
+                pack,
+                recipes: &recipes,
+                kinds: &kinds,
+                requires,
+                sealed,
+            };
+            aliases::check(a, &holds, &mut issues)
+        }
+    };
+    let census = match fields.get("census") {
+        None => Vec::new(),
+        Some(c) => census::read(c, &aliases, &mut issues),
+    };
+    let (moved, removed) = moved::read(fields, &id.name, &requires_packs, &mut issues);
+    for key in fields.keys().filter(|k| !PACK_KEYS.contains(&k.as_str())) {
+        if left.is_none() {
+            ran.fields += 1;
+            issues.extend(module_fields::check(sealed, manifest, key, pool));
+        }
+    }
+    if !issues.is_empty() {
+        return Err(issues);
+    }
+    Ok(Pack {
+        id,
+        requires_modules,
+        requires_packs,
+        recipes,
+        digest: digest(manifest),
+        entries,
+        aliases,
+        census,
+        kinds,
+        moved,
+        removed,
+    })
+}
+
+/// A pack's registry entries (Registry and seal: registries), each checked at the pack check: in
+/// a registry the build declares that packs may fill, named `<pack>.<name>` so it never takes a
+/// first-party name, meeting the entry schema and passing the registry's kit. Each refusal is an
+/// issue at `entries/<registry>`, naming the registry and the entry.
+fn check_entries(
+    (id, shipped): (&PackId, bool),
+    entries: &Value,
+    (assets, recipes, providers): (&[Value], Option<&Value>, Option<&Value>),
+    sealed: &Sealed,
+    (left, ran): (Option<&Value>, &mut Ran),
+    issues: &mut Vec<Issue>,
+) -> Vec<registry::lists::SealedEntry> {
+    let mut out = Vec::new();
+    let Some(by_registry) = entries.as_object() else {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            "entries".into(),
+            entries.clone(),
+            "not an object",
+        ));
+        return out;
+    };
+    let pack = id.text();
+    for (name, list) in by_registry {
+        let path = format!("entries/{name}");
+        let refuse = |actual: Value, what: String| {
+            Issue::envelope("out_of_range", path.clone(), actual, &what)
+        };
+        let Some(reg) = sealed.registry(name) else {
+            issues.push(refuse(
+                json!({"registry": name}),
+                format!("this build declares no registry `{name}`"),
+            ));
+            continue;
+        };
+        if !reg.def.fill.contains(&"pack") {
+            issues.push(refuse(
+                json!({"registry": name, "fill": reg.def.fill}),
+                format!(
+                    "`{name}` is filled by {} (fill: {}); a pack adds no entry to it",
+                    reg.def.fill.join(", "),
+                    reg.def.fill.join(" | ")
+                ),
+            ));
+            continue;
+        }
+        if (reg.def.program.is_some() || reg.def.provided) && sealed.module(SANDBOX).is_none() {
+            issues.push(Issue::envelope(
+                "module_missing",
+                path.clone(),
+                json!({"registry": name, "module": SANDBOX}),
+                &format!("the entries of `{name}` are programs the sandbox module admits and runs, which this build lacks"),
+            ));
+            continue;
+        }
+        let Some(list) = list.as_array() else {
+            issues.push(refuse(list.clone(), "not a list of entries".into()));
+            continue;
+        };
+        if reg.def.provided {
+            let refused = entries::provided(&path, (id, shipped), reg, (list, providers));
+            issues.extend(refused);
+            continue;
+        }
+        for value in list {
+            let Some(entry) = value.get("name").and_then(Value::as_str) else {
+                issues.push(refuse(
+                    value.clone(),
+                    format!("an entry of `{name}` has no name"),
+                ));
+                continue;
+            };
+            // An entry that names one of the pack's recipes carries it, for its kit and its use.
+            let value = &entries::with_recipes(value, recipes);
+            if let Some(what) = entries::misnamed((id, shipped), reg, entry) {
+                issues.push(refuse(json!({"registry": name, "entry": entry}), what));
+                continue;
+            }
+            if out
+                .iter()
+                .any(|e: &registry::lists::SealedEntry| e.registry == *name && e.name == entry)
+            {
+                issues.push(refuse(
+                    json!({"registry": name, "entry": entry}),
+                    format!("`{name}` has two entries named `{entry}`"),
+                ));
+                continue;
+            }
+            if let Some(why) = registry::lists::schema_fault(&reg.def.entry, value, "") {
+                issues.push(refuse(
+                    json!({"registry": name, "entry": entry, "rules": ["entry_schema"]}),
+                    format!("`{entry}` doesn't meet `{name}`'s entry schema: {why}"),
+                ));
+                continue;
+            }
+            // A program entry's kit reads the program's bytes, from the pack's asset of its hash.
+            let judged = match reg.def.program {
+                None => value.clone(),
+                Some(_) => {
+                    let sha = value
+                        .get("program")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let Some(hex) = assets
+                        .iter()
+                        .find(|a| a.get("sha256").and_then(Value::as_str) == Some(sha))
+                        .and_then(|a| a.get("hex"))
+                    else {
+                        issues.push(refuse(
+                            json!({"registry": name, "entry": entry, "program": sha}),
+                            format!("`{entry}`'s program `{sha}` is none of the pack's assets"),
+                        ));
+                        continue;
+                    };
+                    let mut v = value.clone();
+                    v["wasm"] = hex.clone();
+                    v
+                }
+            };
+            let kept = left.and_then(|l| {
+                let mut held = l["entries"].as_array()?.iter();
+                let e = held.find(|e| e["registry"] == **name && e["name"] == *entry)?;
+                let kit = registry::lists::KitResult::from_kept(&reg.def.kit, &e["kit"])?;
+                let twin = match reg.def.twin {
+                    Some(_) => Some(registry::lists::KitResult::from_kept(
+                        &reg.def.kit,
+                        &e["twin"],
+                    )?),
+                    None => None,
+                };
+                Some((kit, twin))
+            });
+            let (kit, twin) = kept.unwrap_or_else(|| {
+                ran.kits += 1 + u64::from(reg.def.twin.is_some());
+                (
+                    reg.def.run_kit(entry, &judged),
+                    reg.def.twin.map(|t| t(entry, value)),
+                )
+            });
+            if !kit.pass() {
+                let why: Vec<String> = kit
+                    .rules
+                    .iter()
+                    .filter(|r| !r.pass)
+                    .map(|r| format!("{}: {}", r.rule, r.why))
+                    .collect();
+                issues.push(refuse(
+                    json!({"registry": name, "entry": entry, "rules": kit.failed()}),
+                    format!("`{entry}` fails `{name}`'s kit: {}", why.join("; ")),
+                ));
+                continue;
+            }
+            match entries::admitted(
+                &pack,
+                reg,
+                entry,
+                value,
+                id.version.to_string(),
+                (kit, twin),
+            ) {
+                Ok(admitted) => out.push(admitted),
+                Err(why) => issues.push(refuse(
+                    json!({"registry": name, "entry": entry}),
+                    format!("`{entry}` of `{name}` has no canonical form to digest: {why}"),
+                )),
+            }
+        }
+    }
+    out
+}
+
+/// `d1:` SHA-256 of a manifest's canonical form: a version's bytes, frozen.
+pub fn digest(manifest: &Value) -> String {
+    format!("d1:{}", crate::schedule::sha256_hex(&canonical(manifest)))
+}
+
+/// A pack's keys in this slice (Pack: fields; the rest land with their features).
+const PACK_KEYS: &[&str] = &[
+    "id",
+    "owner",
+    "name",
+    "version",
+    "license",
+    "description",
+    "requires",
+    "recipes",
+    "entries",
+    "aliases",
+    "census",
+    "assets",
+    "providers",
+    "layouts",
+    "libs",
+    "interfaces",
+    "programs",
+    "kinds",
+    "corpus",
+    "moved",
+    "removed",
+];
+
+/// The canvas module that admits and runs a pack's programs (#238).
+const SANDBOX: &str = "sandbox";
+
+/// The recipe's keys.
+const RECIPE_KEYS: &[&str] = &[
+    "id",
+    "version",
+    "title",
+    "catalog",
+    "tags",
+    "license",
+    "author",
+    "description",
+    "preview",
+    "inputs",
+    "let",
+    "steps",
+    "outputs",
+    "channels",
+    "rules",
+    "twins",
+    "refuses",
+];
+/// A step's keys in this slice.
+const STEP_KEYS: &[&str] = &[
+    "op", "kind", "params", "at", "material", "repeat", "let", "when", "channels", "parent",
+    "adjust", "drivers",
+];
+
+fn check_recipe(
+    pack: &str,
+    key: &str,
+    recipe: &Value,
+    sealed: &Sealed,
+    path: &str,
+) -> Result<Recipe, Vec<Issue>> {
+    let mut issues = Vec::new();
+    let bad = |at: &str, actual: Value, what: &str| {
+        Issue::envelope("out_of_range", format!("{path}/{at}"), actual, what)
+    };
+    let Some(fields) = recipe.as_object() else {
+        return Err(vec![Issue::envelope(
+            "out_of_range",
+            path.to_string(),
+            recipe.clone(),
+            "a recipe is an object",
+        )]);
+    };
+    for k in fields.keys() {
+        if !RECIPE_KEYS.contains(&k.as_str()) {
+            issues.push(Issue::envelope(
+                "unknown_field",
+                format!("{path}/{k}"),
+                fields[k].clone(),
+                "not a field of a recipe",
+            ));
+        }
+    }
+    let id = fields.get("id").and_then(Value::as_str).unwrap_or(key);
+    let version = fields
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let parsed = version
+        .split_once('.')
+        .and_then(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?)));
+    let (major, minor) = match parsed {
+        Some(pair) => pair,
+        None => {
+            issues.push(bad("version", json!(version), "not major.minor"));
+            (0, 0)
+        }
+    };
+    // The recipe's id is `<pack>.<name>`; its key in `recipes` is that id, the kind it makes
+    // (`<pack>.<name>@<major>`) or the bare name.
+    let expected = format!("{pack}.");
+    let short = id.strip_prefix(&expected).filter(|s| well_named(s));
+    let keyed = [
+        id.to_string(),
+        format!("{id}@{major}"),
+        short.unwrap_or_default().to_string(),
+    ];
+    if short.is_none() || !keyed.iter().any(|k| k == key) {
+        issues.push(bad(
+            "id",
+            json!(id),
+            &format!("a recipe's id is `{pack}.<name>`, and its key that id, its kind or its name"),
+        ));
+    }
+    let mut inputs = BTreeMap::new();
+    match fields.get("inputs") {
+        None => {}
+        Some(Value::Object(map)) => {
+            for (name, spec) in map {
+                let at = format!("inputs/{name}");
+                let Some(spec) = spec.as_object() else {
+                    issues.push(bad(&at, map[name].clone(), "not an object"));
+                    continue;
+                };
+                let ty = spec.get("type").and_then(Value::as_str).unwrap_or_default();
+                if !INPUT_TYPES.contains(&ty) {
+                    issues.push(bad(
+                        &format!("{at}/type"),
+                        json!(ty),
+                        "not an input type of this slice",
+                    ));
+                    continue;
+                }
+                let num = |k: &str| spec.get(k).and_then(Value::as_f64);
+                let options = elements_in(spec.get("options"))
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect();
+                let input = Input {
+                    ty: ty.to_string(),
+                    default: spec.get("default").cloned().unwrap_or(Value::Null),
+                    min: num("min"),
+                    max: num("max"),
+                    soft: (num("soft_min"), num("soft_max")),
+                    options,
+                    signature: passed::signature(spec, &format!("{path}/{at}"), &mut issues),
+                };
+                issues.extend(inputs::soft_faults(&input, &format!("{path}/{at}")));
+                if let Some(what) = input_fault(&input, &input.default) {
+                    if !input.default.is_null() {
+                        issues.push(bad(&format!("{at}/default"), input.default.clone(), &what));
+                    }
+                }
+                inputs.insert(name.clone(), input);
+            }
+        }
+        Some(other) => issues.push(bad("inputs", other.clone(), "not an object")),
+    }
+    let lets = read_lets(fields.get("let"), &format!("{path}/let"), &mut issues);
+    let mut steps = Vec::new();
+    match fields.get("steps") {
+        None => issues.push(bad("steps", Value::Null, "required, and absent")),
+        Some(Value::Object(map)) => {
+            for (step_id, step) in map {
+                let at = format!("steps/{step_id}");
+                if !well_named(step_id) {
+                    issues.push(bad(&at, json!(step_id), "not a step ID"));
+                    continue;
+                }
+                let Some(s) = step.as_object() else {
+                    issues.push(bad(&at, step.clone(), "not an object"));
+                    continue;
+                };
+                let op = s.get("op").and_then(Value::as_str).unwrap_or_default();
+                for k in s.keys() {
+                    if !STEP_KEYS.contains(&k.as_str()) && !programs::takes(op, k) {
+                        let what = match k.as_str() {
+                            "modifiers" | "steps" => "lands with 3D scenes, not this slice",
+                            _ => "not a field of a step",
+                        };
+                        issues.push(Issue::envelope(
+                            "unknown_field",
+                            format!("{path}/{at}/{k}"),
+                            s[k].clone(),
+                            what,
+                        ));
+                    }
+                }
+                if !STEP_OPS.contains(&op) {
+                    let what = "not a step op of this slice (mark, item, builder, recipe, cue, shot, marker, strip, transition, driver, place, value, control, logic)";
+                    issues.push(bad(&format!("{at}/op"), json!(op), what));
+                    continue;
+                }
+                let (kind, logic) = programs::step(op, s, &format!("{path}/{at}"), &mut issues);
+                let parsed = match op {
+                    "cue" | "place" => Some((String::new(), 0)),
+                    "recipe" if passed::passed_input(&inputs, kind).is_some() => {
+                        Some((String::new(), 0))
+                    }
+                    _ if section_of(op).is_some() => Some((String::new(), 0)),
+                    _ => crate::kinds::parse_kind(kind),
+                };
+                let Some((kind_name, _)) = parsed else {
+                    issues.push(bad(
+                        &format!("{at}/kind"),
+                        json!(kind),
+                        "not family.name@major",
+                    ));
+                    continue;
+                };
+                // A kind of a module the build lacks: the pack can't check here.
+                if let Some(module) = sealed.missing_for_kind(&kind_name) {
+                    issues.push(Issue::envelope(
+                        "module_missing",
+                        format!("{path}/{at}/kind"),
+                        json!(kind),
+                        &format!("step `{step_id}` makes a `{kind}`, evaluated by the {module} module, which this build lacks"),
+                    ));
+                    continue;
+                }
+                let params = match s.get("params") {
+                    None => Vec::new(),
+                    Some(Value::Object(p)) => programs::templates(p, map),
+                    Some(other) => {
+                        issues.push(bad(&format!("{at}/params"), other.clone(), "not an object"));
+                        continue;
+                    }
+                };
+                // What a count, spacing or condition may read: the recipe's inputs and lets,
+                // fixed at check, never `t`.
+                let fixed = |n: &String| inputs.contains_key(n) || lets.iter().any(|(l, _)| l == n);
+                let unfixed = |v: &Value| Template::of(v).reads().0.iter().any(|n| !fixed(n));
+                let mut along = None;
+                let mut each = None;
+                let mut over = None;
+                let repeat = match s.get("repeat") {
+                    None => None,
+                    Some(r) => {
+                        let mut count = member(r, "count").cloned();
+                        let as_ = member(r, "as").and_then(Value::as_str);
+                        let keys: Vec<&String> = r
+                            .as_object()
+                            .map(|o| o.keys().collect())
+                            .unwrap_or_default();
+                        if keys.iter().any(|k| {
+                            !["count", "as", "along", "spacing", "each", "over"]
+                                .contains(&k.as_str())
+                        }) {
+                            issues.push(bad(&format!("{at}/repeat"), r.clone(), "a repeat is `{count, as}`, `{over, as}`, `{along, count | spacing, as}` or `{each: {part, domain}, as}`; on and pack land later"));
+                            continue;
+                        }
+                        // Over a list the recipe's inputs and lets fix: its count is its length.
+                        if let Some(o) = member(r, "over") {
+                            if count.is_some() || unfixed(o) {
+                                issues.push(bad(&format!("{at}/repeat/over"), o.clone(), &format!("step `{step_id}` repeats over a list of the recipe's inputs and lets, without a count")));
+                                continue;
+                            }
+                            over = Some(Template::of(o));
+                            count = Some(json!(0));
+                        }
+                        if let Some(e) = member(r, "each") {
+                            // The part: `<input>#<part>`, an ID input holding a builder item.
+                            let part = member(e, "part").and_then(Value::as_str);
+                            let split = part.and_then(|p| p.split_once('#'));
+                            let domain = member(e, "domain").and_then(Value::as_str);
+                            let input_ok = split.is_some_and(|(n, p)| {
+                                !p.is_empty() && inputs.get(n).is_some_and(|i| i.ty == "ID")
+                            });
+                            let fields_ok = e
+                                .as_object()
+                                .is_some_and(|o| o.keys().all(|k| k == "part" || k == "domain"));
+                            match (split, domain) {
+                                (Some((n, p)), Some(d))
+                                    if input_ok
+                                        && fields_ok
+                                        && ["face", "point", "curve"].contains(&d)
+                                        && keys.len() == 2 =>
+                                {
+                                    each = Some(Each {
+                                        input: n.to_string(),
+                                        part: p.to_string(),
+                                        domain: d.to_string(),
+                                    });
+                                    count = Some(json!(0));
+                                }
+                                _ => {
+                                    issues.push(bad(&format!("{at}/repeat/each"), e.clone(), &format!("step `{step_id}` repeats over `{{part: \"<input>#<part>\", domain: face | point | curve}}`, its input an ID input of the recipe, beside `as` alone")));
+                                    continue;
+                                }
+                            }
+                        }
+                        if let Some(path) = member(r, "along") {
+                            let spacing = member(r, "spacing");
+                            // The curve: an input that names a `curve@1` item, or points.
+                            let curve_ok = match path {
+                                Value::String(n) => inputs.contains_key(n),
+                                Value::Array(points) => points.len() >= 2,
+                                _ => false,
+                            };
+                            if !curve_ok {
+                                issues.push(bad(&format!("{at}/repeat/along"), path.clone(), &format!("step `{step_id}` repeats along an input that names a curve, or two or more points")));
+                                continue;
+                            }
+                            match (&count, spacing) {
+                                (Some(_), None) => {}
+                                (None, Some(sp)) if !unfixed(sp) => count = Some(json!(0)),
+                                (None, Some(sp)) => {
+                                    issues.push(bad(&format!("{at}/repeat/spacing"), sp.clone(), &format!("step `{step_id}` spaces its copies by more than the recipe's inputs and lets, so no check can fix their count")));
+                                    continue;
+                                }
+                                _ => {
+                                    issues.push(bad(&format!("{at}/repeat"), r.clone(), &format!("step `{step_id}` repeats along a curve by a count or a spacing, one of them")));
+                                    continue;
+                                }
+                            }
+                            along = Some((Template::of(path), spacing.map(Template::of)));
+                        }
+                        match (count, as_) {
+                            // A count is fixed at check (Recipe: "repeats have counts fixed at
+                            // check"): it reads only the recipe's inputs and lets, never `t`.
+                            (Some(c), Some(_)) if unfixed(&c) => {
+                                issues.push(bad(
+                                    &format!("{at}/repeat/count"),
+                                    c.clone(),
+                                    &format!("step `{step_id}` repeats by a count that reads more than the recipe's inputs and lets, so no check can fix it"),
+                                ));
+                                continue;
+                            }
+                            (Some(c), Some(a)) if well_named(a) => {
+                                Some((Template::of(&c), a.to_string()))
+                            }
+                            (Some(_), _) => {
+                                let what = if member(r, "as").is_some() {
+                                    "is no name"
+                                } else {
+                                    "is missing"
+                                };
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: `as` names its index, and {what}"),
+                                ));
+                                continue;
+                            }
+                            _ => {
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: one without a count has no count fixed at check"),
+                                ));
+                                continue;
+                            }
+                        }
+                    }
+                };
+                // Over a list, the condition may read each element (#142).
+                let element = |n: &String| {
+                    over.is_some() && repeat.as_ref().is_some_and(|(_, a)| a == n || n == "i")
+                };
+                let unfixed_when = |v: &Value| {
+                    let (reads, _) = Template::of(v).reads();
+                    reads.iter().any(|n| !fixed(n) && !element(n))
+                };
+                let when = match s.get("when") {
+                    None => None,
+                    Some(w) if unfixed_when(w) => {
+                        issues.push(bad(&format!("{at}/when"), w.clone(), &format!("step `{step_id}`'s condition reads more than the recipe's inputs and lets, so no check can fix it")));
+                        continue;
+                    }
+                    Some(w) => Some(Template::of(w)),
+                };
+                let step_lets = read_lets(s.get("let"), &format!("{path}/{at}/let"), &mut issues);
+                let material = match s.get("material") {
+                    None => None,
+                    Some(m @ Value::String(_)) => Some(m.clone()),
+                    Some(other) => {
+                        issues.push(bad(&format!("{at}/material"), other.clone(), "not an ID"));
+                        continue;
+                    }
+                };
+                // Its own channels target a field of each item it makes.
+                let mut own = Vec::new();
+                match s.get("channels") {
+                    None => {}
+                    Some(Value::Object(map)) => {
+                        for (name, c) in map {
+                            let target = member(c, "target").and_then(Value::as_str);
+                            if well_named(name) && target.is_some_and(|t| !t.is_empty()) {
+                                own.push((name.clone(), c.clone()));
+                            } else {
+                                issues.push(bad(
+                                    &format!("{at}/channels/{name}/target"),
+                                    json!(target),
+                                    "a step's channel targets a field of the items it makes",
+                                ));
+                            }
+                        }
+                    }
+                    Some(other) => {
+                        issues.push(bad(
+                            &format!("{at}/channels"),
+                            other.clone(),
+                            "not an object",
+                        ));
+                    }
+                }
+                let passing = passed::passed_input(&inputs, kind).filter(|_| op == "recipe");
+                if let Some(input) = passing {
+                    let at = format!("{path}/{at}");
+                    issues.extend(passed::step_faults(step_id, kind, input, &params, &at));
+                }
+                steps.push(Step {
+                    id: step_id.clone(),
+                    op: op.to_string(),
+                    kind: kind.to_string(),
+                    params,
+                    at: s.get("at").map(Template::of),
+                    lets: step_lets,
+                    repeat,
+                    over,
+                    along,
+                    each,
+                    when,
+                    material,
+                    channels: own,
+                    parent: s.get("parent").map(Template::of),
+                    adjust: s.get("adjust").map(Template::of),
+                    drivers: s.get("drivers").map(Template::of),
+                    logic,
+                });
+            }
+        }
+        Some(other) => issues.push(bad("steps", other.clone(), "not an object")),
+    }
+    // Its channels target its steps; each is written into the document as it expands.
+    let mut channels = Vec::new();
+    match fields.get("channels") {
+        None => {}
+        Some(Value::Object(map)) => {
+            for (name, c) in map {
+                let target = member(c, "target")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let step = target
+                    .strip_prefix("step:")
+                    .and_then(|t| t.split_once('/'))
+                    .map(|(s, _)| s);
+                if !well_named(name) || !step.is_some_and(|s| steps.iter().any(|x| x.id == s)) {
+                    issues.push(bad(
+                        &format!("channels/{name}/target"),
+                        json!(target),
+                        "a recipe's channel targets one of its steps: `step:<id>/<field>…`",
+                    ));
+                    continue;
+                }
+                channels.push((name.clone(), c.clone()));
+            }
+        }
+        Some(other) => issues.push(bad("channels", other.clone(), "not an object")),
+    }
+    let values = inputs::values(fields, (&inputs, &lets), path, &mut issues);
+    let rules = read_rules(pack, fields, &inputs, sealed, path, &mut issues);
+    let refuses = refused::read(fields, &inputs, path, &mut issues);
+    if !issues.is_empty() {
+        return Err(issues);
+    }
+    Ok(Recipe {
+        id: id.to_string(),
+        major,
+        minor,
+        inputs,
+        lets,
+        values,
+        steps,
+        channels,
+        rules,
+        refuses,
+    })
+}
+
+/// A recipe's kind rules, each `{code: "<pack>.<rule>", expr, at: "rest", fix}`, and the kind
+/// kit's planted twin per rule, `twins: [{params, expect: code}]`: an instance's params that must
+/// fail it. A rule whose twin passes it, or with no twin, is refused.
+fn read_rules(
+    pack: &str,
+    fields: &Map<String, Value>,
+    inputs: &BTreeMap<String, Input>,
+    sealed: &Sealed,
+    path: &str,
+    issues: &mut Vec<Issue>,
+) -> Vec<KindRule> {
+    let bad = |at: &str, actual: Value, what: &str| {
+        Issue::envelope("out_of_range", format!("{path}/{at}"), actual, what)
+    };
+    let rules = match fields.get("rules") {
+        None => return Vec::new(),
+        Some(list) => read_rule_list(
+            pack,
+            list,
+            (inputs, None),
+            sealed,
+            &format!("{path}/rules"),
+            false,
+            issues,
+        ),
+    };
+    // The kind kit: each rule's planted twin must fail it.
+    let twins = fields
+        .get("twins")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for rule in &rules {
+        let mine: Vec<&Value> = twins
+            .iter()
+            .filter(|t| t.get("expect").and_then(Value::as_str) == Some(rule.code.as_str()))
+            .collect();
+        if mine.is_empty() {
+            issues.push(bad(
+                "twins",
+                json!(rule.code),
+                &format!("rule `{}` has no planted twin for the kind kit", rule.code),
+            ));
+        }
+        for twin in mine {
+            let mut values: Map<String, Value> = inputs
+                .iter()
+                .map(|(n, i)| (n.clone(), i.default.clone()))
+                .collect();
+            for (k, v) in entries_in(twin.get("params")) {
+                values.insert(k.clone(), v.clone());
+            }
+            if rule.holds(&values) {
+                issues.push(bad(
+                    "twins",
+                    twin.clone(),
+                    &format!("the kind kit admits rule `{}`'s planted twin", rule.code),
+                ));
+            }
+        }
+    }
+    rules
+}
+
+fn read_lets(
+    value: Option<&Value>,
+    path: &str,
+    issues: &mut Vec<Issue>,
+) -> Vec<(String, Template)> {
+    match value {
+        None => Vec::new(),
+        Some(Value::Object(map)) => map
+            .iter()
+            .filter(|(name, _)| {
+                if well_named(name) {
+                    true
+                } else {
+                    issues.push(Issue::envelope(
+                        "out_of_range",
+                        format!("{path}/{name}"),
+                        json!(name),
+                        "not a name",
+                    ));
+                    false
+                }
+            })
+            .map(|(k, v)| (k.clone(), Template::of(v)))
+            .collect(),
+        Some(other) => {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                path.to_string(),
+                other.clone(),
+                "not an object",
+            ));
+            Vec::new()
+        }
+    }
+}
+
+/// A pack folder's manifest as the pack check reads it (#142, moved from the hub so every host
+/// reads a folder alike): `pack.json` with its `id`, each asset's bytes in hex once its sha256
+/// and size match what the manifest lists (network assets are fetched on first use, never here),
+/// and each recipe file read in place of its name. `read` gives a file's bytes by its path in the
+/// folder; the core reads no file itself.
+pub fn manifest_of(
+    id: &str,
+    read: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<Value, Vec<Issue>> {
+    let json = |file: &str, path: &str| -> Result<Value, Vec<Issue>> {
+        let refused =
+            |code, what: String| vec![Issue::envelope(code, path.to_string(), json!(file), &what)];
+        let bytes = read(file)
+            .map_err(|e| refused("ref_unresolved", format!("can't read the pack file: {e}")))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| refused("out_of_range", format!("not JSON: {e}")))
+    };
+    let mut manifest = json("pack.json", "pack.json")?;
+    let Some(fields) = manifest.as_object_mut() else {
+        return Err(vec![Issue::envelope(
+            "out_of_range",
+            "pack.json".into(),
+            manifest.clone(),
+            "a pack is an object",
+        )]);
+    };
+    fields.insert("id".into(), json!(id));
+    // #238: each asset's bytes, in hex, for the programs and data the sandbox module runs at
+    // the pack check.
+    if let Some(Value::Array(assets)) = fields.get_mut("assets") {
+        for (i, a) in assets.iter_mut().enumerate() {
+            if a.get("url").and_then(Value::as_str).is_some() {
+                continue;
+            }
+            let path = a
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let bytes = read(&path).ok();
+            let sha = bytes.as_deref().map(crate::schedule::sha256_hex);
+            let listed = a.get("sha256").and_then(Value::as_str);
+            let size = a.get("size").and_then(Value::as_u64);
+            match bytes {
+                Some(b) if sha.as_deref() == listed && size == Some(b.len() as u64) => {
+                    a["hex"] = json!(b.iter().map(|x| format!("{x:02x}")).collect::<String>());
+                }
+                _ => {
+                    return Err(vec![Issue::envelope(
+                        "ref_unresolved",
+                        format!("assets/{i}"),
+                        a.clone(),
+                        &format!(
+                            "the asset `{path}` isn't there with the sha256 and size the pack lists"
+                        ),
+                    )])
+                }
+            }
+        }
+    }
+    if let Some(Value::Object(recipes)) = fields.get_mut("recipes") {
+        for (kind, entry) in recipes.iter_mut() {
+            if let Some(file) = entry.as_str() {
+                *entry = json(file, &format!("recipes/{kind}"))?;
+            }
+        }
+    }
+    // #1493: a familiar-names pack's census, read in place of its file's name.
+    if let Some(file) = fields
+        .get("census")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+    {
+        fields.insert("census".into(), json(&file, "census")?);
+    }
+    Ok(manifest)
+}
+
+/// The pack versions a build admitted, keyed `owner/name@version`.
+#[derive(Clone, Debug, Default)]
+pub struct Packs {
+    by_id: BTreeMap<String, Pack>,
+    /// The versions the pack check refused for a canvas module this build lacks or for a core
+    /// range that leaves out the build's (#2058), with those issues: a document that names one
+    /// is refused with the same issue.
+    refused: BTreeMap<String, Vec<Issue>>,
+    /// How often the pack check ran per `owner/name@version`: once, as a version is checked once.
+    checks: BTreeMap<String, u32>,
+    pub ran: Ran,
+    /// The versions uninstalled while something names them: kept, and taking no new instance.
+    retired: BTreeSet<String>,
+    pub planted: Planted,
+    pub pool: Option<std::sync::Arc<dyn crate::schedule::Pool>>,
+    /// The host's reader of assets and records, for a module's expansion (#1518).
+    pub reads: Option<super::expands::Reader>,
+}
+
+impl Packs {
+    pub fn new(planted: Planted) -> Packs {
+        Packs {
+            planted,
+            ..Packs::default()
+        }
+    }
+
+    /// Holds `pack` as admitted, unchecked: the kind kit's own store of the pack it checks.
+    pub(super) fn insert(&mut self, pack: Pack) {
+        self.by_id.insert(pack.id.text(), pack);
+    }
+
+    /// Takes back an admitted version a later half of its pack check refused (#238: its programs).
+    pub fn withdraw(&mut self, key: &str) {
+        self.by_id.remove(key);
+        self.retired.remove(key);
+    }
+
+    /// Runs the pack check and admits the version. A version already admitted with other
+    /// contents is refused: a published version never changes.
+    pub fn admit(&mut self, manifest: &Value, sealed: &Sealed) -> Result<&Pack, Vec<Issue>> {
+        let key = manifest_id(manifest);
+        // A version already published: the same bytes are admitted as checked, other bytes are
+        // refused; neither runs the check again.
+        if let Some(k) = key.as_ref().filter(|k| self.by_id.contains_key(*k)) {
+            let have = &self.by_id[k];
+            let offered = digest(manifest);
+            if have.digest != offered {
+                return Err(vec![Issue::envelope(
+                    "out_of_range",
+                    "version".into(),
+                    json!({"pack": have.id.text(), "published": have.digest, "offered": offered}),
+                    &format!(
+                        "pack `{}` is published with other contents; a version never changes",
+                        have.id.text()
+                    ),
+                )]);
+            }
+            return Ok(have);
+        }
+        if let Some(key) = &key {
+            *self.checks.entry(key.clone()).or_default() += 1;
+        }
+        // The pack check, its place in the pack graph (#1957), then each kind's kit (#202), which
+        // checks documents of the pack beside the versions it requires.
+        let mut ran = self.ran;
+        let lent = (None, self.pool.as_deref());
+        let checked =
+            run_check(manifest, sealed, self.planted, lent, &mut ran).and_then(|mut pack| {
+                deps::cycle(self, &pack)?;
+                // Each move followed to a kind that exists, and no kind dropped silently (#1962).
+                moved::check(self, &pack)?;
+                if !pack.kinds.is_empty() || !pack.census.is_empty() {
+                    ran.kits += u64::from(!pack.census.is_empty()) + pack.kinds.len() as u64;
+                    let mut alone = deps::store(self, &pack);
+                    // A pack's kit checks its kinds as shipped: a planted cue-list expander (#142) or
+                    // load migrator (#1959) is a document's wrong program, never the kit's.
+                    alone.planted.expander = None;
+                    alone.planted.migrate_one_major = false;
+                    alone.planted.migrate_zero_as_absent = false;
+                    alone.planted.migrate_params_only = false;
+                    alone.planted.migrate_channels_only = false;
+                    alone.planted.drops_moved = false;
+                    // #1493: a parameter a pack's census maps must reach the frame, so each meets
+                    // field.effect on its recipe as a kind's field does.
+                    super::pack_kinds::alias_effect(&pack, sealed, &alone)?;
+                    if !pack.kinds.is_empty() {
+                        super::pack_kinds::kit(&mut pack, sealed, alone)?;
+                    }
+                }
+                Ok(pack)
+            });
+        self.ran = ran;
+        let pack = match checked {
+            Ok(pack) => pack,
+            Err(issues) => {
+                let missing: Vec<Issue> = issues
+                    .iter()
+                    .filter(|i| {
+                        i.code == "module_missing"
+                            || (i.path == "requires/core" && i.what.contains("this build has core"))
+                    })
+                    .cloned()
+                    .collect();
+                if !missing.is_empty() {
+                    if let Some(key) = key {
+                        self.refused.entry(key).or_insert(missing);
+                    }
+                }
+                return Err(issues);
+            }
+        };
+        Ok(self.by_id.entry(pack.id.text()).or_insert(pack))
+    }
+
+    /// Admits a version this process's check admitted before, as it was, without checking again.
+    pub fn readmit(&mut self, pack: Pack) -> &Pack {
+        self.by_id.entry(pack.id.text()).or_insert(pack)
+    }
+
+    pub fn admit_kept(&mut self, manifest: &Value, sealed: &Sealed, left: &Value) -> Option<&Pack> {
+        let key = manifest_id(manifest).filter(|k| !self.by_id.contains_key(k))?;
+        let mut ran = Ran::default();
+        let pack = run_check(manifest, sealed, self.planted, (Some(left), None), &mut ran);
+        self.ran.kits += ran.kits;
+        let mut pack = pack.ok().filter(|_| ran == Ran::default())?;
+        deps::cycle(self, &pack).ok()?;
+        moved::check(self, &pack).ok()?;
+        for (name, kind) in &mut pack.kinds {
+            let kept = left["kinds"].get(name)?;
+            kind.kit = kept.get("kit")?.clone();
+            kind.at_extremes = kept.get("at_extremes")?.clone();
+            let meshes = kept.get("meshes")?.as_array()?.iter();
+            kind.meshes = meshes
+                .map(|m| m.as_str().map(String::from))
+                .collect::<Option<_>>()?;
+        }
+        Some(&*self.by_id.entry(key).or_insert(pack))
+    }
+
+    pub fn refuse_kept(&mut self, key: &str, issues: &[Value]) {
+        let missing: Vec<Issue> = issues
+            .iter()
+            .filter(|i| i["code"] == "module_missing")
+            .map(|i| {
+                let text = |k: &str| i[k].as_str().unwrap_or_default();
+                Issue::envelope(
+                    "module_missing",
+                    text("path").into(),
+                    i["actual"].clone(),
+                    text("what"),
+                )
+            })
+            .collect();
+        if !missing.is_empty() {
+            self.refused.entry(key.to_string()).or_insert(missing);
+        }
+    }
+
+    /// How often the pack check has run for `owner/name@version`.
+    pub fn checks(&self, id: &str) -> u32 {
+        self.checks.get(id).copied().unwrap_or(0)
+    }
+
+    /// The admitted pack at `owner/name@version`.
+    pub fn get(&self, id: &str) -> Option<&Pack> {
+        self.by_id.get(id)
+    }
+
+    /// Every admitted pack, by ID.
+    pub fn all(&self) -> impl Iterator<Item = &Pack> {
+        self.by_id.values()
+    }
+}
+
+/// `owner/name@version` of a manifest, as its envelope writes it.
+fn manifest_id(manifest: &Value) -> Option<String> {
+    let text = |key: &str| member(manifest, key).and_then(Value::as_str);
+    PackId::parse(&format!("{}@{}", text("id")?, text("version")?)).map(|p| p.text())
+}
+
+/// The packs a document resolved: by name, for a kind's `<pack>` half.
+#[derive(Clone, Debug, Default)]
+pub struct Resolved<'a> {
+    pub(super) by_name: BTreeMap<String, &'a Pack>,
+    /// The sealed modules' elements functions by builder kind (`family.name`), which a repeat
+    /// over elements counts by (#2015).
+    elements: BTreeMap<String, registry::Elements>,
+    /// The listed versions this build lacks, whose instances are kept and skipped (#1958).
+    pub missing: Vec<retired::Missing>,
+    /// The document's design size in u, which a recipe reads as `fw` and `fh` (#233).
+    pub frame: [f64; 2],
+}
+
+impl<'a> Resolved<'a> {
+    /// The canvas modules the resolved packs require: declared for their derived items.
+    pub fn modules(&self) -> impl Iterator<Item = &String> + '_ {
+        self.by_name
+            .values()
+            .flat_map(|pack| pack.requires_modules.keys())
+    }
+
+    /// The pack kind `<pack>.<name>@<major>` names, if its pack declares one (#202).
+    pub fn kind(&self, kind: &str) -> Option<&'a super::pack_kinds::PackKind> {
+        let (family, _) = kind.split_once('.')?;
+        self.by_name.get(family)?.kinds.get(kind)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_name.is_empty()
+    }
+}
+
+/// Resolves a document's `packs` (Document envelope: `packs: [name@version]`). An entry the
+/// build lacks is `pack_missing`, naming the pack and the version; two entries of one name are
+/// refused naming both IDs; a pack whose module this build lacks is `module_missing`.
+pub fn resolve<'a>(
+    doc: &Value,
+    packs: &'a Packs,
+    sealed: Option<&Sealed>,
+    issues: &mut Vec<Issue>,
+) -> Resolved<'a> {
+    let (fw, fh) = super::check::frame_of(doc).unwrap_or((1920, 1080));
+    let mut out = Resolved {
+        frame: [f64::from(fw), f64::from(fh)],
+        ..Resolved::default()
+    };
+    if let Some(sealed) = sealed {
+        for m in &sealed.modules {
+            for (kind, f) in &m.shapes.elements {
+                out.elements.entry(kind.clone()).or_insert(*f);
+            }
+        }
+    }
+    let Some(list) = member(doc, "packs") else {
+        return out;
+    };
+    let Some(entries) = list.as_array() else {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            "packs".into(),
+            list.clone(),
+            "not a list",
+        ));
+        return out;
+    };
+    let (mut seen, mut listed) = (BTreeMap::new(), BTreeMap::new());
+    for (i, entry) in entries.iter().enumerate() {
+        let path = format!("packs/{i}");
+        let Some((text, id)) = entry
+            .as_str()
+            .and_then(|text| Some((text, PackId::parse(text)?)))
+        else {
+            issues.push(Issue::envelope(
+                "out_of_range",
+                path,
+                entry.clone(),
+                "not `owner/name@version`",
+            ));
+            continue;
+        };
+        if let Some(first) = seen.get(&id.name) {
+            if !packs.planted.key_by_name {
+                issues.push(Issue::envelope(
+                    "out_of_range",
+                    path,
+                    json!([first, text]),
+                    &format!("a document names at most one pack of a name: `{first}` and `{text}` are both `{}`", id.name),
+                ));
+            }
+            continue;
+        }
+        seen.insert(id.name.clone(), text.to_string());
+        let found = if packs.planted.key_by_name {
+            // Planted: a store keyed by name alone hands back the first pack of that name,
+            // whoever owns it and whatever version the document names.
+            packs.by_id.values().find(|p| p.id.name == id.name)
+        } else {
+            packs.get(&id.text())
+        };
+        let Some(pack) = found else {
+            // A version the pack check refused for a module this build lacks or for its core
+            // range: the document that names it is refused the same way, naming the module or
+            // the pack and its range.
+            if let Some(missing) = packs.refused.get(&id.text()) {
+                for m in missing {
+                    issues.push(Issue::envelope(
+                        m.code,
+                        format!("{path}/{}", m.path),
+                        m.actual.clone(),
+                        &m.what,
+                    ));
+                }
+                continue;
+            }
+            // The document still opens: the instances that need it are kept and skipped (#1958).
+            out.missing.push(retired::Missing {
+                pack: id.id.clone(),
+                name: id.name.clone(),
+                version: id.version.to_string(),
+                path,
+                ids: deps::instances(doc, &id.name),
+            });
+            continue;
+        };
+        deps::modules(pack, text, &path, sealed, issues);
+        listed.insert(id.name.clone(), path);
+        out.by_name.insert(id.name.clone(), pack);
+    }
+    // What the listed packs require, as if the document listed it (#1957).
+    deps::close(&mut out, &listed, doc, packs, sealed, issues);
+    out
+}
+
+/// One derived item of an expansion.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Derived {
+    pub id: String,
+    /// The seed, from `(instance, step, index)`.
+    pub seed: u64,
+}
+
+/// One instance's expansion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Expansion {
+    pub instance: String,
+    /// The instance's kind, `<pack>.<name>@<major>`.
+    pub kind: String,
+    /// The pack it resolved through, `owner/name@version`.
+    pub pack: String,
+    /// `hash(recipe@version, inputs, broken_out)`, 32 hex digits; equal expansions share it.
+    pub key: String,
+    pub items: Vec<Derived>,
+    /// The derived items the instance writes now, as expanded, by ID.
+    pub derived: Map<String, Value>,
+    /// The derived IDs a patch broke out, which the instance no longer writes.
+    pub broken_out: Vec<String>,
+    /// Each `broken_out` entry, by its index there, that this version no longer derives: the
+    /// writer's own item, raised as `derived_orphan` (Pack: migrations as data; #1961).
+    pub orphaned: Vec<(usize, String)>,
+    /// The recipe's channels, each targeting a derived item, by `<instance>.<channel>[.<k>]`.
+    pub channels: Map<String, Value>,
+    /// The section entries an expansion wrote, by section: a module kind's (#222), or a film
+    /// recipe's shots, markers, strips and transitions (#142).
+    pub sections: Map<String, Value>,
+    /// The items it placed by relation or parent, in order: its parts (#233).
+    pub placed: Vec<String>,
+    /// What a module kind's expansion reports beside what it wrote (#1518).
+    pub report: Map<String, Value>,
+    pub passed: Vec<(String, String, String)>,
+}
+
+impl Expansion {
+    pub fn to_json(&self) -> Value {
+        let seeds: Map<String, Value> = self
+            .items
+            .iter()
+            .map(|d| (d.id.clone(), json!(format!("{:016x}", d.seed))))
+            .collect();
+        let mut row = json!({
+            "instance": self.instance,
+            "kind": self.kind,
+            "pack": self.pack,
+            "key": self.key,
+            "derived": self.derived,
+            "seeds": seeds,
+            "broken_out": self.broken_out,
+            "channels": self.channels,
+        });
+        // A module kind's expansion lists its sections and report beside its derived items (#222).
+        for (section, entries) in self.sections.iter().chain(&self.report) {
+            row[section.as_str()] = entries.clone();
+        }
+        row
+    }
+}
+
+/// Expands every recipe instance of `items` in place: its params are checked against the
+/// recipe's inputs and filled with defaults, and its derived items are written after it, each
+/// in the instance's layer. An instance with an issue writes nothing.
+pub fn expand(
+    items: &mut Map<String, Value>,
+    resolved: &Resolved<'_>,
+    planted: Planted,
+    issues: &mut Vec<Issue>,
+) -> Vec<Expansion> {
+    let mut out = Vec::new();
+    if resolved.is_empty() {
+        return out;
+    }
+    let instances: Vec<String> = items
+        .iter()
+        .filter(|(_, item)| {
+            super::kind_text(item)
+                .and_then(|k| resolved.recipe(k))
+                .is_some()
+        })
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut order = 0u64;
+    let mut spent = Spent::of(planted);
+    for id in instances {
+        let Some(item) = items.get(&id) else { continue };
+        let kind = super::kind_text(item).unwrap_or_default().to_string();
+        let Some((pack, recipe)) = resolved.recipe(&kind) else {
+            continue;
+        };
+        out.extend(expand_counted(
+            items,
+            &id,
+            (pack, recipe),
+            resolved,
+            planted,
+            &mut order,
+            &mut spent,
+            issues,
+        ));
+    }
+    spent.settle(issues);
+    parts::resolve(items, &out);
+    out
+}
+
+/// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
+/// item, which no patch targets while the instance writes it.
+pub fn is_derived(items: &Map<String, Value>, id: &str, resolved: &Resolved<'_>) -> Option<String> {
+    // An item the document holds is a writer's own (a broken-out one among them): derived items
+    // live only in the lowered form.
+    if items.contains_key(id) {
+        return None;
+    }
+    let mut prefix = id;
+    while let Some((head, _)) = prefix.rsplit_once('.') {
+        if let Some(item) = items.get(head) {
+            let kind = super::kind_text(item)?;
+            let (_, recipe) = resolved.recipe(kind)?;
+            let broken = member(item, "broken_out")
+                .and_then(Value::as_array)
+                .is_some_and(|b| b.iter().any(|v| v.as_str() == Some(id)));
+            return (derives(recipe, head, id) && !broken).then(|| head.to_string());
+        }
+        prefix = head;
+    }
+    None
+}
+
+/// True when `id` is `<instance>.<step>[.<index>]` for a step of `recipe`, indexed exactly
+/// when the step repeats.
+fn derives(recipe: &Recipe, instance: &str, id: &str) -> bool {
+    let Some(rest) = id.strip_prefix(instance).and_then(|r| r.strip_prefix('.')) else {
+        return false;
+    };
+    let (step, index) = match rest.split_once('.') {
+        Some((s, i)) => (s, i.parse::<u64>().ok()),
+        None => (rest, None),
+    };
+    recipe
+        .steps
+        .iter()
+        .any(|s| s.id == step && matches!((&s.repeat, index), (Some(_), Some(_)) | (None, None)))
+}
+
+/// Truthy: a non-zero number, `true`, or anything but null and `false`.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Bool(false) => false,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
+        _ => true,
+    }
+}
+
+mod cap;
+mod could_be_expression;
+mod curve;
+mod derived_of;
+mod expand;
+use cap::{expand_counted, Spent};
+use could_be_expression::could_be_expression;
+use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
+
+fn at_path(id: &str, step: &str) -> String {
+    format!("items/{id}/steps/{step}/at")
+}
+
+/// The seed of a derived item: `(instance, step, index)`, so adding an item never reseeds the
+/// others.
+pub fn seed_of(instance: &str, step: &str, index: Option<u64>) -> u64 {
+    let mut h = Hasher::v1("recipe.seed");
+    h.text(instance).text(step);
+    match index {
+        Some(i) => h.int(i as i64),
+        None => h.int(-1),
+    };
+    let key = h.finish();
+    u64::from_le_bytes(key.0[..8].try_into().unwrap_or([0; 8]))
+}
+
+// ---- expressions ---------------------------------------------------------------------------
+
+/// A recipe value with its expressions parsed once, at the pack check, so expansion evaluates
+/// it per derived item without reading the text again (Recipe: cost).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Template {
+    source: Value,
+    form: Form,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Form {
+    /// Text the grammar reads: an expression, which must evaluate, unless it is a bare name
+    /// nothing binds, which is a literal such as a paint role.
+    Expr(Expr),
+    /// A number, a bool, null, or text the grammar doesn't read (`"a b"`, `"#fff"`).
+    Literal,
+    /// Text the grammar refuses for one of its caps, never a literal: evaluating it fails.
+    Refused(String),
+    List(Vec<Template>),
+    Map(Vec<(String, Template)>),
+    /// `{"repeat": {count | over, as, let?, of}}`: a list of `of`, once per index (or element),
+    /// its count fixed at check like a step's repeat, at most [`MAX_REPEAT`] (#433).
+    Repeat(Box<ListRepeat>),
+    Each(Each),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ListRepeat {
+    /// `count`, an expression, or `over`, an expression giving a list.
+    count: Option<Expr>,
+    over: Option<Expr>,
+    as_: String,
+    lets: Vec<(String, Expr)>,
+    of: Template,
+}
+
+impl ListRepeat {
+    fn of(r: &Value) -> Option<ListRepeat> {
+        let o = r.as_object()?;
+        if o.keys()
+            .any(|k| !["count", "over", "as", "let", "of"].contains(&k.as_str()))
+        {
+            return None;
+        }
+        let expr = |k: &str| -> Option<Option<Expr>> {
+            match o.get(k) {
+                None => Some(None),
+                Some(Value::String(t)) => Expr::parse(t).ok().map(Some),
+                Some(Value::Number(n)) => n.as_f64().map(|n| Some(Expr::Num(n))),
+                Some(_) => None,
+            }
+        };
+        let (count, over) = (expr("count")?, expr("over")?);
+        if count.is_some() == over.is_some() {
+            return None;
+        }
+        let as_ = o.get("as")?.as_str().filter(|a| well_named(a))?.to_string();
+        let mut lets = Vec::new();
+        if let Some(l) = o.get("let") {
+            for (k, v) in l.as_object()? {
+                lets.push((k.clone(), Expr::parse(v.as_str()?).ok()?));
+            }
+        }
+        Some(ListRepeat {
+            count,
+            over,
+            as_,
+            lets,
+            of: Template::of(o.get("of")?),
+        })
+    }
+}
+
+/// What every refusal for one of the grammar's caps says, so a capped text is never a literal.
+const CAPPED: &str = "past the cap of";
+
+/// A cap's refusal of a repeat's `count`, `over` or `let` text, if one has it.
+fn capped_in(r: &Value) -> Option<String> {
+    let o = r.as_object()?;
+    let lets = entries_in(o.get("let"));
+    o.get("count")
+        .into_iter()
+        .chain(o.get("over"))
+        .chain(lets.map(|(_, v)| v))
+        .filter_map(Value::as_str)
+        .find_map(|t| Expr::parse(t).err().filter(|e| e.contains(CAPPED)))
+}
+
+impl Template {
+    pub fn of(value: &Value) -> Template {
+        // A string led by `\\` is its text without it, never an expression: what a recipe writes
+        // for another reader, such as a warp's formula (#142).
+        if let Some(text) = value.as_str().and_then(|t| t.strip_prefix('\\')) {
+            return Template {
+                source: json!(text),
+                form: Form::Literal,
+            };
+        }
+        let form = match value {
+            Value::String(text) => match Expr::parse(text) {
+                Ok(expr) => Form::Expr(expr),
+                Err(e) if e.contains(CAPPED) => Form::Refused(e),
+                Err(_) => Form::Literal,
+            },
+            Value::Array(list) => Form::List(list.iter().map(Template::of).collect()),
+            Value::Object(map) => match map.get("repeat").filter(|_| map.len() == 1) {
+                Some(r) => match ListRepeat::of(r) {
+                    Some(r) => Form::Repeat(Box::new(r)),
+                    None => match capped_in(r) {
+                        Some(e) => Form::Refused(e),
+                        None => Form::Literal,
+                    },
+                },
+                None => match Each::of(map.get("each")).filter(|_| map.len() == 1) {
+                    Some(e) => Form::Each(e),
+                    None => Form::Map(
+                        map.iter()
+                            .map(|(k, v)| (k.clone(), Template::of(v)))
+                            .collect(),
+                    ),
+                },
+            },
+            _ => Form::Literal,
+        };
+        Template {
+            source: value.clone(),
+            form,
+        }
+    }
+
+    /// The value as the recipe wrote it.
+    pub fn source(&self) -> &Value {
+        &self.source
+    }
+
+    /// The names its expressions read and don't bind themselves, words included.
+    pub fn names(&self) -> Vec<String> {
+        let (mut reads, words) = self.reads();
+        reads.extend(words);
+        reads
+    }
+
+    /// The names its expressions read and don't bind themselves, and apart from them the bare
+    /// names that read as their own text when nothing binds them (`type == POINT`).
+    pub fn reads(&self) -> (Vec<String>, Vec<String>) {
+        let (mut out, mut words) = (Vec::new(), Vec::new());
+        self.walk(&mut Vec::new(), &mut out, &mut words);
+        (out, words)
+    }
+
+    fn walk(&self, bound: &mut Vec<String>, out: &mut Vec<String>, words: &mut Vec<String>) {
+        match &self.form {
+            Form::Expr(e) => e.free(bound, out, words),
+            Form::Literal | Form::Refused(_) => {}
+            Form::Each(e) => out.push(e.input.clone()),
+            Form::List(l) => l.iter().for_each(|t| t.walk(bound, out, words)),
+            Form::Map(m) => m.iter().for_each(|(_, t)| t.walk(bound, out, words)),
+            Form::Repeat(r) => {
+                let depth = bound.len();
+                for e in r.count.iter().chain(&r.over) {
+                    e.free(bound, out, words);
+                }
+                bound.push(r.as_.clone());
+                bound.push("i".into());
+                for (name, e) in &r.lets {
+                    e.free(bound, out, words);
+                    bound.push(name.clone());
+                }
+                r.of.walk(bound, out, words);
+                bound.truncate(depth);
+            }
+        }
+    }
+
+    /// Its value in `scope`, counted against a cap of its own (Recipe: cost).
+    pub fn eval(&self, scope: &[(String, Value)]) -> Result<Value, String> {
+        self.eval_in(scope, &mut Spent::default())
+    }
+}
+
+/// One step of an expression in postfix order: the form a caller that evaluates it frame after
+/// frame without allocating compiles it to, such as a driver's `expr` (Driver).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExprStep {
+    Num(f64),
+    Name(String),
+    Neg,
+    /// One of `+ - * / %`.
+    Bin(char),
+    /// A function of the closed list, with its argument count.
+    Call(String, usize),
+}
+
+/// `text` parsed as a recipe expression, in postfix order. The forms only a recipe reads at
+/// check (comparisons, conditions, indexes, members, `len`, `sum`) have no postfix form.
+pub fn postfix(text: &str) -> Result<Vec<ExprStep>, String> {
+    fn walk(e: &Expr, out: &mut Vec<ExprStep>) -> Result<(), String> {
+        match e {
+            Expr::Num(n) => out.push(ExprStep::Num(*n)),
+            Expr::Name(n) => out.push(ExprStep::Name(n.clone())),
+            Expr::Neg(a) => {
+                walk(a, out)?;
+                out.push(ExprStep::Neg);
+            }
+            Expr::Bin(op, a, b) => {
+                walk(a, out)?;
+                walk(b, out)?;
+                out.push(ExprStep::Bin(*op));
+            }
+            Expr::Call(name, args)
+                if !matches!(
+                    name.as_str(),
+                    "len"
+                        | "sum"
+                        | "least"
+                        | "most"
+                        | "unmapped"
+                        | "has"
+                        | "id"
+                        | "at"
+                        | "path"
+                        | "polyline"
+                        | "find"
+                        | "pair"
+                ) =>
+            {
+                for a in args {
+                    walk(a, out)?;
+                }
+                out.push(ExprStep::Call(name.clone(), args.len()));
+            }
+            _ => return Err("a comparison, condition, index or member has no postfix form".into()),
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(&Expr::parse(text)?, &mut out)?;
+    Ok(out)
+}
+
+/// An expression: numbers, names, `+ - * / %`, unary minus, parentheses, the functions `min`,
+/// `max`, `floor`, `ceil`, `round` and `abs`, and the closed function list's powers and angles
+/// (`sqrt pow sin cos tan asin acos atan atan2 deg rad`, constants `pi tau`) in its pinned math.
+/// For a familiar-names pack's stated conversions (#433) a recipe also reads the list's logic,
+/// `== != < <= > >= && || !` and `c ? a : b`; `a[i]` and `a.name` into a list or record input;
+/// `len(list)`; the bounded sum `sum(k, a, b, term)` (at most 256 terms); and `unmapped()`, which
+/// refuses the value it stands for. `==` and `!=` compare text too, a bare name nothing binds
+/// being its own text, so `units == Lumens` reads a choice.
+#[derive(Clone, Debug, PartialEq)]
+enum Expr {
+    Num(f64),
+    Name(String),
+    Neg(Box<Expr>),
+    Not(Box<Expr>),
+    /// One of `+ - * / %`.
+    Bin(char, Box<Expr>, Box<Expr>),
+    /// One of `== != < <= > >= && ||`.
+    Logic(&'static str, Box<Expr>, Box<Expr>),
+    Cond(Box<Expr>, Box<Expr>, Box<Expr>),
+    Index(Box<Expr>, Box<Expr>),
+    Member(Box<Expr>, String),
+    Call(String, Vec<Expr>),
+}
+
+/// The most terms a bounded sum adds (The closed function list: bounded sums).
+const MAX_SUM: f64 = 1024.0;
+const UNMAPPED: &str = "the pack maps no such value: refused, never guessed";
+
+impl Expr {
+    fn parse(text: &str) -> Result<Expr, String> {
+        match Expr::parse_capped(text) {
+            Err(e) if e.contains(CAPPED) && !could_be_expression(text) => {
+                Err("isn't an expression".into())
+            }
+            parsed => parsed,
+        }
+    }
+
+    fn parse_capped(text: &str) -> Result<Expr, String> {
+        let tokens = tokenize(text)?;
+        let mut p = Parser {
+            tokens,
+            at: 0,
+            depth: 0,
+        };
+        let e = p.cond()?;
+        if p.at != p.tokens.len() {
+            return Err(format!("unexpected `{}`", p.tokens[p.at]));
+        }
+        Ok(e)
+    }
+
+    /// The names it reads that `bound` doesn't hold, into `out`, and each bare name that is text
+    /// when nothing binds it (a side of `==` or `!=`, a branch of a condition) into `words`.
+    fn free(&self, bound: &mut Vec<String>, out: &mut Vec<String>, words: &mut Vec<String>) {
+        let word =
+            |e: &Expr, bound: &mut Vec<String>, out: &mut Vec<String>, words: &mut Vec<String>| {
+                match e {
+                    Expr::Name(n) if !bound.contains(n) => words.push(n.clone()),
+                    _ => e.free(bound, out, words),
+                }
+            };
+        match self {
+            Expr::Num(_) => {}
+            Expr::Name(n) => {
+                if !bound.contains(n) {
+                    out.push(n.clone());
+                }
+            }
+            Expr::Neg(a) | Expr::Not(a) | Expr::Member(a, _) => a.free(bound, out, words),
+            Expr::Logic("==" | "!=", a, b) => {
+                word(a, bound, out, words);
+                word(b, bound, out, words);
+            }
+            Expr::Bin(_, a, b) | Expr::Logic(_, a, b) | Expr::Index(a, b) => {
+                a.free(bound, out, words);
+                b.free(bound, out, words);
+            }
+            Expr::Cond(c, a, b) => {
+                c.free(bound, out, words);
+                word(a, bound, out, words);
+                word(b, bound, out, words);
+            }
+            // `has(record, name)`: its name is a field's, never a read (#142).
+            Expr::Call(name, args) if name == "has" && args.len() == 2 => {
+                args[0].free(bound, out, words);
+                if !matches!(&args[1], Expr::Name(_)) {
+                    args[1].free(bound, out, words);
+                }
+            }
+            // `find(list, name, value)`: its name is a field's, and its value may be a word.
+            Expr::Call(name, args) if name == "find" && args.len() == 3 => {
+                args[0].free(bound, out, words);
+                word(&args[2], bound, out, words);
+            }
+            // `id(…)` and `at(…)`: a bare name nothing binds is its own text (#142).
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "id" | "at" | "path" | "part" | "cat") =>
+            {
+                for a in args {
+                    word(a, bound, out, words);
+                }
+            }
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
+                args[1].free(bound, out, words);
+                args[2].free(bound, out, words);
+                if let Expr::Name(k) = &args[0] {
+                    bound.push(k.clone());
+                    args[3].free(bound, out, words);
+                    bound.pop();
+                }
+            }
+            Expr::Call(_, args) => args.iter().for_each(|a| a.free(bound, out, words)),
+        }
+    }
+
+    /// Its value as a number (a bool reads 1 or 0).
+    fn eval(&self, scope: &[(String, Value)]) -> Result<f64, String> {
+        match self.value(scope)? {
+            Value::Number(n) => Ok(n.as_f64().unwrap_or(f64::NAN)),
+            Value::Bool(b) => Ok(f64::from(u8::from(b))),
+            other => Err(format!("`{}` is not a number", shown(&other))),
+        }
+    }
+
+    fn held<'a>(&self, scope: &'a [(String, Value)]) -> Option<&'a Value> {
+        match self {
+            Expr::Name(name) => scope.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v),
+            Expr::Member(a, name) => a.held(scope)?.get(name),
+            _ => None,
+        }
+    }
+
+    fn read<'a>(&self, scope: &'a [(String, Value)]) -> Result<Cow<'a, Value>, String> {
+        match self.held(scope) {
+            Some(held) => Ok(Cow::Borrowed(held)),
+            None => self.value(scope).map(Cow::Owned),
+        }
+    }
+
+    fn word(&self, scope: &[(String, Value)]) -> Result<Value, String> {
+        match self {
+            Expr::Name(w) if self.held(scope).is_none() => Ok(json!(w)),
+            _ => self.value(scope),
+        }
+    }
+
+    /// Its value: a number, or what a name, index or member reads.
+    fn value(&self, scope: &[(String, Value)]) -> Result<Value, String> {
+        let n = |x: f64| -> Result<Value, String> {
+            if x.is_finite() {
+                Ok(number(x))
+            } else {
+                Err(format!("the result is {x}, not a finite number"))
+            }
+        };
+        match self {
+            Expr::Num(x) => n(*x),
+            Expr::Name(name) => {
+                (self.held(scope).cloned()).ok_or_else(|| format!("`{name}` is not in scope"))
+            }
+            Expr::Index(a, i) => {
+                let list = a.read(scope)?;
+                if let Value::Object(record) = &*list {
+                    return match i.value(scope)? {
+                        Value::String(key) => record
+                            .get(&key)
+                            .cloned()
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(&list))),
+                        other => Err(format!("`{}` names no field", shown(&other))),
+                    };
+                }
+                let k = i.eval(scope)?;
+                let item = list
+                    .as_array()
+                    .filter(|_| k >= 0.0 && k.fract() == 0.0)
+                    .and_then(|l| l.get(k as usize));
+                item.cloned()
+                    .ok_or_else(|| format!("no element {k} of `{}`", shown(&list)))
+            }
+            Expr::Member(a, name) => {
+                let record = a.read(scope)?;
+                (record.get(name).cloned())
+                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(&record)))
+            }
+            Expr::Neg(e) => n(-e.eval(scope)?),
+            Expr::Not(e) => n(f64::from(u8::from(e.eval(scope)? == 0.0))),
+            Expr::Cond(c, a, b) => {
+                let picked = if c.eval(scope)? != 0.0 { a } else { b };
+                // A bare `null` is null, so a branch can leave a field unset (#142).
+                match &**picked {
+                    Expr::Name(w) if w == "null" && picked.held(scope).is_none() => Ok(Value::Null),
+                    e => e.word(scope),
+                }
+            }
+            Expr::Logic(op @ ("==" | "!="), a, b) => {
+                let (a, b) = (a.word(scope)?, b.word(scope)?);
+                let same = match (a.as_f64(), b.as_f64()) {
+                    (Some(x), Some(y)) => x == y,
+                    _ => a == b,
+                };
+                n(f64::from(u8::from(same == (*op == "=="))))
+            }
+            Expr::Logic(op, a, b) => {
+                let x = a.eval(scope)?;
+                // `&&` and `||` read their right side only when they need it.
+                let truth = match *op {
+                    "&&" => x != 0.0 && b.eval(scope)? != 0.0,
+                    "||" => x != 0.0 || b.eval(scope)? != 0.0,
+                    _ => {
+                        let y = b.eval(scope)?;
+                        match *op {
+                            "<" => x < y,
+                            "<=" => x <= y,
+                            ">" => x > y,
+                            _ => x >= y,
+                        }
+                    }
+                };
+                n(f64::from(u8::from(truth)))
+            }
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (a.eval(scope)?, b.eval(scope)?);
+                n(match op {
+                    '+' => a + b,
+                    '-' => a - b,
+                    '*' => a * b,
+                    _ if b == 0.0 => return Err("division by zero".into()),
+                    '/' => a / b,
+                    _ => a % b,
+                })
+            }
+            Expr::Call(name, args) if name == "unmapped" && args.is_empty() => Err(UNMAPPED.into()),
+            // An ID joined from its parts, `id(instance, shot, i)` → `film.shot.3`, a time
+            // anchored on a marker, `at(cues, c.id, end)` → `@cues.c3.end`, and a document path,
+            // `path(items, id(instance, row0), at, pos, 0)` → `items/film.row0/at/pos/0` (#142).
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "id" | "at" | "path" | "part" | "cat") =>
+            {
+                let mut parts = Vec::new();
+                for a in args {
+                    parts.push(match a.word(scope)? {
+                        Value::String(t) => t,
+                        Value::Number(x) if x.as_f64().is_some_and(|f| f.fract() == 0.0) => {
+                            format!("{}", x.as_f64().unwrap_or(0.0) as i64)
+                        }
+                        Value::Number(x) if name == "part" || name == "cat" => x.to_string(),
+                        other => return Err(format!("`{}` is no part of an ID", shown(&other))),
+                    });
+                }
+                Ok(json!(match name.as_str() {
+                    "at" => format!("@{}", parts.join(".")),
+                    "path" => parts.join("/"),
+                    // #233: a part of an item, `part(axis, tick, 3)` → `axis#tick:3`.
+                    "part" => format!("{}#{}", parts[0], parts[1..].join(":")),
+                    // #233: text joined, such as a label and its unit: `cat(shown(30, 0), deg)`.
+                    "cat" => parts.concat(),
+                    _ => parts.join("."),
+                }))
+            }
+            // Path data through points, `polyline(x0, y0, x1, y1, …)` → `M x0 y0 L x1 y1 …`, so a
+            // recipe draws a line from numbers it computes (#142).
+            // #233: or through a list of [x, y] points, as a repeat writes them.
+            Expr::Call(name, args) if name == "polyline" && args.len() == 1 => {
+                let points = args[0].value(scope)?;
+                let held: Option<Vec<Expr>> = points.as_array().and_then(|l| {
+                    let xy = l.iter().flat_map(|p| [p.get(0), p.get(1)]);
+                    xy.map(|v| v?.as_f64().map(Expr::Num)).collect()
+                });
+                let held = held.filter(|h| h.len() >= 4 && h.len() % 2 == 0);
+                let held = held.ok_or("polyline(points) takes a list of two or more [x, y]")?;
+                Expr::Call(name.clone(), held).value(scope)
+            }
+            Expr::Call(name, args) if name == "polyline" => {
+                if args.len() < 4 || args.len() % 2 != 0 {
+                    return Err("polyline(x0, y0, x1, y1, …) takes two or more points".into());
+                }
+                let mut d = String::new();
+                for (k, pair) in args.chunks(2).enumerate() {
+                    let (x, y) = (pair[0].eval(scope)?, pair[1].eval(scope)?);
+                    if !x.is_finite() || !y.is_finite() {
+                        return Err("a polyline's points are finite".into());
+                    }
+                    d.push_str(&format!("{}{} {}", if k == 0 { "M " } else { " L " }, x, y));
+                }
+                Ok(json!(d))
+            }
+            // The index of the first row of a list whose field holds a value, such as the vector
+            // a cue names by its ID (#142).
+            Expr::Call(name, args) if name == "find" && args.len() == 3 => {
+                let Expr::Name(field) = &args[1] else {
+                    return Err("find(list, name, value) names a field".into());
+                };
+                let list = args[0].value(scope)?;
+                let want = args[2].word(scope)?;
+                list.as_array()
+                    .and_then(|l| l.iter().position(|r| r.get(field) == Some(&want)))
+                    .map(|i| number(i as f64))
+                    .ok_or_else(|| {
+                        format!(
+                            "no row of `{}` has {field} `{}`",
+                            shown(&list),
+                            shown(&want)
+                        )
+                    })
+            }
+            // #233: a number as a label shows it, `shown(-3, 0)` → `−3`, at its decimal places.
+            Expr::Call(name, args) if name == "shown" && args.len() == 2 => {
+                let (v, places) = (args[0].eval(scope)?, args[1].eval(scope)?);
+                let text = format!("{:.*}", places.clamp(0.0, 12.0) as usize, v);
+                Ok(json!(text.replace('-', "\u{2212}")))
+            }
+            // #233: a function of x in the closed function list at a number, `value_at(f, 2)`.
+            Expr::Call(name, args) if name == "value_at" && args.len() == 2 => {
+                let (f, x) = (args[0].value(scope)?, args[1].eval(scope)?);
+                let f = f.as_str().ok_or("value_at(f, x) takes f as text")?;
+                let e = crate::expr::Expr::compile(f, &crate::expr::Nothing, 256)
+                    .map_err(|e| format!("`{f}`: {}", e.why))?;
+                if let Some(v) = e.vars.iter().find(|v| *v != "x") {
+                    return Err(format!("`{f}` reads `{v}`; a function here reads only x"));
+                }
+                n(e.eval_num(&vec![x; e.vars.len()]))
+            }
+            // A point's coordinates as text, `pair(1, 2)` → `(1, 2)` (#142).
+            Expr::Call(name, args) if name == "pair" && args.len() == 2 => {
+                let (x, y) = (args[0].eval(scope)?, args[1].eval(scope)?);
+                Ok(json!(format!("({x}, {y})")))
+            }
+            // Whether a record holds a field, such as a cue's `sub` (#142).
+            Expr::Call(name, args) if name == "has" && args.len() == 2 => {
+                let field = match &args[1] {
+                    Expr::Name(field) => field.clone(),
+                    e => match e.value(scope)? {
+                        Value::String(key) => key,
+                        other => return Err(format!("`{}` names no field", shown(&other))),
+                    },
+                };
+                let record = args[0].value(scope)?;
+                n(f64::from(u8::from(
+                    record.get(&field).is_some_and(|v| !v.is_null()),
+                )))
+            }
+            Expr::Call(name, args) if name == "len" && args.len() == 1 => {
+                match args[0].value(scope)? {
+                    Value::Array(a) => n(a.len() as f64),
+                    other => Err(format!("`{}` is not a list", shown(&other))),
+                }
+            }
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
+                let Expr::Name(k) = &args[0] else {
+                    return Err(format!("{name}(k, a, b, term) binds a name k"));
+                };
+                let (a, b) = (args[1].eval(scope)?, args[2].eval(scope)?);
+                if a.fract() != 0.0 || b.fract() != 0.0 || b - a + 1.0 > MAX_SUM {
+                    return Err(format!("a {name} runs over at most {MAX_SUM} whole k"));
+                }
+                let mut inner = scope.to_vec();
+                let mut total = match name.as_str() {
+                    "least" => f64::INFINITY,
+                    "most" => f64::NEG_INFINITY,
+                    _ => 0.0,
+                };
+                // Counted, not stepped: past 2^53 `i + 1.0` is `i`, and a stepped loop never ends.
+                let terms = (b - a + 1.0).max(0.0) as u64;
+                for j in 0..terms {
+                    inner.push((k.clone(), number(a + j as f64)));
+                    let term = args[3].eval(&inner)?;
+                    total = match name.as_str() {
+                        "least" => total.min(term),
+                        "most" => total.max(term),
+                        _ => total + term,
+                    };
+                    inner.pop();
+                }
+                n(total)
+            }
+            Expr::Call(name, args) => {
+                let vals = args
+                    .iter()
+                    .map(|a| a.eval(scope))
+                    .collect::<Result<Vec<_>, _>>()?;
+                n(match (name.as_str(), vals.as_slice()) {
+                    ("min", [a, b]) => a.min(*b),
+                    ("max", [a, b]) => a.max(*b),
+                    ("floor", [a]) => a.floor(),
+                    ("ceil", [a]) => a.ceil(),
+                    ("round", [a]) => a.round(),
+                    ("abs", [a]) => a.abs(),
+                    ("sqrt", [a]) => ops::sqrt(*a),
+                    ("pow", [a, b]) => ops::pow(*a, *b),
+                    ("sin", [a]) => ops::sin(*a),
+                    ("cos", [a]) => ops::cos(*a),
+                    ("tan", [a]) => ops::tan(*a),
+                    ("asin", [a]) => ops::asin(*a),
+                    ("acos", [a]) => ops::acos(*a),
+                    ("atan", [a]) => ops::atan(*a),
+                    ("atan2", [a, b]) => ops::atan2(*a, *b),
+                    // #233: whole numbers' greatest common divisor, as a fraction's label reduces.
+                    ("gcd", [a, b]) => {
+                        let (mut x, mut y) = (a.abs().round() as u64, b.abs().round() as u64);
+                        while y != 0 {
+                            (x, y) = (y, x % y);
+                        }
+                        x.max(1) as f64
+                    }
+                    ("deg", [a]) => ops::deg(*a),
+                    ("rad", [a]) => ops::rad(*a),
+                    _ => return Err(format!("no function `{name}` of {} arguments", vals.len())),
+                })
+            }
+        }
+    }
+}
+
+fn shown(v: &Value) -> String {
+    let s = v.to_string();
+    if s.len() > 80 {
+        format!(
+            "{}…",
+            &s[..s.char_indices().nth(80).map_or(s.len(), |(i, _)| i)]
+        )
+    } else {
+        s
+    }
+}
+
+/// The most tokens an expression takes. Each node takes one at least, so walking, evaluating and
+/// dropping a tree recurse at most this deep; it is twice the most nodes the core compiles an
+/// expression to (512, for a path function).
+const MAX_TOKENS: usize = 1024;
+
+fn tokenize(text: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for t in Tokens::of(text) {
+        if out.len() == MAX_TOKENS {
+            return Err(format!("runs past the cap of {MAX_TOKENS} tokens"));
+        }
+        out.push(t?);
+    }
+    Ok(out)
+}
+
+/// A text's tokens, one at a time.
+struct Tokens {
+    chars: Vec<char>,
+    i: usize,
+}
+
+impl Tokens {
+    fn of(text: &str) -> Tokens {
+        Tokens {
+            chars: text.chars().collect(),
+            i: 0,
+        }
+    }
+}
+
+/// A name token: a letter or `_` first.
+fn well_named_member(t: &str) -> bool {
+    t.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+}
+
+#[cfg(test)]
+const PACK_SCHEMA: &str = include_str!("../../../../packages/contracts/canvas-schemas/pack@1.json");
+
+#[cfg(test)]
+mod tests;

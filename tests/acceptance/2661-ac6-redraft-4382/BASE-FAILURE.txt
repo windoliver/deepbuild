@@ -1,0 +1,30 @@
+# The redraft's planted twin at the base, commit 66ea68178 (origin/main):
+# node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/2661-ac6-redraft-4382/ac6-judge-twin.test.mjs
+# It passes: the judge is pure and reaches no build. Its two planted tests feed the judge a changed message and a
+# test that no longer runs, and assert the judge fails each, naming it.
+# ac6-canvas-record.test.mjs was not run at the base: it builds the shipping app and #326's two suites.
+exit 0
+✔ the AC6 judge matches #326 tests that ended with the base's outcomes and messages at another file and line (0.57575ms)
+✔ planted: a #326 test that failed with another message fails the AC6 judge, naming the test and both messages (0.155417ms)
+✔ planted: a #326 test that no longer runs fails the AC6 judge, naming it as not run (0.081541ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.818583
+
+# The twin against three mutants of endings.mjs, each in a copy of this folder, under the same throttle:
+#   message:  a test counts as unchanged when its outcome alone matches (ok or FAILED), whatever its message
+#   missing:  a test that did not run counts as ending as at the base
+#   location: an ending keeps the panic's file, line and column, as the first draft's did
+# Each mutant fails the twin's test for it: message the changed-message plant, missing the not-run plant, location
+# the control at another file and line (and the not-run plant, whose failure then also names the moved ending).
+✖ [location] the AC6 judge matches #326 tests that ended with the base's outcomes and messages at another file and line
+✖ [location] planted: a #326 test that no longer runs fails the AC6 judge, naming it as not run
+✖ [message] planted: a #326 test that failed with another message fails the AC6 judge, naming the test and both messages
+✖ [missing] planted: a #326 test that no longer runs fails the AC6 judge, naming it as not run
+ℹ pass 5
+ℹ fail 4

@@ -4,9 +4,8 @@
 //! of every state on screen takes the first corner clear of items and marks.
 
 use deep_canvas_marks::look;
-use deep_canvas_marks::scene::{self, Align, Mark, Rgb, Slot, StatusMark};
-use deep_text::Role;
-use deep_text_gpui::Label;
+use deep_canvas_marks::scene::{self, Mark, Rgb, Slot, StatusMark};
+use deep_shell::ui::label::Label;
 use serde_json::{json, Value};
 
 /// A status mark's label: the glyph and word, in the body face at this size and weight.
@@ -43,17 +42,24 @@ pub enum Prim {
 
 /// A text mark's label, or `None` for a font role the shaper lacks.
 pub fn label_of(spec: &scene::TextSpec) -> Option<Label> {
+    let shaped = spec.shaper_spec()?;
     Some(Label {
-        role: Role::parse(&spec.font)?,
-        size: spec.size as f32,
-        weight: spec.weight,
-        width: spec.width.map(|w| w as f32),
-        bound: spec.bound,
-        align: match spec.align {
-            Align::Start => deep_text::Align::Start,
-            Align::Center => deep_text::Align::Center,
-            Align::End => deep_text::Align::End,
-        },
+        family: spec.family?,
+        fallback: spec.fallback.clone(),
+        lang: spec.lang.clone(),
+        size: shaped.size,
+        weight: shaped.weight,
+        width: shaped.width,
+        max_lines: shaped.max_lines,
+        mask: shaped.mask,
+        bound: shaped.bound,
+        spans: spec.spans.clone(),
+        gap: shaped.gap,
+        indent: shaped.indent,
+        flow: shaped.flow,
+        line_height: shaped.line_height,
+        zoom: shaped.zoom,
+        align: shaped.align,
         ..Label::new(spec.text.clone())
     })
 }
@@ -68,8 +74,8 @@ fn status_label(text: String, (size, weight): (f32, u16)) -> Label {
 }
 
 fn measure(label: &Label) -> (f64, f64) {
-    let size = deep_text_gpui::measure(label);
-    (f64::from(size.width), f64::from(size.height))
+    let shaped = deep_shell::ui::label::shape(label);
+    (f64::from(shaped.width.ceil()), f64::from(shaped.height))
 }
 
 /// A box in u as pixels of the frame at `zoom`.

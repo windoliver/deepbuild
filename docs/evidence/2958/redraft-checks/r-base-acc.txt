@@ -1,0 +1,63 @@
+
+ RUN  v5.0.5 <base tree>
+
+ ❯ tests/acceptance/2958-redraft/sources.test.ts (1 test | 1 failed) 327ms
+   × #2958.2a729810 a source site in crates/deep-app/src or crates/deep-replica/src that names control.token outside the one function fails, naming its file and line 290ms
+ ❯ tests/acceptance/2958-redraft/hub-check.test.ts (2 tests | 1 failed) 90774ms
+   × #2958.9c0089ca with hub.address at a hub run with --root in another folder, deep-app --hub-check is answered by that hub as the app, with no refusal 89357ms
+   ✓ #2958.db948145 with no config, deep-app --hub-check reaches the installed hub as before 989ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2958-redraft/hub-check.test.ts > #2958.9c0089ca with hub.address at a hub run with --root in another folder, deep-app --hub-check is answered by that hub as the app, with no refusal
+AssertionError: deep-app --hub-check with hub.address unix:/tmp/dh16-dr17Dg/dev/hub.sock (a hub run with --root /tmp/dh16-dr17Dg/dev; the installed hub stopped, its control.token left, which that hub refuses with: credential):
+exit 1
+stdout: ""
+stderr: "deep-app: the hub at /tmp/dh16-dr17Dg/dev/hub.sock refused the app's hello: credential at /token: Present the control token this hub wrote to control.token at its launch; an earlier launch's token no longer counts.\n": expected 'deep-app: the hub at /tmp/dh16-dr17Dg…' not to match /refused/
+
+- Expected:
+/refused/
+
++ Received:
+"deep-app: the hub at /tmp/dh16-dr17Dg/dev/hub.sock refused the app's hello: credential at /token: Present the control token this hub wrote to control.token at its launch; an earlier launch's token no longer counts.
+"
+
+ ❯ tests/acceptance/2958-redraft/hub-check.test.ts:93:45
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/2958-redraft/sources.test.ts > #2958.2a729810 a source site in crates/deep-app/src or crates/deep-replica/src that names control.token outside the one function fails, naming its file and line
+AssertionError: #2958.2a729810 9 sites in 8 places name control.token, where only the one function may:
+  crates/deep-app/src/hub.rs:261 (in fn app at crates/deep-app/src/hub.rs:260)
+  crates/deep-app/src/main.rs:174 (in fn main at crates/deep-app/src/main.rs:108)
+  crates/deep-app/src/main.rs:345 (in fn main at crates/deep-app/src/main.rs:108)
+  crates/deep-app/src/main.rs:593 (in fn start at crates/deep-app/src/main.rs:590)
+  crates/deep-app/src/show.rs:619 (in fn follow at crates/deep-app/src/show.rs:607)
+  crates/deep-replica/src/canvas.rs:44 (in fn run at crates/deep-replica/src/canvas.rs:32)
+  crates/deep-replica/src/drive/mod.rs:495 (in fn launch at crates/deep-replica/src/drive/mod.rs:255)
+  crates/deep-replica/src/live.rs:222 (in fn run at crates/deep-replica/src/live.rs:212)
+  crates/deep-replica/src/main.rs:153 (in fn run at crates/deep-replica/src/main.rs:58): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/2958-redraft/sources.test.ts:164:51
+    162|   if (!scanned.has('crates/deep-app') || !scanned.has('crates/deep-rep…
+    163|   const verdict = judgeTokenSites(sources);
+    164|   expect(verdict.ok, `${AC3} ${verdict.message}`).toBe(true);
+       |                                                   ^
+    165| });
+    166|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 1 passed (3)
+   Start at  00:41:20
+   Duration  90.99s (tests 100%)
+

@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/src/tally.ts": [
+    {
+      "find": ["  const slots = options.slots ?? hubSlots().map(slotName);"],
+      "wrong": ["  void options;", "  const slots = [...new Set(read.flatMap((r) => Object.keys(r.slots)))];"]
+    }
+  ]
+}

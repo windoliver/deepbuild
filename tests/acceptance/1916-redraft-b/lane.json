@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; ac2-imports.test.ts starts a real hub under /tmp/dh1916b-* that installs packages/jobs/asset-tools and two runner plug-ins whose tools are HTTP stand-ins on 127.0.0.1, and runs convert and import.headless jobs through it", "timed": [], "slow": ["ac2-imports.test.ts"] }

@@ -5,7 +5,8 @@
 // Each runs a real project through the real supervisor, but for the command's text, read with no run.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { Session } from 'node:inspector';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +16,10 @@ import { openAsks } from '../../asks/src/index.js';
 import type { CheckSpec } from '../../conformance/src/index.js';
 import { openRecord, type RecordStore } from '../../record/src/index.js';
 import { openSupervisor, type Supervisor } from '../../supervisor/src/index.js';
-import { runAddedTests, runCommandCheck, type CommandCheck } from '../src/index.js';
+import { programReadings, runAddedTests, runCommandCheck, type CommandCheck } from '../src/index.js';
 import { listSource } from '../src/listing.js';
-import { under } from '../src/report.js';
-import { absent, hiddenChild, maskIn, untraced } from '../src/shell.js';
+import { under, vitest as vitestReport } from '../src/report.js';
+import { absent, hiddenChild, maskIn, maskOf, programsIn, untraced } from '../src/shell.js';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const VITEST: CheckSpec = { kind: 'command', runner: 'node_modules/.bin/vitest run', inputs: [], depth: 'unit', oracle: 'code', contract: null };
@@ -91,6 +92,24 @@ test('leaves a child', () => {
     for (const until = Date.now() + 5_000; alive(pid) && Date.now() < until;) await new Promise((resolve) => setTimeout(resolve, 50));
     expect(alive(pid), `the child ${pid} the run left is still running`).toBe(false);
   }, 180_000);
+
+  it('what a check printed leaves memory once the check is over', async () => {
+    const checkout = folder({ 'print.mjs': "console.log('printed');\n" });
+    const printed = async (): Promise<WeakRef<object>> => {
+      const { output } = await runCommandCheck(check(checkout, { spec: { ...VITEST, runner: 'node print.mjs' } }));
+      expect(output.stdout, output.stderr).toBe('printed\n');
+      return new WeakRef(output);
+    };
+    const output = await printed();
+    const inspector = new Session();
+    inspector.connect();
+    for (let collected = 0; collected < 20 && output.deref(); collected++) {
+      await new Promise(setImmediate);
+      inspector.post('HeapProfiler.collectGarbage');
+    }
+    inspector.disconnect();
+    expect(output.deref() === undefined, 'the output is let go').toBe(true);
+  }, 60_000);
 
   it('a test named by the credential alone, no longer than the value, is scrubbed from the attempts and failures', async () => {
     // The runner skips scrubbing texts too short to hold any value: a text exactly as long as the value isn't one.
@@ -508,6 +527,12 @@ describe('a test its file holds that never ran', () => {
     }
   }, 120_000);
 
+  it('pytest: a file whose every test the source skips ran nothing, never passed', async () => {
+    const own = folder({ 'tests/test_cart.py': 'import pytest\n\n\n@pytest.mark.skip\ndef test_total():\n    assert 11 == 12\n' });
+    const s = await runCommandCheck(check(own, { spec: { ...VITEST, runner: 'python3 -m pytest -q -p no:cacheprovider tests' } }));
+    expect([s.outcome, s.testsRun], s.output.stdout).toEqual(['ran_nothing', 0]);
+  }, 120_000);
+
   it('node:test: a test the source skips or marks todo isn\'t run; a package script\'s setup or name filter that leaves a failing test out can\'t pass; the command\'s own filters can', async () => {
     const own = folder({
       'package.json': '{ "type": "module" }\n',
@@ -550,6 +575,26 @@ describe('a test its file holds that never ran', () => {
     const w = await runCommandCheck(check(twins, { spec: { ...VITEST, runner: 'npm test' } }));
     expect(w.outcome, w.output.stdout).toBe('failed');
     expect(w.failures).toEqual([expect.objectContaining({ test: 'b exists', file: 't.test.mjs', line: 4 })]);
+  }, 300_000);
+
+  it('a package script\'s --test-only leaves no focused test\'s control out, and it or a place of Vitest\'s that leaves a failing test out can\'t pass, naming it (#2081)', async () => {
+    const focused = folder({
+      'package.json': JSON.stringify({ type: 'module', scripts: { test: 'node --test --test-only' } }),
+      'o.test.mjs': `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\ntest('a', { only: true }, () => {});\n`,
+    });
+    const run = (checkout: string) => runCommandCheck(check(checkout, { spec: { ...VITEST, runner: 'npm test' } }));
+    const o = await run(focused);
+    expect([o.outcome, o.testsRun], `${o.mask} ${o.output.stdout}`).toEqual(['passed', 1]);
+    writeFileSync(join(focused, 'o.test.mjs'), `${readFileSync(join(focused, 'o.test.mjs'), 'utf8')}test('b', () => { assert.fail(); });\n`);
+    const left = (test: string, file: string, line: number, filter: string) => [expect.objectContaining({ test, file, line, assertion: false, message: expect.stringContaining(`${filter} in package.json's test script`) })];
+    const b = await run(focused);
+    expect([b.outcome, b.failures], `${b.mask} ${b.output.stdout}`).toEqual(['failed', left('b', 'o.test.mjs', 4, '--test-only')]);
+    const placed = folder({
+      'package.json': JSON.stringify({ type: 'module', scripts: { test: 'vitest run a.test.js:2' } }),
+      'a.test.js': `import { expect, test } from 'vitest';\ntest('a', () => {});\ntest('b', () => { expect(1).toBe(2); });\n`,
+    }, true);
+    const p = await run(placed);
+    expect([p.outcome, p.failures], `${p.mask} ${p.output.stdout}`).toEqual(['failed', left('b', 'a.test.js', 3, 'a.test.js:2')]);
   }, 300_000);
 
   it('a node:test file lists the tests a node --test run of it runs, at their lines, with and without --test-only', async () => {
@@ -663,6 +708,8 @@ describe('ordinary projects, however they start their tool', () => {
     expect(hiddenChild({ file: '/bin/sh', args: ['-c', `'vitest' run`], shell: false }, cwd, path, process.execPath)).toBeNull();
     // Outside quotes they still are.
     expect(maskIn('go test ./... | tee out')).toBe('| tee');
+    // `|&` pipes both streams, and the pipeline's exit is still the last command's.
+    expect(maskIn('vitest run |& tee out')).toBe('|& tee');
     expect(maskIn('vitest run; echo done')).toBe('; echo');
     expect(maskIn('vitest run; exit 0')).toBe('exit 0');
     expect(untraced(`vitest run | 'cat'`, cwd, path)).toBe('program cat');
@@ -851,6 +898,28 @@ describe('programs the tracers can\'t see into', () => {
     }
   }, 120_000);
 
+  it('a program the command or its script names is read once for a claim, by its real file\'s size and modified time; one the run gets no link to reads as absent (#2060)', () => {
+    const at = folder({ 'real/tool': 'v1', 'bin/a-folder/x': '', 'venv/pyvenv.cfg': '', 'venv/bin/venv-tool': '' });
+    symlinkSync('../real/tool', join(at, 'bin/tool'));
+    const cwd = folder({ 'check.sh': 'tool --now\n' });
+    const saved = process.env.PATH;
+    process.env.PATH = `${at}/bin:${at}/venv/bin:/usr/bin:/bin`;
+    try {
+      const read = (claim = new Map<string, string>()) => Object.fromEntries(programReadings('sh check.sh && venv-tool && a-folder && ./by-path && gone', cwd, claim));
+      const reading = (size: number): string => `${size} ${statSync(join(at, 'real/tool')).mtimeMs}`;
+      const claim = new Map<string, string>();
+      const first = read(claim);
+      expect(first).toEqual({ 'a-folder': 'absent', gone: 'absent', sh: 'absent', tool: reading(2), 'venv-tool': 'absent' });
+      writeFileSync(join(at, 'real/tool'), 'version 2');
+      expect(read(claim), 'the same claim').toEqual(first);
+      expect(read().tool, 'the next claim').toBe(reading(9));
+      rmSync(join(at, 'real/tool'));
+      expect(read().tool, 'a claim once its file is gone').toBe('absent');
+    } finally {
+      process.env.PATH = saved;
+    }
+  });
+
   it('a go test run is placed from its report and fails, but its pass is never counted: no tracer saw what it read', async () => {
     need('go');
     const failing = await runCommandCheck(check(folder({
@@ -896,4 +965,117 @@ describe('paths under the checkout', () => {
     expect(under('/repo', '/repo/src/../etc/passwd')).toBe('etc/passwd');
     expect(under('/repo', '/repo/../etc/passwd')).toBeNull();
   });
+});
+
+// #30, the hub's drafted checks: a shell script the command runs (`sh file`) is read as the command itself, with
+// no model: its command lines (comments and the `#!` line left out) are what the tracers must see into, a mask in
+// them is the command's, and its programs are named. A script that can't be read is a program the tracers can't see into.
+describe('a shell script the command runs is read as the command', () => {
+  const path = `${join(REPO, 'node_modules/.bin')}:${join(process.execPath, '..')}:/usr/bin:/bin`;
+  const scripts = (files: Record<string, string>) => folder(Object.fromEntries(Object.entries(files).map(([name, text]) => [`.deepbuild/checks/${name}`, text])));
+  it('its Node command lines are traced; a program the tracers can\'t see into is named with the file; a missing script is the shell itself', () => {
+    const cwd = scripts({ 'node.sh': '#!/bin/sh\n# Drafted check: the token is rejected.\n\nnode --test spec/auth.test.mjs\n', 'grep.sh': '#!/bin/sh\ngrep -q "Date.now" src/auth.ts\n' });
+    expect(untraced('sh .deepbuild/checks/node.sh', cwd, path)).toBeNull();
+    expect(untraced('/bin/sh .deepbuild/checks/node.sh', cwd, path)).toBeNull();
+    expect(untraced('sh .deepbuild/checks/grep.sh', cwd, path)).toBe('program grep in .deepbuild/checks/grep.sh');
+    expect(untraced('sh .deepbuild/checks/none.sh', cwd, path)).toBe('program sh');
+    expect(untraced('sh -e .deepbuild/checks/node.sh', cwd, path), 'a shell with options is read as a program, not a script').toBe('program sh');
+    expect(programsIn('sh .deepbuild/checks/node.sh', cwd), 'the script\'s programs are the command\'s').toEqual(['sh', 'node']);
+    const nested = scripts({ 'self.sh': '#!/bin/sh\nsh .deepbuild/checks/self.sh\n', 'outer.sh': '#!/bin/sh\nsh .deepbuild/checks/node.sh\n', 'node.sh': 'node --test spec/a.test.mjs\n' });
+    expect(untraced('sh .deepbuild/checks/self.sh', nested, path), 'a script that runs itself is a program, never read without end').toBe('program sh in .deepbuild/checks/self.sh');
+    expect(untraced('sh .deepbuild/checks/outer.sh', nested, path), 'a script a script runs is a program the tracers can\'t see into').toBe('program sh in .deepbuild/checks/outer.sh');
+  });
+  it('a mask in the script is the command\'s, named with the file; two command lines mask the first\'s exit as `;` does', () => {
+    const cwd = scripts({ 'masked.sh': '#!/bin/sh\nnode --test spec/auth.test.mjs || true\n', 'two.sh': '#!/bin/sh\ncd spec\nnode --test auth.test.mjs\n', 'one.sh': '#!/bin/sh\nnode --test spec/auth.test.mjs\n' });
+    expect(maskOf('sh .deepbuild/checks/masked.sh', cwd)).toBe('|| true in .deepbuild/checks/masked.sh');
+    expect(maskOf('sh .deepbuild/checks/two.sh', cwd)).toBe('; node in .deepbuild/checks/two.sh');
+    expect(maskOf('sh .deepbuild/checks/one.sh', cwd)).toBeNull();
+    expect(maskOf('sh .deepbuild/checks/one.sh || true', cwd), 'the command\'s own mask comes first').toBe('|| true');
+  });
+  it('a mask in the package.json script a check runs is the command\'s, through the check\'s own script (#669)', () => {
+    const cwd = folder({ '.deepbuild/checks/npm-test.sh': 'npm test\n', 'package.json': JSON.stringify({ scripts: { test: 'vitest run || true', lint: 'eslint .' } }) });
+    expect(maskOf('sh .deepbuild/checks/npm-test.sh', cwd)).toBe('|| true in package.json\'s test script in .deepbuild/checks/npm-test.sh');
+    expect(maskOf('npm run test', cwd)).toBe('|| true in package.json\'s test script');
+    expect(maskOf('npm run lint', cwd), 'a script with no mask').toBeNull();
+  });
+});
+
+// #30 AC17: a test that failed and then passed on the tool's own retry is a pass and a fail on the commit: the run
+// is the tool's pass, with the failed attempt on its attempts, never a failed run; the planted last-attempt runner
+// drops the earlier attempt.
+describe('a test retried by its tool inside one run', () => {
+  const checkout = '/tmp/dh30-report';
+  const line = (type: 'test:pass' | 'test:fail', retries: number, errors: unknown[]) =>
+    JSON.stringify({ type, name: 'settles the order', file: `${checkout}/test/order.test.ts`, retries, errors, meta: {} });
+  const error = { message: 'expected 1 to be 2', stack: `AssertionError: expected 1 to be 2\n    at ${checkout}/test/order.test.ts:9:3`, name: 'AssertionError', assertion: true };
+  it('failed once and passed on its retry: both attempts on the record, no failure of the run', () => {
+    const r = vitestReport([line('test:pass', 1, [error])], checkout);
+    expect(r.ran.map((t) => t.attempts)).toEqual([['failed', 'passed']]);
+    expect(r.failures, 'the run passed as the tool says; the fail is an attempt').toEqual([]);
+  });
+  it('failed on every attempt: the failures stand, with every attempt listed', () => {
+    const r = vitestReport([line('test:fail', 1, [error, error])], checkout);
+    expect(r.ran.map((t) => t.attempts)).toEqual([['failed', 'failed']]);
+    expect(r.failures.map((f) => f.test)).toEqual(['settles the order', 'settles the order']);
+  });
+  it('(wrong program) a reader of the last attempt alone records one passed attempt and no failure', () => {
+    const r = vitestReport([line('test:pass', 1, [error])], checkout, true);
+    expect(r.ran.map((t) => t.attempts)).toEqual([['passed']]);
+    expect(r.failures).toEqual([]);
+  });
+});
+
+// #874: on a base with no entry for a command, a check reaches the command's stand-in by name, a program that does
+// nothing and reads no file, and fails there on its own assertion; without the stand-in the child the check starts
+// is a program no tracer sees into, so the run counts nothing.
+describe('a command a base has no entry for', () => {
+  const files = {
+    'cli.test.mjs': `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+test('greets', () => {
+  assert.equal(spawnSync('deep-greet', ['Ada'], { encoding: 'utf8' }).stdout, 'hello Ada\\n');
+});
+`,
+  };
+  const spec = { ...VITEST, runner: 'node --test cli.test.mjs' };
+  it('reaches its stand-in by name, traced, and fails on its assertion', async () => {
+    const r = await runCommandCheck(check(folder(files), { spec, standIns: ['deep-greet'] }));
+    expect(r.outcome, JSON.stringify({ mask: r.mask, failures: r.failures })).toBe('failed');
+    expect(r.failures.map((f) => [f.test, f.assertion])).toEqual([['greets', true]]);
+  });
+  it('(wrong program) without the stand-in, the run is uncounted, naming the command', async () => {
+    const r = await runCommandCheck(check(folder(files), { spec }));
+    expect([r.outcome, r.mask]).toEqual(['uncounted', 'untraced program deep-greet']);
+  });
+});
+
+describe('a run that leaves a read-only folder in its temp folder', () => {
+  it('keeps its result, and its temp folder is removed all the same', async () => {
+    const lock = "import { chmodSync, mkdirSync } from 'node:fs';\nimport { join } from 'node:path';\nmkdirSync(join(process.env.TMPDIR, 'locked', 'inner'), { recursive: true });\nchmodSync(join(process.env.TMPDIR, 'locked'), 0o555);\n";
+    const c = check(folder({ 'lock.mjs': lock }), { spec: { ...VITEST, runner: 'node lock.mjs' } });
+    const temp = join(realpathSync(tmpdir()), `deep-check-${c.run.replace(/[^A-Za-z0-9._-]/g, '-')}`);
+    try {
+      const r = await runCommandCheck(c);
+      expect([r.outcome, r.testsRun], r.failures.map((f) => f.message).join('\n')).toEqual(['passed', 1]);
+      expect(existsSync(temp), `${temp} is gone`).toBe(false);
+    } finally {
+      spawnSync('/bin/chmod', ['-R', 'u+rwX', temp]);
+      rmSync(temp, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
+describe('a score check reports its number through its test tool', () => {
+  it("node:test's score diagnostic and Vitest's score meta are the run's score; a run that reports none has none", async () => {
+    const own = folder({ 'package.json': '{ "type": "module" }\n', 'a.test.mjs': `import { test } from 'node:test';\ntest('the bundle', (t) => { t.diagnostic('score 7'); });\ntest('exists', () => {});\n` });
+    const node = await runCommandCheck(check(own, { spec: { ...VITEST, runner: 'node --test' } }));
+    expect([node.outcome, node.score], node.output.stdout).toEqual(['passed', 7]);
+    const vite = await runCommandCheck(check(project({ 'a.test.ts': `test('the bundle', ({ task }) => { task.meta.score = 9; });\n` })));
+    expect([vite.outcome, vite.score], vite.output.stdout).toEqual(['passed', 9]);
+    for (const said of ['', "t.diagnostic('score  ');"]) {
+      writeFileSync(join(own, 'a.test.mjs'), `import { test } from 'node:test';\ntest('the bundle', (t) => { ${said} });\n`);
+      expect((await runCommandCheck(check(own, { spec: { ...VITEST, runner: 'node --test' } }))).score, said).toBe(null);
+    }
+  }, 120_000);
 });

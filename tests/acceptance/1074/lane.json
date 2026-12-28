@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; web.test.ts and taste.test.ts play each net example's web bundle in headless Chrome with WebGPU, and every file builds deep-show with cargo into this checkout's target/, coverage.test.ts also with the Cargo feature test-net-ladder-kind", "slow": ["web.test.ts", "taste.test.ts"] }

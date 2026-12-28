@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/674/default.test.ts › AC3 an image without sampling draws byte for byte as it does on the base commit, on every path › AC3 render-back: the checker and the sprite read the base commit's pixels",
+      "note": "",
+      "reason": "retired by #3151: #674's base a5aa0a3 drew render-back without the image's crop while the Vello and GPUI paths cropped, and #499 (91a430c7a5) made render-back honor crop as image@1 says, so fixtures/base/sprite-back.png, the uncropped draw, can never match a right program again; main draws 216 pixels off it, all from the crop. tests/acceptance/674-redraft-3151/ and tests/acceptance/674-redraft2-3151/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (674-redraft-3151 and 674-redraft2-3151, 2026-12-09)",
+      "redraft": "tests/acceptance/674-redraft-3151/"
+    }
+  ]
+}

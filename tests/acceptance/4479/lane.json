@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream and two real hubs: teardown.test.ts opens the supervisor and runs test packages in its sandbox 20 times over, judging RSS growth across those cycles, and safe.test.ts and extend.test.ts each start deep hub run in a home of their own", "timed": [], "slow": ["teardown.test.ts", "extend.test.ts"] }

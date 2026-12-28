@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timed: the file runs a release deep-logic built in this checkout's target/ and compares the wall time of two 660-step bakes, which other runs on the machine would skew", "timed": ["store-check-overhead.test.ts"], "slow": [] }

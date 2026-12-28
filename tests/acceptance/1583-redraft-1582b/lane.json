@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: channel.test.ts starts a real hub, which runs deep-hook from its checkout's target/, and installs the paseo channel plug-in in the platform sandbox" }

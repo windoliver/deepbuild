@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-effects/src/values.rs": [
+    {
+      "find": [
+        "    if let Some([lo, hi]) = input.range {"
+      ],
+      "wrong": [
+        "    if let Some([lo, hi]) = input.range.filter(|_| !matches!(input.ty, Ty::Storage(..))) {"
+      ]
+    }
+  ]
+}

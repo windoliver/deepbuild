@@ -1,0 +1,23 @@
+Unit i5442ac22b (GO 2026-12-12T06:56:30Z), run.sh 0f0d7cab, Spark (Linux aarch64), a reading and not a reference-Mac result.
+Resolution: vitest ran with NODE_OPTIONS=--conditions=development and --configLoader native, so @deepbuild/* packages resolved to src/, not the built dist/ the proof lanes use; a lanes reading of the twins needs the workspaces built after each twin is laid. An earlier run (i5442ac22) stopped at vitest startup on the unbuilt @deepbuild/config-eval dist.
+
+base df13607427bd (fresh worktree, folder copied in), 2026-12-12T06:56:51Z, Linux aarch64, load 13.77 13.38 12.51
+
+ RUN  v5.0.5 /var/tmp/r5442ac22/base
+
+ ✓ tests/acceptance/28-redraft-5442/machines.test.ts (19 tests) 53ms
+stdout | tests/acceptance/28-redraft-5442/verdict-budget.test.ts > #28.2ab958de a verdict from 1,000 runs is computed in under 10 ms on the reference Mac, compared with the merge base > #28.2ab958de five runs of a verdict over a claim of 1,000 runs are each under 10 ms at p50, and not more than 50% above the merge base
+this checkout p50 a run: 0.316, 0.305, 0.304, 0.306, 0.305 ms
+merge base df13607427bd p50 a run: 0.315, 0.306, 0.305, 0.306, 0.305 ms
+idle cores a run (thousandths): 10107, 10093, 10006, 9597, 9854; 1-min load 13.5, 13.5, 13.5, 13.5, 13.5 on 20 cores
+machine: {"model":null,"chip":null,"memoryBytes":null,"power":null,"lowPowerMode":null,"thermalState":null,"macosBuild":null}
+judged: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; thermal state is null, not "nominal"; the macOS build is missing)
+
+ ✓ tests/acceptance/28-redraft-5442/verdict-budget.test.ts (1 test | 1 skipped) 4063ms
+
+ Test Files  2 passed (2)
+      Tests  19 passed | 1 skipped (20)
+   Start at  22:56:52
+   Duration  4.45s (tests 91%, transform 7%, import 2%)
+
+exit 0

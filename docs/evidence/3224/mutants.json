@@ -1,0 +1,90 @@
+{
+ "reader (crates/deep-canvas/src/changes.rs), against cargo test -p deep-canvas --lib changes::": [
+  {
+   "mutant": "a removal outside the bound raises nothing",
+   "result": "killed",
+   "failing_tests": [
+    "a_removed_entry_is_outside_whatever_created_says_and_a_created_one_only_when_refused"
+   ]
+  },
+  {
+   "mutant": "a created entry is refused only when the bound allows it",
+   "result": "killed",
+   "failing_tests": [
+    "a_removed_entry_is_outside_whatever_created_says_and_a_created_one_only_when_refused"
+   ]
+  },
+  {
+   "mutant": "every entry written differently is changed, with no canonical form",
+   "result": "killed",
+   "failing_tests": [
+    "a_change_no_op_sets_back_is_deleted_and_created_again",
+    "a_changed_entry_outside_the_bound_names_its_first_path_and_the_ops_that_put_it_back",
+    "an_entry_of_another_map_is_an_id_like_any_other_and_has_no_ops",
+    "the_same_entry_written_another_way_is_unchanged"
+   ]
+  },
+  {
+   "mutant": "a collection in the bound brings no members",
+   "result": "killed",
+   "failing_tests": [
+    "a_collection_the_bound_names_brings_its_members_as_they_were_at_since"
+   ]
+  },
+  {
+   "mutant": "every layer is the writer's",
+   "result": "killed",
+   "failing_tests": [
+    "only_entries_in_the_writers_layers_are_read"
+   ]
+  },
+  {
+   "mutant": "a field with no op gets no ops at all",
+   "result": "killed",
+   "failing_tests": [
+    "a_change_no_op_sets_back_is_deleted_and_created_again"
+   ]
+  },
+  {
+   "mutant": "a changed entry's path stops at the entry",
+   "result": "killed",
+   "failing_tests": [
+    "a_change_no_op_sets_back_is_deleted_and_created_again",
+    "a_changed_entry_outside_the_bound_names_its_first_path_and_the_ops_that_put_it_back",
+    "an_entry_of_another_map_is_an_id_like_any_other_and_has_no_ops"
+   ]
+  }
+ ],
+ "row (crates/deep-show/src/verdict/changes.rs), against the test named": [
+  {
+   "mutant": "a bound the working agent's session wrote is read like any other",
+   "test": "ac6-history-bound.test.ts",
+   "result": "killed",
+   "says": [
+    "AssertionError: the same bound as the working agent\u2019s session edited it:",
+    "the same bound as the working agent\u2019s session edited it is PASS, so the run was not refused: {\"id\":\"req:01JB3224Q00000000000000002\",\"kind\":\"document.changes\",\"machines\":\"any\",\"determinism\":\"exact\",\"issues\":[],\"result\":\"PASS\",\"results\":[{\"doc\":\"01JB3224D0000000",
+    "+   \"the same bound as the working agent\u2019s session edited it is PASS, so the run was not refused: {\\\"id\\\":\\\"req:01JB3224Q00000000000000002\\\",\\\"kind\\\":\\\"document.changes\\\",\\\"machines\\\":\\\"any\\\",\\\"determinism\\\":\\\"exact\\\",\\\"issues\\\":[],\\\"result\\\":\\\"PASS\\\",\\\"result"
+   ]
+  },
+  {
+   "mutant": "a base no deliverable holds reads as nothing changed",
+   "test": "ac6-history-bound.test.ts",
+   "result": "killed",
+   "says": [
+    "AssertionError: the same requirement once that revision\u2019s bytes are gone:",
+    "the same requirement once that revision\u2019s bytes are gone is PASS, not BLOCKED: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"machines\":\"any\",\"determinism\":\"exact\",\"issues\":[],\"result\":\"PASS\",\"results\":[],\"changed\":[],\"created\":[],\"removed\":",
+    "+   \"the same requirement once that revision\u2019s bytes are gone is PASS, not BLOCKED: {\\\"id\\\":\\\"req:01JB3224Q00000000000000001\\\",\\\"kind\\\":\\\"document.changes\\\",\\\"machines\\\":\\\"any\\\",\\\"determinism\\\":\\\"exact\\\",\\\"issues\\\":[],\\\"result\\\":\\\"PASS\\\",\\\"results\\\":[],\\\"chang"
+   ]
+  },
+  {
+   "mutant": "a document several layers write is read with no owners",
+   "test": "crates/deep-show/tests/document_changes.rs",
+   "result": "killed",
+   "says": [
+    "test another_writers_marker_is_not_read_as_the_working_agents ... FAILED",
+    "thread 'another_writers_marker_is_not_read_as_the_working_agents' (38736521) panicked at crates/deep-show/tests/document_changes.rs:119:5:",
+    "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.05s"
+   ]
+  }
+ ]
+}

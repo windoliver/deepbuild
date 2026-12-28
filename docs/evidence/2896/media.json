@@ -1,0 +1,14 @@
+[
+  {
+    "name": "e2e-terminal-merge.png",
+    "bytes": 133657,
+    "sha256": "2b3dc2c3f7fd2ff2f740096a4509e8b98536f93c522f19437673a5f5655aec41",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-terminal.png",
+    "bytes": 370860,
+    "sha256": "0e33613552cd9a5d8ddf0999c48b31207c787749d3781f3e5de8b21bc8e71a51",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

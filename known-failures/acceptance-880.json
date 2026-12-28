@@ -1,0 +1,16 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/880/redraft/touch-id.test.ts › #880.e0afc5f5 on the reference Mac, Touch ID accepted counts the answer within 2 s of the touch; cancelled leaves the ask open with \"the prompt was cancelled\"",
+      "note": "INCONCLUSIVE: a manual run on the reference Mac; a person sets DEEP_880_TOUCH_ID=1",
+      "reason": "gated on the opt-in variable DEEP_880_TOUCH_ID: a person records the screen and touches or cancels",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "tests/acceptance/880/touch-id.test.ts › #880.e0afc5f5 on the reference Mac, Touch ID accepted counts the answer within 2 s of the touch; cancelled leaves the ask open with \"the prompt was cancelled\"",
+      "note": "INCONCLUSIVE: a manual run on the reference Mac; a person sets DEEP_880_TOUCH_ID=1",
+      "reason": "gated on the opt-in variable DEEP_880_TOUCH_ID: a person records the screen and touches or cancels",
+      "approval": "#1115, Skips: known today"
+    }
+  ]
+}

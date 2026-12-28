@@ -1,0 +1,27 @@
+{
+  "#85.828d7241": [
+    "task-per-session"
+  ],
+  "#85.0fa0b6d4": [
+    "offline-continues-at-once",
+    "try-before-stop-counts"
+  ],
+  "#85.243cc63a": [
+    "task-per-session"
+  ],
+  "#85.0840911e": [
+    "continues-twice"
+  ],
+  "#85.65bcfca8": [
+    "continues-refusal"
+  ],
+  "#85.d96aabec": [
+    "continues-old-stops"
+  ],
+  "#85.348d7b85": [
+    "ignores-typed-prompt"
+  ],
+  "#85.e12ca936": [
+    "closes-on-any-reply"
+  ]
+}

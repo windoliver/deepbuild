@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing.ts": [
+    {
+      "find": [
+        "    const merged = await this.call('PATCH', `/repos/${s.repo}/git/refs/heads/main`, { sha: judged.commit, force: false }, gate);"
+      ],
+      "wrong": [
+        "    const merged = await this.call('PATCH', `/repos/${s.repo}/git/refs/heads/main`, { sha: judged.commit, force: true }, gate);"
+      ]
+    }
+  ]
+}

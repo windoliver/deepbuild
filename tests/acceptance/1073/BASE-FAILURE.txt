@@ -1,0 +1,200 @@
+Base failure of tests/acceptance/1073, run on the reference Mac (macOS arm64; the Spark isn't reachable from it) on
+2026-12-17T00:26Z to 2026-12-17T00:27Z, at base 9df3de1ee4 with only this folder added. deep-show and deep-logic built first with
+scripts/lease cargo build --locked --bin deep-show --bin deep-logic (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0).
+Command: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 40 -- node
+node_modules/vitest/vitest.mjs run --root tests/acceptance/1073 --no-file-parallelism --testTimeout=600000. All 8 tests
+fail at their first assertion that the installed ladder holds media examples ("the ladder holds 0 examples in media,
+fewer than 4" and each missing number media_0N_<idea>), before the part's report, the planted build, Chrome or an
+export runs; the judges' planted checks before it, and taste.test.ts's check that no other file takes a picture or
+reads the call, pass. The last line is the throttle's exit.
+
+The base's own listing, read by a probe of the built deep-show (deep_kinds list, kind@1, module "media"):
+media.strip@1 and cut.words@1, each available and stable. deep_kinds coverage with part "media" answers part
+"media", issue 1073, verdict FAIL, uncovered ["cut.words@1", "media.strip@1"]; #945's report lists media as
+{"name": "media", "state": "part", "issue": 1073}. crates/deep-show/Cargo.toml has no test-media-ladder-kind feature.
+
+taste.test.ts's recording steps, unreached at the base, were run apart in a scratch probe: a three-second piece of a
+440 Hz tone strip under a moving dot, exported to the web player by the base's deep-show, opened in headless Chrome
+with the test's sound tap installed before the page's scripts, and recorded playing from the start to ended with
+the player canvas's capture stream and the tapped sound: one sound stream tapped, a 57 kB WebM holding V_VP8 and
+A_OPUS tracks, its sound decoding at a mean of -15.3 dB and a peak of -12.2 dB.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1073-3fb257/agent-ac5eada4f5bf4c322/tests/acceptance/1073
+
+ ❯ taste.test.ts (1 test | 1 failed) 4482ms
+   ❯ AC3 #1073.8d08aa3a screenshots of each media example and a recording of one playing, from the page, and the one taste call on them (1)
+     × AC3 #1073.8d08aa3a the check run takes a screenshot of each media example from its web player link in a browser and a recording of media_01_<idea> playing there with its sound, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS 4466ms
+ ❯ proof.test.ts (2 tests | 2 failed) 13697ms
+   ❯ AC1 #1073.64021e01 each media example passes #945's proof on this core (2)
+     × AC1 #1073.64021e01 each media example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 13669ms
+     × AC1 #1073.64021e01 each media example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL 2ms
+ ❯ coverage.test.ts (2 tests | 2 failed) 4749ms
+   ❯ AC1 #1073.64021e01 every available kind of media is used by at least one media example, and coverage fails a kind no example uses (2)
+     × AC1 #1073.64021e01 every available kind of media this core lists is used by at least one media example, by its stored document, and the media part's coverage report says so 4725ms
+     × AC1 #1073.64021e01 a planted kind added to media with no example fails coverage, naming the kind 1ms
+ ❯ web.test.ts (1 test | 1 failed) 4752ms
+   ❯ AC2 #1073.e01a1221 the media examples play in the web player with the app's step hashes (1)
+     × AC2 #1073.e01a1221 each media example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's 4727ms
+ ❯ examples.test.ts (2 tests | 2 failed) 8920ms
+   ❯ AC1 #1073.64021e01 at least 4 examples in media, each within the ladder's rules (2)
+     × AC1 #1073.64021e01 the installed ladder holds at least 4 examples named media_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core 8897ms
+     × AC1 #1073.64021e01 each media example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  coverage.test.ts > AC1 #1073.64021e01 every available kind of media is used by at least one media example, and coverage fails a kind no example uses > AC1 #1073.64021e01 every available kind of media this core lists is used by at least one media example, by its stored document, and the media part's coverage report says so
+ FAIL  coverage.test.ts > AC1 #1073.64021e01 every available kind of media is used by at least one media example, and coverage fails a kind no example uses > AC1 #1073.64021e01 a planted kind added to media with no example fails coverage, naming the kind
+AssertionError: the installed ladder's media examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in media, fewer than 4",
++   "the ladder holds 0 examples named media_01_<idea>, not one",
++   "the ladder holds 0 examples named media_02_<idea>, not one",
++   "the ladder holds 0 examples named media_03_<idea>, not one",
++   "the ladder holds 0 examples named media_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:122
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(mediaLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:19:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  examples.test.ts > AC1 #1073.64021e01 at least 4 examples in media, each within the ladder's rules > AC1 #1073.64021e01 the installed ladder holds at least 4 examples named media_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core
+ FAIL  examples.test.ts > AC1 #1073.64021e01 at least 4 examples in media, each within the ladder's rules > AC1 #1073.64021e01 each media example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash, and declares its span, golden, end state and first-party bot
+AssertionError: the installed ladder's media examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in media, fewer than 4",
++   "the ladder holds 0 examples named media_01_<idea>, not one",
++   "the ladder holds 0 examples named media_02_<idea>, not one",
++   "the ladder holds 0 examples named media_03_<idea>, not one",
++   "the ladder holds 0 examples named media_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:122
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(mediaLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:15:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  proof.test.ts > AC1 #1073.64021e01 each media example passes #945's proof on this core > AC1 #1073.64021e01 each media example plays its declared steps, its seeks to steps 150, 300 and 600 equal play by full-state hash, and its golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1073.64021e01 each media example passes #945's proof on this core > AC1 #1073.64021e01 each media example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed in its row and its run as #945 lists them, never FAIL
+AssertionError: the installed ladder's media examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in media, fewer than 4",
++   "the ladder holds 0 examples named media_01_<idea>, not one",
++   "the ladder holds 0 examples named media_02_<idea>, not one",
++   "the ladder holds 0 examples named media_03_<idea>, not one",
++   "the ladder holds 0 examples named media_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:122
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(mediaLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:38:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  taste.test.ts > AC3 #1073.8d08aa3a screenshots of each media example and a recording of one playing, from the page, and the one taste call on them > AC3 #1073.8d08aa3a the check run takes a screenshot of each media example from its web player link in a browser and a recording of media_01_<idea> playing there with its sound, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS
+AssertionError: the installed ladder's media examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in media, fewer than 4",
++   "the ladder holds 0 examples named media_01_<idea>, not one",
++   "the ladder holds 0 examples named media_02_<idea>, not one",
++   "the ladder holds 0 examples named media_03_<idea>, not one",
++   "the ladder holds 0 examples named media_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:122
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(mediaLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ taste.test.ts:124:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  web.test.ts > AC2 #1073.e01a1221 the media examples play in the web player with the app's step hashes > AC2 #1073.e01a1221 each media example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's
+AssertionError: the installed ladder's media examples (the ladder holds cells_01_dungeon, cells_02_garden, cells_03_snake, cells_04_flood, data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, effects_01_forge, effects_02_dusk, effects_03_graffiti, effects_04_aurora, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom, net_01_tug, net_02_sprint, net_03_buzz, net_04_vault, physics_01_ferry, physics_02_gap, physics_03_park, physics_04_breakout): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in media, fewer than 4",
++   "the ladder holds 0 examples named media_01_<idea>, not one",
++   "the ladder holds 0 examples named media_02_<idea>, not one",
++   "the ladder holds 0 examples named media_03_<idea>, not one",
++   "the ladder holds 0 examples named media_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:46:122
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(mediaLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:49:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  16:26:49
+   Duration  37.80s (tests 99%, transform 1%)
+
+exit 1

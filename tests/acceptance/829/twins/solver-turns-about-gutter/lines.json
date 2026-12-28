@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-popup/src/fold.rs": [
+    {
+      "find": [
+        "                let k = [hinges[0], *crest, hinges[1]]",
+        "                    .iter()",
+        "                    .filter(|edge| q[0] > **edge)",
+        "                    .count();"
+      ],
+      "wrong": [
+        "                let _ = (hinges, crest);",
+        "                let k = if q[0] < strips[0].from { 0 } else { 3 };"
+      ]
+    }
+  ]
+}

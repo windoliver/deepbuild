@@ -1,0 +1,176 @@
+{
+ "type": "Topology",
+ "transform": {
+  "scale": [
+   0.5,
+   0.5
+  ],
+  "translate": [
+   0,
+   0
+  ]
+ },
+ "objects": {
+  "regions": {
+   "type": "GeometryCollection",
+   "geometries": [
+    {
+     "type": "Polygon",
+     "arcs": [
+      [
+       0
+      ],
+      [
+       1
+      ]
+     ],
+     "properties": {
+      "code": "Holm",
+      "name": "Holm",
+      "founded": 1200,
+      "share": 0.25,
+      "coastal": true
+     }
+    },
+    {
+     "type": "Polygon",
+     "arcs": [
+      [
+       -2
+      ]
+     ],
+     "properties": {
+      "code": "Inly",
+      "name": "Inly",
+      "founded": 1300,
+      "share": 0.5,
+      "coastal": false
+     }
+    },
+    {
+     "type": "MultiPolygon",
+     "arcs": [
+      [
+       [
+        2
+       ]
+      ],
+      [
+       [
+        3
+       ]
+      ]
+     ],
+     "properties": {
+      "code": "Twain",
+      "name": "Twain",
+      "founded": 1250,
+      "share": 0.125,
+      "coastal": true
+     }
+    },
+    {
+     "type": "Point",
+     "coordinates": [
+      16,
+      2
+     ],
+     "properties": {
+      "name": "Harbour",
+      "berths": 12
+     }
+    }
+   ]
+  }
+ },
+ "arcs": [
+  [
+   [
+    0,
+    0
+   ],
+   [
+    8,
+    0
+   ],
+   [
+    0,
+    8
+   ],
+   [
+    -8,
+    0
+   ],
+   [
+    0,
+    -8
+   ]
+  ],
+  [
+   [
+    2,
+    2
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    4,
+    0
+   ],
+   [
+    0,
+    -4
+   ],
+   [
+    -4,
+    0
+   ]
+  ],
+  [
+   [
+    10,
+    0
+   ],
+   [
+    4,
+    0
+   ],
+   [
+    0,
+    4
+   ],
+   [
+    -4,
+    0
+   ],
+   [
+    0,
+    -4
+   ]
+  ],
+  [
+   [
+    10,
+    6
+   ],
+   [
+    2,
+    0
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    -2,
+    0
+   ],
+   [
+    0,
+    -2
+   ]
+  ]
+ ]
+}

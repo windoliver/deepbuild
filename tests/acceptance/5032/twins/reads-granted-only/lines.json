@@ -1,0 +1,12 @@
+{
+  "scripts/issue-time.mjs": [
+    {
+      "find": [
+        "    const wait = (row.event === 'granted' && row.grant === 'top-level') || (['timeout', 'turn'].includes(row.event) && Number.isFinite(row.waited));"
+      ],
+      "wrong": [
+        "    const wait = row.event === 'granted' && row.grant === 'top-level';"
+      ]
+    }
+  ]
+}

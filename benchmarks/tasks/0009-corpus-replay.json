@@ -1,0 +1,13 @@
+{
+  "id": "corpus-replay",
+  "command": [
+    "node",
+    "scripts/corpus.mjs",
+    "replay"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "p50Ms": 120000
+  },
+  "initialReason": "Issue #47 first measurement: the merge base has no fixture corpus. One process replays every recorded payload under adapters/corpus through its adapter and compares it with its stored events, field by field. Issue #47 caps the full replay at 2 minutes on the reference Mac; later merge bases hold p50 and peak memory to a 50% margin."
+}

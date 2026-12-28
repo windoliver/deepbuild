@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: the file builds deep-gpu with cargo into the checkout's target folder and fetches about 450 MB of Khronos samples by hash into ~/.cache/deepbuild-acceptance on first use", "timed": [], "slow": ["ac5-probe-counts.test.ts"] }

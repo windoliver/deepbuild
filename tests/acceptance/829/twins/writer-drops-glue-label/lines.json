@@ -1,0 +1,21 @@
+{
+  "crates/deep-canvas-popup/src/dieline.rs": [
+    {
+      "find": [
+        "            let spot = centre(&glue.area);",
+        "            out.push_str(&format!(",
+        "                \"<text x=\\\"{}\\\" y=\\\"{}\\\" font-size=\\\"1.2\\\">{}</text>\\n\","
+      ],
+      "wrong": [
+        "            if piece.card.flat.id == layout.pieces[0].card.flat.id",
+        "                && glue.line == card.flat.glue[0].line",
+        "            {",
+        "                continue;",
+        "            }",
+        "            let spot = centre(&glue.area);",
+        "            out.push_str(&format!(",
+        "                \"<text x=\\\"{}\\\" y=\\\"{}\\\" font-size=\\\"1.2\\\">{}</text>\\n\","
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "live-1447-end-and-replay.png",
+    "bytes": 290624,
+    "sha256": "ea14f621243fc3003735a44eebeedc626310a4e0b552d52e47eb0768286ac556",
+    "commit": "ea5fa660556725c4f05e7a39ecc9b07b51f20bff"
+  },
+  {
+    "name": "live-1447-play.mp4",
+    "bytes": 277725,
+    "sha256": "60c2bb3d38b67e50f18b0e2dc750d2d8435b0f1e9635f54fa4e1d9f9a4b0faab",
+    "commit": "ea5fa660556725c4f05e7a39ecc9b07b51f20bff"
+  },
+  {
+    "name": "live-1447-step139-fallbacks.png",
+    "bytes": 185968,
+    "sha256": "8d5c58a887d690fa8834894a7928b2aebdde9bfee82704c268ee23a91a9322e9",
+    "commit": "ea5fa660556725c4f05e7a39ecc9b07b51f20bff"
+  },
+  {
+    "name": "live-1447-step140-answered.png",
+    "bytes": 235725,
+    "sha256": "15836b7f3a805c7ae984144302c8b164f698931b6eb267912a3400c2ffad46ba",
+    "commit": "ea5fa660556725c4f05e7a39ecc9b07b51f20bff"
+  },
+  {
+    "name": "live-1447-video-frames.png",
+    "bytes": 288666,
+    "sha256": "6bf5685f4301e602e98296d4edf735b634b6bf24c711c2778942b75d2226a8d3",
+    "commit": "ea5fa660556725c4f05e7a39ecc9b07b51f20bff"
+  }
+]

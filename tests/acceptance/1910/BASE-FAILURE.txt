@@ -1,0 +1,23 @@
+Base commit: 762da65bf (Merge pull request #4126), the brief's base; no implementation of #1910 exists there.
+Built first: npm run build --workspaces; cargo build --locked -p deep-hook (target/debug/deep-hook).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1910 --no-file-parallelism --testTimeout=600000
+Date: 2026-12-01  Machine: macOS (Apple silicon). Paths: <repo> is the base worktree, ~ the home.
+Result: FAIL, all 7 tests, each for the expected reason: the base's tool env has no DEEP_TARGET_TRIPLE, and its hub names no #1910 plant.
+
+     × the same-bytes stub hits on the other triple, and the one-byte and one-triple stubs stay unqualified and miss 5176ms
+     × the planted key that leaves the triple out of an unqualified tool's key fails, naming the key 266ms
+     × the planted qualification on one triple's record fails on the one-triple stub, naming same_bytes 325ms
+     × the planted qualification that never compares the hashes fails on the one-byte stub, naming same_bytes 448ms
+     × the rerun on the other triple reads the first machine's bytes by hash, and a differing rerun raises bytes_differ and is never swapped in 7074ms
+     × the planted key that keeps the triple for a qualified tool misses on the other triple and fails, naming the triple 705ms
+     × the planted import that swaps in differing bytes and raises no notice fails, naming the swap 333ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+Error: BLOCKED: the tool got no DEEP_TARGET_TRIPLE in its environment (it exits 3 without one); deep install of test/twin-same on the arm64-darwin hub didn't load it: exit 1, stdout "Source: /private/tmp/dh1910-saC3lc/twin-same-1796195071313\n  test/twin-same@1.0.0, digest d1:99afa4170ddb5bbae683eeae82289ce931db23f59c4d6ce3177adb89627ffa37, unsigned\nPermissions:\n  access: none\n  notices: none\n
+Error: BLOCKED: the hub didn't start (deep hub run with DEEP_HUB_TEST_TRIPLE=arm64-darwin, DEEP_HUB_PLANT=job-key-keeps-triple):  file://<repo>/packages/hub/dist/plant.js:161
+Error: BLOCKED: the hub didn't start (deep hub run with DEEP_HUB_TEST_TRIPLE=arm64-darwin, DEEP_HUB_PLANT=job-rerun-swapped):  file://<repo>/packages/hub/dist/plant.js:161
+Error: BLOCKED: the tool got no DEEP_TARGET_TRIPLE in its environment (it exits 3 without one); deep install of test/twin-same on the arm64-darwin hub didn't load it: exit 1, stdout "Source: /private/tmp/dh1910-jQTcH6/twin-same-1796195063496\n  test/twin-same@1.0.0, digest d1:99afa4170ddb5bbae683eeae82289ce931db23f59c4d6ce3177adb89627ffa37, unsigned\nPermissions:\n  access: none\n  notices: none\n
+Error: BLOCKED: the hub didn't start (deep hub run with DEEP_HUB_TEST_TRIPLE=arm64-darwin, DEEP_HUB_PLANT=job-key-no-triple):  file://<repo>/packages/hub/dist/plant.js:161
+Error: BLOCKED: the hub didn't start (deep hub run with DEEP_HUB_TEST_TRIPLE=arm64-darwin, DEEP_HUB_PLANT=job-same-bytes-one-triple):  file://<repo>/packages/hub/dist/plant.js:161
+Error: BLOCKED: the hub didn't start (deep hub run with DEEP_HUB_TEST_TRIPLE=arm64-darwin, DEEP_HUB_PLANT=job-same-bytes-unchecked):  file://<repo>/packages/hub/dist/plant.js:161
+ Test Files  2 failed (2)
+      Tests  7 failed (7)

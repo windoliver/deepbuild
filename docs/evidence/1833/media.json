@@ -1,0 +1,20 @@
+[
+  {
+    "name": "set-up.png",
+    "bytes": 278837,
+    "sha256": "9a0fb7cf27421c1e2dad19dee6671085af9ea067152d750dbd129057491f7567",
+    "commit": "c8bdab235abc86e194b3c1bcdc632b0f05a40f14"
+  },
+  {
+    "name": "update-check.png",
+    "bytes": 294546,
+    "sha256": "032c6809932dde42aa92673f44786dce6fc20baad809765d5b85a0d50b0f5939",
+    "commit": "c8bdab235abc86e194b3c1bcdc632b0f05a40f14"
+  },
+  {
+    "name": "version-mismatch.png",
+    "bytes": 208431,
+    "sha256": "ab2556136c86a211d60703735cca64fbf122fb5e8f1a9de15415b8c7f8f0c8af",
+    "commit": "c8bdab235abc86e194b3c1bcdc632b0f05a40f14"
+  }
+]

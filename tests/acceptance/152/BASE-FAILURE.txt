@@ -1,0 +1,196 @@
+# #152's acceptance tests at the base
+
+Base: 58c845f6b6e8a351b5094779ce45dbf4486e3ddd (origin/main; its last merge is #3122), in <checkout>, a worktree
+detached there, with this folder added and nothing else changed.
+Binaries: the base's debug deep-gpu and deep-show, built from that commit by the caller (cargo build --locked,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0) and supplied through DEEP_BIN_DIR=<inputs>/bin; sha256
+6ab13dc58f9a979ca0b2425c217abe7305b6c55c3d5b78bf72134a38a3e705c4 (deep-gpu) and
+cac0296a53136fb3915213995160fabc046df6635b341ee35d98c84a3d1f8147 (deep-show).
+Host: Mac17,10, Apple M5 Max, 64 GB, macOS 26B8119, on mains power, shared with other sessions. One-minute load
+14 at the runs' starts. Node 24.22.2. 2026-11-30, 02:01 PST.
+
+Each file was run once through the machine's throttle, a grant each time, after its last change:
+
+  $ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/<file>
+
+Seven files, sixteen tests, none passing. Each fails at an assertion of this suite's that names what is missing; no
+binary is started and nothing is drawn, since each test reads the pack first. What follows is node's own output,
+with each failure's stack frames and assertion fields left out, the checkout written as <checkout>, the inputs
+folder as <inputs> and home folders as ~.
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/fields.test.mjs
+(load 14.0 at its start; exit 1; 1.2 s)
+✖ #152 fields: each print@1 look is data over the drawn-look fields, with separations, paper tooth and age, line profiles, drawn fills, print wear and a tone curve, and a preview of the shared test scene in 2D and 3D (0.71225ms)
+✖ #152 fields: print@1 can never carry code or shaders, recolor status or take a screen as a look (0.09725ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45.913791
+
+✖ failing tests:
+
+test at tests/acceptance/152/fields.test.mjs:28:1
+✖ #152 fields: each print@1 look is data over the drawn-look fields, with separations, paper tooth and age, line profiles, drawn fills, print wear and a tone curve, and a preview of the shared test scene in 2D and 3D (0.71225ms)
+  AssertionError [ERR_ASSERTION]: #152 fields: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/fields.test.mjs:55:1
+✖ #152 fields: print@1 can never carry code or shaders, recolor status or take a screen as a look (0.09725ms)
+  AssertionError [ERR_ASSERTION]: #152 fields: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac1-goldens.test.mjs
+(load 14.0 at its start; exit 1; 0.2 s)
+✖ AC1 #152.6c61f2a1 the shared test scene, its data unchanged, renders in each of the fourteen print@1 looks in 2D and 3D, each frame matching its golden pixel hash on the reference Mac with the blank guard before the comparison (0.767333ms)
+✖ AC1 #152.6c61f2a1 a planted look that draws a black frame reads BLOCKED under the guard, never PASS: each print@1 look in 2D and 3D under --planted draws_black (0.129ms)
+✖ AC1 #152.6c61f2a1 a planted look that draws the scene with another look's passes misses that look's golden and fails, naming the look: print.engraving drawn with print.relief_cut's passes misses its goldens in 2D and 3D, and print.relief_cut keeps its own (0.1125ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47.156917
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac1-goldens.test.mjs:31:1
+✖ AC1 #152.6c61f2a1 the shared test scene, its data unchanged, renders in each of the fourteen print@1 looks in 2D and 3D, each frame matching its golden pixel hash on the reference Mac with the blank guard before the comparison (0.767333ms)
+  AssertionError [ERR_ASSERTION]: AC1 #152.6c61f2a1: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac1-goldens.test.mjs:45:1
+✖ AC1 #152.6c61f2a1 a planted look that draws a black frame reads BLOCKED under the guard, never PASS: each print@1 look in 2D and 3D under --planted draws_black (0.129ms)
+  AssertionError [ERR_ASSERTION]: AC1 #152.6c61f2a1: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac1-goldens.test.mjs:64:1
+✖ AC1 #152.6c61f2a1 a planted look that draws the scene with another look's passes misses that look's golden and fails, naming the look: print.engraving drawn with print.relief_cut's passes misses its goldens in 2D and 3D, and print.relief_cut keeps its own (0.1125ms)
+  AssertionError [ERR_ASSERTION]: AC1 #152.6c61f2a1: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac2-names.test.mjs
+(load 14.0 at its start; exit 1; 0.2 s)
+✖ AC2 #152.7c6d3f2b no print@1 look, preset or fixture subject is named after a living artist, a studio, a trademark or a trademarked character on the list the pack's check holds, and the pack's check admits the pack (0.840208ms)
+✖ AC2 #152.7c6d3f2b the pack's check refuses a look, a preset and a fixture subject named after a name on its list, one of each kind of name, at the name's place, and admits the look under a name the list doesn't hold (0.153208ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47.208333
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac2-names.test.mjs:21:1
+✖ AC2 #152.7c6d3f2b no print@1 look, preset or fixture subject is named after a living artist, a studio, a trademark or a trademarked character on the list the pack's check holds, and the pack's check admits the pack (0.840208ms)
+  AssertionError [ERR_ASSERTION]: AC2 #152.7c6d3f2b: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+  all 2 findings:
+    packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+    crates/deep-canvas-marks/src/modules/names.json isn't there: the pack's check holds no list of names to refuse
+
+test at tests/acceptance/152/ac2-names.test.mjs:40:1
+✖ AC2 #152.7c6d3f2b the pack's check refuses a look, a preset and a fixture subject named after a name on its list, one of each kind of name, at the name's place, and admits the look under a name the list doesn't hold (0.153208ms)
+  AssertionError [ERR_ASSERTION]: AC2 #152.7c6d3f2b: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+  all 2 findings:
+    packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+    crates/deep-canvas-marks/src/modules/names.json isn't there: the pack's check holds no list of names to refuse
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac3-status.test.mjs
+(load 14.0 at its start; exit 1; 0.2 s)
+✖ AC3 #152.ea69b1ea status colors stay exact under every print@1 look's separations: the scene's fail and pass marks draw the shipped status colors, pixel for pixel, in each of the fourteen looks, while the separations print (0.774667ms)
+✖ AC3 #152.ea69b1ea the legend shows whenever status colors do: under each look's separations it lists each state on screen with its glyph, its word and its exact color, and no other state (0.065083ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46.079542
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac3-status.test.mjs:38:1
+✖ AC3 #152.ea69b1ea status colors stay exact under every print@1 look's separations: the scene's fail and pass marks draw the shipped status colors, pixel for pixel, in each of the fourteen looks, while the separations print (0.774667ms)
+  AssertionError [ERR_ASSERTION]: AC3 #152.ea69b1ea: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac3-status.test.mjs:44:1
+✖ AC3 #152.ea69b1ea the legend shows whenever status colors do: under each look's separations it lists each state on screen with its glyph, its word and its exact color, and no other state (0.065083ms)
+  AssertionError [ERR_ASSERTION]: AC3 #152.ea69b1ea: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac4-cost-limits.test.mjs
+(load 14.0 at its start; exit 1; 0.2 s)
+✖ AC4 #152.183e5d75 every print@1 look carries its cost, its GPU ms at 1080p in 2D and in 3D within the showpiece class, and its known limits, and the pack's check admits the pack (0.746709ms)
+✖ AC4 #152.183e5d75 the pack's check refuses a look without its cost and a look without its limits, each at the look's missing field, naming the look (0.113542ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 45.249792
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac4-cost-limits.test.mjs:11:1
+✖ AC4 #152.183e5d75 every print@1 look carries its cost, its GPU ms at 1080p in 2D and in 3D within the showpiece class, and its known limits, and the pack's check admits the pack (0.746709ms)
+  AssertionError [ERR_ASSERTION]: AC4 #152.183e5d75: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac4-cost-limits.test.mjs:24:1
+✖ AC4 #152.183e5d75 the pack's check refuses a look without its cost and a look without its limits, each at the look's missing field, naming the look (0.113542ms)
+  AssertionError [ERR_ASSERTION]: AC4 #152.183e5d75: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac5-budgets.test.mjs
+(load 14.0 at its start; exit 1; 0.2 s)
+✖ AC5 #152.bf3ca25d budgets.json holds the task canvas-print with the issue's numbers, the showpiece budget a frame and under 1 s for the pack's check, compared with the merge base at the lane's margin, and passes the lane's validator against the merge base's (1.787958ms)
+✖ AC5 #152.bf3ca25d each print@1 look plays the 1080p test scene within the showpiece budget in 2D and 3D: each run's worst look's p95 frame within 10 ms of GPU and 4 ms of CPU, five runs on a reference Mac (0.243625ms)
+✖ AC5 #152.bf3ca25d checking the pack's version takes under 1 s: the pack's own check of packs/print-1.0.0, five runs on a reference Mac (0.067625ms)
+✖ AC4 #152.183e5d75 the cost each print@1 look carries is measured: in 2D and 3D it lies between half the fastest run's median frame GPU ms and one and a half times the slowest run's p95, at 1080p on a reference Mac (0.093ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 49.369208
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac5-budgets.test.mjs:70:1
+✖ AC5 #152.bf3ca25d budgets.json holds the task canvas-print with the issue's numbers, the showpiece budget a frame and under 1 s for the pack's check, compared with the merge base at the lane's margin, and passes the lane's validator against the merge base's (1.787958ms)
+  AssertionError [ERR_ASSERTION]: AC5 #152.bf3ca25d: benchmarks/budgets.json holds no task canvas-print, so nothing times print@1's looks or its check against the merge base
+
+test at tests/acceptance/152/ac5-budgets.test.mjs:76:1
+✖ AC5 #152.bf3ca25d each print@1 look plays the 1080p test scene within the showpiece budget in 2D and 3D: each run's worst look's p95 frame within 10 ms of GPU and 4 ms of CPU, five runs on a reference Mac (0.243625ms)
+  AssertionError [ERR_ASSERTION]: AC5 #152.bf3ca25d: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac5-budgets.test.mjs:86:1
+✖ AC5 #152.bf3ca25d checking the pack's version takes under 1 s: the pack's own check of packs/print-1.0.0, five runs on a reference Mac (0.067625ms)
+  AssertionError [ERR_ASSERTION]: AC5 #152.bf3ca25d: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+test at tests/acceptance/152/ac5-budgets.test.mjs:94:1
+✖ AC4 #152.183e5d75 the cost each print@1 look carries is measured: in 2D and 3D it lies between half the fastest run's median frame GPU ms and one and a half times the slowest run's p95, at 1080p on a reference Mac (0.093ms)
+  AssertionError [ERR_ASSERTION]: AC4 #152.183e5d75: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look
+
+$ DEEP_BIN_DIR=<inputs>/bin node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/152/ac6-taste.test.mjs
+(load 14.0 at its start; exit 1; 1.2 s)
+✖ AC6 #152.1eee3285 the check run takes the shared test scene in every print@1 look in 2D and 3D from the canvas's own frames, 28 screenshots at 1920 × 1080, and the one recorded taste call on exactly those says they look right; without it the run stays INCONCLUSIVE (0.747375ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46.775791
+
+✖ failing tests:
+
+test at tests/acceptance/152/ac6-taste.test.mjs:30:1
+✖ AC6 #152.1eee3285 the check run takes the shared test scene in every print@1 look in 2D and 3D from the canvas's own frames, 28 screenshots at 1920 × 1080, and the one recorded taste call on exactly those says they look right; without it the run stays INCONCLUSIVE (0.747375ms)
+  AssertionError [ERR_ASSERTION]: AC6 #152.1eee3285: packs/print-1.0.0/pack.json isn't there: no print@1 pack ships, so there is no print@1 look

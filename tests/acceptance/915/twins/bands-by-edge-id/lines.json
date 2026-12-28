@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-graph/src/flow.rs": [
+    {
+      "find": [
+        "            order(end(p))",
+        "                .total_cmp(&order(end(q)))",
+        "                .then(p.id.cmp(&q.id))"
+      ],
+      "wrong": [
+        "            p.id",
+        "                .cmp(&q.id)",
+        "                .then(order(end(p)).total_cmp(&order(end(q))))"
+      ]
+    }
+  ]
+}

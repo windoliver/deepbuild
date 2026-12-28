@@ -1,0 +1,31 @@
+The suite at the base, 850a2d2bf1267211780180b489cc7612e5368b2b: NOT RUN (no test grant). INCONCLUSIVE, never a pass.
+
+Built first, under scripts/lease with nice -n 10, each exit 0:
+  npm ci --ignore-scripts
+  sh scripts/lease npm run build --workspaces
+  sh scripts/lease cargo build --locked -j 6 -p deep-hook --bin deep-hook
+  sh scripts/lease cargo build --locked -j 6 -p deep-evidence
+
+The one run, 2026-12-11, ended 15:58 -0800:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/517/molecule \
+    --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Its whole output:
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No test started, so no test passed. Per the brief, one run at the base and never a bare run, so it was not run again.
+
+What the run would meet, read without running: at the base packages/jobs/import/deepbuild.json and index.ts name
+neither molecule-import@1.0.0 nor scene-import@1.0.0, so every test's world fails with
+"the import kind lists no molecule-import@1.0.0; its tools: ..." (ac9-taste: "no scene-import@1.0.0 and
+molecule-import@1.0.0") before any import, outputs or picture: the expected reason. This is a reading of the base's
+files, not a run.
+
+  AC2 #517.4759caac  4 tests  not run (no grant); expected: fail, the import kind lists no molecule-import@1.0.0
+  AC3 #517.ca8ee481  3 tests  not run (no grant); expected: fail, the import kind lists no molecule-import@1.0.0
+  AC9 #517.092ecc8d  1 test   not run (no grant); expected: fail, the import kind lists no scene-import@1.0.0 and molecule-import@1.0.0
+
+The typecheck ran: node node_modules/typescript/bin/tsc -p tests/acceptance/517/molecule/tsconfig.json, no output, exit 0.

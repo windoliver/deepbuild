@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/views.rs": [
+    {
+      "find": [
+        "            Some(a) => a.as_str().ok_or_else(|| out_of_range(\"anchor\"))?,"
+      ],
+      "wrong": [
+        "            Some(a) => a.as_str().map(|_| \"se\").ok_or_else(|| out_of_range(\"anchor\"))?,"
+      ]
+    }
+  ]
+}

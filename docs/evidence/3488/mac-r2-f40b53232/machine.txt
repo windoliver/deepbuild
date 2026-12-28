@@ -1,0 +1,6 @@
+Mac18,1
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B7131
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+start 2026-11-28 03:19:31  3:19  up 8 days,  7:46, 3 users, load averages: 19.88 18.30 18.75

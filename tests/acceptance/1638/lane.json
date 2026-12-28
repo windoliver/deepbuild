@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and copies it out of target/debug/, so a sibling's cargo build rewriting it mid-copy would break the run", "timed": [], "slow": [] }

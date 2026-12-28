@@ -1,0 +1,32 @@
+Base 8be041a6ef, one run under node scripts/throttle.mjs test --wait 60, Dec 8 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner (holding gltf-decode@1.0.0 and fbx-convert@2020.3.7; its gltf-decode already decodes EXT_texture_webp to PNG, its fbx-convert writes a 16-bit TIFF as a 16-bit PNG), cwebp from /opt/homebrew/bin.
+
+Install of the planted runner at the base: in both files `deep install` of the plug-in written by `node plugin.mjs <planted url> <folder>` exited 0 and the planted tool joined convert (the openWorld assertions and `expect(w.joined).toContain(...)` passed before the convert ran). Outside the hub, the planted converts answered the qualification fixtures plate.gltf and crate.fbx with the private runner's own .glb and receipt, byte for byte.
+
+Results:
+- AC2 #1986.67d33593, the planted fbx-convert truncating the 16-bit TIFF: FAIL, as expected. Every assertion before the failure passed: the planted tool joined convert, its answer's base color map is 4 × 4 at 8 bits, and its receipt has the rows `image grade.tif`, `material Painted`, `object Panel`, each kept image held in the .glb. The base has no check on the map, so the convert is `done` with a mesh; the failure is at the "fails" assertion, not at install, qualification or a contents row.
+- AC1 #1986.9d8f0f55, the planted gltf-decode reading the 2 × 2 fallback: PASS at the base. The base already failed this convert with a reason naming the WebP image (`textures/panel.webp` or its sha256) and answered no mesh, after the planted answer held a 2 × 2 base color map and one row per entry. Why the base fails it is not established: the one probe run printing the answer waited on the throttle's grant past the testing hour and was stopped by its PID, so the reason text was not recorded. INCONCLUSIVE as a base failure: this twin does not discriminate at the base until that reason is read; a likely cause is a base check on the .glb (for instance on the image named `textures/panel.webp` whose bytes are a PNG), but that is not verified.
+
+Run output (home folders as ~, temp folders as <tmp>):
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1986-9123fc/agent-aa50364755b60199c/tests/acceptance/1986-redraft-planted
+
+ ❯ ac2-planted-8-bit.test.ts (1 test | 1 failed) 12774ms
+   ❯ AC2 #1986.67d33593 a planted convert that truncates a 16-bit TIFF side texture to 8 bits fails (1)
+     × AC2 #1986.67d33593 a planted fbx-convert@2020.3.7 that qualifies, then writes the 16-bit TIFF diffuse texture of an FBX as an 8-bit map, has its convert fail naming the image with no mesh answered 12657ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-planted-8-bit.test.ts > AC2 #1986.67d33593 a planted convert that truncates a 16-bit TIFF side texture to 8 bits fails > AC2 #1986.67d33593 a planted fbx-convert@2020.3.7 that qualifies, then writes the 16-bit TIFF diffuse texture of an FBX as an 8-bit map, has its convert fail naming the image with no mesh answered
+AssertionError: the convert whose map lost the TIFF's low 8 bits fails: {"status":"done","outputs":{"mesh":{"sha256":"62244906a79032b5d4767cbffcb7e2f4d94fb97f8f669c6b1c19f87856a5f8d9","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"side":["ffae8f00e2a6a52df583c937345a40dfc35faa99b7ca642711e2fffaeae8be24"],"onto":[],"library":[],"file":"4464ae668a8bd458718c2df95e89a250498d9f6da5ed08b49ea45c5528c16108"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"38343074241b192420a34daa88aed00c3e6ca8fddb3e6d6b8e2cbea6f631fc17","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"side":["ffae8f00e2a6a52df583c937345a40dfc35faa99b7ca642711e2fffaeae8be24"],"onto":[],"library":[],"file":"4464ae668a8bd458718c2df95e89a250498d9f6da5ed08b49ea45c5528c16108"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"fbx-convert@2020.3.7","key":"c0ed17b1930a25b3c5d82afaaa10ef0337dda327468fc3ce7817cb6a7786640e","build":null,"cache":"miss","inputs":{"side":["ffae8f00e2a6a52df583c937345a40dfc35faa99b7ca642711e2fffaeae8be24"],"onto":[],"library":[],"file":"4464ae668a8bd458718c2df95e89a250498d9f6da5ed08b49ea45c5528c16108"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"ffae8f00e2a6a52df583c937345a40dfc35faa99b7ca642711e2fffaeae8be24","host":"127.0.0.1:65501"},{"sha256":"4464ae668a8bd458718c2df95e89a250498d9f6da5ed08b49ea45c5528c16108","host":"127.0.0.1:65501"}]}}: expected [ 'failed', 'refused' ] to include 'done'
+ ❯ ac2-planted-8-bit.test.ts:27:121
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  11:00:10
+   Duration  27.65s (tests 100%)
+

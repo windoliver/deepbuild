@@ -1,0 +1,6 @@
+{
+  "#3227.3ae91ae2": ["equal-frames", "touches-camera"],
+  "#3227.765265f0": ["keeps_not_read"],
+  "#3227.aa24585d": ["reads_unqualified"],
+  "#3227.a961c111": ["passes_when_every_category_read"]
+}

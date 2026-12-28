@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, the disk and every core; size.test.ts builds four binaries at HEAD and at the merge base and bundles DeepBuild.app, mapping.test.ts reads vmmap and one load-time budget that any other lane would skew, and drives GPUI's offscreen Metal renderer", "slow": ["size.test.ts", "mapping.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-strand-roots.test.ts builds deep-gpu through scripts/lease into the tree's target folder and draws on the machine's Metal device" }

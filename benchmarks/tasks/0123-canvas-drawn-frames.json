@@ -1,0 +1,15 @@
+{
+  "id": "canvas-drawn-frames",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "drawn-frames"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "frame_gpu_p95_ms": 10,
+    "frame_cpu_p95_ms": 4
+  },
+  "initialReason": "Issue #149 first measurement: the merge base has no drawn looks. A release deep-gpu plays each family's fixture (tests/acceptance/149/fixtures/families/<family>.json) at 1080p, in 2D through film2d and in 3D through view3d, 300 timed frames after 30 warm ones, five runs after a warm-up one. tests/acceptance/149/budgets.test.ts holds the worst family's p95s to the showpiece class's limits by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task."
+}

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: each file builds deep-gpu or deep-show through scripts/lease and drives it, and the deep-gpu files draw on the machine's Metal device",
+  "timed": [],
+  "slow": ["ac16-mirror-walk.test.ts", "ac17-mirror-turn.test.ts", "ac18-mirror-facts.test.ts", "ac19-mirror-refused.test.ts", "ac20-one-clip.test.ts"]
+}

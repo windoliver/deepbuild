@@ -1,0 +1,12 @@
+{
+  "packages/github/src/comment.ts": [
+    {
+      "find": [
+        "  for (const id of marked) {"
+      ],
+      "wrong": [
+        "  for (const id of marked.slice(marked.length)) {"
+      ]
+    }
+  ]
+}

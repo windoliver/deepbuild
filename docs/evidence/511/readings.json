@@ -1,0 +1,511 @@
+{
+  "machine": {
+    "load_1m": 63.9
+  },
+  "film": {
+    "frames": 760,
+    "frame_rate": 30,
+    "words": 40,
+    "slot_frames": 16,
+    "pause_frames": 24
+  },
+  "installs": {
+    "track": {
+      "id": "deepbuild/face-track",
+      "conformance": true,
+      "load": "loaded in the hub",
+      "reasons": []
+    },
+    "lipsync": {
+      "id": "deepbuild/lipsync",
+      "conformance": true,
+      "load": "loaded in the hub",
+      "reasons": []
+    },
+    "tool": {
+      "id": "test/mouth-pixels",
+      "conformance": true,
+      "load": "loaded in the sandbox",
+      "reasons": []
+    }
+  },
+  "tool": {
+    "tool": "mouth-pixels@1.0.0",
+    "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+    "host": "a local process this script starts",
+    "tracked": {
+      "face": {
+        "sha": "62f13d814b52050603c3d1d41ca1f4d9a5de711bedad96e3f4e767b1f780b0d4",
+        "record_check": "passed",
+        "frames": 760,
+        "found_differs": 0,
+        "open_max_difference": 0.069,
+        "openings": 40,
+        "openings_differ": 0
+      },
+      "away": {
+        "sha": "c301673bb66d57cbed58932edc0aa7da3efb4003923d77a1aaa0c6b71212c510",
+        "record_check": "passed",
+        "frames": 760,
+        "found_differs": 0,
+        "open_max_difference": 0.069,
+        "openings": 36,
+        "openings_differ": 0
+      },
+      "joined": {
+        "sha": "fea170f8621dd911aeed8642e76d60924876c8a672f398141b3872a245b946c3",
+        "record_check": "passed",
+        "frames": 760,
+        "found_differs": 0,
+        "open_max_difference": 0.069,
+        "openings": 23,
+        "openings_differ": 0
+      }
+    }
+  },
+  "deep_query": {
+    "binary": "186787058468525709716d1d61ecf83af306b5c3247831a063ae09b92b233f14",
+    "answered": [
+      "items/presenter/plays",
+      "strips/presenter_sound/plays",
+      "script/lines/l1/words",
+      "records/62f13d814b52050603c3d1d41ca1f4d9a5de711bedad96e3f4e767b1f780b0d4"
+    ],
+    "unresolved": []
+  },
+  "runs": {
+    "untracked": {
+      "rev": 1,
+      "outcome": "missing",
+      "tests_run": 0,
+      "failures": [
+        "BLOCKED: lipsync.track_unrun: c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592 lists no face.track record of mouth-pixels@1.0.0 with the weights 8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925; run face.track with mouth-pixels@1.0.0 on it first"
+      ],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592",
+        "unrun": {
+          "job": "face.track",
+          "asset": "c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592",
+          "model": "mouth-pixels@1.0.0",
+          "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925"
+        }
+      },
+      "found": [],
+      "evidence": 5
+    },
+    "in_sync": {
+      "rev": 1,
+      "outcome": "passed",
+      "tests_run": 46,
+      "failures": [],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592",
+        "track": "62f13d814b52050603c3d1d41ca1f4d9a5de711bedad96e3f4e767b1f780b0d4",
+        "rate": [
+          30,
+          1
+        ]
+      },
+      "found": [],
+      "evidence": 7
+    },
+    "run_together": {
+      "rev": 1,
+      "outcome": "passed",
+      "tests_run": 46,
+      "failures": [],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "3770648a2db1a5fb09e8b5a5fd1a8f9eafebafd535feaff7d9c9a5508b688702",
+        "track": "fea170f8621dd911aeed8642e76d60924876c8a672f398141b3872a245b946c3",
+        "rate": [
+          30,
+          1
+        ]
+      },
+      "found": [],
+      "evidence": 7
+    },
+    "late": {
+      "rev": 1,
+      "outcome": "failed",
+      "tests_run": 46,
+      "failures": [
+        "lipsync.late: l1.word:good#1 starts on frame 27, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l1.word:evening#1 starts on frame 43, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l1.word:and#1 starts on frame 59, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l1.word:welcome#1 starts on frame 75, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l1.word:to#1 starts on frame 91, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l1.word:the#1 starts on frame 107, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l1.word:last#1 starts on frame 123, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l1.word:show#1 starts on frame 139, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l1.word:this#1 starts on frame 155, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l1.word:week#1 starts on frame 171, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l2.word:our#1 starts on frame 211, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l2.word:first#1 starts on frame 227, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l2.word:story#1 starts on frame 243, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l2.word:takes#1 starts on frame 259, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l2.word:us#1 starts on frame 275, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l2.word:down#1 starts on frame 291, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l2.word:by#1 starts on frame 307, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l2.word:the#1 starts on frame 323, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l2.word:old#1 starts on frame 339, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l2.word:harbor#1 starts on frame 355, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l3.word:boats#1 starts on frame 395, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l3.word:came#1 starts on frame 411, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l3.word:home#1 starts on frame 427, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l3.word:early#1 starts on frame 443, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l3.word:as#1 starts on frame 459, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l3.word:rain#1 starts on frame 475, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l3.word:moved#1 starts on frame 491, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l3.word:over#1 starts on frame 507, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l3.word:the#1 starts on frame 523, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l3.word:bay#1 starts on frame 539, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l4.word:that#1 starts on frame 579, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l4.word:is#1 starts on frame 595, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l4.word:all#1 starts on frame 611, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l4.word:from#1 starts on frame 627, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l4.word:us#1 starts on frame 643, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l4.word:so#1 starts on frame 659, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l4.word:thank#1 starts on frame 675, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.late: l4.word:you#1 starts on frame 691, and the mouth opens 4 frames from it, past open_within 1",
+        "lipsync.late: l4.word:and#1 starts on frame 707, and the mouth opens 2 frames from it, past open_within 1",
+        "lipsync.late: l4.word:goodnight#1 starts on frame 723, and the mouth opens 3 frames from it, past open_within 1",
+        "lipsync.open_in_silence: the silence from 785700300 to 1023120000 shows the mouth open from frame 40 to frame 41",
+        "lipsync.open_in_silence: the silence from 4249593600 to 4974480000 shows the mouth open from frame 207 to frame 209",
+        "lipsync.open_in_silence: the silence from 5134680600 to 5350800000 shows the mouth open from frame 225 to frame 225",
+        "lipsync.open_in_silence: the silence from 8600749500 to 9302160000 shows the mouth open from frame 393 to frame 393",
+        "lipsync.open_in_silence: the silence from 12865013700 to 13629840000 shows the mouth open from frame 576 to frame 577",
+        "lipsync.open_in_silence: the silence from 16417621500 to 16640400000 shows the mouth open from frame 705 to frame 705"
+      ],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "c400e3ca5f4d1921331adc527693085d172a21bd280c2bdab770bdf834b77592",
+        "track": "62f13d814b52050603c3d1d41ca1f4d9a5de711bedad96e3f4e767b1f780b0d4",
+        "rate": [
+          30,
+          1
+        ]
+      },
+      "found": [
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:good#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:evening#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:and#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:welcome#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:to#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:the#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:last#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:show#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:this#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l1.word:week#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:our#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:first#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:story#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:takes#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:us#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:down#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:by#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:the#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:old#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l2.word:harbor#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:boats#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:came#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:home#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:early#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:as#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:rain#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:moved#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:over#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:the#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l3.word:bay#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:that#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:is#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:all#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:from#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:us#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:so#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:thank#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:you#1",
+          "frames": 4
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:and#1",
+          "frames": 2
+        },
+        {
+          "code": "lipsync.late",
+          "word": "l4.word:goodnight#1",
+          "frames": 3
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            785700300,
+            1023120000
+          ],
+          "frames": [
+            40,
+            41
+          ]
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            4249593600,
+            4974480000
+          ],
+          "frames": [
+            207,
+            209
+          ]
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            5134680600,
+            5350800000
+          ],
+          "frames": [
+            225,
+            225
+          ]
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            8600749500,
+            9302160000
+          ],
+          "frames": [
+            393,
+            393
+          ]
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            12865013700,
+            13629840000
+          ],
+          "frames": [
+            576,
+            577
+          ]
+        },
+        {
+          "code": "lipsync.open_in_silence",
+          "span": [
+            16417621500,
+            16640400000
+          ],
+          "frames": [
+            705,
+            705
+          ]
+        }
+      ],
+      "evidence": 7
+    },
+    "away": {
+      "rev": 1,
+      "outcome": "uncounted",
+      "tests_run": 42,
+      "failures": [
+        "INCONCLUSIVE: lipsync.no_face: frames 300 to 359 found no face, so l2.word:by#1, l2.word:the#1, l2.word:old#1, l2.word:harbor#1 aren't judged"
+      ],
+      "lipsync": {
+        "subject": "presenter",
+        "model": "mouth-pixels@1.0.0",
+        "weights": "8410d3653148791403ff3e7a609bc216513c2db0a03f75b984b153db271cb925",
+        "asset": "9f7ef38e824573252bee5d53b6aefb97f72a3d5022f8bb0ad93f8851c4dcdad2",
+        "track": "c301673bb66d57cbed58932edc0aa7da3efb4003923d77a1aaa0c6b71212c510",
+        "rate": [
+          30,
+          1
+        ]
+      },
+      "found": [
+        {
+          "code": "lipsync.no_face",
+          "frames": [
+            300,
+            359
+          ],
+          "words": [
+            "l2.word:by#1",
+            "l2.word:the#1",
+            "l2.word:old#1",
+            "l2.word:harbor#1"
+          ]
+        }
+      ],
+      "evidence": 7
+    }
+  },
+  "sheet_frame": 307,
+  "clip": {
+    "sha256": "1df814229cbbfc0e6389d7cd20c881e2a0f54785cce19177f93bea18db86adab",
+    "bytes": 709159
+  }
+}

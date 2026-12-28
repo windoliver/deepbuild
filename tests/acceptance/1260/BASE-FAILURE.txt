@@ -1,0 +1,308 @@
+#1260 acceptance suite at the base, 725132a902 (main), 2026-12-16
+
+Each file ran once, in one run under the throttle's test grant, with the base's own deep-show (cargo build --locked
+--bin deep-show --no-default-features --features full, built under scripts/lease into this checkout's target):
+
+  $ PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+      node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1260 --no-file-parallelism \
+      --reporter=verbose --testTimeout=600000
+
+10 tests in 7 files, 10 failed, none passed, each at a missing surface:
+- the documents with the plan.sheet@1 item: the base skips it with the notice unknown_kind, so every test that shows
+  one fails at "is presented" or "no item skipped as a kind the build doesn't know" (AC1's first, AC2 both, AC3, AC5's
+  first, AC6, AC7);
+- the planted names plan_read_scale_5pct_off, door_built_0_40_along and plan_read_marks_inferred_documented are
+  unknown, so deep-show run refuses the scenario {"ok":false,"code":"bad_input"} (AC1's second, AC4, AC5's second).
+
+Probes on the way, single deep-show run processes of the same binary with this suite's sheets.ts documents
+(scratch script, not a test):
+== plan as written: exit 0, ok true
+  show: outcome presented; notices [{"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}]; issues []
+  verdict plan.overlay: BLOCKED {"blocked":[{"code":"module_missing","kind":"plan.overlay","ids":[]}],"issues":[]}
+  verdict kind_rules: BLOCKED {"blocked":[{"code":"unknown_kind","kind":"plan.sheet@1","ids":["sheet"]}],"issues":[],"results":[{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.near-end","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.near-end","holds":true}]}
+== plan without the sheet item: exit 0, ok true
+  show: outcome presented; notices []; issues []
+  verdict plan.overlay: BLOCKED {"blocked":[{"code":"module_missing","kind":"plan.overlay","ids":[]}],"issues":[]}
+  verdict kind_rules: PASS {"issues":[],"results":[{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.near-end","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.near-end","holds":true}]}
+== partition moved, without the sheet: exit 0, ok true
+  show: outcome presented; notices []; issues []
+  verdict plan.overlay: BLOCKED {"blocked":[{"code":"module_missing","kind":"plan.overlay","ids":[]}],"issues":[]}
+  verdict kind_rules: PASS {"issues":[],"results":[{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.near-end","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.near-end","holds":true}]}
+== all moved, without the sheet: exit 0, ok true
+  show: outcome presented; notices []; issues []
+  verdict plan.overlay: BLOCKED {"blocked":[{"code":"module_missing","kind":"plan.overlay","ids":[]}],"issues":[]}
+  verdict kind_rules: PASS {"issues":[],"results":[{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"front-door","rule":"opening.near-end","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.crosses-junction","holds":true},{"doc":"01JB1260D00000000000000090","item":"inner-door","rule":"opening.near-end","holds":true}]}
+== on the hatch, without the sheet: exit 0, ok true
+  show: outcome presented; notices []; issues []
+  verdict plan.overlay: BLOCKED {"blocked":[{"code":"module_missing","kind":"plan.overlay","ids":[]}],"issues":[]}
+  verdict kind_rules: INCONCLUSIVE {"issues":[]}
+== planted plan_read_scale_5pct_off: exit 0 {"ok":false,"code":"bad_input"}
+== planted door_built_0_40_along: exit 0 {"ok":false,"code":"bad_input"}
+== planted plan_read_marks_inferred_documented: exit 0 {"ok":false,"code":"bad_input"}
+  geometry partition arch.wall@1: 48 positions, x 4.9..5.1, y 0..2.7, z 0..4; outputs {"mitres":{"a":[0,0],"b":[0,0]},"plan":[[0,1.6],[2.4,4]]}
+  geometry west arch.wall@1: 48 positions, x -0.1..0.1, y 0..2.7, z -0.09999999999999964..4.1; outputs {"mitres":{"a":[-0.1,0.1],"b":[-0.1,0.1]},"plan":[[0,1.55],[2.45,4]]}
+  geometry front-door arch.opening@1: 24 positions, x -0.02..0.02, y 0..2.1, z 1.5499999999999998..2.45; outputs {"hole":[1.55,2.45,0,2.1]}
+
+The run:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1260-68d4b9/agent-a9624dbc30e4e097b/tests/acceptance/1260
+
+ × ac7-taste.test.ts > #1260.eec801e4 screenshots from the check's own overlay output, judged only by the recorded taste call > #1260.eec801e4 the check run writes the plan pass, the section pass, the moved-wall failure and the section cut from its overlay output, and the recorded call on exactly these says they look right; without it the run is INCONCLUSIVE 3107ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000011) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+ × ac1-calibrated-sheet.test.ts > #1260.1bd74754 a plan sheet drawn at 1:100 and 300 dpi, calibrated from its printed 5.000 m dimension line > #1260.1bd74754 the scale reads within 0.1% of 1:100 and the plan built from the known numbers passes both passes with a share of at least 0.95 and a fit within 0.01 m 3094ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000001) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+ × ac1-calibrated-sheet.test.ts > #1260.1bd74754 a plan sheet drawn at 1:100 and 300 dpi, calibrated from its printed 5.000 m dimension line > #1260.1bd74754 a read calibrated 5% off fails, naming the wall farthest from ink, east 183ms
+   → deep-show run accepts the scenario (its calls deep_show, verdict, its planted program plan_read_scale_5pct_off): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+ × ac2-moved-walls.test.ts > #1260.92cbcb76 the same plan with walls moved off the drawing > #1260.92cbcb76 one 4 m wall moved 0.30 m fails, naming partition and its distance of 0.30 m 3060ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000003): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+ × ac2-moved-walls.test.ts > #1260.92cbcb76 the same plan with walls moved off the drawing > #1260.92cbcb76 every wall moved 0.12 m together passes with the fit reading 0.12 m within 0.01 m 190ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000004): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+ × ac3-hatch-control.test.ts > #1260.77684787 walls stood on the dense hatch of a landscape sheet > #1260.77684787 a build on the hatch that follows no wall line has a share within 0.2 of its best control and fails, naming the control 3238ms
+   → the fixture A two-room house stood on the hatch of a landscape sheet (01JB1260D00000000000000005): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+ × ac5-inferred-values.test.ts > #1260.ddec0905 the ceiling height the sheet doesn't give > #1260.ddec0905 the level's height carries inferred and is listed with the result 3183ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000007) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+ × ac5-inferred-values.test.ts > #1260.ddec0905 the ceiling height the sheet doesn't give > #1260.ddec0905 a planted read that marks the ceiling height documented is refused, naming items/ground/params/height 196ms
+   → deep-show run accepts the scenario (its calls deep_show, verdict, its planted program plan_read_marks_inferred_documented): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+ × ac6-brief-thresholds.test.ts > #1260.0a03e8ff a brief may tighten share_min, never loosen it > #1260.0a03e8ff a brief that sets share_min 0.5 is refused, naming share_min; one that sets 0.8 is used 2917ms
+   → the fixture A two-room house built from its plan sheet (01JB1260D00000000000000009) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+ × ac4-door-section.test.ts > #1260.e4f78935 doors declared in the right place and built 0.40 m along their walls > #1260.e4f78935 under the planted builder the plan pass passes and the section pass fails, naming each door 2923ms
+   → deep-show run accepts the scenario (its calls deep_show, verdict, its planted program door_built_0_40_along): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-calibrated-sheet.test.ts > #1260.1bd74754 a plan sheet drawn at 1:100 and 300 dpi, calibrated from its printed 5.000 m dimension line > #1260.1bd74754 the scale reads within 0.1% of 1:100 and the plan built from the known numbers passes both passes with a share of at least 0.95 and a fit within 0.01 m
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000001) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "an item is skipped as a kind the build doesn't know: {\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ none ../1219/helpers.ts:53:73
+     51| /** No failures; the message lists them. */
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     54| }
+     55| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ presented ../1219/helpers.ts:178:69
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac1-calibrated-sheet.test.ts:13:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac1-calibrated-sheet.test.ts > #1260.1bd74754 a plan sheet drawn at 1:100 and 300 dpi, calibrated from its printed 5.000 m dimension line > #1260.1bd74754 a read calibrated 5% off fails, naming the wall farthest from ink, east
+AssertionError: deep-show run accepts the scenario (its calls deep_show, verdict, its planted program plan_read_scale_5pct_off): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../1219/helpers.ts:152:122
+    150|   const calls = arr(scenario['calls'], 'the calls').map((c) => (isObje…
+    151|   const planted = typeof scenario['planted'] === 'string' ? `, its pla…
+    152|   expect(out['ok'], `deep-show run accepts the scenario (its calls ${c…
+       |                                                                                                                          ^
+    153|   const replies = arr(out['replies'], 'deep-show run: replies').map((v…
+    154|   expect(replies.length, 'deep-show run: one reply per call').toBe(cal…
+ ❯ judge helpers.ts:47:19
+ ❯ ac1-calibrated-sheet.test.ts:28:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-moved-walls.test.ts > #1260.92cbcb76 the same plan with walls moved off the drawing > #1260.92cbcb76 one 4 m wall moved 0.30 m fails, naming partition and its distance of 0.30 m
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000003): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "{\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ stillShown ../1219/helpers.ts:182:106
+
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac2-moved-walls.test.ts:13:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-moved-walls.test.ts > #1260.92cbcb76 the same plan with walls moved off the drawing > #1260.92cbcb76 every wall moved 0.12 m together passes with the fit reading 0.12 m within 0.01 m
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000004): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "{\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ stillShown ../1219/helpers.ts:182:106
+
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac2-moved-walls.test.ts:21:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac3-hatch-control.test.ts > #1260.77684787 walls stood on the dense hatch of a landscape sheet > #1260.77684787 a build on the hatch that follows no wall line has a share within 0.2 of its best control and fails, naming the control
+AssertionError: the fixture A two-room house stood on the hatch of a landscape sheet (01JB1260D00000000000000005): no item skipped as a kind the build doesn't know: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "{\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ stillShown ../1219/helpers.ts:182:106
+
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac3-hatch-control.test.ts:12:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac4-door-section.test.ts > #1260.e4f78935 doors declared in the right place and built 0.40 m along their walls > #1260.e4f78935 under the planted builder the plan pass passes and the section pass fails, naming each door
+AssertionError: deep-show run accepts the scenario (its calls deep_show, verdict, its planted program door_built_0_40_along): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../1219/helpers.ts:152:122
+    150|   const calls = arr(scenario['calls'], 'the calls').map((c) => (isObje…
+    151|   const planted = typeof scenario['planted'] === 'string' ? `, its pla…
+    152|   expect(out['ok'], `deep-show run accepts the scenario (its calls ${c…
+       |                                                                                                                          ^
+    153|   const replies = arr(out['replies'], 'deep-show run: replies').map((v…
+    154|   expect(replies.length, 'deep-show run: one reply per call').toBe(cal…
+ ❯ judge helpers.ts:47:19
+ ❯ ac4-door-section.test.ts:12:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac5-inferred-values.test.ts > #1260.ddec0905 the ceiling height the sheet doesn't give > #1260.ddec0905 the level's height carries inferred and is listed with the result
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000007) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "an item is skipped as a kind the build doesn't know: {\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ none ../1219/helpers.ts:53:73
+     51| /** No failures; the message lists them. */
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     54| }
+     55| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ presented ../1219/helpers.ts:178:69
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac5-inferred-values.test.ts:12:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac5-inferred-values.test.ts > #1260.ddec0905 the ceiling height the sheet doesn't give > #1260.ddec0905 a planted read that marks the ceiling height documented is refused, naming items/ground/params/height
+AssertionError: deep-show run accepts the scenario (its calls deep_show, verdict, its planted program plan_read_marks_inferred_documented): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run ../1219/helpers.ts:152:122
+    150|   const calls = arr(scenario['calls'], 'the calls').map((c) => (isObje…
+    151|   const planted = typeof scenario['planted'] === 'string' ? `, its pla…
+    152|   expect(out['ok'], `deep-show run accepts the scenario (its calls ${c…
+       |                                                                                                                          ^
+    153|   const replies = arr(out['replies'], 'deep-show run: replies').map((v…
+    154|   expect(replies.length, 'deep-show run: one reply per call').toBe(cal…
+ ❯ judge helpers.ts:47:19
+ ❯ ac5-inferred-values.test.ts:19:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac6-brief-thresholds.test.ts > #1260.0a03e8ff a brief may tighten share_min, never loosen it > #1260.0a03e8ff a brief that sets share_min 0.5 is refused, naming share_min; one that sets 0.8 is used
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000009) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "an item is skipped as a kind the build doesn't know: {\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ none ../1219/helpers.ts:53:73
+     51| /** No failures; the message lists them. */
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     54| }
+     55| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ presented ../1219/helpers.ts:178:69
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac6-brief-thresholds.test.ts:12:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac7-taste.test.ts > #1260.eec801e4 screenshots from the check's own overlay output, judged only by the recorded taste call > #1260.eec801e4 the check run writes the plan pass, the section pass, the moved-wall failure and the section cut from its overlay output, and the recorded call on exactly these says they look right; without it the run is INCONCLUSIVE
+AssertionError: the fixture A two-room house built from its plan sheet (01JB1260D00000000000000011) is presented:
+  an item is skipped as a kind the build doesn't know: {"code":"unknown_kind","severity":"notice","ids":["sheet"],"path":"items/sheet/kind","actual":"plan.sheet@1","what":"kind `plan.sheet@1` is not registered in this build; the item is skipped"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "an item is skipped as a kind the build doesn't know: {\"code\":\"unknown_kind\",\"severity\":\"notice\",\"ids\":[\"sheet\"],\"path\":\"items/sheet/kind\",\"actual\":\"plan.sheet@1\",\"what\":\"kind `plan.sheet@1` is not registered in this build; the item is skipped\"}",
++ ]
+
+ ❯ none ../1219/helpers.ts:53:73
+     51| /** No failures; the message lists them. */
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     54| }
+     55| /** A test that can't be judged here fails with this, never passes (AG…
+ ❯ presented ../1219/helpers.ts:178:69
+ ❯ helpers.ts:48:61
+ ❯ judge helpers.ts:48:10
+ ❯ ac7-taste.test.ts:15:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  10 failed (10)
+   Start at  08:14:33
+   Duration  31.87s (tests 99%)
+
+exit 1

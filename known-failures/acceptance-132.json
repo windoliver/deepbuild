@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/132/ac11-one-draw.test.ts › #132.fd5ffd1b a 300-piece wall draws its source mesh in one draw until its first break and its pieces from that step, seeking equal to playing by pixel hash › #132.fd5ffd1b the wall's frames before its first break are its source mesh in one draw, pixel for pixel the mesh drawn alone; from the break's step its pieces; and seeking to the steps either side of the break equals playing",
+      "note": "",
+      "reason": "retired by #132's blind redrafts: the first draft's control scene draws the wall's source mesh alone, with no breakable in it, and then asks for frames[0].breakables[\"lab.wall\"], which only a scene holding the breakable answers; tests/acceptance/132-redraft-ac11a/ and tests/acceptance/132-redraft-ac11b/ are its tests and both pass on the work. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (132-redraft-ac11a and 132-redraft-ac11b, both passing on PR 4861's head, 2026-12-05)",
+      "redraft": "tests/acceptance/132-redraft-ac11a/"
+    },
+    {
+      "id": "tests/acceptance/132/ac13-budgets.test.ts › #132.0eeaf685 the breaking wall, its checkpoints and the dummy within their budgets, against the merge base › #132.0eeaf685 recorded for the budget window; the wall's checkpoints grow at most 4 KB a released piece and 12 B a bond under stress loading; on a reference Mac at rest the task's judge passes",
+      "note": "",
+      "reason": "retired by #132's blind redrafts: the first draft compares each checkpoint with one kept at step 0, and the checkpoint ring never keeps one at step 0, so it fails before it reads a budget; tests/acceptance/132-redraft-ac13a/ and tests/acceptance/132-redraft-ac13b/ are its tests, whose checkpoint tests pass on the work and whose timing tests read INCONCLUSIVE off a reference Mac at rest. It still runs and reads as LISTED.",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (132-redraft-ac13a and 132-redraft-ac13b checkpoint tests, both passing on PR 4861's head 971833a19, 2026-12-05), and the owner's call in the #132 session on 2026-12-05 (\"Lower lintel shear\") for the suite's lintel",
+      "redraft": "tests/acceptance/132-redraft-ac13a/"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "                hub.presented_revision(doc)"
+      ],
+      "wrong": [
+        "                None::<Value>"
+      ]
+    }
+  ]
+}

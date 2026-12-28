@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the GPU files bring the debug deep-gpu build up to date with cargo through scripts/lease and draw on the Metal device; the import files run the import tools on the 64³ fixtures they write", "slow": ["ac2-maximum-intensity.test.ts", "ac1-data-volume.test.ts"] }

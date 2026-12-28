@@ -1,0 +1,15 @@
+{
+  "issue": 214,
+  "criterion": "#214.1078bb7e",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation in the session (the owner asked it to validate for them, December 15, 2026); not the owner's own call",
+  "when": "2026-12-15T22:58:02Z",
+  "screenshots": {
+    "terrain-tunnel.png": "c0358fb756e6af1097b58667ac6bd641237074b8d8901689145430216c0efedf",
+    "cloth-banner.png": "f5fc2e8ea3536e4fec57aeef64c436af4aadd9dbca87841ea74182ab9cb46695",
+    "gray-scott-torus.png": "1ad10b8af53770a6ed6bc3de5bf547ff54004e30c11cfc47decd7f3b3d2b1369",
+    "terrain-carving.apng": "996bd357e4cbe1669af099b4e9497d0cb3cccf18653e1c434a8f4d073a16459d"
+  },
+  "note": "Checked each against #214 and #5773. terrain-tunnel.png: the dug terrain at step 300, grass terraces over banded earth and stone, the pit carved in from the top, and the tunnel's mouth cut into the front face with its steps going down and in, lit inside and shadowed at its back; the block is whole in frame. cloth-banner.png: the red banner hanging from the oak pole in soft folds, scalloped between the points it hangs from, its shadow on the floor behind it; nothing passes through the pole. gray-scott-torus.png: the torus at step 900, whole in frame on its table, two grown patches of the pattern, cream lobes ringed in red on the bare blue surface, lit from the upper right with a soft shadow. terrain-carving.apng: the terrain from lower down, the front face whole at first, then the bore cut one slice deeper a frame until its steps reach the back, then still. Two small things that don't make them wrong: the pattern's edges step at the 128 × 256 cells, and the torus's far side shows only bare blue because the two seeds have not spread around the ring by step 900.",
+  "maker": {"agent":{"model":"claude-opus-5-5","session":null}}
+}

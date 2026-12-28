@@ -1,0 +1,20 @@
+[
+  {
+    "name": "checkpoints.png",
+    "bytes": 45488,
+    "sha256": "58f02834492c7daa0709e79d14d056d377f78c4876f05b608bb34bb5800d47eb",
+    "commit": "5a62d2b3399cba5b9e1d26d8d2ffc19bfef35416"
+  },
+  {
+    "name": "strike-rollback-steps.png",
+    "bytes": 100080,
+    "sha256": "acdfdc5587d7ac6f57d3221508eda677d2bfab7ef0567e41ad08afc2a7055056",
+    "commit": "5a62d2b3399cba5b9e1d26d8d2ffc19bfef35416"
+  },
+  {
+    "name": "strike-rollback.mp4",
+    "bytes": 1242751,
+    "sha256": "da2985a7a30ce5b44d4900f5fc4e78ffd61ad6397d029327ccb23adc73921674",
+    "commit": "5a62d2b3399cba5b9e1d26d8d2ffc19bfef35416"
+  }
+]

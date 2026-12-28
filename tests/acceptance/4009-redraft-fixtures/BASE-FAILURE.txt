@@ -1,0 +1,38 @@
+Base run at 513165b9d, macOS, 2026-12-02 01:05, Vitest v5.0.5:
+
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH
+  scripts/lease npx vitest run --configLoader runner tests/acceptance/4009-redraft-fixtures
+
+(--configLoader runner because this checkout's packages/*/dist isn't built; see README.md, Run.)
+scripts/lease: no deep on PATH and no built CLI, so the run took the throttle's grant with no lease.
+deep-gpu built in the checkout's own target. Test Files 4 failed (4); Tests 7 failed (7); Duration 219.28s; exit 1.
+No test failed on a fixture refusal (operator_type, operator.value). Each failed on the missing steps.
+
+caps.test.ts
+  × #4009.f7d1594c fbm_3d with 12 octaves is refused with op.octaves_cap and color_ramp with 20 stops with op.ramp_stops_cap, before any pipeline, while 8 octaves and 16 stops check
+    AssertionError: fbm_3d with 8 octaves checks: {"outcome":"refused","issues":[{"code":"operator_unknown_op","severity":"error","step":"v","message":"fbm_3d@1 is not in the op table (gpu.step@1)"}],"reached":{"naga":false,"pipeline":false,"gpu":false},...}: expected 'refused' to be 'accepted'
+
+cost.test.ts
+  × #4009.250ce72c op_table lists each new step with its weight and fetches, and each one raises check_operator's estimate_ns over the same material without it
+    AssertionError: every new step is a public op_table entry with a weight and fetches: expected [ 'voronoi_3d@1', 'fbm_3d@1', …(7) ] to deeply equal []
+    Received: voronoi_3d@1, fbm_3d@1, ridge_3d@1, wave_3d@1, brick_3d@1, triplanar_sample@1, color_ramp@1, surface.curvature@1, surface.pointiness@1
+  × #4009.250ce72c triplanar_sample repeated past the figure class's 16 material fetches is refused with operator_limit before any pipeline, while one copy fewer checks and the showpiece class takes it
+    AssertionError: triplanar_sample counts its fetches: expected 0 to be greater than 0
+  × #4009.250ce72c fbm_3d at 8 octaves repeated past its declared ALU cost is refused with cost_understated before any pipeline, while one copy under it checks
+    AssertionError: one fbm_3d checks: {"outcome":"refused","issues":[{"code":"operator_unknown_op","severity":"error","step":"n0","message":"fbm_3d@1 is not in the op table (gpu.step@1)"}],"reached":{"naga":false,"pipeline":false,"gpu":false},...}: expected 'refused' to be 'accepted'
+    (operator_unknown_op alone: the material's p, n and px steps raise no operator_type.)
+
+planted.test.ts
+  × #4009.61fb5806 under the planted voronoi_trig_hash, criterion 1's voronoi_3d parity check finds GPU values past 1e-4 of the CPU reference, while the shipped hash passes it
+    AssertionError: voronoi_3d f1 checks and runs: {"outcome":"refused","issues":[{"code":"operator_unknown_op","severity":"error","step":"v","message":"voronoi_3d@1 is not in the op table (gpu.step@1)"}],"reached":{"naga":false,"pipeline":false,"gpu":false},...}: expected 'refused' to be 'accepted'
+    (The unplanted half fails first; the planted name is not reached.)
+
+reference.test.ts
+  × #4009.29b97315 steps_reference runs every new step over its 64 × 64 seeded grid and the GPU lands within 1e-4 of the f64 reference on every value
+    AssertionError: each new step against its CPU reference: expected [ …(9) ] to deeply equal []
+    Received: "voronoi_3d@1: no reference run" and the same for fbm_3d@1, ridge_3d@1, wave_3d@1, brick_3d@1, triplanar_sample@1, color_ramp@1, surface.curvature@1, surface.pointiness@1
+  × #4009.29b97315 each procedural step and variant over 4,096 seeded 3D points matches within 1e-4, and triplanar_sample's weights sum to 1 within 1e-5
+    AssertionError: voronoi_3d f1 checks and runs: {"outcome":"refused","issues":[{"code":"operator_unknown_op","severity":"error","step":"v","message":"voronoi_3d@1 is not in the op table (gpu.step@1)"}],"reached":{"naga":false,"pipeline":false,"gpu":false},...}: expected 'refused' to be 'accepted'
+    (operator_unknown_op alone: SEEDED_POINTS raises no operator.value / zero_normalize.)
+
+Off macOS every test fails with "INCONCLUSIVE: the GPU layer runs on macOS's Metal device; ...".

@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/5686/still.test.ts › AC2 #5686.c719700d deep-show holds a bound document's look to the status distance through its grade and its LUT › AC2 #5686.c719700d the still of a document that binds status is refused with status_distance for a LUT, and for a grade, that moves the lamp's role onto the running color, while a LUT that keeps every role clear draws it",
+      "note": "",
+      "reason": "retired by #5686's blind redraft: its look carries #464's status map, whose stale and idle are 0.060 apart. Since #5294 a bound document's look is refused when two states are closer than min_distance (0.1), so the look that keeps every role clear draws no still with any LUT, and no program can pass. tests/acceptance/5686-redraft-a/ keeps the criterion's expected values, takes the status map the build ships on a white ground, and passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that fails the first draft comes to you once, naming the criterion, the test and the redraft's outcome on the work; this entry, 5686-redraft-a/DISPUTE.md and the PR's description are that ask, and merging is the answer (#3850)",
+      "redraft": "tests/acceptance/5686-redraft-a/still.test.ts"
+    }
+  ]
+}

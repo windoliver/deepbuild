@@ -1,0 +1,12 @@
+{
+  "adapters/paseo.facts.json": [
+    {
+      "find": [
+        "      \"steer\": false,"
+      ],
+      "wrong": [
+        "      \"steer\": true,"
+      ]
+    }
+  ]
+}

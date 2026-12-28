@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, since both files open the app's window and draw 3D frames on the Metal device under the machine's GPU lease, start hubs of their own and build the app, deep-show and deep-hook with cargo", "timed": [], "slow": [] }

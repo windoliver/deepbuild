@@ -1,0 +1,45 @@
+The suite as it stands, on the base dfaa950f2a, 18 December 2026, on a Mac17,10 (Apple M5 Max, adapter "Apple M5 Max"): PASS, 3 tests of 3.
+Built with `scripts/lease cargo test --locked -p deep-scene3d-render --test acceptance_3016_redraft_metal_b --no-run` (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0), run once under a grant of `node scripts/throttle.mjs test --wait 120`, in the same grant as the mutant in TWINS-RUN.txt.
+
+$ <tmp>/acceptance_3016_redraft_metal_b --nocapture --test-threads=1
+
+running 3 tests
+test c3_on_metal_a_mirror_and_two_view_insets_hold_only_their_own_targets_samples_cull_and_cascades_beside_the_plain_scene ... #3016.127ccb4d: plain 166936576 B, third 343277568 B; light twin plain 38436864 B, third 214777856 B; the five extra views' own 176340992 B
+ok
+test c5_on_metal_a_renderer_that_hands_a_view_inset_the_views_cascades_fails_naming_the_frame ... #3016.548510a3: the renderer that hands the view inset the view's cascades fails with: ["frame 1 (t = 0 s) hashes 0abd36b02c044bda, the merge base's 0b42f63fc337f7ad", "frame 2 (t = 1 s) hashes e9f42b65056e27af, the merge base's 85e8d84535c13529", "frame 3 (t = 2 s) hashes c12b99195d3d6df2, the merge base's dcf86cf0e9c8f663", "this run's hashes: {\"adapter\":\"Apple M5 Max\",\"hashes\":[\"0abd36b02c044bda\",\"e9f42b65056e27af\",\"c12b99195d3d6df2\"]}"]
+ok
+test c5_on_metal_every_frame_with_a_view_inset_under_a_cascaded_sun_hashes_as_on_the_merge_base ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.04s
+
+exit 0
+
+----
+
+How fixtures/inset-hashes.json was drawn: the same build at the same base, run once under an earlier grant of the same throttle, with the fixture holding the adapter and no hashes. The hash test failed as it should with nothing to compare, and printed the run's hashes, which the fixture now holds; the run above draws them again in another process. The planted test passed there only because every frame read "missing".
+
+$ <tmp>/acceptance_3016_redraft_metal_b --nocapture
+
+running 3 tests
+#3016.548510a3: the renderer that hands the view inset the view's cascades fails with: ["frame 1 (t = 0 s) hashes 0abd36b02c044bda, the merge base's missing", "frame 2 (t = 1 s) hashes e9f42b65056e27af, the merge base's missing", "frame 3 (t = 2 s) hashes c12b99195d3d6df2, the merge base's missing", "this run's hashes: {\"adapter\":\"Apple M5 Max\",\"hashes\":[\"0abd36b02c044bda\",\"e9f42b65056e27af\",\"c12b99195d3d6df2\"]}"]
+test c5_on_metal_a_renderer_that_hands_a_view_inset_the_views_cascades_fails_naming_the_frame ... ok
+
+thread 'c5_on_metal_every_frame_with_a_view_inset_under_a_cascaded_sun_hashes_as_on_the_merge_base' (555005141) panicked at crates/deep-scene3d-render/../../tests/acceptance/3016-redraft-metal-b/metal.rs:309:5:
+#3016.548510a3: the view inset's frames on Metal:
+frame 1 (t = 0 s) hashes 0b42f63fc337f7ad, the merge base's missing
+frame 2 (t = 1 s) hashes 85e8d84535c13529, the merge base's missing
+frame 3 (t = 2 s) hashes dcf86cf0e9c8f663, the merge base's missing
+this run's hashes: {"adapter":"Apple M5 Max","hashes":["0b42f63fc337f7ad","85e8d84535c13529","dcf86cf0e9c8f663"]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test c5_on_metal_every_frame_with_a_view_inset_under_a_cascaded_sun_hashes_as_on_the_merge_base ... FAILED
+#3016.127ccb4d: plain 166936576 B, third 343277568 B; light twin plain 38436864 B, third 214777856 B; the five extra views' own 176340992 B
+test c3_on_metal_a_mirror_and_two_view_insets_hold_only_their_own_targets_samples_cull_and_cascades_beside_the_plain_scene ... ok
+
+failures:
+
+failures:
+    c5_on_metal_every_frame_with_a_view_inset_under_a_cascaded_sun_hashes_as_on_the_merge_base
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.95s
+
+exit 101

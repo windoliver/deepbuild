@@ -1,0 +1,166 @@
+{
+ "bar_audit": {
+  "verdict": "FAIL",
+  "failures": [
+   {
+    "rule": "limit",
+    "id": "pin",
+    "step": 0,
+    "measured": 0,
+    "limit": 10,
+    "what": "joint pin is written at 0.0000°, 10.0000° outside its limits, past its min of 10°, so the solver moves it in before anything else happens",
+    "fix": [
+     {
+      "op": "set",
+      "path": "bodies/bar/pose",
+      "value": {
+       "pos": [
+        0.492403876506104,
+        0.08682408883346517,
+        0
+       ],
+       "rot": [
+        0,
+        0,
+        0.08715574274765817,
+        0.9961946980917455
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "bar_patched_audit": {
+  "verdict": "PASS",
+  "failures": []
+ },
+ "bar_angle_by_step": {
+  "before": [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    1.4324
+   ],
+   [
+    2,
+    2.8648
+   ],
+   [
+    3,
+    4.2972
+   ],
+   [
+    4,
+    5.7296
+   ],
+   [
+    7,
+    9.9999
+   ],
+   [
+    8,
+    10
+   ],
+   [
+    240,
+    10
+   ]
+  ],
+  "after": [
+   [
+    0,
+    10
+   ],
+   [
+    1,
+    10
+   ],
+   [
+    2,
+    10
+   ],
+   [
+    3,
+    10
+   ],
+   [
+    4,
+    10
+   ],
+   [
+    7,
+    10
+   ],
+   [
+    8,
+    10
+   ],
+   [
+    240,
+    10
+   ]
+  ]
+ },
+ "chain_fix": [
+  {
+   "op": "set",
+   "path": "bodies/lower/pose",
+   "value": {
+    "pos": [
+     1.4178204549044273,
+     0.42364817766693036,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     0.25881904510252074,
+     0.9659258262890683
+    ]
+   }
+  },
+  {
+   "op": "set",
+   "path": "bodies/upper/pose",
+   "value": {
+    "pos": [
+     0.492403876506104,
+     0.08682408883346517,
+     0
+    ],
+    "rot": [
+     0,
+     0,
+     0.08715574274765817,
+     0.9961946980917455
+    ]
+   }
+  }
+ ],
+ "elbow_gap_mm": {
+  "patched": 0,
+  "upper_only": 174.311
+ },
+ "pictures": [
+  {
+   "file": "bar-before.png",
+   "sha256": "7fbf97d17990738b62dc2116f5cfea41269d566f94e8553c29053efc7cc26d72"
+  },
+  {
+   "file": "bar-after.png",
+   "sha256": "8e73e493710d7a250dc7880b7c309fad181426a2360b5a0dbfba28bb12493cc3"
+  },
+  {
+   "file": "chain-patched.png",
+   "sha256": "decaaaa2c6eab8244ad7a4bcc2dada248bb9d59dafa7262f353226e11ae27e4e"
+  },
+  {
+   "file": "chain-upper-only.png",
+   "sha256": "096972f159aeabee40d7b084e9f68acce8139213563773f96af9dbca56df0252"
+  }
+ ]
+}

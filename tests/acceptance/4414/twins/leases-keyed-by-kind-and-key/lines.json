@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "const T = (name: string, pk: string[], columns: string, indexes?: string[]): TableDef => ({ name, pk, columns, ...(indexes ? { indexes } : {}) });"
+      ],
+      "wrong": [
+        "const T = (name: string, pk: string[], columns: string, indexes?: string[]): TableDef => ({ name, pk: name === 'leases' ? ['kind', 'key'] : pk, columns, ...(indexes ? { indexes } : {}) });"
+      ]
+    }
+  ]
+}

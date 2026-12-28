@@ -1,0 +1,19 @@
+Planted twin of tests/acceptance/4382-redraft-c70930bc, from the base run (attempt 2) at 552df8a88489690646492a5d049673aaeee4c410
+
+Command (from the worktree root):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4382-redraft-c70930bc/
+
+Machine: Mac17,10 (Apple M5 Max, 64 GB), mains power, Low Power Mode off, thermal state nominal.
+start 2026-12-07T08:11:55Z
+Mac17,10
+ 0:11  up 9 days,  1:07, 3 users, load averages: 34.84 25.99 24.71
+Now drawing from 'AC Power'
+end 2026-12-07T08:41:09Z
+ 0:41  up 9 days,  1:37, 3 users, load averages: 7.02 7.17 12.16
+
+The twin is a C program compiled in the test. It fills 512 MiB with arc4random bytes, prints the app's first-frame line and pauses. It went through the same reader and judge as the head app, under the same timed grant, against the base app's readings.
+
+✔ #4382.c70930bc planted: a program holding 512 MiB of random bytes reads over the merge base's deep-app in every run and never passes (293340.668916ms)
+ℹ FAIL: twin idle RSS 513.8, 513.8, 513.8, 513.8, 513.8 MiB against the merge base's worst of five 153.1 MiB (base runs 144.2, 144.5, 153.1, 144.5, 144.6 MiB); twin idle cores [10988,12859,11976,12149,12858]; loads [{"start":6.908203125,"end":7.0048828125},{"start":6.1396484375,"end":6.9296875},{"start":6.45654296875,"end":6.21240234375},{"start":6.31298828125,"end":6.24072265625},{"start":6.0615234375,"end":5.71923828125}]; machine Mac17,10 Apple M5 Max, power ac, low power false, thermal nominal; first frames ms base [166.7,306.5,239.3,236.7,228.6] twin [147.3,146.9,135.8,144,137.2]: all five runs are over 160546816 by more than the 5.0% margin
+
+Result: rejected. judgeLimit reads FAIL, since all five runs (513.8 MiB) are over the base's worst of five (153.1 MiB) by more than the 5.0% margin. The test asserts the twin never PASSes, so the test passed.

@@ -1,0 +1,17 @@
+{
+  "id": "sprite-import-layers",
+  "command": [
+    "node",
+    "benchmarks/sprite-import.mjs",
+    "layers"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2378 first measurement (#2378.b22f914a): the sprite import of the #2378 suite's stack, a 16 × 16 px .aseprite of a base layer, a hidden layer, a layer at 50% opacity, a multiply layer inside a group at 80% and a reference layer, merged by the layers' opacity and blend in f64, in process. One warm-up, then five timed imports; import_ms is held to the issue's 1 s by the reference-Mac rule in sprite-import.mjs judge. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "import_ms": 1000
+  },
+  "criteria": [
+    "#2378.b22f914a"
+  ]
+}

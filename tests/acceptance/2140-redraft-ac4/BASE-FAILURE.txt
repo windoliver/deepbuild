@@ -1,0 +1,44 @@
+The #2140 AC4 suite run once at the base, by the blind job.
+Base: ebd6c3edf7369aa18b9ef4215ec4387420135ec3, with nothing changed but tests/acceptance/2140-redraft-ac4/.
+Run: Wed Dec 2 13:54:45 to 13:54:59 PST 2026, load 44.27 37.96 30.49 before and 42.60 37.89 30.59 after; no timing is judged.
+$ scripts/lease npx vitest run --root tests/acceptance/2140-redraft-ac4   (no DEEP_BIN_DIR: the file ran cargo build --locked --bin deep-canvas-render itself)
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npx vitest run --root tests/acceptance/2140-redraft-ac4` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-a/tests/acceptance/2140-redraft-ac4
+
+ ❯ hash-names.test.ts (2 tests | 1 failed) 7537ms
+   ❯ AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash (2)
+     × AC4 #2140.ee6595b6 an image item naming an absolute path to a real movie is refused at its asset and starts no decode-worker-live child 3636ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  hash-names.test.ts > AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash > AC4 #2140.ee6595b6 an image item naming an absolute path to a real movie is refused at its asset and starts no decode-worker-live child
+AssertionError: no decode-worker-live child was started on /var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-4eGKm0/private.mp4; the answer was {"ok":false,"code":"bad_asset","path":"items/rec/params/asset"}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/2140/redraft-a/target/debug/deep-canvas-render decode-worker-live /var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-ac4-4eGKm0/private.mp4 320 240",
++ ]
+
+ ❯ hash-names.test.ts:16:170
+     14|     const run = runRecordingStarts(bin, library, sessionLine(boardNami…
+     15|     const workers = workersOf(run);
+     16|     expect(workers.map(showStart), `no decode-worker-live child was st…
+       |                                                                                                                                                                          ^
+     17|     expect({ ok: run.answer['ok'], path: run.answer['path'] }, `the an…
+     18|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:54:51
+   Duration  7.70s (tests 99%, transform 1%)
+
+
+Result: 1 failed, 1 passed. The failure is the criterion's: the base answers bad_asset at items/rec/params/asset, but only after it started a decode-worker-live child on the movie at its absolute path outside the store. The passing test is the right program's control: the movie named by its hash plays and starts one worker on the store's file.

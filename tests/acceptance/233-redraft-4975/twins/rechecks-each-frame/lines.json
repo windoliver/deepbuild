@@ -1,0 +1,12 @@
+{
+  "crates/deep-gpu-layer/src/budget.rs": [
+    {
+      "find": [
+        "            let mut encoder = device.device.create_command_encoder(&Default::default());"
+      ],
+      "wrong": [
+        "            let mut encoder = { if !args.packs.is_empty() { let _ = admitted(args, labels); } device.device.create_command_encoder(&Default::default()) };"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/rules.ts": [
+    {
+      "find": [
+        "    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && covers(scope, relative(repo, p)) && !relative(repo, p).startsWith('..'));"
+      ],
+      "wrong": [
+        "    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && relative(repo, p).startsWith(scope.replace(/\\*.*$/, '').replace(/\\/$/, '')) && !relative(repo, p).startsWith('..'));"
+      ]
+    }
+  ]
+}

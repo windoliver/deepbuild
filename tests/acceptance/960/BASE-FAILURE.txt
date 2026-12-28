@@ -1,0 +1,227 @@
+The suite at the base c228d141b (2026-12-05), deep-gpu built in this worktree's own target/ under scripts/lease, run once:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=target NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/960 --no-file-parallelism
+
+8 tests, 8 failed, each for the expected reason:
+- AC1 (3), AC2 (1), AC3 (1): view3d draws the documents but reports null for items/army/bands and items/health/bars,
+  paths the base doesn't have.
+- AC1 and AC2 twins: deep-gpu run --planted band_by_camera_distance and bar_reads_previous_step answer
+  {"ok":false,"code":"bad_input"}.
+- AC4: benchmarks/budgets.json has no task canvas-battlefield.
+- AC5: INCONCLUSIVE, no TASTE.json. The base draws the 1080p and 4K pictures alike (the same SHA-256): pixel_scale is
+  not read. The pictures this run wrote to docs/evidence/960/ were deleted afterwards.
+
+Typecheck: node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/960/tsconfig.json: no errors.
+
+The run's output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-960-989e61/agent-a1790c86c737c908c/tests/acceptance/960
+
+ ❯ ac1-icons.test.ts (3 tests | 3 failed) 10192ms
+   ❯ AC1 #960.8a7feccc icons per unit kind by projected size (3)
+     × AC1 #960.8a7feccc 2,000 units seen from 3,000 m up draw 2,000 icons of 16 px within 0.5 px of their projected centres, at 50 m draw full meshes, and the same views at 1080p and at 4K switch the same units with 16 px icons 9091ms
+     × AC1 #960.8a7feccc with the camera's vertical field of view halved, each unit switches to its icon at twice the distance, its band on the side of 12 px its projected size is 270ms
+     × AC1 #960.8a7feccc a planted band chosen by camera distance alone switches the same units at both fields of view and fails, naming the first unit whose projected size is on the wrong side of the band 13ms
+ ❯ ac4-budget.test.ts (1 test | 1 failed) 623ms
+   ❯ AC4 #960.d85790c1 the frame budget with 2,000 units, icons and bars (1)
+     × AC4 #960.d85790c1 2,000 units with icons and bars at 1080p are a budget task naming this criterion at 10 ms of GPU and 4 ms of CPU a frame, measured only in the budget window on a reference Mac against the merge base, never PASS here 34ms
+stdout | ac5-taste.test.ts > AC5 #960.31c47fa0 the check run's pictures of the battlefield and the one taste call on them > AC5 #960.31c47fa0 the check run takes the 2,000 units from 3,000 m and at 50 m at 1080p and at 4K with health bars, and the zoom between, from the renderer's own output; with no call recorded on exactly those pictures it is INCONCLUSIVE, never PASS
+AC5 #960.31c47fa0: the check run's pictures:
+  docs/evidence/960/field-3000m-1080p.png  388708f4ac7a1d69e030663c92613c76afbef5519d801392d5ad0daf66f6496b
+  docs/evidence/960/field-3000m-4k.png  388708f4ac7a1d69e030663c92613c76afbef5519d801392d5ad0daf66f6496b
+  docs/evidence/960/field-50m-1080p.png  75d65799bb2ab06941555e9680b25a6b3cb569ff32cfd255d1a6ae4148f6a83d
+  docs/evidence/960/field-50m-4k.png  75d65799bb2ab06941555e9680b25a6b3cb569ff32cfd255d1a6ae4148f6a83d
+  docs/evidence/960/zoom-3000m-to-50m.apng  3d22884f5af42effdc67b661611df543fdb3bb99fda52cd98013422744cf50fa
+
+ ❯ ac5-taste.test.ts (1 test | 1 failed) 5990ms
+   ❯ AC5 #960.31c47fa0 the check run's pictures of the battlefield and the one taste call on them (1)
+     × AC5 #960.31c47fa0 the check run takes the 2,000 units from 3,000 m and at 50 m at 1080p and at 4K with health bars, and the zoom between, from the renderer's own output; with no call recorded on exactly those pictures it is INCONCLUSIVE, never PASS 5425ms
+ ❯ ac3-seen.test.ts (1 test | 1 failed) 2354ms
+   ❯ AC3 #960.e5e5901e icons and bars under this copy's seen bit (1)
+     × AC3 #960.e5e5901e a unit hidden by its seen bit on this copy draws no icon and no bar, and a click on its last position hits nothing 1697ms
+ ❯ ac2-bars.test.ts (2 tests | 2 failed) 2531ms
+   ❯ AC2 #960.91380b90 health bars that fill from the hp column (2)
+     × AC2 #960.91380b90 health bars show only on units whose hp is below 0.99 of full or that are selected, and fill to the column within one pixel 1873ms
+     × AC2 #960.91380b90 a planted bar that reads the hp column one step late fails on the unit hit at step 300, naming the slot and the step 15ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-icons.test.ts > AC1 #960.8a7feccc icons per unit kind by projected size > AC1 #960.8a7feccc 2,000 units seen from 3,000 m up draw 2,000 icons of 16 px within 0.5 px of their projected centres, at 50 m draw full meshes, and the same views at 1080p and at 4K switch the same units with 16 px icons
+AssertionError: 3,000 m up at 1080p: frame 0's items/army/bands is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../537/helpers.ts:75:72
+     73| }
+     74| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     75|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     76|   return v as JsonValue[];
+     77| }
+ ❯ bandsOf helpers.ts:70:10
+ ❯ bandsAt ac1-icons.test.ts:18:10
+ ❯ ac1-icons.test.ts:56:14
+ ❯ ac1-icons.test.ts:51:49
+ ❯ ac1-icons.test.ts:51:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ac1-icons.test.ts > AC1 #960.8a7feccc icons per unit kind by projected size > AC1 #960.8a7feccc with the camera's vertical field of view halved, each unit switches to its icon at twice the distance, its band on the side of 12 px its projected size is
+AssertionError: the oblique view at 40°: frame 0's items/army/bands is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../537/helpers.ts:75:72
+     73| }
+     74| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     75|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     76|   return v as JsonValue[];
+     77| }
+ ❯ bandsOf helpers.ts:70:10
+ ❯ bandsAt ac1-icons.test.ts:18:10
+ ❯ obliquePair ac1-icons.test.ts:37:11
+ ❯ ac1-icons.test.ts:92:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ac1-icons.test.ts > AC1 #960.8a7feccc icons per unit kind by projected size > AC1 #960.8a7feccc a planted band chosen by camera distance alone switches the same units at both fields of view and fails, naming the first unit whose projected size is on the wrong side of the band
+AssertionError: AC1 the oblique view at two fields of view: deep-gpu run --planted band_by_camera_distance exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../537/helpers.ts:271:143
+    269|   if (r.error) throw r.error;
+    270|   const stdout = r.stdout ?? '';
+    271|   expect(r.status, `${tag} exits 0 (${r.signal ?? 'no signal'}); stdou…
+       |                                                                                                                                               ^
+    272|   const lines = stdout.split('\n').filter((l) => l !== '');
+    273|   expect(lines.length, `${tag}: one answer line`).toBe(1);
+ ❯ runView helpers.ts:29:20
+ ❯ obliquePair ac1-icons.test.ts:36:24
+ ❯ ac1-icons.test.ts:108:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ac2-bars.test.ts > AC2 #960.91380b90 health bars that fill from the hp column > AC2 #960.91380b90 health bars show only on units whose hp is below 0.99 of full or that are selected, and fill to the column within one pixel
+AssertionError: the squad: frame 290's items/health/bars is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../537/helpers.ts:75:72
+     73| }
+     74| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     75|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     76|   return v as JsonValue[];
+     77| }
+ ❯ barsOf helpers.ts:85:10
+ ❯ barFailures ac2-bars.test.ts:23:18
+ ❯ ac2-bars.test.ts:44:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ac2-bars.test.ts > AC2 #960.91380b90 health bars that fill from the hp column > AC2 #960.91380b90 a planted bar that reads the hp column one step late fails on the unit hit at step 300, naming the slot and the step
+AssertionError: AC2 the squad's health bars: deep-gpu run --planted bar_reads_previous_step exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runGpu ../537/helpers.ts:271:143
+    269|   if (r.error) throw r.error;
+    270|   const stdout = r.stdout ?? '';
+    271|   expect(r.status, `${tag} exits 0 (${r.signal ?? 'no signal'}); stdou…
+       |                                                                                                                                               ^
+    272|   const lines = stdout.split('\n').filter((l) => l !== '');
+    273|   expect(lines.length, `${tag}: one answer line`).toBe(1);
+ ❯ runView helpers.ts:29:20
+ ❯ barFailures ac2-bars.test.ts:16:19
+ ❯ ac2-bars.test.ts:49:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ac3-seen.test.ts > AC3 #960.e5e5901e icons and bars under this copy's seen bit > AC3 #960.e5e5901e a unit hidden by its seen bit on this copy draws no icon and no bar, and a click on its last position hits nothing
+AssertionError: the scouts: frame 98's items/army/bands is an array, got null: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../537/helpers.ts:75:72
+     73| }
+     74| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     75|   expect(Array.isArray(v), `${what} is an array, got ${show(v, 600)}`)…
+       |                                                                        ^
+     76|   return v as JsonValue[];
+     77| }
+ ❯ bandsOf helpers.ts:70:10
+ ❯ ac3-seen.test.ts:30:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ac4-budget.test.ts > AC4 #960.d85790c1 the frame budget with 2,000 units, icons and bars > AC4 #960.d85790c1 2,000 units with icons and bars at 1080p are a budget task naming this criterion at 10 ms of GPU and 4 ms of CPU a frame, measured only in the budget window on a reference Mac against the merge base, never PASS here
+AssertionError: the budget window's task for this criterion: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "benchmarks/budgets.json has no task canvas-battlefield for the budget window to measure",
++ ]
+
+ ❯ ac4-budget.test.ts:39:66
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ac5-taste.test.ts > AC5 #960.31c47fa0 the check run's pictures of the battlefield and the one taste call on them > AC5 #960.31c47fa0 the check run takes the 2,000 units from 3,000 m and at 50 m at 1080p and at 4K with health bars, and the zoom between, from the renderer's own output; with no call recorded on exactly those pictures it is INCONCLUSIVE, never PASS
+AssertionError: INCONCLUSIVE: no taste call is recorded: attach these to the PR, show them to the owner
+  docs/evidence/960/field-3000m-1080p.png  388708f4ac7a1d69e030663c92613c76afbef5519d801392d5ad0daf66f6496b
+  docs/evidence/960/field-3000m-4k.png  388708f4ac7a1d69e030663c92613c76afbef5519d801392d5ad0daf66f6496b
+  docs/evidence/960/field-50m-1080p.png  75d65799bb2ab06941555e9680b25a6b3cb569ff32cfd255d1a6ae4148f6a83d
+  docs/evidence/960/field-50m-4k.png  75d65799bb2ab06941555e9680b25a6b3cb569ff32cfd255d1a6ae4148f6a83d
+  docs/evidence/960/zoom-3000m-to-50m.apng  3d22884f5af42effdc67b661611df543fdb3bb99fda52cd98013422744cf50fa
+and record the answer in tests/acceptance/960/TASTE.json (README: The taste call); this is not a pass
+ ❯ inconclusive ../537/helpers.ts:50:60
+     48| /** A machine or tool that can't run a reading fails with this, never …
+     49| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+     50| export const inconclusive = (why: string): never => expect.fail(`INCON…
+       |                                                            ^
+     51| /** The GPU layer draws on macOS's Metal device, the reference platfor…
+     52| export function requireMetal(): void {
+ ❯ ac5-taste.test.ts:46:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  18:05:02
+   Duration  22.53s (tests 99%)
+
+exit 1

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build and run deep-logic from this checkout's target/ when no DEEP_BIN_DIR is given, and bake the 8,000-agent fixture and the 64-page item in both forms", "timed": [], "slow": [] }

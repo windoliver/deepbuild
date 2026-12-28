@@ -1,0 +1,31 @@
+✖ with the water's reflection and normal and the light shafts made at 1,920 x 1,080, the device holds fewer bytes than on the merge base by the widths that moved, each target counted on the device (0.596449ms)
+✔ the device verdict fails a change that moves nothing, one that leaves a moved target wide on the device, and one that also shrinks an unrelated target, and passes the right one (1.265746ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 205.848964
+
+✖ failing tests:
+
+test at tests/acceptance/4819-redraft2-ac4/device.test.mjs:9:1
+✖ with the water's reflection and normal and the light shafts made at 1,920 x 1,080, the device holds fewer bytes than on the merge base by the widths that moved, each target counted on the device (0.596449ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: pass fixtures and device bytes are read on macOS's Metal device; this is linux; this is not a pass
+      at inconclusive (file:///tmp/claude-1000/redraft3/tests/acceptance/4819/helpers.mjs:32:10)
+      at requireMetal (file:///tmp/claude-1000/redraft3/tests/acceptance/4819/helpers.mjs:109:38)
+      at requireReferenceMac (file:///tmp/claude-1000/redraft3/tests/acceptance/4819/helpers.mjs:113:3)
+      at TestContext.<anonymous> (file:///tmp/claude-1000/redraft3/tests/acceptance/4819-redraft2-ac4/device.test.mjs:10:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

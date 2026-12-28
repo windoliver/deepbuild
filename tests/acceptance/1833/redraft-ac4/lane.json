@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: update-signature.test.ts builds deep-app with cargo and its plant-updater-resigns-ad-hoc feature into this checkout's target/redraft-1833-ac4/, copies it into an unpacked release app under /tmp and runs that app's updater, then reads the result with codesign and spctl", "slow": ["update-signature.test.ts"] }

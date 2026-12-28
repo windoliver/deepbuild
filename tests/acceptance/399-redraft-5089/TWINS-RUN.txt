@@ -1,0 +1,49 @@
+# Wrong programs the redraft's shipped-modules test fails on, at base dcd9bcace. Nothing here is committed code.
+# Each run is the committed kit.test.ts with only these edits (made by a script in the scratchpad), the three plant
+# tests skipped. Lines below are cut from each run's output; home folders are ~, temp folders <tmp>.
+
+## 1. Code plants in a scratch copy of the base tree (<tmp>/tree: the worktree without .git, target and
+##    node_modules; its own target/), deep-show --no-default-features --features full, switched by TWIN_5089.
+##    Test edits: useShowBuilds([FULL]) and the title tagged with the twin.
+##
+## Plant in <tmp>/tree/crates/deep-show/src/kit/mod.rs, run_part:
+##   +  "behavior" if ctx.module == "graph" && std::env::var("TWIN_5089").as_deref() == Ok("behavior-on-graph") => fixtures::references(self, ctx),
+## and in registries_part:
+##   -  let case = if open.contains(&k.rule) {
+##   +  let case = if open.contains(&k.rule) || (module == "graph" && std::env::var("TWIN_5089").as_deref() == Ok("registries-fail-on-graph")) {
+##
+## behavior-on-graph: the kit runs a part named behavior (passing cases) on graph, which no interface kit lists and
+## which isn't run by declaration. registries-fail-on-graph: the kit's registries part, admitted outside graph@1's
+## list, fails every case on graph.
+
+=== TWIN_5089=behavior-on-graph started 2026-12-08T01:23:14Z
+     × #399.7d35b13d [twin: TWIN_5089=behavior-on-graph] the shipped data, graph and vector modules are the bit, canonical references of their interfaces, whose kits are every part of the canvas kit with no behavior part, and each passes on its own fixtures 76041ms
+AssertionError: every part run on graph is one graph@1's kit lists or one the canvas kit runs by what graph declares: ["fixtures","clean_rebuild","patch_fuzz","read_set","order","schedule","repair_loop","time_order","catalog","behavior","registries","references"]: expected [ 'behavior' ] to deeply equal []
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 skipped (4)
+   Duration  78.03s (tests 100%)
+=== TWIN_5089=behavior-on-graph exit 1 ended 2026-12-08T01:45:41Z
+
+=== TWIN_5089=registries-fail-on-graph started 2026-12-08T01:45:41Z
+     × #399.7d35b13d [twin: TWIN_5089=registries-fail-on-graph] the shipped data, graph and vector modules are the bit, canonical references of their interfaces, whose kits are every part of the canvas kit with no behavior part, and each passes on its own fixtures 112372ms
+AssertionError: graph.registries passes: []: expected 'FAIL' to be 'PASS' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 skipped (4)
+   Duration  113.92s (tests 100%)
+=== TWIN_5089=registries-fail-on-graph exit 1 ended 2026-12-08T02:42:48Z
+
+## 2. The base's own test features, in this worktree: the shipped-modules test run on full,<feature> for each of the
+##    three planted implementations. Test edits: builds only the three plant feature sets; one test per feature with
+##    builds.bin(['full', feature]) in place of builds.bin(FULL). Run from an untracked sibling folder, since deleted.
+
+=== feature twins started 2026-12-08T02:23:53Z
+ × kit-twin.test.ts > #399.7d35b13d data@1, graph@1 and vector@1 sealed with their kits > #399.7d35b13d [twin: shipped test on full,test-graph-tie-by-registration] the shipped data, graph and vector modules are the bit, canonical references of their interfaces, whose kits are every part of the canvas kit with no behavior part, and each passes on its own fixtures 740027ms
+ × kit-twin.test.ts > #399.7d35b13d data@1, graph@1 and vector@1 sealed with their kits > #399.7d35b13d [twin: shipped test on full,test-data-m4-drops-last] the shipped data, graph and vector modules are the bit, canonical references of their interfaces, whose kits are every part of the canvas kit with no behavior part, and each passes on its own fixtures 78434ms
+ × kit-twin.test.ts > #399.7d35b13d data@1, graph@1 and vector@1 sealed with their kits > #399.7d35b13d [twin: shipped test on full,test-vector-currentcolor-ink] the shipped data, graph and vector modules are the bit, canonical references of their interfaces, whose kits are every part of the canvas kit with no behavior part, and each passes on its own fixtures 109296ms
+AssertionError: graph@1: the shipped implementation is its reference: expected 'graph' to be 'graph.tie_by_registration' // Object.is equality
+AssertionError: data@1: the shipped implementation is its reference: expected 'data' to be 'data.m4_drops_last' // Object.is equality
+AssertionError: vector@1: the shipped implementation is its reference: expected 'vector' to be 'vector.currentcolor_ink' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  3 failed | 3 skipped (6)
+   Duration  930.82s (tests 100%)
+=== feature twins exit 1 ended 2026-12-08T02:59:42Z

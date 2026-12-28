@@ -1,0 +1,36 @@
+#4370 redraft (AC1 as amended, AC3 without timing) at the base, cca70d6f7, in this worktree with only this folder added.
+Mac17,10 / Apple M5 Max / 64 GiB, macOS; one-minute load about 21 to 25 on 18 cores (other sessions). Nothing here is timed.
+
+Commands:
+  PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    npx vitest run --root tests/acceptance/4370-redraft-amended --no-file-parallelism --testTimeout=3600000 parity.test.ts
+  node --test tests/acceptance/4370-redraft-amended/lockfile.test.mjs
+
+lockfile.test.mjs (3 tests: 2 failed, 1 passed, 78 s)
+  AC1 each of the six crates is in root Cargo.lock at exactly one version                        FAIL
+    AssertionError: crates not at exactly one version in root Cargo.lock
+    + [ 'vello_cpu: 0.0.8, 0.3.0', 'vello_common: 0.0.8, 0.0.9, 0.3.0', 'glam: 0.30.10, 0.31.1, 0.32.1, 0.33.12',
+    +   'png: 0.17.16, 0.18.1', 'zune-jpeg: 0.4.21, 0.5.15', 'gif: 0.13.3, 0.14.2' ]
+    - []
+  AC1 the lockfile judge, given the real lockfile with a second glam or a second png planted,
+      names exactly that crate                                                                    PASS (planted twin)
+  AC1 repo-rules prints PASS single-version on the real lockfile and FAIL single-version naming
+      exactly glam, then exactly png, on a copy with that crate's second version planted          FAIL
+    AssertionError: repo-rules.mjs prints a single-version line (README: the check); it printed none
+
+parity.test.ts (3 tests: 2 failed, 1 passed, 231 s, the 1,000 pictures made once)
+  AC3 all 1,000 grid pictures decode and reduce to levels 0 to 10 within 1 LSB of the base,
+      with the base's Level::sha256 where byte-exact                                              PASS
+    This one passes at the base by construction: base-levels.json is the base's own reading through the same surface,
+    so the base is byte-exact to itself (11,000 of 11,000 levels). It fails a program that changes any level by more
+    than 1 LSB, or renames a byte-exact level. The PNG half of the record is also reproduced independently: the
+    linear-light reference in helpers.ts gives every level of pictures 1, 3 and 5 under the base's exact names.
+  AC3 planted applies_image_gamma: a PNG carrying gAMA 0.2 decodes as stored for the real decoder
+      and off the base for the planted one                                                        FAIL
+    AssertionError: raster planted applies_image_gamma draws pictures 1..1 at levels 0..10: {"ok":false,"code":"bad_input"}
+    (the real half ran first and gave the base's pyramid; raster takes no such planted name at the base)
+  AC3 planted skips_linear_light: a JPEG's and a PNG's levels averaged in codes fail where the real
+      ones pass                                                                                   FAIL
+    AssertionError: raster planted skips_linear_light draws pictures 0..1 at levels 0..10: {"ok":false,"code":"bad_input"}
+
+npx tsc -p tests/acceptance/4370-redraft-amended/tsconfig.json: exit 0.

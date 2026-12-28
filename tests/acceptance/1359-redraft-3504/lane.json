@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test runs deep setup from packages/cli/dist through tests/acceptance/1359/helpers.ts, which needs deep-hook built under target/ and starts a hub through the login-service stand-in, as tests/acceptance/1359/ does" }

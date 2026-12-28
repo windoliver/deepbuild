@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub with `deep hub run` from packages/cli/dist, which a hub twin needs rebuilt before the run, and the terminal test types its words within the hub's 10 s wake grace after the waiter's wake", "slow": ["note.test.ts"] }

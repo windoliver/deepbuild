@@ -1,0 +1,30 @@
+Base commit 1c55869618, on the Mac this suite was written on (macOS 27.2, arm64, Node 26.14.0), not on Windows. Run once with:
+NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4263 --no-file-parallelism --testTimeout=600000
+Home folders written ~.
+
+Both tests read BLOCKED before any build: the criterion is Windows' own. This is no reading of the criterion; the run
+that proves it is owed on the reference Windows machine (README: How to run).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4263-57ab9c/agent-a4af97aa3883583f7/tests/acceptance/4263
+
+ ❯ physics-build.test.ts (2 tests | 2 failed) 4ms
+   ❯ AC1 #4263.0aacd3f1 On Windows, scripts/repo-rules.mjs's physics-build check reads the built deep-physics.exe's imports (2)
+     × AC1 #4263.0aacd3f1 after cargo build --locked --bin deep-physics, node scripts/repo-rules.mjs reads the built deep-physics.exe and its one physics-build line passes 3ms
+     × AC1 #4263.0aacd3f1 a planted build whose step calls f32::sin by method (--features test-f32-sin-by-method) takes sinf from the system's library and fails the physics-build check, on a FAIL line naming sinf 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  physics-build.test.ts > AC1 #4263.0aacd3f1 On Windows, scripts/repo-rules.mjs's physics-build check reads the built deep-physics.exe's imports > AC1 #4263.0aacd3f1 after cargo build --locked --bin deep-physics, node scripts/repo-rules.mjs reads the built deep-physics.exe and its one physics-build line passes
+Error: BLOCKED: this criterion is Windows' own and this machine runs darwin, where nothing of it can read PASS; run it on the reference Windows machine (README: How to run)
+ ❯ blocked helpers.ts:16:49
+ ❯ requireWindows helpers.ts:19:37
+ ❯ physics-build.test.ts:9:5
+
+ FAIL  physics-build.test.ts > AC1 #4263.0aacd3f1 On Windows, scripts/repo-rules.mjs's physics-build check reads the built deep-physics.exe's imports > AC1 #4263.0aacd3f1 a planted build whose step calls f32::sin by method (--features test-f32-sin-by-method) takes sinf from the system's library and fails the physics-build check, on a FAIL line naming sinf
+Error: BLOCKED: this criterion is Windows' own and this machine runs darwin, where nothing of it can read PASS; run it on the reference Windows machine (README: How to run)
+ ❯ blocked helpers.ts:16:49
+ ❯ requireWindows helpers.ts:19:37
+ ❯ physics-build.test.ts:16:5
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)

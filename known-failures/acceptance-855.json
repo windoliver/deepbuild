@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/855/costs.test.ts › #855.1e8c7f85 coefficients measured from an optimized build are lower than today's debug-built ones for text.shape, text.status and marks2d.frame; a planted file marked with a debug profile is refused, naming the profile › #855.1e8c7f85 the planted file's twin marked release is read: the build starts and its registry's costs are that file's terms; the committed file is read the same way",
+      "note": "",
+      "reason": "retired by #4631: its release twin, fixtures/costs-release.json, keeps the old base terms whose GPU passes are priced at the 0.0001 ns-a-pixel floor with no other GPU term, and #4631 criterion 4 makes the seal refuse such a file (pass_priced_at_nothing), so deep-show run --costs exits before the registry reply the test reads. tests/acceptance/855-redraft-4631/ is its blind redraft: the committed costs.json with every term tripled, marked release, is read at startup and its registry's costs are that file's terms, the committed file is read the same way, and twins that ignore the file or refuse every file fail. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's rule in AGENTS.md that a disputed acceptance test goes to a blind redraft (design: Dogfooding), applied by the parent session on 2026-12-05 for #4631; the owner overrules by reopening #4631",
+      "redraft": "tests/acceptance/855-redraft-4631/release.test.ts"
+    }
+  ]
+}

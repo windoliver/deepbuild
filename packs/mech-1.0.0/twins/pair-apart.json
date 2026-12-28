@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "size": [640, 480],
+  "requires": {
+    "modules": {
+      "scene3d": "^1",
+      "motion": "^1",
+      "input": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/mech@1.0.0"
+  ],
+  "title": "Two gears too far apart",
+  "description": "The pair with its centers 41 mm apart, 0.5 mm past its pitch circles.",
+  "items": {
+    "pinion": {
+      "id": "pinion",
+      "name": "pinion",
+      "order": "a0000",
+      "kind": "mech.gear@1",
+      "params": {
+        "teeth": 18,
+        "module": 1.5,
+        "width": 6
+      },
+      "at": {
+        "pos": [0, 0, 0],
+        "rot": [0, 0, 0]
+      }
+    },
+    "far_wheel": {
+      "id": "far_wheel",
+      "name": "far_wheel",
+      "order": "a0001",
+      "kind": "mech.gear@1",
+      "params": {
+        "teeth": 36,
+        "module": 1.5,
+        "width": 6
+      },
+      "at": {
+        "pos": [0.041, 0, 0],
+        "rot": [0, 0, 0]
+      }
+    },
+    "pair": {
+      "id": "pair",
+      "name": "pair",
+      "order": "a0002",
+      "kind": "mech.mesh@1",
+      "params": {
+        "driver": "pinion",
+        "driven": "far_wheel"
+      }
+    }
+  }
+}

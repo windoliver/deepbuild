@@ -1,0 +1,20 @@
+[
+  {
+    "name": "app-panel-after.png",
+    "bytes": 823838,
+    "sha256": "e2a7efaeb313de31ec88ec70fd187fc0e4c0eb9049aac0eee9fd48c39aa8a5a4",
+    "commit": "fb4b34aac2933766861e99928f4f42aa4e8c72d5"
+  },
+  {
+    "name": "app-panel-before.png",
+    "bytes": 36514,
+    "sha256": "ec10c62df615bf4c7d2e28669f87b48ed30b82222ab4a0f2fa05a9d81b6af2bb",
+    "commit": "fb4b34aac2933766861e99928f4f42aa4e8c72d5"
+  },
+  {
+    "name": "gpu-layer-view3d-after.png",
+    "bytes": 284779,
+    "sha256": "fe603fe43f5a4d2a8fd1cd79cf123c8ba9250d67bdc0c9e7a147458d9b34025d",
+    "commit": "fb4b34aac2933766861e99928f4f42aa4e8c72d5"
+  }
+]

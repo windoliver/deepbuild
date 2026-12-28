@@ -1,0 +1,54 @@
+#4820's acceptance tests, run once at the base 2d3d772a4 (origin/main), on this Mac, through scripts/throttle.mjs,
+with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 and the worktree's own CARGO_TARGET_DIR.
+
+== AC2: cargo test --locked --no-fail-fast -p deep-gpu --test acceptance_4820_kept
+The build fails: the surface the tests name doesn't exist at the base.
+
+error[E0432]: unresolved imports `deep_gpu::render::unread_keeps`, `deep_gpu::render::Keep`
+ --> crates/deep-gpu/../../tests/acceptance/4820/kept.rs:1:30
+  |
+1 | use deep_gpu::render::{plan, unread_keeps, Determinism, Keep, Pass, Resolution};
+  |                              ^^^^^^^^^^^^               ^^^^ no `Keep` in `render`
+  |                              |
+  |                              no `unread_keeps` in `render`
+
+error[E0560]: struct `deep_gpu::render::Pass` has no field named `keeps`
+  --> crates/deep-gpu/../../tests/acceptance/4820/kept.rs:28:9
+   |
+28 |         keeps,
+   |         ^^^^^ `deep_gpu::render::Pass` does not have this field
+
+error: could not compile `deep-gpu` (test "acceptance_4820_kept") due to 2 previous errors
+
+== AC3: cargo test --locked --no-fail-fast -p deep-gpu-layer --test acceptance_4820_shipped
+It builds (219 minutes 50 seconds from a cold target folder, under load), and both tests fail: the base's deep-gpu binary
+has no kept_targets call and no planted name keeps_unread_depth.
+
+running 2 tests
+test ac3_dc346058_a_planted_pass_in_the_shipped_frame_keeping_a_depth_nothing_reads_is_named ... FAILED
+test ac3_dc346058_with_every_shipped_pass_on_no_pass_of_a_frame_keeps_a_target_nothing_reads ... FAILED
+
+---- ac3_dc346058_a_planted_pass_in_the_shipped_frame_keeping_a_depth_nothing_reads_is_named stdout ----
+panicked at crates/deep-gpu-layer/../../tests/acceptance/4820/shipped.rs:63:5:
+AC3 #4820.dc346058: deep-gpu ["run", "--backend", "noop", "--planted", "keeps_unread_depth"] answers the kept_targets call: {"ok":false,"code":"bad_input"}
+
+---- ac3_dc346058_with_every_shipped_pass_on_no_pass_of_a_frame_keeps_a_target_nothing_reads stdout ----
+panicked at crates/deep-gpu-layer/../../tests/acceptance/4820/shipped.rs:63:5:
+AC3 #4820.dc346058: deep-gpu ["run", "--backend", "noop"] answers the kept_targets call: {"ok":true,"replies":[{"code":"bad_input","reason":"unknown call"}]}
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
+
+That run asserted `reply["ok"] == true`. The binary's successful replies carry no `ok` (refusals carry a `code`), so the
+assertion was corrected to "the reply is an object with no `code`" before committing. The rerun of the corrected file
+is INCONCLUSIVE: no test grant came within 15 minutes, and the hour for testing was spent. Against the two answers above,
+the corrected assertion still fails both tests. The first reply carries `code: bad_input`. In the planted run,
+`replies[0]` is absent, so the reply isn't an object.
+
+== AC3 goldens: node --test tests/acceptance/4820/goldens.test.mjs
+Both pass at the base, as they must: the base changes no golden, and the twin's diff of d81305f2c names the castle goldens.
+
+✔ AC3 #4820.dc346058 every golden is unchanged between the merge base with origin/main and this tree
+✔ AC3 #4820.dc346058 the golden diff names the goldens of a commit that re-recorded the castle's
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0

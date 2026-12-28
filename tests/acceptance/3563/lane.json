@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub.test.ts starts a real hub (deep hub run from packages/cli/dist) and plays its sessions through this checkout's target/debug/deep-hook, through #3562's helpers" }

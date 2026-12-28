@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files build deep-gpu with cargo into this checkout's target/ and draw on Metal; light-level.test.ts runs #458's light-level file in a child Vitest, which builds it again, and keeps.test.ts runs the parity suite's full lane, whose runner reads target/debug/deep-gpu", "slow": ["light-level.test.ts", "keeps.test.ts"] }

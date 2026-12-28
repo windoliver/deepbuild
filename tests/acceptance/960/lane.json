@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu and #544's assembler with cargo and draws on Metal through view3d; ac1-icons.test.ts draws 2,000 units in ten views at 1080p and at 4K, and ac5-taste.test.ts draws 34 frames of them, four at 4K", "timed": [], "slow": ["ac1-icons.test.ts", "ac5-taste.test.ts"] }

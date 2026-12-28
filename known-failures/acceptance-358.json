@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the panel host's fresh run of gpui-shell's own benchmark source is 443 nodes, across a process with the JIT off, and lands on the same side of 4 ms as the record",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
+    },
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the cost measures the script: a panel that burns its update reports over 4 ms and doesn't fit, and a one-node panel costs less than the 443-node one",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
+    }
+  ]
+}

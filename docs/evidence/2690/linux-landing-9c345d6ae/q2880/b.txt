@@ -1,0 +1,906 @@
+
+ RUN  v5.0.5 <tree>
+
+ ❯ tests/acceptance/1808/window.test.ts (8 tests | 8 failed) 6648ms
+   ❯ AC2 #1808.86c051bf every page scrolls (2)
+     × AC2 #1808.86c051bf: a session page whose failure runs 400 lines shows its last line after scrolling 3ms
+     × AC2 #1808.86c051bf wrong program: a planted page that clips fails, naming the page 0ms
+   ❯ AC4 #1808.ad9b29cb a narrow window keeps the count (2)
+     × AC4 #1808.ad9b29cb: at 700 wide with two open asks, the count shows on the page and one key reaches the ask rows 0ms
+     × AC4 #1808.ad9b29cb wrong program: a planted narrow window with no count fails, naming the window 0ms
+   ❯ AC6 #1808.445ec374 a long title fits its slot (2)
+     × AC6 #1808.445ec374: a 200-character title, a Han title and an Arabic title each draw on one line inside their slot, with the full text as the accessible name 1ms
+     × AC6 #1808.445ec374 wrong program: a planted row whose title runs under its state word fails, naming the row 0ms
+   ❯ AC7 #1808.98ed0a32 every state word leaves 12 characters of title (2)
+     × AC7 #1808.98ed0a32: at 260 wide, a row reading INCONCLUSIVE shows at least 12 characters of its title 0ms
+     × AC7 #1808.98ed0a32 wrong program: a planted row that shows fewer fails, naming the row 0ms
+ ✓ tests/acceptance/498/gate/owner-redraft.test.ts (2 tests) 1523513ms
+   ✓ C9 sound stops with its owner, and playing again needs your new press (2)
+     ✓ C9 switch: opening doc-b in a panel playing doc-a's three voices silences them within one block, and only your new press of Play plays doc-b 47152ms
+     ✓ C9 close: closing a panel playing doc-a's three voices silences them within one block, and only your new press of Play plays it again 49191ms
+ ❯ tests/acceptance/1455/pictures.test.ts (1 test | 1 failed) 94ms
+   ❯ #1455 shown to you (1)
+     × AC7 #1455.89be1755: the check run takes the before and after screenshots from the real app at the reference window, and reads INCONCLUSIVE unless a recorded taste call on exactly these files says they look right 15ms
+ ✓ tests/acceptance/1100/first-command.test.ts (7 tests) 70647ms
+   ✓ AC8 #1100.5f1d5581 the set-up line, whatever setup's exit code (1)
+     ✓ AC8 #1100.5f1d5581: in a fresh home with a hub whose wiki read is refused, the first deep status prints the set-up line naming deep setup --undo on stderr, then the session list 22779ms
+   ✓ AC9 #1100.c0eb6fe9 the set-up line says the guard entries block (2)
+     ✓ AC9 #1100.c0eb6fe9: after setup a fixture session's call that a shipped guard entry blocks is blocked, and the set-up line says the guard entries block, with how many the shipped list holds 1754ms
+     ✓ AC9 #1100.c0eb6fe9 wrong program: a set-up line that says nothing blocks fails, naming the entry that did 1805ms
+   ✓ AC11 #1100.0bc0935d only the session list on stdout (2)
+     ✓ AC11 #1100.0bc0935d: with paseo on the PATH, which setup reports on, the first deep status | cat holds only the session list 2600ms
+     ✓ AC11 #1100.0bc0935d wrong program: a set-up line written to stdout fails, naming the line 1842ms
+   ✓ AC12 #1100.ccd14b19 a slow step says what it's doing (2)
+     ✓ AC12 #1100.ccd14b19: with a build step that takes 5 s, the first command prints one line naming the step before it ends 28061ms
+     ✓ AC12 #1100.ccd14b19 wrong program: a planted silent step fails, naming it 8254ms
+ ❯ tests/acceptance/1431/ac3-replay.test.ts (1 test | 1 failed) 97ms
+   ❯ #1431.ee4481cb an hour of the app's use leaves unaccounted where it was (1)
+     × #1431.ee4481cb a one-hour replica replay ends with unaccounted within 50 MB of its value at minute 5; a planted leak of 1 MB a minute in an ungauged buffer fails 11ms
+ ❯ tests/acceptance/1100/journey.test.ts (7 tests | 7 failed) 110ms
+   ❯ AC1 #1100.09a72dfd the agents and steps on the screen are setup's (1)
+     × AC1 #1100.09a72dfd: with Claude Code and Codex installed and pi absent, the screen names Claude Code and Codex and not pi, and after the click the record's setup events name exactly the agents and steps the screen listed 13ms
+   ❯ AC2 #1100.919771a4 one button (1)
+     × AC2 #1100.919771a4: the first-launch screen has one button, Set up, and no other control that writes 0ms
+   ❯ AC3 #1100.f7be8897 taking it back (1)
+     × AC3 #1100.f7be8897: after Set up, deep setup --undo leaves both agents' settings byte for byte as before, and the screen's take-it-back line names that route and only routes that exist 0ms
+   ❯ AC4 #1100.7caad132 every term with its meaning (1)
+     × AC4 #1100.7caad132: no term of the One word per idea table is on the first-launch screen without the table's Means text beside it, read from the table itself 0ms
+   ❯ AC6 #1100.dbc87baa what opens after Set up (1)
+     × AC6 #1100.dbc87baa: after a Set up that works, with no further input, the window shows the first open ask, the latest project or the box 0ms
+   ❯ AC7 #1100.51fb49b2 notifications are asked for at the click (1)
+     × AC7 #1100.51fb49b2: on a fresh account the app's notification setting reads not asked before the click and no longer after it, and its first request to macOS came before any ask came due 0ms
+   ❯ AC14 #1100.da894c8b what leaves this Mac (1)
+     × AC14 #1100.da894c8b: with setup's reading jobs listed on the first-launch screen, nothing on it says that nothing leaves this Mac 0ms
+ ❯ tests/acceptance/2019/repeating.test.ts (4 tests | 1 failed) 47982ms
+   ❯ #2019.ea7b05b6 (4)
+     × #2019.ea7b05b6: three identical failures of `pnpm test --filter api` read repeating with the command and 3, with one notice at the third and none at a fourth; two signatures, or a pass on the second run, never read repeating 11786ms
+     ✓ #2019.ea7b05b6: a planted detector keyed on the command alone fails, naming the call 9586ms
+     ✓ #2019.ea7b05b6: a planted detector that notifies at every repeat fails, naming the call 14069ms
+     ✓ #2019.ea7b05b6: a planted detector that raises an ask fails, naming the call 12134ms
+ ❯ tests/acceptance/2403/words.test.ts (2 tests | 2 failed) 110ms
+   ❯ AC1 #2403.f805f24b the app's own words in zh-Hans, and en-US as at the merge base (2)
+     × AC1 #2403.f805f24b: in a replica launched with locale zh-Hans no shipped view's text snapshot holds an English string the table has a key for, and with en-US every snapshot is byte-identical to the merge base's 17ms
+     × AC1 #2403.f805f24b: the merge base, launched with zh-Hans, draws the same as with en-US and fails the judge, naming the first node that holds an English string the table has a key for 0ms
+ ❯ tests/acceptance/2403/layout.test.ts (2 tests | 2 failed) 79ms
+   ❯ AC3 #2403.5f7fc02a the layout check in both languages (2)
+     × AC3 #2403.5f7fc02a: ui_check in en-US and in zh-Hans renders every shipped view at the reference window and at 360 pt wide, and finds no clipped or overlapping text 8ms
+     × AC3 #2403.5f7fc02a: a planted zh-Hans translation twice as long as its English fails ui_check, naming the view and the node 2ms
+ ❯ tests/acceptance/1100/plants.test.ts (7 tests | 7 failed) 104ms
+   ❯ AC1 #1100.09a72dfd wrong program (1)
+     × AC1 #1100.09a72dfd wrong program: a screen built from a written list that names pi fails, naming the agent 15ms
+   ❯ AC2 #1100.919771a4 wrong program (1)
+     × AC2 #1100.919771a4 wrong program: a screen with a second Set up option fails, naming the control 4ms
+   ❯ AC3 #1100.f7be8897 wrong program (1)
+     × AC3 #1100.f7be8897 wrong program: a take-it-back line naming a route that doesn't exist fails 7ms
+   ❯ AC4 #1100.7caad132 wrong program (1)
+     × AC4 #1100.7caad132 wrong program: a screen saying "PreToolUse hooks" with no gloss is refused by the check that reads the table, naming the term 3ms
+   ❯ AC6 #1100.dbc87baa wrong program (1)
+     × AC6 #1100.dbc87baa wrong program: an app that stays on the first-launch screen after a Set up that works fails 3ms
+   ❯ AC7 #1100.51fb49b2 wrong program (1)
+     × AC7 #1100.51fb49b2 wrong program: an app that first asks for notifications when an ask comes due fails, naming the ask 3ms
+   ❯ AC14 #1100.da894c8b wrong program (1)
+     × AC14 #1100.da894c8b wrong program: with a reading job listed, a screen that says nothing leaves this Mac fails, naming the job 3ms
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts (7 tests | 7 failed) 279377ms
+   ❯ #994 the real window's count says the hub isn't answering (4)
+     × #994 scope: started with no hub answering, the count says so, with no number 212325ms
+     × #994 scope: the count follows the hub: a number while it answers, the hub isn't answering once it stops, a number again once it's back 1529ms
+     × #994 scope: a refused read is shown the same way: with a hub up that refuses the app's token, the count says the hub isn't answering 1429ms
+     × #994 (wrong program) a planted spike window, whose made-up count knows no hub, fails naming the count 28857ms
+   ❯ AC3 #994.649376f0 the real window's row (3)
+     × AC3 #994.649376f0 with notifications denied, an open ask's row on the real window says not notified 2403ms
+     × AC3 #994.649376f0 (control) with notifications allowed, the same row says nothing of the kind 1400ms
+     × AC3 #994.649376f0 planted: an app that posts without checking draws a row that doesn't say so, and fails naming the ask 31163ms
+ ✓ tests/acceptance/210/ac7-plugin-sound.test.ts (2 tests) 855070ms
+   ✓ AC7 #210.ca29345d a plug-in whose port makes sound is a gate owner whatever the document says (2)
+     ✓ AC7 #210.ca29345d synth needs your gesture in the piece's panel to open, and stops within one audio block of test.gear's mute 862ms
+     ✓ AC7 #210.ca29345d the planted gate_trusts_document_sound keeps sending through the mute and fails, naming synth 1804ms
+ ❯ tests/acceptance/1455/shown.test.ts (6 tests | 6 skipped) 111ms
+   ↓ #1455 what a person reads (6)
+     ↓ AC1 #1455.a9f10334: a dump of every string the real app shows on a fixture run holds none of Cart total, Repository skeleton, returned, the tagline or an internal kind name
+     ↓ AC1 #1455.a9f10334: a planted view that shows "stalled claim" fails, naming the string and its view
+     ↓ AC2 #1455.a4bb90cd: a session with no deadline draws no chart and no caption; with deadlines, the caption shows once and the readout agrees with it
+     ↓ AC2 #1455.a4bb90cd: a planted readout that counts asks under an hours caption fails, naming both
+     ↓ AC3 #1455.3fc1eb9d: the accessible name of a session's page still holds "Session", and its visible title holds no raw ID
+     ↓ AC3 #1455.3fc1eb9d: a planted title that draws the ID fails, naming the session
+ ❯ tests/acceptance/2019/retrying.test.ts (2 tests | 1 failed) 50913ms
+   ❯ #2019.52aac98e (2)
+     × #2019.52aac98e: a Claude Code session whose transcript records model-call retries for overload shows retrying with the cause, the count and the time of the first within one event of the second retry, and returns to working at the next model reply in that turn 10582ms
+     ✓ #2019.52aac98e: a planted row that reads working through the retries fails this test 39945ms
+ ❯ tests/acceptance/2021/line.test.ts (8 tests | 8 failed) 5655ms
+   ❯ AC4 #2021.71cb584f A recorded turn reads "Edited cart/total.ts", "Running npm · 40 s", "Couldn't run npm" and the permission prompt; plants fail (3)
+     × AC4 the shipped app: each step on the selected row's page and in its accessible name within one event of its hook, the prompt reading needs you, never the agent's words 5514ms
+     × AC4 wrong program: a row that reads the agent's last message (line-reads-message) fails, naming the session 2ms
+     × AC4 wrong program: a row that keeps "Running npm" after the failure (line-keeps-running) fails, naming the session 0ms
+   ❯ AC5 #2021.9b270501 A scrubbed command shows its first word only; 10 min with no event reads "10 min ago", never stuck; plants fail (3)
+     × AC5 the shipped app: "Running curl" with the hub's token in no reading of the row; ten minutes on, "Ran curl · 10 min ago" and no stuck, stalled or idle 0ms
+     × AC5 wrong program: a row that prints the whole command line (line-whole-command) fails, naming the session 0ms
+     × AC5 wrong program: a row that switches to "stalled" on a timer (line-stalls-on-timer) fails, naming the session 0ms
+   ❯ AC6 #2021.a6469f5a Selecting a working row moves no row and changes no height; a second line on the selected row fails (2)
+     × AC6 the shipped app: every row drawn before the press on Cart totals keeps its place and height after it 0ms
+     × AC6 wrong program: a second line on the selected row (selected-second-line) fails, naming it 0ms
+ ❯ tests/acceptance/1455/count.test.ts (2 tests | 2 failed) 97ms
+   ❯ #1455 one count sentence (2)
+     × AC6 #1455.71693552: one ask reads "1 ask needs you" in every place that shows the sentence 8ms
+     × AC6 #1455.71693552: a planted "1 asks" fails, naming the surface 1ms
+ ❯ tests/acceptance/2403/asks.test.ts (1 test | 1 failed) 70ms
+   × AC5 #2403.83c0c375: a notification for an ask and the menu bar's title read in the app's language, and the ask's question is the agent's words, unchanged 7ms
+ ❯ tests/acceptance/1455/doctor.test.ts (3 tests | 1 failed) 174226ms
+   ❯ #1455 deep doctor (3)
+     ✓ AC4 #1455.3231786f: deep doctor on a healthy fixture prints no Fix: line and one summary line 985ms
+     × AC4 #1455.3231786f: --json is byte-equal to the merge base's 155359ms
+     ✓ AC4 #1455.3231786f: a planted healthy item that prints a fix fails, naming the item 1260ms
+ ✓ tests/acceptance/1455/setup.test.ts (2 tests) 275918ms
+   ✓ #1455 the line Set up says (2)
+     ✓ AC5 #1455.214950f1: deep setup and the app's Set up say the same sentence from one definition 271716ms
+     ✓ AC5 #1455.214950f1: a planted second copy fails, naming the file 392ms
+ ❯ tests/acceptance/2019/interrupted.test.ts (2 tests | 2 failed) 19988ms
+   ❯ #2019.3052d233 (1)
+     × #2019.3052d233: a session stopped by a usage limit shows as interrupted, with what it was doing and when it can pick up; an idle session with unpushed commits is flagged 17659ms
+   ❯ #2019.92d09557 (1)
+     × #2019.92d09557: a session whose adapter can't be read reads quiet, never interrupted; one the session map shows exited mid-turn reads interrupted 87ms
+ ❯ tests/acceptance/994/first-screen-redraft/shown.test.ts (1 test | 1 failed) 6125ms
+   ❯ AC5 #994.f8ef6a91 the real window, shown to you (1)
+     × AC5 #994.f8ef6a91 screenshots of the real window with the hub not answering count and the not notified row, taken at the reference window, stay INCONCLUSIVE until a taste call on them is recorded 5969ms
+ ✓ tests/acceptance/2403/release.test.ts (1 test) 3419ms
+   ✓ AC6 #2403.7d32942a: an English string edited after its translation was written marks that key stale and fails the release check, naming the key, until it is translated again or confirmed 3145ms
+ ❯ tests/acceptance/1592/replica.test.ts (3 tests | 3 failed) 84ms
+   ❯ #1592 icons and status marks on the shipped pages (3)
+     × AC1 #1592.9baca743: every icon on the shipped pages is 14 or 16; a planted 18 fails, naming the view 7ms
+     × AC2 #1592.7a78eb3d: each state has its own mark, told apart with color off; a planted pair with the same shape fails, naming them 0ms
+     × AC3 #1592.edcecbf6: a status mark draws with no font fallback; a planted glyph fails 0ms
+ ✓ tests/acceptance/2403/lint.test.ts (2 tests) 2297ms
+   ✓ #2403 the lint lane keeps the app's own words in the table (2)
+     ✓ AC2 #2403.940d60a6: the lint lane runs the app's copy lint, which passes the checkout's source and fails a planted button whose label is a literal, naming the file and line 1104ms
+     ✓ AC4 #2403.d67d213a: a planted count's sentence joined from a word of the table and a number fails the lint, naming its file and line 984ms
+ ❯ tests/acceptance/1100/stops.test.ts (3 tests | 3 failed) 111ms
+   ❯ AC5 #1100.bde8557a a Set up that stops on a file it can't read (1)
+     × AC5 #1100.bde8557a: with Claude Code's settings file unparseable, the click shows one line naming the file with no exit status, and Set up can be pressed again without reopening the app 13ms
+   ❯ AC10 #1100.fb98dd92 setup's error output stays off the screen (2)
+     × AC10 #1100.fb98dd92: with a fixture setup whose error output holds a stack trace, the screen shows none of it 6ms
+     × AC10 #1100.fb98dd92 wrong program: a planted screen that prints setup's output fails, naming the line 3ms
+ ✓ tests/acceptance/994/first-screen-redraft/judges.test.ts (14 tests) 77ms
+ ❯ tests/acceptance/2403/counts.test.ts (1 test | 1 failed) 94ms
+   × AC4 #2403.d67d213a: counts of 0, 1, 2 and 11 open asks read right in en-US and in zh-Hans, from the table's plural forms 7ms
+ ❯ tests/acceptance/2019/watch-only.test.ts (2 tests | 1 failed) 12927ms
+   ❯ #2019.3a943830 (2)
+     × #2019.3a943830: a fixture Claude Code session on a version past its facts reads watch-only on its row and verdict line, and not "sent back" with no hold delivered 7095ms
+     ✓ #2019.3a943830: a planted row that reads "sent back" with no hold delivered fails, naming the session 4072ms
+ ❯ tests/acceptance/2019/agents.test.ts (2 tests | 2 failed) 8140ms
+   ❯ #2019.524707a3 (2)
+     × #2019.524707a3: right after Set up with no session, the Agents page lists Claude Code, Codex and pi as waiting for a first session, and the list has no row for them; with Codex's hooks untrusted its row there says so with the fix 7966ms
+     × #2019.524707a3: a planted Agents page that shows only its title fails 1ms
+ ❯ tests/acceptance/1100/busy.test.ts (3 tests | 3 failed) 102ms
+   ❯ AC13 #1100.ac11c199 while Set up runs (3)
+     × AC13 #1100.ac11c199: during a fixture Set up that takes 5 s, the button reads Setting up and a second press starts nothing 10ms
+     × AC13 #1100.ac11c199 wrong program: an app that hides the button while Set up runs fails 1ms
+     × AC13 #1100.ac11c199 wrong program: an app whose second press starts setup again fails 1ms
+ ❯ tests/acceptance/2021/keys.test.ts (2 tests | 2 failed) 3717ms
+   ❯ AC3 #2021.6db64bd1 The arrows walk 30 rows in drawn order, read by name and state word; "shop"; Return; rows that can't take focus fail (2)
+     × AC3 the shipped app: Down walks all 30 session rows in drawn order, each read with its title and state word; "shop" moves the keyboard to shop and hides nothing; Return opens what has it 3462ms
+     × AC3 wrong program: a sidebar whose rows can't take focus (rows-take-no-focus) fails, naming the first row 2ms
+ ❯ tests/acceptance/2021/mark.test.ts (2 tests | 2 failed) 7480ms
+   ❯ AC1 #2021.cf07389f A mark still through a silent tool call, moving at each event 2 s apart; a timer's mark fails (2)
+     × AC1 the shipped app: Image build's mark holds still through 60 s of a silent call while Product grid's moves at each of its 29 events 7296ms
+     × AC1 wrong program: a working mark animated by a timer (mark-on-timer) moves during the silence and fails, naming the session 3ms
+ ❯ tests/acceptance/2021/motion.test.ts (1 test | 1 failed) 5784ms
+   ❯ AC2 #2021.4ccecc58 Reduce motion on: no mark moves for 10 s while each row's last-event time updates; off: marks move only on events (1)
+     × AC2 twenty working sessions, an event each in 10 s: with reduce motion on every mark holds and each row says when its event came; off, each mark moves at its own event only 5632ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1455/shown.test.ts [ tests/acceptance/1455/shown.test.ts ]
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1455/helpers.ts:33:56
+     31| export const AC7 = 'AC7 #1455.89be1755';
+     32|
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const sha256 = (bytes: Uint8Array | string): string => createHa…
+ ❯ replicaBinaries tests/acceptance/1455/helpers.ts:122:61
+ ❯ fixtureRun tests/acceptance/1455/helpers.ts:303:26
+ ❯ tests/acceptance/1455/shown.test.ts:20:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/71]⎯
+
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 70 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1100/busy.test.ts > AC13 #1100.ac11c199 while Set up runs > AC13 #1100.ac11c199: during a fixture Set up that takes 5 s, the button reads Setting up and a second press starts nothing
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ busyRun tests/acceptance/1100/busy.test.ts:14:31
+ ❯ tests/acceptance/1100/busy.test.ts:38:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/71]⎯
+
+ FAIL  tests/acceptance/1100/busy.test.ts > AC13 #1100.ac11c199 while Set up runs > AC13 #1100.ac11c199 wrong program: an app that hides the button while Set up runs fails
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ busyRun tests/acceptance/1100/busy.test.ts:14:31
+ ❯ tests/acceptance/1100/busy.test.ts:42:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/71]⎯
+
+ FAIL  tests/acceptance/1100/busy.test.ts > AC13 #1100.ac11c199 while Set up runs > AC13 #1100.ac11c199 wrong program: an app whose second press starts setup again fails
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ busyRun tests/acceptance/1100/busy.test.ts:14:31
+ ❯ tests/acceptance/1100/busy.test.ts:46:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/71]⎯
+
+ FAIL  tests/acceptance/1100/journey.test.ts > AC1 #1100.09a72dfd the agents and steps on the screen are setup's > AC1 #1100.09a72dfd: with Claude Code and Codex installed and pi absent, the screen names Claude Code and Codex and not pi, and after the click the record's setup events name exactly the agents and steps the screen listed
+ FAIL  tests/acceptance/1100/journey.test.ts > AC2 #1100.919771a4 one button > AC2 #1100.919771a4: the first-launch screen has one button, Set up, and no other control that writes
+ FAIL  tests/acceptance/1100/journey.test.ts > AC3 #1100.f7be8897 taking it back > AC3 #1100.f7be8897: after Set up, deep setup --undo leaves both agents' settings byte for byte as before, and the screen's take-it-back line names that route and only routes that exist
+ FAIL  tests/acceptance/1100/journey.test.ts > AC4 #1100.7caad132 every term with its meaning > AC4 #1100.7caad132: no term of the One word per idea table is on the first-launch screen without the table's Means text beside it, read from the table itself
+ FAIL  tests/acceptance/1100/journey.test.ts > AC6 #1100.dbc87baa what opens after Set up > AC6 #1100.dbc87baa: after a Set up that works, with no further input, the window shows the first open ask, the latest project or the box
+ FAIL  tests/acceptance/1100/journey.test.ts > AC7 #1100.51fb49b2 notifications are asked for at the click > AC7 #1100.51fb49b2: on a fresh account the app's notification setting reads not asked before the click and no longer after it, and its first request to macOS came before any ask came due
+ FAIL  tests/acceptance/1100/journey.test.ts > AC14 #1100.da894c8b what leaves this Mac > AC14 #1100.da894c8b: with setup's reading jobs listed on the first-launch screen, nothing on it says that nothing leaves this Mac
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ walk tests/acceptance/1100/journey.test.ts:37:39
+ ❯ tests/acceptance/1100/journey.test.ts:71:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC1 #1100.09a72dfd wrong program > AC1 #1100.09a72dfd wrong program: a screen built from a written list that names pi fails, naming the agent
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ plantedScreen tests/acceptance/1100/plants.test.ts:17:31
+ ❯ tests/acceptance/1100/plants.test.ts:32:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC2 #1100.919771a4 wrong program > AC2 #1100.919771a4 wrong program: a screen with a second Set up option fails, naming the control
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ plantedScreen tests/acceptance/1100/plants.test.ts:17:31
+ ❯ tests/acceptance/1100/plants.test.ts:39:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC3 #1100.f7be8897 wrong program > AC3 #1100.f7be8897 wrong program: a take-it-back line naming a route that doesn't exist fails
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ plantedScreen tests/acceptance/1100/plants.test.ts:17:31
+ ❯ tests/acceptance/1100/plants.test.ts:46:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC4 #1100.7caad132 wrong program > AC4 #1100.7caad132 wrong program: a screen saying "PreToolUse hooks" with no gloss is refused by the check that reads the table, naming the term
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ plantedScreen tests/acceptance/1100/plants.test.ts:17:31
+ ❯ tests/acceptance/1100/plants.test.ts:55:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC6 #1100.dbc87baa wrong program > AC6 #1100.dbc87baa wrong program: an app that stays on the first-launch screen after a Set up that works fails
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ tests/acceptance/1100/plants.test.ts:64:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC7 #1100.51fb49b2 wrong program > AC7 #1100.51fb49b2 wrong program: an app that first asks for notifications when an ask comes due fails, naming the ask
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ tests/acceptance/1100/plants.test.ts:76:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/71]⎯
+
+ FAIL  tests/acceptance/1100/plants.test.ts > AC14 #1100.da894c8b wrong program > AC14 #1100.da894c8b wrong program: with a reading job listed, a screen that says nothing leaves this Mac fails, naming the job
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ plantedScreen tests/acceptance/1100/plants.test.ts:17:31
+ ❯ tests/acceptance/1100/plants.test.ts:92:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/71]⎯
+
+ FAIL  tests/acceptance/1100/stops.test.ts > AC5 #1100.bde8557a a Set up that stops on a file it can't read > AC5 #1100.bde8557a: with Claude Code's settings file unparseable, the click shows one line naming the file with no exit status, and Set up can be pressed again without reopening the app
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ tests/acceptance/1100/stops.test.ts:20:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/71]⎯
+
+ FAIL  tests/acceptance/1100/stops.test.ts > AC10 #1100.fb98dd92 setup's error output stays off the screen > AC10 #1100.fb98dd92: with a fixture setup whose error output holds a stack trace, the screen shows none of it
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ traceRun tests/acceptance/1100/stops.test.ts:44:23
+ ❯ tests/acceptance/1100/stops.test.ts:58:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/71]⎯
+
+ FAIL  tests/acceptance/1100/stops.test.ts > AC10 #1100.fb98dd92 setup's error output stays off the screen > AC10 #1100.fb98dd92 wrong program: a planted screen that prints setup's output fails, naming the line
+Error: BLOCKED: the app and its replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/1100/helpers.ts:33:56
+     31| export const MIN = 60_000;
+     32| export const sleep = (ms: number): Promise<void> => new Promise((resol…
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const said = (v: unknown, n = 300): string => (JSON.stringify(v…
+ ❯ onMac tests/acceptance/1100/helpers.ts:111:38
+ ❯ firstLaunch tests/acceptance/1100/helpers.ts:534:3
+ ❯ traceRun tests/acceptance/1100/stops.test.ts:44:23
+ ❯ tests/acceptance/1100/stops.test.ts:62:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/71]⎯
+
+ FAIL  tests/acceptance/1431/ac3-replay.test.ts > #1431.ee4481cb an hour of the app's use leaves unaccounted where it was > #1431.ee4481cb a one-hour replica replay ends with unaccounted within 50 MB of its value at minute 5; a planted leak of 1 MB a minute in an ungauged buffer fails
+AssertionError: INCONCLUSIVE: the replica draws with Metal, on macOS only; this is linux; this is not a pass
+ ❯ inconclusive tests/acceptance/1431/helpers.ts:66:10
+     64| /** A test that can't be judged here fails with this, never passes. */
+     65| export function inconclusive(reason: string): never {
+     66|   expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |          ^
+     67| }
+     68| /** The replica, the app's window and 3D render-back draw with Metal, …
+ ❯ requireMacos tests/acceptance/1431/helpers.ts:70:38
+ ❯ tests/acceptance/1431/ac3-replay.test.ts:66:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/71]⎯
+
+ FAIL  tests/acceptance/1455/count.test.ts > #1455 one count sentence > AC6 #1455.71693552: one ask reads "1 ask needs you" in every place that shows the sentence
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1455/helpers.ts:33:56
+     31| export const AC7 = 'AC7 #1455.89be1755';
+     32|
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const sha256 = (bytes: Uint8Array | string): string => createHa…
+ ❯ replicaBinaries tests/acceptance/1455/helpers.ts:122:61
+ ❯ oneAsk tests/acceptance/1455/count.test.ts:57:35
+ ❯ tests/acceptance/1455/count.test.ts:65:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/71]⎯
+
+ FAIL  tests/acceptance/1455/count.test.ts > #1455 one count sentence > AC6 #1455.71693552: a planted "1 asks" fails, naming the surface
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1455/helpers.ts:33:56
+     31| export const AC7 = 'AC7 #1455.89be1755';
+     32|
+     33| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     34| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     35| export const sha256 = (bytes: Uint8Array | string): string => createHa…
+ ❯ replicaBinaries tests/acceptance/1455/helpers.ts:122:61
+ ❯ oneAsk tests/acceptance/1455/count.test.ts:57:35
+ ❯ tests/acceptance/1455/count.test.ts:70:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/71]⎯
+
+ FAIL  tests/acceptance/1455/doctor.test.ts > #1455 deep doctor > AC4 #1455.3231786f: --json is byte-equal to the merge base's
+AssertionError: deep doctor --json differs from the merge base 2d588ffe's: line 2: "{\"item\":\"hub.polkit\",\"agent\":\"deepbuild\",\"code\":\"polkit_action_missing\",\"level\":\"fail\",\"evidence\":\"polkit has no dev.deepbuild.confirm, so no answer, secret or confirmation of yours can count\",\"fix\":\"Run `sudo install -m 644 <tree>/packages/hub/native/dev.deepbuild.confirm.policy /usr/share/polkit-1/actions/`.\"}" against "{\"item\":\"hub.polkit\",\"agent\":\"deepbuild\",\"code\":\"polkit_action_missing\",\"level\":\"fail\",\"evidence\":\"polkit has no dev.deepbuild.confirm, so no answer, secret or confirmation of yours can count\",\"fix\":\"Run `sudo install -m 644 <tmp> /usr/share/polkit-1/actions/`.\"}": expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1455/doctor.test.ts:46:170
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/71]⎯
+
+ FAIL  tests/acceptance/1455/pictures.test.ts > #1455 shown to you > AC7 #1455.89be1755: the check run takes the before and after screenshots from the real app at the reference window, and reads INCONCLUSIVE unless a recorded taste call on exactly these files says they look right
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1454/helpers.ts:38:56
+     36| });
+     37|
+     38| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     39| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     40| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ Module.probeBinary tests/acceptance/1454/helpers.ts:97:61
+ ❯ tests/acceptance/1455/pictures.test.ts:125:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/71]⎯
+
+ FAIL  tests/acceptance/1592/replica.test.ts > #1592 icons and status marks on the shipped pages > AC1 #1592.9baca743: every icon on the shipped pages is 14 or 16; a planted 18 fails, naming the view
+ FAIL  tests/acceptance/1592/replica.test.ts > #1592 icons and status marks on the shipped pages > AC2 #1592.7a78eb3d: each state has its own mark, told apart with color off; a planted pair with the same shape fails, naming them
+ FAIL  tests/acceptance/1592/replica.test.ts > #1592 icons and status marks on the shipped pages > AC3 #1592.edcecbf6: a status mark draws with no font fallback; a planted glyph fails
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1592/helpers.ts:31:56
+     29| } as const;
+     30|
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| export const sha256 = (bytes: Uint8Array | string): string => createHa…
+ ❯ driveBinaries tests/acceptance/1592/helpers.ts:154:61
+ ❯ explore tests/acceptance/1592/helpers.ts:289:22
+ ❯ pages tests/acceptance/1592/replica.test.ts:15:51
+ ❯ tests/acceptance/1592/replica.test.ts:22:52
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/71]⎯
+
+ FAIL  tests/acceptance/1808/window.test.ts > AC2 #1808.86c051bf every page scrolls > AC2 #1808.86c051bf: a session page whose failure runs 400 lines shows its last line after scrolling
+ FAIL  tests/acceptance/1808/window.test.ts > AC2 #1808.86c051bf every page scrolls > AC2 #1808.86c051bf wrong program: a planted page that clips fails, naming the page
+ FAIL  tests/acceptance/1808/window.test.ts > AC4 #1808.ad9b29cb a narrow window keeps the count > AC4 #1808.ad9b29cb: at 700 wide with two open asks, the count shows on the page and one key reaches the ask rows
+ FAIL  tests/acceptance/1808/window.test.ts > AC4 #1808.ad9b29cb a narrow window keeps the count > AC4 #1808.ad9b29cb wrong program: a planted narrow window with no count fails, naming the window
+ FAIL  tests/acceptance/1808/window.test.ts > AC6 #1808.445ec374 a long title fits its slot > AC6 #1808.445ec374: a 200-character title, a Han title and an Arabic title each draw on one line inside their slot, with the full text as the accessible name
+ FAIL  tests/acceptance/1808/window.test.ts > AC6 #1808.445ec374 a long title fits its slot > AC6 #1808.445ec374 wrong program: a planted row whose title runs under its state word fails, naming the row
+ FAIL  tests/acceptance/1808/window.test.ts > AC7 #1808.98ed0a32 every state word leaves 12 characters of title > AC7 #1808.98ed0a32: at 260 wide, a row reading INCONCLUSIVE shows at least 12 characters of its title
+ FAIL  tests/acceptance/1808/window.test.ts > AC7 #1808.98ed0a32 every state word leaves 12 characters of title > AC7 #1808.98ed0a32 wrong program: a planted row that shows fewer fails, naming the row
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1808/helpers.ts:31:56
+     29| export type { Row, Run, SNode, Snapshot };
+     30| export const SUITE = fileURLToPath(new URL('./', import.meta.url));
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+ ❯ tests/acceptance/1808/helpers.ts:100:40
+ ❯ driveBins tests/acceptance/1808/helpers.ts:105:4
+ ❯ Replica.start tests/acceptance/1808/helpers.ts:243:24
+ ❯ replicaOf tests/acceptance/1808/helpers.ts:305:27
+ ❯ pageFailures tests/acceptance/1808/window.test.ts:47:19
+ ❯ tests/acceptance/1808/window.test.ts:78:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/71]⎯
+
+ FAIL  tests/acceptance/2019/agents.test.ts > #2019.524707a3 > #2019.524707a3: right after Set up with no session, the Agents page lists Claude Code, Codex and pi as waiting for a first session, and the list has no row for them; with Codex's hooks untrusted its row there says so with the fix
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ agentsPage tests/acceptance/2019/helpers.ts:686:27
+ ❯ tests/acceptance/2019/agents.test.ts:19:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/71]⎯
+
+ FAIL  tests/acceptance/2019/agents.test.ts > #2019.524707a3 > #2019.524707a3: a planted Agents page that shows only its title fails
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ agentsPage tests/acceptance/2019/helpers.ts:686:27
+ ❯ tests/acceptance/2019/agents.test.ts:28:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/71]⎯
+
+ FAIL  tests/acceptance/2019/interrupted.test.ts > #2019.3052d233 > #2019.3052d233: a session stopped by a usage limit shows as interrupted, with what it was doing and when it can pick up; an idle session with unpushed commits is flagged
+ FAIL  tests/acceptance/2019/interrupted.test.ts > #2019.92d09557 > #2019.92d09557: a session whose adapter can't be read reads quiet, never interrupted; one the session map shows exited mid-turn reads interrupted
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ drawn tests/acceptance/2019/helpers.ts:412:27
+ ❯ app tests/acceptance/2019/interrupted.test.ts:20:51
+ ❯ tests/acceptance/2019/interrupted.test.ts:39:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/71]⎯
+
+ FAIL  tests/acceptance/2019/repeating.test.ts > #2019.ea7b05b6 > #2019.ea7b05b6: three identical failures of `pnpm test --filter api` read repeating with the command and 3, with one notice at the third and none at a fourth; two signatures, or a pass on the second run, never read repeating
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ drawn tests/acceptance/2019/helpers.ts:412:27
+ ❯ Object.after tests/acceptance/2019/repeating.test.ts:44:176
+ ❯ playCalls tests/acceptance/2019/helpers.ts:637:13
+ ❯ tests/acceptance/2019/repeating.test.ts:44:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/71]⎯
+
+ FAIL  tests/acceptance/2019/retrying.test.ts > #2019.52aac98e > #2019.52aac98e: a Claude Code session whose transcript records model-call retries for overload shows retrying with the cause, the count and the time of the first within one event of the second retry, and returns to working at the next model reply in that turn
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ drawn tests/acceptance/2019/helpers.ts:412:27
+ ❯ retries tests/acceptance/2019/retrying.test.ts:48:67
+ ❯ tests/acceptance/2019/retrying.test.ts:60:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/71]⎯
+
+ FAIL  tests/acceptance/2019/watch-only.test.ts > #2019.3a943830 > #2019.3a943830: a fixture Claude Code session on a version past its facts reads watch-only on its row and verdict line, and not "sent back" with no hold delivered
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2018/helpers.ts:36:56
+     34| export const HOUR = 3_600_000;
+     35| export const DAY = 86_400_000;
+     36| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     37| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     38| const said = (v: unknown, most = 200): string => (JSON.stringify(v) ??…
+ ❯ cargo tests/acceptance/2018/helpers.ts:81:38
+ ❯ driveBinaries tests/acceptance/2018/helpers.ts:100:5
+ ❯ Replica.of tests/acceptance/2018/helpers.ts:666:25
+ ❯ drawn tests/acceptance/2019/helpers.ts:412:27
+ ❯ tests/acceptance/2019/watch-only.test.ts:27:56
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/71]⎯
+
+ FAIL  tests/acceptance/2021/keys.test.ts > AC3 #2021.6db64bd1 The arrows walk 30 rows in drawn order, read by name and state word; "shop"; Return; rows that can't take focus fail > AC3 the shipped app: Down walks all 30 session rows in drawn order, each read with its title and state word; "shop" moves the keyboard to shop and hides nothing; Return opens what has it
+ FAIL  tests/acceptance/2021/keys.test.ts > AC3 #2021.6db64bd1 The arrows walk 30 rows in drawn order, read by name and state word; "shop"; Return; rows that can't take focus fail > AC3 wrong program: a sidebar whose rows can't take focus (rows-take-no-focus) fails, naming the first row
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2021/helpers.ts:32:56
+     30| export { MIN, SECOND };
+     31| export const cleanup = cleanup1461;
+     32| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     33| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+     34|
+ ❯ tests/acceptance/2021/helpers.ts:81:40
+ ❯ driveBins tests/acceptance/2021/helpers.ts:89:4
+ ❯ Replica.start tests/acceptance/2021/helpers.ts:120:24
+ ❯ keysRun tests/acceptance/2021/helpers.ts:670:27
+ ❯ tests/acceptance/2021/keys.test.ts:14:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[29/71]⎯
+
+ FAIL  tests/acceptance/2021/line.test.ts > AC4 #2021.71cb584f A recorded turn reads "Edited cart/total.ts", "Running npm · 40 s", "Couldn't run npm" and the permission prompt; plants fail > AC4 the shipped app: each step on the selected row's page and in its accessible name within one event of its hook, the prompt reading needs you, never the agent's words
+ FAIL  tests/acceptance/2021/line.test.ts > AC4 #2021.71cb584f A recorded turn reads "Edited cart/total.ts", "Running npm · 40 s", "Couldn't run npm" and the permission prompt; plants fail > AC4 wrong program: a row that reads the agent's last message (line-reads-message) fails, naming the session
+ FAIL  tests/acceptance/2021/line.test.ts > AC4 #2021.71cb584f A recorded turn reads "Edited cart/total.ts", "Running npm · 40 s", "Couldn't run npm" and the permission prompt; plants fail > AC4 wrong program: a row that keeps "Running npm" after the failure (line-keeps-running) fails, naming the session
+ FAIL  tests/acceptance/2021/line.test.ts > AC5 #2021.9b270501 A scrubbed command shows its first word only; 10 min with no event reads "10 min ago", never stuck; plants fail > AC5 the shipped app: "Running curl" with the hub's token in no reading of the row; ten minutes on, "Ran curl · 10 min ago" and no stuck, stalled or idle
+ FAIL  tests/acceptance/2021/line.test.ts > AC5 #2021.9b270501 A scrubbed command shows its first word only; 10 min with no event reads "10 min ago", never stuck; plants fail > AC5 wrong program: a row that prints the whole command line (line-whole-command) fails, naming the session
+ FAIL  tests/acceptance/2021/line.test.ts > AC5 #2021.9b270501 A scrubbed command shows its first word only; 10 min with no event reads "10 min ago", never stuck; plants fail > AC5 wrong program: a row that switches to "stalled" on a timer (line-stalls-on-timer) fails, naming the session
+ FAIL  tests/acceptance/2021/line.test.ts > AC6 #2021.a6469f5a Selecting a working row moves no row and changes no height; a second line on the selected row fails > AC6 the shipped app: every row drawn before the press on Cart totals keeps its place and height after it
+ FAIL  tests/acceptance/2021/line.test.ts > AC6 #2021.a6469f5a Selecting a working row moves no row and changes no height; a second line on the selected row fails > AC6 wrong program: a second line on the selected row (selected-second-line) fails, naming it
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2021/helpers.ts:32:56
+     30| export { MIN, SECOND };
+     31| export const cleanup = cleanup1461;
+     32| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     33| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+     34|
+ ❯ tests/acceptance/2021/helpers.ts:81:40
+ ❯ driveBins tests/acceptance/2021/helpers.ts:89:4
+ ❯ Replica.start tests/acceptance/2021/helpers.ts:120:24
+ ❯ Sim.start tests/acceptance/2021/helpers.ts:315:29
+ ❯ lineRun tests/acceptance/2021/helpers.ts:754:15
+ ❯ tests/acceptance/2021/line.test.ts:16:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[30/71]⎯
+
+ FAIL  tests/acceptance/2021/mark.test.ts > AC1 #2021.cf07389f A mark still through a silent tool call, moving at each event 2 s apart; a timer's mark fails > AC1 the shipped app: Image build's mark holds still through 60 s of a silent call while Product grid's moves at each of its 29 events
+ FAIL  tests/acceptance/2021/mark.test.ts > AC1 #2021.cf07389f A mark still through a silent tool call, moving at each event 2 s apart; a timer's mark fails > AC1 wrong program: a working mark animated by a timer (mark-on-timer) moves during the silence and fails, naming the session
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2021/helpers.ts:32:56
+     30| export { MIN, SECOND };
+     31| export const cleanup = cleanup1461;
+     32| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     33| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+     34|
+ ❯ tests/acceptance/2021/helpers.ts:81:40
+ ❯ driveBins tests/acceptance/2021/helpers.ts:89:4
+ ❯ Replica.start tests/acceptance/2021/helpers.ts:120:24
+ ❯ Sim.start tests/acceptance/2021/helpers.ts:315:29
+ ❯ markRun tests/acceptance/2021/helpers.ts:514:15
+ ❯ tests/acceptance/2021/mark.test.ts:13:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[31/71]⎯
+
+ FAIL  tests/acceptance/2021/motion.test.ts > AC2 #2021.4ccecc58 Reduce motion on: no mark moves for 10 s while each row's last-event time updates; off: marks move only on events > AC2 twenty working sessions, an event each in 10 s: with reduce motion on every mark holds and each row says when its event came; off, each mark moves at its own event only
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2021/helpers.ts:32:56
+     30| export { MIN, SECOND };
+     31| export const cleanup = cleanup1461;
+     32| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     33| const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? St…
+     34|
+ ❯ tests/acceptance/2021/helpers.ts:81:40
+ ❯ driveBins tests/acceptance/2021/helpers.ts:89:4
+ ❯ Replica.start tests/acceptance/2021/helpers.ts:120:24
+ ❯ Sim.start tests/acceptance/2021/helpers.ts:315:29
+ ❯ motionRun tests/acceptance/2021/helpers.ts:580:15
+ ❯ tests/acceptance/2021/motion.test.ts:10:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[32/71]⎯
+
+ FAIL  tests/acceptance/2403/asks.test.ts > AC5 #2403.83c0c375: a notification for an ask and the menu bar's title read in the app's language, and the ask's question is the agent's words, unchanged
+ FAIL  tests/acceptance/2403/counts.test.ts > AC4 #2403.d67d213a: counts of 0, 1, 2 and 11 open asks read right in en-US and in zh-Hans, from the table's plural forms
+ FAIL  tests/acceptance/2403/layout.test.ts > AC3 #2403.5f7fc02a the layout check in both languages > AC3 #2403.5f7fc02a: ui_check in en-US and in zh-Hans renders every shipped view at the reference window and at 360 pt wide, and finds no clipped or overlapping text
+ FAIL  tests/acceptance/2403/layout.test.ts > AC3 #2403.5f7fc02a the layout check in both languages > AC3 #2403.5f7fc02a: a planted zh-Hans translation twice as long as its English fails ui_check, naming the view and the node
+Error: BLOCKED: the app and the replica draw on macOS only; this is linux
+ ❯ blocked tests/acceptance/2403/helpers.ts:30:56
+     28| export const SUITE = fileURLToPath(new URL('./', import.meta.url));
+     29| export const MIN = 60_000;
+     30| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     31| export async function cleanup(): Promise<void> {
+     32|   for (const d of drives.splice(0)) await d.stop();
+ ❯ tests/acceptance/2403/helpers.ts:101:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[33/71]⎯
+
+ FAIL  tests/acceptance/2403/words.test.ts > AC1 #2403.f805f24b the app's own words in zh-Hans, and en-US as at the merge base > AC1 #2403.f805f24b: in a replica launched with locale zh-Hans no shipped view's text snapshot holds an English string the table has a key for, and with en-US every snapshot is byte-identical to the merge base's
+ FAIL  tests/acceptance/2403/words.test.ts > AC1 #2403.f805f24b the app's own words in zh-Hans, and en-US as at the merge base > AC1 #2403.f805f24b: the merge base, launched with zh-Hans, draws the same as with en-US and fails the judge, naming the first node that holds an English string the table has a key for
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/2403/helpers.ts:30:56
+     28| export const SUITE = fileURLToPath(new URL('./', import.meta.url));
+     29| export const MIN = 60_000;
+     30| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     31| export async function cleanup(): Promise<void> {
+     32|   for (const d of drives.splice(0)) await d.stop();
+ ❯ tests/acceptance/2403/helpers.ts:132:40
+ ❯ baseDrive tests/acceptance/2403/helpers.ts:147:4
+ ❯ tests/acceptance/2403/words.test.ts:55:57
+ ❯ tests/acceptance/16/helpers.ts:396:26
+ ❯ tests/acceptance/2403/words.test.ts:70:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[34/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > #994 the real window's count says the hub isn't answering > #994 scope: started with no hub answering, the count says so, with no number
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:32:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[35/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > #994 the real window's count says the hub isn't answering > #994 scope: the count follows the hub: a number while it answers, the hub isn't answering once it stops, a number again once it's back
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:39:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[36/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > #994 the real window's count says the hub isn't answering > #994 scope: a refused read is shown the same way: with a hub up that refuses the app's token, the count says the hub isn't answering
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:51:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[37/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > #994 the real window's count says the hub isn't answering > #994 (wrong program) a planted spike window, whose made-up count knows no hub, fails naming the count
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:60:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[38/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > AC3 #994.649376f0 the real window's row > AC3 #994.649376f0 with notifications denied, an open ask's row on the real window says not notified
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:70:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[39/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > AC3 #994.649376f0 the real window's row > AC3 #994.649376f0 (control) with notifications allowed, the same row says nothing of the kind
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:79:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[40/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/first-screen.test.ts > AC3 #994.649376f0 the real window's row > AC3 #994.649376f0 planted: an app that posts without checking draws a row that doesn't say so, and fails naming the ask
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/first-screen.test.ts:88:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[41/71]⎯
+
+ FAIL  tests/acceptance/994/first-screen-redraft/shown.test.ts > AC5 #994.f8ef6a91 the real window, shown to you > AC5 #994.f8ef6a91 screenshots of the real window with the hub not answering count and the not notified row, taken at the reference window, stay INCONCLUSIVE until a taste call on them is recorded
+Error: BLOCKED: the app draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1002/first-screen-redraft/window.ts:31:56
+     29|   });
+     30| });
+     31| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     32| export const inconclusive = (why: string): never => expect.fail(`INCON…
+     33| /** The 1-minute load average is above half the cores: a late reading …
+ ❯ probeBinary tests/acceptance/1002/first-screen-redraft/window.ts:70:61
+ ❯ App.launch tests/acceptance/1002/first-screen-redraft/window.ts:121:11
+ ❯ open tests/acceptance/994/first-screen-redraft/helpers.ts:16:14
+ ❯ tests/acceptance/994/first-screen-redraft/shown.test.ts:41:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[42/71]⎯
+
+
+ Test Files  26 failed | 7 passed (33)
+      Tests  70 failed | 37 passed | 6 skipped (113)
+   Start at  14:45:07
+   Duration  3370.99s (tests 100%)
+
+JSON report written to <run>

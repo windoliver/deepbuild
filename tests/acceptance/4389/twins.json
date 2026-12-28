@@ -1,0 +1,5 @@
+{
+  "#4389.a184db72": ["lets-non-finite-through"],
+  "#4389.09583b18": ["lets-signed-or-float-indices-through"],
+  "#4389.44878a96": ["lets-non-finite-through", "lets-signed-or-float-indices-through", "normals-left-unnormalized"]
+}

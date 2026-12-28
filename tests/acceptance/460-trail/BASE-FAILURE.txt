@@ -1,0 +1,46 @@
+The run at the base, 850a2d2bf1 (#460 part C, blind), before any implementation.
+
+Machine: Mac17,10 (a reference Mac), Metal; load averages 37 to 39 through the run.
+Command (from the checkout root, after npm ci; CARGO_TARGET_DIR is this tree's own target/):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tree>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/460-trail --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+The test grant came after about 17 minutes. Every file builds the base's own deep-gpu with scripts/lease cargo build
+--locked --bin deep-gpu (no new crate; the first build took most of budget.test.ts's 494 s), since every surface this
+part reads is a call or field of that binary. The merge base's deep-gpu was not built: AC15's first test fails before
+it.
+
+Result: 10 tests, 10 failed, none passed, none skipped. Start 13:49:42, duration 560 s.
+
+trail-bless.test.ts
+  x AC11 #460.be51253d blessing the castle golden writes a trail ... reproduces every row's hash
+      decide via you blessed the castle (outcome decided), then: blessing writes castle.trail.json beside the golden:
+      ENOENT ... <tmp>/store/castle.trail.json. The base keeps no trail.
+  x AC11 #460.be51253d planted trail_skips_cascades ...
+      deep-gpu run --planted trail_skips_cascades exited 2, stdout {"ok":false,"code":"bad_input"}: no such planted program.
+
+first-differs.test.ts
+  x AC12 #460.47793fb1 planted shadow_bias_doubled_cascade_2 ...
+  x AC12 #460.47793fb1 planted tone_map_changed ...
+      Both: the shipped program blessed the castle, then: blessing writes castle.trail.json beside the golden: ENOENT
+      ... <tmp>/store/castle.trail.json. The planted programs were not reached (the base knows neither name).
+
+pixel-hash.test.ts
+  x AC13 #460.8a102eb2 the castle's frame hash is equal with the trail on and off at four sampled times of its orbit
+      The castle drew its 541 frames twice (54 s) and each sampled frame carries pixel_hash, then: the castle, trail on,
+      at 0s: trail is an array, got undefined. view3d ignores trail: true at the base, so no frame carries a trail.
+  x AC13 #460.8a102eb2 planted trail_readback_resamples ...
+      deep-gpu run --planted trail_readback_resamples exited 2, stdout {"ok":false,"code":"bad_input"}.
+
+lost-device.test.ts
+  x AC14 #460.2702f74a on a test adapter that loses the device during the ninth of fourteen passes ...
+      the call is answered, not refused: {"code":"bad_input","reason":"unknown call"}. The base has no test_adapter call.
+  x AC14 #460.2702f74a planted reports_last_encoded ...
+      deep-gpu run --planted reports_last_encoded exited 2, stdout {"ok":false,"code":"bad_input"}.
+
+budget.test.ts
+  x AC15 #460.548aed3e with the trail off nothing is added ...
+      the castle at 1920 x 1080 with the trail on: trail is an array, got undefined. It fails before building the
+      merge base or timing anything.
+  x AC15 #460.548aed3e with the trail on, one castle 1920 x 1080 frame and its trail take under 2 s ...
+      warm-up: trail is an array, got undefined. No trail_ms was read.

@@ -1,0 +1,13 @@
+$ cargo clippy --locked --keep-going --all-targets --no-deps -p deep-show -- -D warnings   (2026-12-01T07:43Z)
+    Finished `dev` profile [unoptimized] target(s) in 2m 14s
+
+$ cargo clippy --locked --keep-going --all-targets -p deep-show -- -D warnings   (07:07Z, the lane's form: it stops in a crate this change does not touch)
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> crates/deep-app/src/hosted.rs:405:12
+    |
+405 |     first: Option<fn(&Node) -> Result<(), String>>,
+error: very complex type used. Consider factoring parts into `type` definitions
+   --> crates/deep-app/src/hosted.rs:413:18
+    |
+413 |     static LIVE: RefCell<Vec<Weak<dyn Fn(Value)>>> = const { RefCell::new(Vec::new()) };
+error: could not compile `deep-app` (lib) due to 2 previous errors

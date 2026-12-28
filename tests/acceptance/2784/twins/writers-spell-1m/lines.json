@@ -1,0 +1,12 @@
+{
+  "crates/deep-hook/tests/busy_disk.rs": [
+    {
+      "find": [
+        "                    .args([\"if=/dev/zero\", \"bs=1048576\", \"count=1024\"])"
+      ],
+      "wrong": [
+        "                    .args([\"if=/dev/zero\", \"bs=1m\", \"count=1024\"])"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-drive with cargo, plain and with env-plants, into this checkout's target/ and starts real replicas from it; shown.test.ts also builds deep-app and deep-hook, starts a hub and opens the real app on the screen", "slow": ["sizes.test.ts", "overlap.test.ts", "floor.test.ts", "shown.test.ts"] }

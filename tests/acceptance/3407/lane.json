@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every test starts hubs of its own under /tmp/dh1340-*, steps their virtual clocks by hours and waits out deep_ask's 40 s hold", "timed": [], "slow": ["hand-on.test.ts", "answered.test.ts", "deadline.test.ts", "kinds.test.ts", "words.test.ts", "twice.test.ts", "why.test.ts", "closed.test.ts"] }

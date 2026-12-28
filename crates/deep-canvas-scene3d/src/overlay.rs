@@ -7,7 +7,14 @@ use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Circle, Rect};
 use vello_cpu::{Level, Pixmap, RenderContext, RenderSettings};
 
-use crate::scene::{Overlay, Shape2};
+use crate::scene::{Leader, Overlay, Shape2};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Dot,
+    Arrow,
+    None,
+}
 
 /// A straight-alpha RGBA picture and the whole view pixel its top-left corner sits on.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +30,23 @@ fn extent(shape: &Shape2) -> [f64; 4] {
             [center[0] - r, center[1] - r, center[0] + r, center[1] + r]
         }
         Shape2::Rect { rect, .. } => [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
+    }
+}
+
+fn rendered(mut ctx: RenderContext, at: [i64; 2], [w, h]: [u16; 2]) -> Picture {
+    ctx.flush();
+    let mut pixmap = Pixmap::new(w, h);
+    let mut resources = vello_cpu::Resources::new();
+    // The f32 pipeline: deep-show also builds vello_cpu's u8 one (#1897), which `render` would take.
+    let f32_pipeline = vello_cpu::RasterizerSettings {
+        render_mode: vello_cpu::RenderMode::OptimizeQuality,
+        ..Default::default()
+    };
+    ctx.render_with(&mut pixmap, &mut resources, f32_pipeline);
+    Picture {
+        at,
+        size: [w, h],
+        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
     }
 }
 
@@ -76,13 +100,72 @@ pub fn picture(o: &Overlay) -> Option<Picture> {
             }
         }
     }
-    ctx.flush();
-    let mut pixmap = Pixmap::new(w, h);
-    let mut resources = vello_cpu::Resources::new();
-    ctx.render(&mut pixmap, &mut resources);
-    Some(Picture {
-        at,
-        size: [w, h],
-        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
-    })
+    Some(rendered(ctx, at, [w, h]))
+}
+
+/// #468: a leader's picture on whole view pixels: its line, round-capped, and its end's dot, drawn
+/// at their sub-pixel places; `None` while its overlay hides.
+pub fn leader_picture(l: &Leader) -> Option<Picture> {
+    let points = l.points.as_ref().filter(|p| p.len() >= 2)?;
+    let dot = 1.5 * l.width + 0.75;
+    let barb = 4.0 * l.width + 3.0;
+    let mark = match l.end {
+        End::Dot => dot,
+        End::Arrow => barb,
+        End::None => 0.0,
+    };
+    let pad = (l.width / 2.0).max(mark) + 1.0;
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for p in points {
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+    }
+    let at = [(lo[0] - pad).floor() as i64, (lo[1] - pad).floor() as i64];
+    let w = ((hi[0] + pad).ceil() as i64 - at[0]).clamp(1, 4096) as u16;
+    let h = ((hi[1] + pad).ceil() as i64 - at[1]).clamp(1, 4096) as u16;
+    let local = |p: [f64; 2]| (p[0] - at[0] as f64, p[1] - at[1] as f64);
+    let settings = RenderSettings {
+        level: Level::fallback(),
+        num_threads: 0,
+    };
+    let mut ctx = RenderContext::new_with(w, h, settings);
+    ctx.set_paint(AlphaColor::<Srgb>::from_rgba8(
+        l.color[0], l.color[1], l.color[2], 255,
+    ));
+    let mut path = vello_cpu::kurbo::BezPath::new();
+    path.move_to(local(points[0]));
+    for p in &points[1..] {
+        path.line_to(local(*p));
+    }
+    let stroke = vello_cpu::kurbo::Stroke::new(l.width)
+        .with_caps(vello_cpu::kurbo::Cap::Round)
+        .with_join(vello_cpu::kurbo::Join::Round);
+    ctx.set_stroke(match l.dash {
+        true => stroke.with_dashes(0.0, [4.0 * l.width, 3.0 * l.width]),
+        false => stroke,
+    });
+    ctx.stroke_path(&path);
+    let end = points[points.len() - 1];
+    let before = points[points.len() - 2];
+    let along = [end[0] - before[0], end[1] - before[1]];
+    let length = deep_canvas::ops::sqrt(along[0] * along[0] + along[1] * along[1]);
+    match l.end {
+        End::Dot => ctx.fill_path(&vello_cpu::kurbo::Shape::to_path(
+            &Circle::new(local(end), dot),
+            0.01,
+        )),
+        End::Arrow if length > 0.0 => {
+            let (ux, uy) = (along[0] / length, along[1] / length);
+            let base = [end[0] - ux * barb, end[1] - uy * barb];
+            let half = 0.45 * barb;
+            let mut head = vello_cpu::kurbo::BezPath::new();
+            head.move_to(local(end));
+            head.line_to(local([base[0] - uy * half, base[1] + ux * half]));
+            head.line_to(local([base[0] + uy * half, base[1] - ux * half]));
+            head.close_path();
+            ctx.fill_path(&head);
+        }
+        End::Arrow | End::None => {}
+    }
+    Some(rendered(ctx, at, [w, h]))
 }

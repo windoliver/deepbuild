@@ -1,0 +1,20 @@
+[
+  {
+    "name": "inset-moved.png",
+    "bytes": 120394,
+    "sha256": "af72d1a1897bb0701a5243ece93ffca969e00cb088c2712f5e636c85cb0b46b3",
+    "commit": "cb31b7bd6ce1ac5a67f3de67d3c3a928b76e9e5e"
+  },
+  {
+    "name": "sway-moved.mp4",
+    "bytes": 76507,
+    "sha256": "0849ce1a49d5f3af7897b9ba13cd2fc4e6435668e1303715f5c0530a75f717ea",
+    "commit": "cb31b7bd6ce1ac5a67f3de67d3c3a928b76e9e5e"
+  },
+  {
+    "name": "sway-moved.png",
+    "bytes": 106006,
+    "sha256": "22aac76215a03f7ee011030ca36eb6bf1711d9b5023e0b34179f6d6918233c62",
+    "commit": "cb31b7bd6ce1ac5a67f3de67d3c3a928b76e9e5e"
+  }
+]

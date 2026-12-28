@@ -1,0 +1,17 @@
+How the #1659 acceptance tests fail at the base, commit 5a45d96cc (main):
+
+  npx vitest run --root tests/acceptance/1659
+
+At the base, packages/checks-numbers/src/index.ts exports numbersFill, numbersKit, checkSpeed and its types, but no
+checkTable. The tests import the entry lazily through judgeTable in helpers.ts, so the module loads and each test's
+first call reaches `(await numbers()).checkTable(table, run)`, which throws a TypeError because checkTable is not a
+function. Every test fails on its own there, the passing twins included, and no test file fails to load.
+
+Nothing at the base judges a stated table as one set: checkSpeed takes one speed claim at a time and reads no plan,
+no cell kinds, no ratio cells, no summaries and no quality records, so each planted table in these tests would pass
+the base's numbers check line by line. That is criterion 7: every criterion fails on main before the change.
+
+Expected at the base: 6 test files failed, 14 tests failed, each with
+  TypeError: (intermediate value).checkTable is not a function
+at helpers.ts judgeTable. This blind job may not run tests on this machine; the parent session's base run in its
+approved unit records the actual output and replaces this paragraph's expectation if they differ.

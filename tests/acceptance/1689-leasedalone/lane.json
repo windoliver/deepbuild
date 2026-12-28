@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts a real hub (deep hub run), which needs deep-hook built under target/ and binds the OTLP port, and has it replay a deep-hook spool file written into its own home while it runs", "slow": ["ac2-leased-alone.test.mjs"] }

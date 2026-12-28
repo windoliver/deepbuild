@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A tag pinned to the top of a box",
+  "description": "A red box on a grey ground under a pale sky, and a flat tag of two blocks pinned by an overlay to the box's top corner: a #3807 acceptance fixture for an overlay frame.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1", "marks2d": "^1" } },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [1, 2.5, 8], "target": [0, 0.5, 0], "fov": 40, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.6, 0.75, 0.95, 1], "low": [0.6, 0.75, 0.95, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "grey": {
+      "id": "grey", "name": "grey", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.3, 0.3, 0.3, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "red": {
+      "id": "red", "name": "red", "order": "a003", "kind": "material@1",
+      "params": { "base_color": [0.8, 0.05, 0.05, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "ground": {
+      "id": "ground", "name": "ground", "order": "a004", "kind": "mark.box@1",
+      "params": { "size": [8, 0.2, 6] }, "at": { "pos": [0, -0.1, 0] }, "material": "grey"
+    },
+    "box": {
+      "id": "box", "name": "box", "order": "a005", "kind": "mark.box@1",
+      "params": { "size": [2, 1, 1] }, "at": { "pos": [-0.5, 0.5, 0] }, "material": "red"
+    },
+    "tag-frame": {
+      "id": "tag-frame", "name": "tag-frame", "order": "a006", "kind": "frame@1",
+      "params": { "box": [0, 0, 48, 32] }
+    },
+    "tag-ground": {
+      "id": "tag-ground", "name": "tag-ground", "order": "a007", "kind": "rect@1", "parent": "tag-frame",
+      "params": { "box": [0, 0, 48, 32], "paint": { "fill": { "role": "ink" } } }
+    },
+    "tag-mark": {
+      "id": "tag-mark", "name": "tag-mark", "order": "a008", "kind": "rect@1", "parent": "tag-frame",
+      "params": { "box": [8, 8, 32, 16], "paint": { "fill": { "role": "accent" } } }
+    },
+    "tag": {
+      "id": "tag", "name": "tag", "order": "a009", "kind": "overlay.frame@1",
+      "params": { "frame": "tag-frame", "anchor": { "item": "box", "point": [1, 0.5, 0.5] }, "offset": [-24, -40] }
+    }
+  }
+}

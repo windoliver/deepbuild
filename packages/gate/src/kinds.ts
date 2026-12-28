@@ -1,0 +1,7 @@
+import type { CheckRunnerFill } from '@deepbuild/conformance';
+
+export function admitKind(fill: CheckRunnerFill): { admitted: boolean; reason: string | null } {
+  const b = fill.budget;
+  const ok = b !== undefined && Number.isFinite(b.time_ms) && b.time_ms > 0 && Number.isFinite(b.cost_usd) && b.cost_usd >= 0;
+  return ok ? { admitted: true, reason: null } : { admitted: false, reason: `the check kind ${fill.kind} declares no time and cost budget per run, so the gate runs none of its checks` };
+}

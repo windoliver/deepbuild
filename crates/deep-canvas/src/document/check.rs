@@ -5,18 +5,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
+use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
+use super::pack_kinds::kind_rules;
+use super::packs::{self, Expansion, Packs, Resolved};
+use super::referrers::{expanding, reads_document, reads_whole, together, Referrers};
 use super::{
-    kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_VECTORS,
-    ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
+    kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
+    AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
 };
-use crate::cost::Coefficients;
+use crate::cost::{Coefficients, Sizes};
 use crate::grammar::{
     forms_for, Handle, Id, Path, Refusal, Section, Time, TimeContext, UnitContext, UnitLiteral,
 };
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{self, core_name, Range, Sealed};
+use crate::registry::{self, core_name, ItemRules, Range, Sealed, Semver};
+use crate::schedule::Pool;
 
 /// The closed list of item roles.
 const ROLES: &[&str] = &["part", "control", "label", "data", "decoration"];
@@ -44,6 +49,12 @@ pub struct CheckResult {
     pub core: String,
     /// The module-set digest of that build.
     pub set_digest: String,
+    /// Each recipe instance's expansion (Recipe): its key and its derived items, which
+    /// `lowered` holds after the instance.
+    pub expansions: Vec<Expansion>,
+    /// Each pack rule the `kind_rules` check ran, with the pack it came from (#202).
+    pub rules_ran: BTreeSet<(String, String)>,
+    pub costs: bool,
 }
 
 impl CheckResult {
@@ -56,6 +67,7 @@ impl CheckResult {
             "notices": self.notices.iter().map(Notice::to_json).collect::<Vec<_>>(),
             "draws": self.draws,
             "lowered": self.lowered,
+            "expansions": self.expansions.iter().map(Expansion::to_json).collect::<Vec<_>>(),
         })
     }
 }
@@ -69,100 +81,88 @@ pub fn check(doc: &Value) -> CheckResult {
 /// build lacks, through `requires.modules`, a kind or a field an absent module evaluates, is
 /// refused with `module_missing` naming the module.
 pub fn check_in(doc: &Value, sealed: &Sealed) -> CheckResult {
-    check_by(doc, sealed, &sealed.kinds(), None)
+    let none = Sizes::new();
+    check_by(
+        doc,
+        sealed,
+        sealed.kinds_ref(),
+        None,
+        &none,
+        &Packs::default(),
+    )
+}
+
+/// [`check_in`] in a build that admitted `packs` (Pack): a document's `packs` resolve through
+/// them, and each recipe instance expands at check into its derived items.
+pub fn check_packed(doc: &Value, sealed: &Sealed, packs: &Packs) -> CheckResult {
+    check_by(doc, sealed, sealed.kinds_ref(), None, &Sizes::new(), packs)
+}
+
+/// [`check_packed`] with the sizes of the document's assets, read from their files by the
+/// process that holds them (#1801): the budget counts each asset's bytes on the device once and a
+/// mesh's vertices as its item's.
+pub fn check_sized(doc: &Value, sealed: &Sealed, packs: &Packs, sizes: &Sizes) -> CheckResult {
+    check_by(doc, sealed, sealed.kinds_ref(), None, sizes, packs)
 }
 
 /// [`check_in`], estimating a document's cost from `coefficients` rather than the reference
 /// Mac's (`deep-show`'s planted check that estimates on its own machine).
 pub fn check_costed(doc: &Value, sealed: &Sealed, coefficients: &Coefficients) -> CheckResult {
-    check_by(doc, sealed, &sealed.kinds(), Some(coefficients))
+    check_by(
+        doc,
+        sealed,
+        sealed.kinds_ref(),
+        Some(coefficients),
+        &Sizes::new(),
+        &Packs::default(),
+    )
 }
 
 /// Checks `doc` as a build whose kinds are `kinds`, as an earlier release with an older minor
 /// of some kind reads it (Document envelope: `requires`); the core's own canvas modules.
 pub fn check_with(doc: &Value, kinds: &Registry) -> CheckResult {
-    check_by(doc, &registry::core(), kinds, None)
+    let none = Sizes::new();
+    check_by(
+        doc,
+        &registry::core(),
+        kinds,
+        None,
+        &none,
+        &Packs::default(),
+    )
 }
 
 /// Checks `doc` in the build `sealed` describes, reading kinds by `kinds`, estimating its cost
-/// from `coefficients` (the reference Mac's when `None`).
-fn check_by(
+/// from `coefficients` (the sealed set's when `None`).
+pub(crate) fn check_by(
     doc: &Value,
     sealed: &Sealed,
     kinds: &Registry,
     coefficients: Option<&Coefficients>,
+    sizes: &Sizes,
+    packs: &Packs,
 ) -> CheckResult {
-    let mut issues = Vec::new();
-    let mut notices = Vec::new();
-    let mut draws = Vec::new();
-    let mut lowered = doc.clone();
-
-    check_envelope(doc, &mut issues);
-    check_transport(doc, &mut issues);
-    let required = required_minors(doc, sealed, &mut issues);
-    // The canvas modules the document declares, which every module kind it uses must be among.
-    let declared: BTreeSet<String> = member(doc, "requires")
-        .and_then(|r| member(r, "modules"))
-        .and_then(Value::as_object)
-        .map(|m| m.keys().cloned().collect())
-        .unwrap_or_default();
-    let layer_ids = check_layers(doc, &mut issues);
-    let item_ids: BTreeSet<String> = member(doc, "items")
-        .and_then(Value::as_object)
-        .map(|items| items.keys().cloned().collect())
-        .unwrap_or_default();
-    // The parents as written, for the cycle walk.
-    let parents: BTreeMap<String, String> = member(doc, "items")
-        .and_then(Value::as_object)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|(k, v)| {
-                    member(v, "parent")
-                        .and_then(Value::as_str)
-                        .map(|p| (k.clone(), p.to_string()))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    match lowered.get_mut("items") {
-        None => {}
-        Some(Value::Object(items)) => {
-            for (key, item) in items.iter_mut() {
-                migrate_item(key, item, &mut notices, kinds);
-            }
-            let ctx = ItemContext {
-                layer_ids: &layer_ids,
-                item_ids: &item_ids,
-                parents: &parents,
-                required: &required,
-                declared: &declared,
-                sealed,
-                kinds,
-            };
-            for (key, item) in items.iter_mut() {
-                if check_item(key, item, &ctx, &mut issues, &mut notices) {
-                    draws.push(key.clone());
-                }
-            }
-        }
-        Some(other) => issues.push(Issue::envelope(
-            "out_of_range",
-            "items".into(),
-            other.clone(),
-            "not an object",
-        )),
-    }
-
-    module_checks(&lowered, sealed, &mut issues, &mut notices);
-    budget_check(&lowered, sealed, coefficients, &mut issues);
-    check_id_maps(&lowered, &mut issues);
-    check_controls(&lowered, &mut issues);
-    check_targets(&lowered, "channels", false, kinds, sealed, &mut issues);
-    check_targets(&lowered, "bound_values", true, kinds, sealed, &mut issues);
-    super::rules::check(&lowered, &mut issues);
-
+    let mut lowered = copy_of(doc, packs.pool.as_deref());
+    let mut head = lower(doc, lowered.get_mut("items"), sealed, kinds, packs);
+    settle(&mut lowered, &mut head, packs);
+    finish(
+        &lowered,
+        &mut head,
+        sealed,
+        kinds,
+        coefficients,
+        sizes,
+        packs,
+    );
+    let Head {
+        mut issues,
+        mut notices,
+        mut draws,
+        expansions,
+        rules_ran,
+        costs,
+        ..
+    } = head;
     sort_issues(&mut issues);
     sort_notices(&mut notices);
     draws.sort();
@@ -175,37 +175,374 @@ fn check_by(
         lowered,
         core: core_name(),
         set_digest: sealed.set_digest.clone(),
+        expansions,
+        rules_ran,
+        costs,
     }
+}
+
+/// What a check found in a document's envelope and items, before its checks of the lowered
+/// document.
+struct Head<'a> {
+    issues: Vec<Issue>,
+    notices: Vec<Notice>,
+    draws: Vec<String>,
+    expansions: Vec<Expansion>,
+    rules_ran: BTreeSet<(String, String)>,
+    resolved: packs::Resolved<'a>,
+    costs: bool,
+    own_drivers: bool,
+}
+
+impl Head<'_> {
+    /// Whether [`settle`] writes a member of the lowered document besides its items.
+    fn writes_envelope(&self) -> bool {
+        !self.resolved.is_empty()
+            || self.own_drivers
+            || self
+                .expansions
+                .iter()
+                .any(|e| !e.channels.is_empty() || !e.sections.is_empty())
+    }
+}
+
+/// The first part of a check: `doc`'s envelope, and `items`, its items to lower in place, each
+/// migrated, expanded and checked on its own. `doc` is read as written.
+fn lower<'a>(
+    doc: &Value,
+    mut items: Option<&mut Value>,
+    sealed: &Sealed,
+    kinds: &Registry,
+    packs: &'a Packs,
+) -> Head<'a> {
+    let mut issues = Vec::new();
+    let mut notices = Vec::new();
+    let mut draws = Vec::new();
+    let pool = packs.pool.as_deref();
+    super::expands::lower_frame_lengths(doc, items.as_deref_mut());
+    if let Some(Value::Object(items)) = items.as_deref_mut() {
+        crate::page::lower(items);
+    }
+
+    check_envelope(doc, &mut issues);
+    check_transport(doc, &mut issues);
+    check_budget(doc, sealed, &mut issues);
+    let required = required_minors(doc, sealed, &mut issues);
+    let resolved = packs::resolve(doc, packs, Some(sealed), &mut issues);
+    notices.extend(resolved.missing.iter().map(packs::retired::Missing::notice));
+    let mut expansions = Vec::new();
+    let mut rules_ran = BTreeSet::new();
+    // The canvas modules the document declares, which every module kind it uses must be among.
+    let declared: BTreeSet<String> = member(doc, "requires")
+        .and_then(|r| member(r, "modules"))
+        .and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    // A pack declares the modules its recipes' kinds need, for the items they derive (#306).
+    let pack_declared: BTreeSet<String> = resolved.modules().cloned().collect();
+    let layer_ids = check_layers(doc, &mut issues);
+
+    let mut own_drivers = false;
+    match items {
+        None => {}
+        Some(Value::Object(items)) => {
+            // Whether a kind text migrates is looked up once per text, not once per item.
+            let mut migrates: BTreeMap<String, bool> = BTreeMap::new();
+            for (key, item) in items.iter_mut() {
+                // A preview kind its module removed opens through its migration (#1802).
+                if let Some(moved) = sealed.unremoved(item) {
+                    let text = kind_text(item).unwrap_or_default();
+                    notices.push(Notice {
+                        code: "migrated",
+                        ids: vec![key.clone()],
+                        path: format!("items/{key}/kind"),
+                        actual: json!(text),
+                        what: format!(
+                            "migrated {text}, a preview kind its module removed, to {}",
+                            kind_text(&moved).unwrap_or_default()
+                        ),
+                        migration: None,
+                        replaced_by: None,
+                        close: Vec::new(),
+                    });
+                    *item = moved;
+                }
+                let Some(text) = kind_text(item) else {
+                    continue;
+                };
+                let needed = match migrates.get(text) {
+                    Some(needed) => *needed,
+                    None => {
+                        let needed = matches!(lookup(kinds, text), Lookup::Known { entry, saved }
+                            if entry.steps_from(saved).is_some_and(|s| !s.is_empty()));
+                        migrates.insert(text.to_string(), needed);
+                        needed
+                    }
+                };
+                if needed {
+                    migrate_item(key, item, &mut notices, kinds);
+                }
+            }
+            super::pack_kinds::migrate::at_load(items, &resolved, packs.planted, &mut notices);
+            issues.extend(packs::removals(items, &resolved));
+            // Expansion at check, never per frame (Recipe): the derived items join the lowered
+            // items before any item is checked, so they meet the item contract, the module
+            // checks and the budget as any item does.
+            issues.extend(packs::driven_counts(doc, items, &resolved));
+            expansions = packs::expand(items, &resolved, packs.planted, &mut issues);
+            // A film recipe's markers and shots are there for the module's expansions (#142).
+            let with_sections;
+            let seen = if expansions.iter().any(|e| !e.sections.is_empty()) {
+                let mut d = doc.clone();
+                super::expands::merge(&mut d, &expansions);
+                with_sections = d;
+                &with_sections
+            } else {
+                doc
+            };
+            // A canvas module's own kinds expanded at check, after recipes (#222).
+            let module = super::expands::run(seen, items, sealed, &resolved, packs, &mut issues);
+            expansions.extend(module);
+            // A film recipe's shots and transitions timed on its cue list's markers (#142).
+            super::expands::resolve_times(doc, &mut expansions, &mut issues);
+            // A broken-out item its instance's version no longer derives stays the writer's
+            // own, and the load says so (Pack: migrations as data; #1961).
+            for e in &expansions {
+                for (i, orphan) in &e.orphaned {
+                    notices.push(Notice {
+                        code: "derived_orphan",
+                        ids: vec![orphan.clone(), e.instance.clone()],
+                        path: format!("items/{}/broken_out/{i}", e.instance),
+                        actual: json!(orphan),
+                        what: format!(
+                            "{} no longer derives `{orphan}`, broken out of `{}`: it stays the writer's own",
+                            e.pack, e.instance
+                        ),
+                        migration: None,
+                        replaced_by: None,
+                        close: Vec::new(),
+                    });
+                }
+            }
+            // The core's `kind_rules` check: each instance's rules once, after its expansion (#202).
+            let rules = kind_rules(doc, items, &expansions, &resolved, packs.planted, sealed);
+            issues.extend(rules.issues);
+            rules_ran = rules.ran;
+            let derived: BTreeSet<&str> = expansions
+                .iter()
+                .flat_map(|e| e.derived.keys().map(String::as_str))
+                .collect();
+            // The parents as written, for the cycle walk.
+            let parents: BTreeMap<String, String> = items
+                .iter()
+                .filter_map(|(k, v)| {
+                    member(v, "parent")
+                        .and_then(Value::as_str)
+                        .map(|p| (k.clone(), p.to_string()))
+                })
+                .collect();
+            // The lowered items' IDs: the document's, and those expansion wrote. Only a parent
+            // that is a string is looked up in them.
+            let item_ids: BTreeSet<&str> = if parents.is_empty() {
+                BTreeSet::new()
+            } else {
+                member(doc, "items")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flat_map(|m| m.keys().map(String::as_str))
+                    .chain(derived.iter().copied())
+                    .collect()
+            };
+            let mut facts: BTreeMap<String, KindFacts<'_>> = BTreeMap::new();
+            for item in items.values() {
+                if let Some(text) = kind_text(item) {
+                    if !facts.contains_key(text) {
+                        let f = KindFacts::of(text, sealed, kinds, &resolved, packs);
+                        facts.insert(text.to_string(), f);
+                    }
+                }
+            }
+            // #504: an item joins an assembly by naming it as its parent (Assembly).
+            let assembly_ids: BTreeSet<&str> = member(doc, "assemblies")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(|m| m.keys().map(String::as_str))
+                .collect();
+            let ctx = ItemContext {
+                layer_ids: &layer_ids,
+                item_ids: &item_ids,
+                assembly_ids: &assembly_ids,
+                parents: &parents,
+                required: &required,
+                declared: &declared,
+                pack_declared: &pack_declared,
+                derived: &derived,
+                sealed,
+                kinds,
+                facts: &facts,
+                packs,
+                resolved: &resolved,
+            };
+            // Each item checks on its own, so a big document's items check in chunks across the
+            // cores, and the chunks' findings join in item order, as one pass would list them.
+            let mut entries: Vec<(&String, &mut Value)> = items.iter_mut().collect();
+            let checked = in_chunks(pool, &mut entries, |chunk| {
+                let (mut issues, mut notices, mut draws) = (Vec::new(), Vec::new(), Vec::new());
+                for (key, item) in chunk.iter_mut() {
+                    if check_item(key, item, &ctx, &mut issues, &mut notices) {
+                        draws.push((*key).clone());
+                    }
+                }
+                (issues, notices, draws)
+            });
+            for (i, n, d) in checked {
+                issues.extend(i);
+                notices.extend(n);
+                draws.extend(d);
+            }
+            own_drivers = items.values().any(|i| i.get("drivers").is_some());
+        }
+        Some(other) => issues.push(Issue::envelope(
+            "out_of_range",
+            "items".into(),
+            other.clone(),
+            "not an object",
+        )),
+    }
+    Head {
+        issues,
+        notices,
+        draws,
+        expansions,
+        rules_ran,
+        resolved,
+        costs: false,
+        own_drivers,
+    }
+}
+
+/// What lowering writes beyond the items: `lowered` is the document with its lowered items.
+fn settle(lowered: &mut Value, head: &mut Head<'_>, packs: &Packs) {
+    // A rename carries every path that names the param it renames (#1960).
+    super::pack_kinds::migrate::carry_paths(lowered, &head.resolved, packs.planted);
+    // A recipe's channels join the document's, targeting the items it derived (#420).
+    super::expands::join_channels(lowered, &head.expansions, &mut head.issues);
+    super::expands::merge(lowered, &head.expansions);
+}
+
+/// The last part of a check, added to `head`: the module checks, the budget estimate and the
+/// document checks, which read the lowered document alone.
+fn finish(
+    lowered: &Value,
+    head: &mut Head<'_>,
+    sealed: &Sealed,
+    kinds: &Registry,
+    coefficients: Option<&Coefficients>,
+    sizes: &Sizes,
+    packs: &Packs,
+) {
+    let expansions = &head.expansions;
+    let pool = packs.pool.as_deref();
+    // A big document's estimate runs on its own thread, beside the others, and the findings
+    // join in this order.
+    let big = member(lowered, "items")
+        .and_then(Value::as_object)
+        .is_some_and(|items| items.len() >= SPLIT_FROM);
+    let mut tail = [Tail::Modules, Tail::Budget, Tail::Document];
+    let threads = if big { tail.len() } else { 1 };
+    let found = in_threads(pool, &mut tail, threads, |part| {
+        let (mut issues, mut notices, mut costs) = (Vec::new(), Vec::new(), false);
+        for step in part.iter() {
+            match step {
+                Tail::Modules => {
+                    costs = module_checks(
+                        lowered,
+                        sealed,
+                        packs.planted.module,
+                        &mut issues,
+                        &mut notices,
+                    )
+                }
+                Tail::Budget => {
+                    budget_check(lowered, sealed, coefficients, sizes, pool, &mut issues)
+                }
+                Tail::Document => {
+                    check_id_maps(lowered, &mut issues);
+                    check_controls(lowered, sealed, &mut issues);
+                    check_control_reads(lowered, sealed, &mut issues);
+                    check_constraints(lowered, sealed, &mut issues);
+                    check_assemblies(lowered, &mut issues);
+                    check_viewer_tools(lowered, &mut issues);
+                    check_card(lowered, &mut issues);
+                    super::variants::check(lowered, &mut issues);
+                    check_time_remaps(lowered, expansions, &mut issues);
+                    check_targets(lowered, "channels", false, kinds, sealed, &mut issues);
+                    check_targets(lowered, "bound_values", true, kinds, sealed, &mut issues);
+                    super::reads::check(lowered, kinds, &mut issues);
+                    super::rules::check(lowered, &mut issues, |entries, work| {
+                        in_chunks(pool, entries, work)
+                    });
+                }
+            }
+        }
+        (issues, notices, costs)
+    });
+    for (i, n, costs) in found {
+        head.issues.extend(i);
+        head.notices.extend(n);
+        head.costs |= costs;
+    }
+}
+
+/// The steps of a check after its items, in their order.
+#[derive(Clone, Copy)]
+enum Tail {
+    Modules,
+    Budget,
+    Document,
 }
 
 /// The frame CPU the budget estimate allows a document, in ms (`document.budget`).
 pub const FRAME_CPU_MS: f64 = 16.0;
 
 /// The checks canvas modules register over their kinds' items, and the budget estimate over
-/// the costs they register: a module's code carries its catalog's fix, and the estimate past
+/// the costs they register, and in a document with no budget class over what operators declare
+/// on the items they apply to: a module's code carries its catalog's fix, and the estimate past
 /// the frame's CPU is `over_budget`, naming the items that cost.
 fn module_checks(
     lowered: &Value,
     sealed: &Sealed,
+    planted: Option<&str>,
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
-) {
+) -> bool {
+    issues.extend(sealed.document_issues(lowered));
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
-        return;
+        return false;
     };
+    let mut any_costs = false;
     let mut cost = 0.0;
     let mut costly = Vec::new();
+    // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
+    let mut by_kind: BTreeMap<&str, Option<ItemRules<'_>>> = BTreeMap::new();
     for (id, item) in items {
-        let Some((full, _)) = kind_text(item).and_then(crate::kinds::parse_kind) else {
+        let Some(text) = kind_text(item) else {
             continue;
         };
-        for (module, rule) in sealed.rules_for(&full) {
-            for r in rule(lowered, id, item) {
+        let Some(registered) = by_kind.entry(text).or_insert_with(|| {
+            crate::kinds::parse_kind(text).map(|(full, _)| sealed.item_rules(&full))
+        }) else {
+            continue;
+        };
+        for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
+            for mut r in raised {
                 // The value refused at the issue's path, as the document holds it.
-                let actual = lowered
-                    .pointer(&format!("/{}", r.path))
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let actual = r.actual.take().unwrap_or_else(|| {
+                    lowered
+                        .pointer(&format!("/{}", r.path))
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                });
                 if r.severity == "notice" {
                     notices.push(Notice {
                         code: r.code,
@@ -215,6 +552,7 @@ fn module_checks(
                         what: r.what,
                         migration: None,
                         replaced_by: None,
+                        close: Vec::new(),
                     });
                     continue;
                 }
@@ -224,7 +562,15 @@ fn module_checks(
                     .iter()
                     .find(|c| c.code == r.code)
                     .map(|c| c.fix.clone());
+                // An issue at another item's or a strip's field names it too (#499's av_unlinked).
+                let other = ["strips/", "items/"]
+                    .iter()
+                    .find_map(|p| r.path.strip_prefix(p))
+                    .and_then(|p| p.split('/').next())
+                    .filter(|o| *o != id)
+                    .map(str::to_string);
                 let mut issue = Issue::error(r.code, id, r.path, actual, &r.what);
+                issue.ids.extend(other);
                 issue.severity = if r.severity == "warning" {
                     "warning"
                 } else {
@@ -237,25 +583,39 @@ fn module_checks(
                 issues.push(issue);
             }
         }
-        for c in sealed.costs_for(&full) {
+        issues.extend(registered.issues(lowered, id, item, planted));
+        for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {
+                any_costs = true;
                 cost += ms;
                 costly.push(id.clone());
             }
         }
     }
-    if cost > FRAME_CPU_MS {
-        let mut issue = Issue::envelope(
-            "over_budget",
-            "items".into(),
-            json!(cost),
-            &format!("the items cost {cost} ms of CPU a frame, past the {FRAME_CPU_MS} ms budget"),
-        );
-        issue.severity = "warning";
-        issue.ids = costly;
-        issues.push(issue);
+    // What an operator declares on each item it applies to counts too (#1417), a graph's layout,
+    // in a document no budget class judges: one that names a class is held to its own caps.
+    let unbudgeted = crate::budget::of(lowered).is_none();
+    for o in sealed.ops.iter() {
+        let Some(c) = o.op.cost else {
+            continue;
+        };
+        let applies = o.op.applies_in(lowered);
+        for (id, item) in items.iter().filter(|(id, item)| applies(id, item)) {
+            let ms = c(item);
+            if ms > 0.0 {
+                any_costs = true;
+            }
+            if ms > 0.0 && unbudgeted {
+                cost += ms;
+                if !costly.contains(id) {
+                    costly.push(id.clone());
+                }
+            }
+        }
     }
+    issues.extend(costs::frame_issue(cost, costly));
+    any_costs
 }
 
 /// The budget estimate (issue #379; canvas primitives: The cost model, "Before it shows"): a
@@ -266,20 +626,19 @@ fn budget_check(
     lowered: &Value,
     sealed: &Sealed,
     coefficients: Option<&Coefficients>,
+    sizes: &Sizes,
+    pool: Option<&dyn Pool>,
     issues: &mut Vec<Issue>,
 ) {
+    lights_check(lowered, issues);
+    fill_check(lowered, issues);
     let Some((class, limits)) = crate::budget::of(lowered) else {
         return;
     };
-    let reference;
-    let coefficients = match coefficients {
-        Some(c) => c,
-        None => {
-            reference = Coefficients::reference();
-            &reference
-        }
-    };
-    let e = crate::cost::estimate(lowered, sealed, coefficients);
+    let coefficients = coefficients.unwrap_or(&sealed.costs);
+    let e = crate::cost::estimate_by(lowered, sealed, coefficients, sizes, |entries, work| {
+        in_chunks(pool, entries, work)
+    });
     let over: Vec<String> = [
         ("CPU", e.cpu_ms, limits.cpu_ms, "ms"),
         ("GPU", e.gpu_ms, limits.gpu_ms, "ms"),
@@ -299,20 +658,38 @@ fn budget_check(
     if over.is_empty() {
         return;
     }
+    // Each operator's share of the CPU, and the costliest by name when the CPU is past its cap
+    // (#1417).
+    let operators: Map<String, Value> = e
+        .by_op
+        .iter()
+        .filter(|(_, ms)| *ms > 0.0)
+        .map(|(key, ms)| (key.clone(), json!(ms)))
+        .collect();
+    let costliest = e
+        .costliest_op()
+        .filter(|_| limits.cpu_ms.is_some_and(|c| e.cpu_ms > c))
+        .map(|(key, ms)| format!("; the costliest operator is {key} at {ms:.3} ms"))
+        .unwrap_or_default();
     let mut issue = Issue::envelope(
         "over_budget",
         "budget".into(),
         json!({
-            "cpu_ms": e.cpu_ms, "gpu_ms": e.gpu_ms, "gpu_mb": e.gpu_mb,
+            "cpu_ms": e.cpu_ms, "gpu_ms": e.gpu_ms, "gpu_mb": e.gpu_mb, "decoded_mb": e.decoded_mb,
+            "operators": operators,
             "fingerprint": coefficients.fingerprint,
         }),
         &format!(
-            "the document's estimate per frame passes its {} class: {}",
+            "the document's estimate per frame passes its {} class: {}{costliest}",
             class.name(),
             over.join(", ")
         ),
     );
-    issue.ids = e.top(3);
+    issue.ids = if over.iter().all(|o| o.starts_with("GPU memory")) {
+        e.top_bytes(3)
+    } else {
+        e.top(3)
+    };
     issues.push(issue);
 }
 
@@ -322,52 +699,105 @@ fn budget_check(
 /// checked again, with those hanging from them and those whose params name one of them, in a
 /// document of only them and what they read (their ancestors, the items their params name and the
 /// camera); every other item keeps its issues. `None` when a full check is needed: the document
-/// holds entries of other maps keyed by ID, which read items by path. A patch that reached
+/// holds entries of other maps keyed by ID, which read items by path, or what is checked again,
+/// or an outstanding error, is one a rule reads the whole document for. A patch that reached
 /// beyond items (a layer added) takes a full check, which the caller runs. Checked in the build
-/// `sealed` describes, as [`check_in`] checks.
+/// `sealed` describes, as [`check_in`] checks. `doc` is lent for the check, which reads its other
+/// members in place (#2700), copying them only when lowering the items writes one (a module
+/// kind's sections or channels), and is as it was on return.
 pub fn recheck(
-    doc: &Value,
+    doc: &mut Value,
     prev_issues: &[Issue],
     changed: &BTreeSet<String>,
     sealed: &Sealed,
 ) -> Option<Vec<Issue>> {
-    recheck_by(doc, prev_issues, changed, sealed, true)
+    recheck_by(
+        doc,
+        prev_issues,
+        changed,
+        sealed,
+        Reach::Scan,
+        &Packs::default(),
+    )
 }
 
-/// [`recheck`]'s planted wrong program (the conformance kit's fifth law): the items the patch
-/// changed are checked again, and those that hang from them or name them are not.
-pub fn recheck_skipping_referrers(
-    doc: &Value,
+/// [`recheck`], finding the items that hang from the changed ones or name one by `referrers`
+/// rather than by passes over every item (#896: "the patch path checks and records only what the
+/// patch touches"). `referrers` describes the document the patch was applied to, or the result:
+/// an item the patch left alone names and hangs from the same items in both, and every item it
+/// changed is checked again whatever names it. An unknown field is looked up in `packs`'
+/// census, as a full check looks it up (#1493).
+pub fn recheck_with(
+    doc: &mut Value,
     prev_issues: &[Issue],
     changed: &BTreeSet<String>,
     sealed: &Sealed,
+    referrers: &Referrers,
+    packs: &Packs,
 ) -> Option<Vec<Issue>> {
-    recheck_by(doc, prev_issues, changed, sealed, false)
+    recheck_by(
+        doc,
+        prev_issues,
+        changed,
+        sealed,
+        Reach::Index(referrers),
+        packs,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Reach<'a> {
+    Scan,
+    Index(&'a Referrers),
 }
 
 fn recheck_by(
-    doc: &Value,
+    doc: &mut Value,
     prev_issues: &[Issue],
     changed: &BTreeSet<String>,
     sealed: &Sealed,
-    referrers: bool,
+    reach: Reach<'_>,
+    packs: &Packs,
 ) -> Option<Vec<Issue>> {
-    let after = doc.as_object()?;
+    doc.as_object()?;
     let maps_empty = ID_MAPS.iter().all(|m| {
         member(doc, m)
             .and_then(Value::as_object)
             .is_none_or(Map::is_empty)
     });
-    // The budget estimate sums the whole document, so a build whose modules cost needs it whole.
-    if !maps_empty || sealed.has_costs() {
+    // The budget estimate and the frame's warning sum the whole document, so a build whose modules
+    // cost needs it whole, as does a document holding an item an operator declares a cost on
+    // (#1417); one that names packs or holds what a module expands re-expands whole at a patch.
+    let index = match reach {
+        Reach::Index(refs) => Some(refs),
+        Reach::Scan => None,
+    };
+    let costless = index.is_some_and(|refs| refs.costless);
+    let whole = reads_document(doc, (prev_issues, changed), index, sealed)
+        || expanding(doc, changed, index, sealed)
+        || index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
+    if whole || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
-    // The items to check again: those changed, those whose params name one, and below them, in
-    // passes over the items until a pass adds none. The planted wrong program checks the changed
-    // items alone.
-    let mut affected: BTreeSet<String> = changed.clone();
-    if referrers {
+    let mut affected = together(items, changed, sealed);
+    if let Reach::Index(refs) = reach {
+        affected.extend(
+            changed
+                .iter()
+                .filter_map(|id| refs.named_by.get(id))
+                .flatten()
+                .cloned(),
+        );
+        let mut below: Vec<String> = affected.iter().cloned().collect();
+        while let Some(id) = below.pop() {
+            for child in refs.children.get(&id).into_iter().flatten() {
+                if affected.insert(child.clone()) {
+                    below.push(child.clone());
+                }
+            }
+        }
+    } else {
         affected.extend(
             items
                 .iter()
@@ -391,7 +821,12 @@ fn recheck_by(
             affected.extend(more.into_iter().cloned());
         }
     }
-    // What they read: their ancestors, the items their params name, and the camera.
+    if index.is_some() && !maps_empty && costs::maps_name(doc, &affected) {
+        return None;
+    }
+    let frame = index
+        .filter(|refs| !refs.costless)
+        .and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
         context.insert(camera.to_string());
@@ -413,31 +848,101 @@ fn recheck_by(
                 .and_then(Value::as_str);
         }
     }
-    let mut reduced = Map::new();
-    for (k, v) in after {
-        if k != "items" {
-            reduced.insert(k.clone(), v.clone());
+    let outstanding = prev_issues.iter().filter(|i| i.severity == "error");
+    let reached = context.iter().chain(outstanding.flat_map(|i| &i.ids));
+    if reads_whole(items, reached, sealed) {
+        return None;
+    }
+    let mut assets: BTreeSet<String> = BTreeSet::new();
+    for id in &affected {
+        if let Some(params) = items.get(id).and_then(|i| member(i, "params")) {
+            strings_in(params, &mut |s| {
+                if crate::refs::is_sha256(s) {
+                    assets.insert(s.to_string());
+                }
+            });
+        }
+    }
+    if !assets.is_empty() {
+        for (id, item) in items {
+            if member(item, "params").is_some_and(|p| names_any(p, &assets)) {
+                context.insert(id.clone());
+            }
         }
     }
     let subset: Map<String, Value> = context
         .iter()
         .filter_map(|id| Some((id.clone(), items.get(id)?.clone())))
         .collect();
-    reduced.insert("items".into(), Value::Object(subset));
-    let fresh = check_in(&Value::Object(reduced), sealed).issues;
+    // The document is lent with only those items in it, so its other members are read in place
+    // (#2700).
+    let mut lowered = Value::Object(subset.clone());
+    let mut lent = Lent::of(doc, Value::Object(subset));
+    let kinds = sealed.kinds_ref();
+    let mut head = lower(lent.doc, Some(&mut lowered), sealed, kinds, packs);
+    if head.writes_envelope() {
+        // Lowering writes members besides the items: it writes them on a copy.
+        let mut copy = lent.doc.clone();
+        copy["items"] = lowered;
+        settle(&mut copy, &mut head, packs);
+        finish(&copy, &mut head, sealed, kinds, None, &Sizes::new(), packs);
+    } else {
+        lent.swap(lowered);
+        finish(
+            lent.doc,
+            &mut head,
+            sealed,
+            kinds,
+            None,
+            &Sizes::new(),
+            packs,
+        );
+    }
+    drop(lent);
+    if costless && head.costs {
+        return None;
+    }
+    let fresh = head.issues;
     let touches = |i: &Issue| i.ids.iter().any(|id| affected.contains(id));
     let mut out: Vec<Issue> = prev_issues
         .iter()
         .filter(|i| !touches(i))
         .cloned()
         .chain(fresh.into_iter().filter(|i| touches(i)))
+        .filter(|i| index.is_none() || !costs::frame_warning(i))
+        .chain(frame)
         .collect();
     sort_issues(&mut out);
     Some(out)
 }
 
+/// A document holding other items than its own until dropped, which puts its own back where they
+/// were: how a recheck reads the document's other members in place.
+struct Lent<'a> {
+    doc: &'a mut Value,
+    own: Value,
+}
+
+impl<'a> Lent<'a> {
+    fn of(doc: &'a mut Value, items: Value) -> Lent<'a> {
+        let own = std::mem::replace(&mut doc["items"], items);
+        Lent { doc, own }
+    }
+
+    /// Puts `items` in place of the items it holds now.
+    fn swap(&mut self, items: Value) {
+        self.doc["items"] = items;
+    }
+}
+
+impl Drop for Lent<'_> {
+    fn drop(&mut self) {
+        self.doc["items"] = std::mem::take(&mut self.own);
+    }
+}
+
 /// Calls `f` with each string `value` holds, at any depth.
-fn strings_in(value: &Value, f: &mut dyn FnMut(&str)) {
+pub(super) fn strings_in(value: &Value, f: &mut dyn FnMut(&str)) {
     match value {
         Value::String(s) => f(s),
         Value::Array(list) => list.iter().for_each(|v| strings_in(v, f)),
@@ -491,7 +996,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
         }
     }
     for (key, value) in envelope {
-        if !ENVELOPE_KEYS.contains(&key.as_str()) {
+        if !ENVELOPE_KEYS.contains(&key.as_str()) && !held_tables(key, value, issues) {
             issues.push(Issue::envelope(
                 "unknown_field",
                 key.clone(),
@@ -500,16 +1005,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         }
     }
-    if let Some(format) = envelope.get("format") {
-        if format.as_f64() != Some(1.0) {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                "format".into(),
-                format.clone(),
-                "format is 1",
-            ));
-        }
-    }
+    members::check_look_and_format(envelope, issues);
     if let Some(description) = envelope.get("description") {
         match description.as_str() {
             Some(s) if s.chars().count() <= MAX_DESCRIPTION => {}
@@ -529,6 +1025,11 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             )),
         }
     }
+    // #210: a piece's ports, at most 8, each naming its plug-in and, out and in, only what the
+    // document has: a control, a logic item's occurrence list, or a reading.
+    if let Some(ports) = envelope.get("ports") {
+        check_ports(envelope, ports, issues);
+    }
     for key in ["id", "profile", "title"] {
         if let Some(value) = envelope.get(key) {
             if !value.is_string() {
@@ -547,6 +1048,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
             issues.push(Issue::envelope("bad_id", "id".into(), json!(id), &r.what));
         }
     }
+    check_seed(envelope, issues);
     if let Some(Value::String(profile)) = envelope.get("profile") {
         if !PROFILES.contains(&profile.as_str()) {
             issues.push(Issue::envelope(
@@ -592,11 +1094,20 @@ fn required_minors(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issue>) -> BTr
         let wrong = |what: &str| Issue::envelope("out_of_range", path.clone(), value.clone(), what);
         match field.as_str() {
             "kinds" => {}
-            "core" => {
-                if !value.is_string() {
-                    issues.push(wrong("not a version"));
+            // The core the document needs against the build's own (#2058): a newer one changed
+            // meanings this build would misread, so the document is refused as a module at
+            // another version is.
+            "core" => match value.as_str().and_then(Semver::parse) {
+                None => issues.push(wrong("not a version")),
+                Some(needs) => {
+                    let build = registry::core_semver();
+                    if needs > build {
+                        issues.push(wrong(&format!(
+                            "the document requires core {needs}; this build has core {build}"
+                        )));
+                    }
                 }
-            }
+            },
             "modules" => match value.as_object() {
                 Some(modules) => {
                     for (module, range) in modules {
@@ -704,99 +1215,6 @@ fn required_minors(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issue>) -> BTr
     out
 }
 
-fn check_layers(doc: &Value, issues: &mut Vec<Issue>) -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
-    let Some(layers) = member(doc, "layers") else {
-        return ids;
-    };
-    let Some(layers) = layers.as_object() else {
-        issues.push(Issue::envelope(
-            "out_of_range",
-            "layers".into(),
-            layers.clone(),
-            "not an object",
-        ));
-        return ids;
-    };
-    for (key, layer) in layers {
-        ids.insert(key.clone());
-        check_key("layers", key, issues);
-        let Some(fields) = layer.as_object() else {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                format!("layers/{key}"),
-                layer.clone(),
-                "not an object",
-            ));
-            continue;
-        };
-        for (field, value) in fields {
-            if !LAYER_KEYS.contains(&field.as_str()) {
-                issues.push(Issue::envelope(
-                    "unknown_field",
-                    format!("layers/{key}/{field}"),
-                    value.clone(),
-                    "not a field of a layer",
-                ));
-            }
-        }
-        for field in ["writer", "title", "order"] {
-            if !fields.get(field).is_some_and(Value::is_string) {
-                issues.push(Issue::envelope(
-                    "out_of_range",
-                    format!("layers/{key}/{field}"),
-                    fields.get(field).cloned().unwrap_or(Value::Null),
-                    "not a string",
-                ));
-            }
-        }
-        if let Some(role) = fields.get("role") {
-            if !role.as_str().is_some_and(|r| LAYER_ROLES.contains(&r)) {
-                issues.push(Issue::envelope(
-                    "out_of_range",
-                    format!("layers/{key}/role"),
-                    role.clone(),
-                    "not a layer role",
-                ));
-            }
-        }
-        if let Some(locked) = fields.get("locked") {
-            if !locked.is_boolean() {
-                issues.push(Issue::envelope(
-                    "out_of_range",
-                    format!("layers/{key}/locked"),
-                    locked.clone(),
-                    "not a boolean",
-                ));
-            }
-        }
-    }
-    // One writer, one layer: apply stamps the writer's layer, so two layers with one writer
-    // would make a patch's outcome depend on the layers' order.
-    // The layer first by ID keeps the writer, whatever order the file lists them in.
-    let mut writers: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (key, layer) in layers {
-        if let Some(writer) = member(layer, "writer").and_then(Value::as_str) {
-            writers.entry(writer).or_default().insert(key);
-        }
-    }
-    for (writer, keys) in &writers {
-        let mut keys = keys.iter();
-        let Some(first) = keys.next() else {
-            continue;
-        };
-        for key in keys {
-            issues.push(Issue::envelope(
-                "out_of_range",
-                format!("layers/{key}/writer"),
-                json!(writer),
-                &format!("layer `{first}` has this writer too"),
-            ));
-        }
-    }
-    ids
-}
-
 /// Runs an item's migrations in place, one major a step, with a notice per step. The check runs
 /// it on its lowered copy at load; `apply` runs it on the stored document for the writer's own
 /// items once a patch of theirs goes through.
@@ -806,15 +1224,13 @@ pub(super) fn migrate_item(
     notices: &mut Vec<Notice>,
     registry: &Registry,
 ) {
-    let Some(text) = kind_text(item).map(str::to_string) else {
+    let Some(Lookup::Known { entry, saved }) = kind_text(item).map(|t| lookup(registry, t)) else {
         return;
     };
-    let Lookup::Known { entry, saved } = lookup(registry, &text) else {
+    let Some(steps) = entry.steps_from(saved).filter(|s| !s.is_empty()) else {
         return;
     };
-    let Some(steps) = entry.steps_from(saved) else {
-        return;
-    };
+    let text = kind_text(item).unwrap_or_default().to_string();
     let Some(fields) = item.as_object_mut() else {
         return;
     };
@@ -839,18 +1255,84 @@ pub(super) fn migrate_item(
             ),
             migration: Some((entry.full_name(), step.from, step.to)),
             replaced_by: None,
+            close: Vec::new(),
         });
     }
 }
 
 struct ItemContext<'a> {
     layer_ids: &'a BTreeSet<String>,
-    item_ids: &'a BTreeSet<String>,
+    item_ids: &'a BTreeSet<&'a str>,
+    assembly_ids: &'a BTreeSet<&'a str>,
     parents: &'a BTreeMap<String, String>,
     required: &'a BTreeMap<String, u32>,
     declared: &'a BTreeSet<String>,
+    /// The modules the document's packs declare, which cover the items they derive.
+    pack_declared: &'a BTreeSet<String>,
+    /// The IDs expansion wrote.
+    derived: &'a BTreeSet<&'a str>,
     sealed: &'a Sealed,
-    kinds: &'a crate::kinds::Registry,
+    kinds: &'a Registry,
+    /// What the build says about each kind text the lowered items write.
+    facts: &'a BTreeMap<String, KindFacts<'a>>,
+    /// The installed packs, whose census an unknown field is looked up in (#1493), and those the
+    /// document names.
+    packs: &'a Packs,
+    resolved: &'a Resolved<'a>,
+}
+
+/// The canvas modules whose kinds a document uses without naming the module in
+/// `requires.modules`.
+const UNDECLARED_MODULES: &[&str] = &["logic"];
+
+/// What the build says about one kind text, worked out once per check: a document holds few
+/// kinds and many items.
+struct KindFacts<'a> {
+    /// A recipe instance's kind (Recipe): expansion checked it, and it draws nothing itself.
+    instance: bool,
+    /// The canvas module this build lacks that evaluates the kind, outside instances.
+    missing: Option<String>,
+    /// The sealed module that registered the kind, outside instances.
+    module: Option<&'a str>,
+    lookup: Lookup<'a>,
+    /// `(deprecated_since, replaced_by)` when a module deprecated the kind.
+    deprecation: Option<&'a (String, String)>,
+    /// The close names an unknown kind's notice names (#412).
+    close: Vec<Value>,
+    /// Of a pack this build lacks (#1958) or a kind its version removed (#1962): kept, skipped.
+    skipped: bool,
+}
+
+impl<'a> KindFacts<'a> {
+    fn of(
+        text: &str,
+        sealed: &'a Sealed,
+        kinds: &'a Registry,
+        resolved: &Resolved<'_>,
+        packs: &Packs,
+    ) -> Self {
+        let instance = resolved.recipe(text).is_some();
+        let name = parse_kind(text).filter(|_| !instance).map(|(name, _)| name);
+        let lookup = super::word_kinds::lookup(kinds, text, instance, (sealed, resolved, packs));
+        KindFacts {
+            instance,
+            missing: name.as_deref().and_then(|n| sealed.missing_for_kind(n)),
+            module: name.as_deref().and_then(|n| sealed.module_of_kind(n)),
+            lookup,
+            deprecation: match lookup {
+                Lookup::Known { entry, .. } => sealed.deprecation_of(&entry.full_name()),
+                _ => None,
+            },
+            close: match lookup {
+                Lookup::UnknownKind if !instance => {
+                    let census = super::word_kinds::unnamed(text, packs, sealed, resolved);
+                    super::close::kind_names(text, kinds, &census, sealed.close_fault)
+                }
+                _ => Vec::new(),
+            },
+            skipped: packs::retired::skipped(text, resolved) || packs::removed(text, resolved),
+        }
+    }
 }
 
 /// Checks one lowered item in place; true when it draws.
@@ -872,16 +1354,16 @@ fn check_item(
         ));
         return false;
     };
-    if let Err(r) = Id::parse(key) {
+    if let Some(why) = crate::grammar::id_fault(key) {
         issues.push(Issue::error(
             "bad_id",
             key,
             format!("items/{key}"),
             json!(key),
-            &r.what,
+            &format!("`{key}`: {why}"),
         ));
     }
-    let Some(text) = kind_text(item).map(str::to_string) else {
+    let Some(text) = kind_text(item) else {
         issues.push(Issue::error(
             "out_of_range",
             key,
@@ -891,43 +1373,64 @@ fn check_item(
         ));
         return false;
     };
+    // A recipe instance (Recipe): expansion checked its params against the recipe's inputs and
+    // wrote its derived items, which draw in its place; the instance itself draws nothing.
+    let Some(facts) = ctx.facts.get(text) else {
+        return false;
+    };
+    // An instance of a pack this build lacks, or of a kind its version removed: its pack's notice
+    // or the removal's error names it, and nothing of it is read past its kind (#1958, #1962).
+    if facts.skipped {
+        return false;
+    }
+    let instance = facts.instance;
+    if let Some(value) = fields.get("broken_out").filter(|_| !instance) {
+        issues.push(Issue::error(
+            "unknown_field",
+            key,
+            at("broken_out"),
+            value.clone(),
+            "only a recipe instance lists the derived items a patch broke out",
+        ));
+    }
     // A kind of a canvas module this build lacks is refused, naming the module, and nothing of
     // the item is read past its kind: a logic program's bytes, for one, are never opened. Text
     // outside the kind grammar is no module's kind; the lookup below refuses it.
-    if let Some((name, _)) = parse_kind(&text) {
-        if let Some(module) = ctx.sealed.missing_for_kind(&name) {
-            issues.push(Issue::error(
-                "module_missing",
-                key,
-                at("kind"),
-                json!(text),
-                &format!(
-                    "kind `{text}` is evaluated by the {module} module, which this build lacks"
-                ),
-            ));
+    if let Some(module) = &facts.missing {
+        issues.push(Issue::error(
+            "module_missing",
+            key,
+            at("kind"),
+            json!(text),
+            &format!("kind `{text}` is evaluated by the {module} module, which this build lacks"),
+        ));
+        return false;
+    }
+    // A document declares the canvas modules its kinds need (Document envelope), so a
+    // build without the module has the name to refuse with. Logic `logic@1` items need no
+    // declaration (Document envelope: `requires`); one the build lacks is refused above.
+    if let Some(module) = facts.module.filter(|m| !UNDECLARED_MODULES.contains(m)) {
+        let by_pack = ctx.derived.contains(key) && ctx.pack_declared.contains(module);
+        // #222: an item its module expands at check never reaches a frame; what it expands to
+        // (channels, markers) needs no declaration, so neither does it.
+        let expanded = super::expands::expanded(ctx.sealed, text);
+        if !ctx.declared.contains(module) && !by_pack && !expanded {
+            let fix = format!("Add `\"{module}\": \"^1\"` to `requires.modules`.");
+            let what = format!(
+                "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
+            );
+            issues.push(Issue {
+                fix,
+                ..Issue::error("out_of_range", key, at("kind"), json!(text), &what)
+            });
             return false;
-        }
-        // A document declares the canvas modules its kinds need (Document envelope), so a
-        // build without the module has the name to refuse with.
-        if let Some(module) = ctx.sealed.module_of_kind(&name) {
-            if !ctx.declared.contains(module) {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    key,
-                    at("kind"),
-                    json!(text),
-                    &format!(
-                        "kind `{text}` is the `{module}` module's, and `requires.modules` does not name it"
-                    ),
-                ));
-                return false;
-            }
         }
     }
     // The kind decides the params alone: an item of a kind this build does not know, or knows
     // only at a lower major, still meets the item contract core defines (its keys, its id, its
     // layer and parent, its common fields), and is kept byte for byte, its params unread.
-    let known = match lookup(ctx.kinds, &text) {
+    let known = match facts.lookup {
+        Lookup::UnknownKind if instance => None,
         Lookup::UnknownKind => {
             notices.push(Notice {
                 code: "unknown_kind",
@@ -937,16 +1440,17 @@ fn check_item(
                 what: format!("kind `{text}` is not registered in this build; the item is skipped"),
                 migration: None,
                 replaced_by: None,
+                close: facts.close.clone(),
             });
             None
         }
         Lookup::Malformed => {
-            issues.push(Issue::error(
-                "out_of_range",
+            // Another tool's word is refused as a pack's census holds it (#3032).
+            issues.push(super::close::no_kind(
                 key,
-                at("kind"),
-                json!(text),
-                "not family.name@major",
+                text,
+                (ctx.packs, ctx.resolved),
+                ctx.sealed.close_fault,
             ));
             None
         }
@@ -967,8 +1471,8 @@ fn check_item(
         Lookup::Known { entry, saved } => Some((entry, saved)),
     };
     // A deprecated kind still loads, and says so, naming what replaces it.
-    if let Some((entry, _)) = known {
-        if let Some((since, replaced_by)) = ctx.sealed.deprecation_of(&entry.full_name()) {
+    if known.is_some() {
+        if let Some((since, replaced_by)) = facts.deprecation {
             notices.push(Notice {
                 code: "deprecated",
                 ids: vec![key.to_string()],
@@ -977,6 +1481,7 @@ fn check_item(
                 what: format!("kind `{text}` is deprecated since {since}; use {replaced_by}"),
                 migration: None,
                 replaced_by: Some((replaced_by.clone(), since.clone())),
+                close: Vec::new(),
             });
         }
     }
@@ -1013,7 +1518,7 @@ fn check_item(
     }
     match fields.get("parent") {
         None | Some(Value::Null) => {}
-        Some(Value::String(parent)) if ctx.item_ids.contains(parent) => {
+        Some(Value::String(parent)) if ctx.item_ids.contains(parent.as_str()) => {
             if has_cycle(key, ctx.parents) {
                 issues.push(Issue::error(
                     "cycle",
@@ -1024,12 +1529,13 @@ fn check_item(
                 ));
             }
         }
+        Some(Value::String(parent)) if ctx.assembly_ids.contains(parent.as_str()) => {}
         Some(parent) => issues.push(Issue::error(
             "ref_unresolved",
             key,
             at("parent"),
             parent.clone(),
-            "names no item of the document",
+            "names no item or assembly of the document",
         )),
     }
     for field in ["name", "order"] {
@@ -1093,10 +1599,13 @@ fn check_item(
 
     // Params: the schema decides each one; the lowered form gets converted literals and loses
     // the fields a required newer minor skips.
-    let required_minor = ctx
-        .required
-        .get(&format!("{}@{}", entry.full_name(), version.major))
-        .copied();
+    let required_minor = if ctx.required.is_empty() {
+        None
+    } else {
+        ctx.required
+            .get(&format!("{}@{}", entry.full_name(), version.major))
+            .copied()
+    };
     let Some(fields) = item.as_object_mut() else {
         return false;
     };
@@ -1107,118 +1616,13 @@ fn check_item(
             entry,
             version,
             required_minor,
-            ctx.sealed,
+            (ctx.sealed, ctx.kinds),
+            (ctx.packs, ctx.resolved),
             issues,
             notices,
         );
     }
     true
-}
-
-/// True when following parents from `start` returns to it.
-fn has_cycle(start: &str, parents: &BTreeMap<String, String>) -> bool {
-    let mut at = start;
-    for _ in 0..=parents.len() {
-        match parents.get(at) {
-            Some(next) if next == start => return true,
-            Some(next) => at = next,
-            None => return false,
-        }
-    }
-    false
-}
-
-fn check_at(key: &str, at_value: &Value, issues: &mut Vec<Issue>) {
-    let Some(members) = at_value.as_object() else {
-        issues.push(Issue::error(
-            "out_of_range",
-            key,
-            format!("items/{key}/at"),
-            at_value.clone(),
-            "not an object",
-        ));
-        return;
-    };
-    for (name, value) in members {
-        let path = format!("items/{key}/at/{name}");
-        if AT_VECTORS.contains(&name.as_str()) {
-            if !is_vector(value, 3) {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    key,
-                    path,
-                    value.clone(),
-                    "not three numbers finite at f32",
-                ));
-            }
-        } else if name == "shear" {
-            if !fits_f32(value) {
-                issues.push(Issue::error(
-                    "out_of_range",
-                    key,
-                    path,
-                    value.clone(),
-                    "not a number finite at f32",
-                ));
-            }
-        } else {
-            issues.push(Issue::error(
-                "unknown_field",
-                key,
-                path,
-                value.clone(),
-                "not a member of at in this slice",
-            ));
-        }
-    }
-}
-
-/// An item's `adjust`: its known channels, each a number in range (`tint` a look role, `invert` a
-/// bool); opacity in 0..1, gamma above 0 and the rest that scale never below 0.
-fn check_adjust(key: &str, adjust: &Value, issues: &mut Vec<Issue>) {
-    let Some(members) = adjust.as_object() else {
-        issues.push(Issue::error(
-            "out_of_range",
-            key,
-            format!("items/{key}/adjust"),
-            adjust.clone(),
-            "not an object",
-        ));
-        return;
-    };
-    for (name, value) in members {
-        let path = format!("items/{key}/adjust/{name}");
-        if !ADJUST_FIELDS.contains(&name.as_str()) {
-            issues.push(Issue::error(
-                "unknown_field",
-                key,
-                path,
-                value.clone(),
-                "not a channel of adjust",
-            ));
-            continue;
-        }
-        let (fits, what) = match name.as_str() {
-            "invert" => (value.is_boolean(), "not a boolean"),
-            "tint" => (value.is_string(), "not a look role"),
-            "opacity" => (
-                value.as_f64().is_some_and(|v| (0.0..=1.0).contains(&v)),
-                "not a number in 0..1",
-            ),
-            "gamma" => (
-                fits_f32(value) && value.as_f64().is_some_and(|v| v > 0.0),
-                "not a number above 0",
-            ),
-            "hue" | "exposure" => (fits_f32(value), "not a number finite at f32"),
-            _ => (
-                fits_f32(value) && value.as_f64().is_some_and(|v| v >= 0.0),
-                "not a number at or above 0",
-            ),
-        };
-        if !fits {
-            issues.push(Issue::error("out_of_range", key, path, value.clone(), what));
-        }
-    }
 }
 
 /// A number an f32 field holds: finite at that width, as the canonical form requires, so a
@@ -1241,20 +1645,21 @@ fn check_params(
     entry: &Entry,
     version: &Version,
     required_minor: Option<u32>,
-    sealed: &Sealed,
+    (sealed, kinds): (&Sealed, &Registry),
+    (packs, resolved): (&Packs, &Resolved<'_>),
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
 ) {
     let mut dropped = Vec::new();
     let mut converted = Vec::new();
     for (name, value) in params.iter() {
-        let path = format!("items/{key}/params/{name}");
+        let path = || format!("items/{key}/params/{name}");
         let Some(param) = version.param(name) else {
             if required_minor.is_some_and(|m| m > version.minor) {
                 notices.push(Notice {
                     code: "unknown_field",
                     ids: vec![key.to_string()],
-                    path,
+                    path: path(),
                     actual: value.clone(),
                     what: format!(
                         "{}@{}.{} does not define `{name}`; the document requires a newer minor, so it is skipped",
@@ -1264,21 +1669,54 @@ fn check_params(
                     ),
                     migration: None,
                     replaced_by: None,
+                    close: Vec::new(),
                 });
                 dropped.push(name.clone());
             } else {
-                issues.push(Issue::error(
-                    "unknown_field",
-                    key,
-                    path,
-                    value.clone(),
-                    &format!(
-                        "{}@{}.{} does not define `{name}`",
-                        entry.full_name(),
-                        version.major,
-                        version.minor
-                    ),
-                ));
+                // A field another kind defines names that kind after any rename, in the close
+                // names, and first in the fix when no rename comes before it (#1970); an
+                // installed pack whose census maps or refuses it follows, and is never taken for
+                // its target (#1493).
+                let fault = sealed.close_fault;
+                let owners = super::close::owners(name, entry, kinds, fault);
+                let census = super::close::census(name, packs, fault);
+                if fault == Some(registry::Fault::CensusAccepted)
+                    && census.iter().any(|c| c.get("maps").is_some())
+                {
+                    continue;
+                }
+                let close =
+                    super::close::field_names(name, entry, version, &owners, &census, fault);
+                let first = |key: &str| close.first().is_some_and(|c| c.get(key).is_some());
+                let mut fix = Vec::new();
+                if first("defines") {
+                    fix.push(format!(
+                        "`{name}` is a field of {}: give the item that kind, or remove the field.",
+                        owners.join(" or ")
+                    ));
+                }
+                let by_packs = super::close::census_fix(&close, resolved);
+                if fix.is_empty() && (by_packs.is_empty() || first("renamed_in")) {
+                    fix.push(super::fix_for("unknown_field"));
+                }
+                fix.extend(by_packs);
+                let fix = fix.join(" ");
+                issues.push(Issue {
+                    close,
+                    fix,
+                    ..Issue::error(
+                        "unknown_field",
+                        key,
+                        path(),
+                        value.clone(),
+                        &format!(
+                            "{}@{}.{} does not define `{name}`",
+                            entry.full_name(),
+                            version.major,
+                            version.minor
+                        ),
+                    )
+                });
             }
             continue;
         };
@@ -1287,7 +1725,7 @@ fn check_params(
                 issues.push(Issue::error(
                     "module_missing",
                     key,
-                    path,
+                    path(),
                     value.clone(),
                     &lacks(name, param.module, &missing),
                 ));
@@ -1295,8 +1733,16 @@ fn check_params(
             }
         }
         match param.ty {
-            // The kind's own reader checks the value's shape when it evaluates the item.
-            ParamType::Json => {}
+            // The forms the kind's reader declares (#1973): a value none takes is refused here,
+            // naming the form it expected and the one it got; the reader checks the rest.
+            ParamType::Json(declared) => {
+                if let Some((mut issue, form)) = form_issue(key, name, param.unit, declared, value)
+                {
+                    let field = format!("{}@{}.{name}", entry.full_name(), version.major);
+                    registry::fields::name_list(&mut issue, sealed, &field, &form, value);
+                    issues.push(issue);
+                }
+            }
             ParamType::Str => {
                 if !value.is_string() {
                     // The closed code list has no type code; a value of another type is out of
@@ -1304,7 +1750,7 @@ fn check_params(
                     issues.push(Issue::error(
                         "out_of_range",
                         key,
-                        path,
+                        path(),
                         value.clone(),
                         "not a string",
                     ));
@@ -1321,13 +1767,7 @@ fn check_params(
                         Err(r) => {
                             issues.push(Issue {
                                 forms: literal_forms(param.unit),
-                                ..Issue::error(
-                                    "bad_unit",
-                                    key,
-                                    path.clone(),
-                                    value.clone(),
-                                    &r.what,
-                                )
+                                ..Issue::error("bad_unit", key, path(), value.clone(), &r.what)
                             });
                             None
                         }
@@ -1338,7 +1778,7 @@ fn check_params(
                             ..Issue::error(
                                 "bad_unit",
                                 key,
-                                path.clone(),
+                                path(),
                                 value.clone(),
                                 "neither a number nor a unit literal",
                             )
@@ -1353,7 +1793,7 @@ fn check_params(
                         issues.push(Issue::error(
                             "out_of_range",
                             key,
-                            path,
+                            path(),
                             json!(n),
                             &format!(
                                 "outside {} to {}",
@@ -1361,6 +1801,11 @@ fn check_params(
                                 param.max.unwrap_or(f64::INFINITY)
                             ),
                         ));
+                    } else if param.unit == "Hz" {
+                        // A step rate (issue #497): valid only with a whole-flick step.
+                        if let Err(why) = crate::time::step_length(n) {
+                            issues.push(Issue::error("bad_rate", key, path(), json!(n), &why));
+                        }
                     }
                 }
             }
@@ -1374,6 +1819,41 @@ fn check_params(
     }
 }
 
+/// A structured value no declared form takes, as `out_of_range` at its path: `size takes 3
+/// numbers in m; got 2 numbers`, with the forms it takes. A declaration the form language can't
+/// read refuses nothing here; the kit refuses it (#1973).
+fn form_issue(
+    key: &str,
+    name: &str,
+    unit: &str,
+    declared: &str,
+    value: &Value,
+) -> Option<(Issue, crate::form::Form)> {
+    let form = crate::form::parse(declared).ok()?;
+    let got = form.miss(value)?;
+    let gist = form.gist(unit);
+    let forms: Vec<String> = form.alternatives().iter().map(|f| f.print()).collect();
+    let issue = Issue {
+        fix: format!("Write {name} as {}: {gist}.", forms.join(" or ")),
+        forms,
+        ..Issue::error(
+            "out_of_range",
+            key,
+            format!("items/{key}/params/{name}"),
+            value.clone(),
+            &format!("{name} takes {gist}; got {got}"),
+        )
+    };
+    Some((issue, form))
+}
+
+/// A document's design size, as `fw` and `fh` read it.
+pub fn frame_of(doc: &Value) -> Option<(u32, u32)> {
+    let size = member(doc, "size")?.as_array()?;
+    let side = |i: usize| size.get(i)?.as_f64().map(|v| v as u32);
+    Some((side(0)?, side(1)?))
+}
+
 /// A unit literal's value in a field declared in `unit`, as an f64.
 fn convert_literal(text: &str, unit: &str) -> Result<f64, Refusal> {
     let literal = UnitLiteral::parse(text)?;
@@ -1383,14 +1863,13 @@ fn convert_literal(text: &str, unit: &str) -> Result<f64, Refusal> {
 
 /// The forms a field in `unit` takes, each a literal the unit printer wrote (`1m`, `1cm`, …);
 /// the bare form is left out.
-pub(crate) fn literal_forms(unit: &str) -> Vec<String> {
+pub fn literal_forms(unit: &str) -> Vec<String> {
     forms_for(unit)
         .into_iter()
         .filter(|form| form.bytes().any(|c| c.is_ascii_lowercase()))
         .collect()
 }
 
-/// Checks a map of `{target: path[, source: handle]}` entries against the lowered document.
 /// Every map keyed by ID takes keys in the ID grammar; a key a path can't name is `bad_id`.
 fn check_key(section: &str, key: &str, issues: &mut Vec<Issue>) {
     if let Err(r) = Id::parse(key) {
@@ -1400,6 +1879,22 @@ fn check_key(section: &str, key: &str, issues: &mut Vec<Issue>) {
             format!("{section}/{key}"),
             json!(key),
             &r.what,
+        ));
+    }
+}
+
+/// A declared field that reads a control the document doesn't hold (#3379): `ref_unresolved`
+/// at the field, so a revision that removes or renames a control something still reads is
+/// refused, as one that removes an item something names is.
+fn check_control_reads(doc: &Value, sealed: &Sealed, issues: &mut Vec<Issue>) {
+    for (id, path, control) in crate::refs::unresolved_controls(doc, sealed) {
+        let what = format!("{id} reads the control {control}, which the document doesn't hold");
+        issues.push(Issue::error(
+            "ref_unresolved",
+            &id,
+            path,
+            json!(control),
+            &what,
         ));
     }
 }
@@ -1426,173 +1921,23 @@ fn check_id_maps(doc: &Value, issues: &mut Vec<Issue>) {
     }
 }
 
-/// Every control carries a role, so a screen reader can say what it is (Rules every primitive
-/// follows: Accessible; Control: `role`, an ARIA role). A control without one is refused, naming
-/// the control and the field; the section and its keys are [`check_id_maps`]'s.
-fn check_controls(doc: &Value, issues: &mut Vec<Issue>) {
-    let Some(entries) = member(doc, "controls").and_then(Value::as_object) else {
-        return;
-    };
-    for (key, entry) in entries {
-        let Some(fields) = entry.as_object() else {
-            continue;
-        };
-        let what = match fields.get("role") {
-            None => "required, and absent",
-            Some(Value::String(role)) if !role.is_empty() => continue,
-            Some(Value::String(_)) => "required, and empty",
-            Some(_) => "not a string",
-        };
-        issues.push(Issue::error(
-            "out_of_range",
-            key,
-            format!("controls/{key}/role"),
-            fields.get("role").cloned().unwrap_or(Value::Null),
-            what,
-        ));
-    }
-}
-
-/// The entries of `channels` or `bound_values`; the section and its keys are [`check_id_maps`]'s.
-fn check_targets(
-    doc: &Value,
-    section: &str,
-    with_source: bool,
-    kinds: &crate::kinds::Registry,
-    sealed: &Sealed,
-    issues: &mut Vec<Issue>,
-) {
-    let Some(entries) = member(doc, section).and_then(Value::as_object) else {
-        return;
-    };
-    // A channel has the fields of Channel and key, whose values the motion module reads; a bound
-    // value has the fields of Bound value; nothing else.
-    let allowed: &[&str] = if with_source {
-        BOUND_VALUE_FIELDS
-    } else {
-        CHANNEL_FIELDS
-    };
-    for (key, entry) in entries {
-        let Some(fields) = entry.as_object() else {
-            issues.push(Issue::error(
-                "out_of_range",
-                key,
-                format!("{section}/{key}"),
-                entry.clone(),
-                "not an object",
-            ));
-            continue;
-        };
-        for (field, value) in fields {
-            if !allowed.contains(&field.as_str()) {
-                issues.push(Issue::error(
-                    "unknown_field",
-                    key,
-                    format!("{section}/{key}/{field}"),
-                    value.clone(),
-                    &format!("not a field of a {section} entry"),
-                ));
-            }
-        }
-        let target_path = format!("{section}/{key}/target");
-        match member(entry, "target") {
-            Some(Value::String(text)) => match Path::parse(text) {
-                Ok(path) => {
-                    if let Err(what) = resolve(doc, &path, kinds) {
-                        issues.push(Issue::error(
-                            "ref_unresolved",
-                            key,
-                            target_path,
-                            json!(text),
-                            &what,
-                        ));
-                    } else if let Some((module, missing)) =
-                        left_out_param(doc, &path, kinds, sealed)
-                    {
-                        // A channel or bound value drives the param, so the document uses the
-                        // feature its evaluator reads, as a written value would.
-                        issues.push(Issue::error(
-                            "module_missing",
-                            key,
-                            target_path,
-                            json!(text),
-                            &lacks(&path.fields()[1], module, &missing),
-                        ));
-                    }
-                }
-                Err(r) => {
-                    let code = if r.code == "bad_id" {
-                        "bad_id"
-                    } else {
-                        "bad_path"
-                    };
-                    issues.push(Issue::error(code, key, target_path, json!(text), &r.what));
-                }
-            },
-            other => issues.push(Issue::error(
-                "out_of_range",
-                key,
-                target_path,
-                other.cloned().unwrap_or(Value::Null),
-                "not a path",
-            )),
-        }
-        if let Some(stale_after) = member(entry, "stale_after") {
-            if let Err(what) = duration(doc, stale_after) {
-                issues.push(Issue::error(
-                    "bad_time",
-                    key,
-                    format!("{section}/{key}/stale_after"),
-                    stale_after.clone(),
-                    &what,
-                ));
-            }
-        }
-        if with_source {
-            let source_path = format!("{section}/{key}/source");
-            let refused = match member(entry, "source") {
-                Some(Value::String(text)) => Handle::parse(text)
-                    .err()
-                    .map(|r| Issue::error("bad_handle", key, source_path, json!(text), &r.what)),
-                other => Some(Issue::error(
-                    "out_of_range",
-                    key,
-                    source_path,
-                    other.cloned().unwrap_or(Value::Null),
-                    "not a handle",
-                )),
-            };
-            if let Some(mut issue) = refused {
-                // The source is what the number on screen rests on, so its issue also names the
-                // item, or the mark set's row, the value fills (picking's `<id>#<key>`).
-                if let Some(path) = member(entry, "target")
-                    .and_then(Value::as_str)
-                    .and_then(|t| Path::parse(t).ok())
-                    .filter(|p| p.section() == Section::Items)
-                {
-                    issue.ids.push(match path.sub() {
-                        Some(sub) => format!("{}#{sub}", path.id().as_str()),
-                        None => path.id().as_str().to_string(),
-                    });
-                }
-                issues.push(issue);
-            }
-        }
-    }
-}
-
-/// A channel's fields (Channel and key).
-const CHANNEL_FIELDS: &[&str] = &[
-    "target",
-    "type",
-    "space",
-    "mode",
-    "keys",
-    "extrapolate",
-    "modifiers",
-    "range",
-    "morph",
-];
+mod check_assemblies;
+use check_assemblies::*;
+mod item_fields;
+use item_fields::{check_adjust, check_at};
+mod members;
+use members::{check_layers, check_ports, check_seed, held_tables};
+mod budget;
+use budget::{check_budget, fill_check, lights_check};
+mod sub_address;
+mod transport;
+use transport::check_transport;
+mod dither;
+use dither::moves_a_dither;
+mod cycle;
+use cycle::has_cycle;
+pub(super) mod costs;
+pub use transport::frame_rate_of;
 
 /// A bound value's fields (Bound value).
 const BOUND_VALUE_FIELDS: &[&str] = &[
@@ -1606,70 +1951,18 @@ const BOUND_VALUE_FIELDS: &[&str] = &[
     "missing",
 ];
 
-/// The transport's `frame_rate` as `[p, q]`, or as `p/q` text, when it is one.
-pub fn frame_rate_of(transport: &Value) -> Option<(u32, u32)> {
-    let whole = |v: &Value| u32::try_from(v.as_u64()?).ok();
-    match member(transport, "frame_rate")? {
-        Value::Array(pq) if pq.len() == 2 => Some((whole(&pq[0])?, whole(&pq[1])?)),
-        Value::String(s) => {
-            let (p, q) = s.split_once('/').unwrap_or((s, "1"));
-            Some((p.trim().parse().ok()?, q.trim().parse().ok()?))
-        }
-        _ => None,
-    }
-}
-
-/// The transport's rates (issue #488; Time and the flick: the valid-rates rule): a frame rate
-/// whose frame, or a sample rate whose sample, isn't a whole number of flicks is refused with
-/// `bad_rate` naming the rate. A rate that isn't a rate at all is refused the same way.
-fn check_transport(doc: &Value, issues: &mut Vec<Issue>) {
-    let Some(transport) = member(doc, "transport").filter(|t| t.is_object()) else {
-        return;
-    };
-    if let Some(rate) = member(transport, "frame_rate") {
-        let parsed = frame_rate_of(transport);
-        let outcome = match parsed {
-            Some((p, q)) => crate::time::frame_length(p, q).map(|_| ()),
-            None => Err(format!(
-                "frame rate {rate} is not two whole numbers above zero"
-            )),
-        };
-        if let Err(why) = outcome {
-            let named = parsed
-                .map(|(p, q)| crate::time::Rate::Frame { p, q }.text())
-                .unwrap_or_else(|| rate.to_string());
-            issues.push(Issue::envelope(
-                "bad_rate",
-                "transport/frame_rate".into(),
-                json!(named),
-                &why,
-            ));
-        }
-    }
-    if let Some(rate) = member(transport, "sample_rate") {
-        let outcome = match rate.as_u64().and_then(|hz| u32::try_from(hz).ok()) {
-            Some(hz) => crate::time::sample_length(hz).map(|_| ()),
-            None => Err(format!("sample rate {rate} is not a whole number of hertz")),
-        };
-        if let Err(why) = outcome {
-            issues.push(Issue::envelope(
-                "bad_rate",
-                "transport/sample_rate".into(),
-                rate.clone(),
-                &why,
-            ));
-        }
-    }
-}
-
 /// A duration field's flicks: a time span (`"2s"`, `"120f"` at the transport's rate), above 0.
 pub fn duration(doc: &Value, value: &Value) -> Result<i64, String> {
+    duration_in(member(doc, "transport"), value)
+}
+
+/// [`duration`] read with the document's `transport` alone, so a caller holding the document's
+/// members needn't build a document to read one (#2660).
+pub fn duration_in(transport: Option<&Value>, value: &Value) -> Result<i64, String> {
     let Value::String(text) = value else {
         return Err("not a time literal".into());
     };
-    let rate = member(doc, "transport")
-        .and_then(frame_rate_of)
-        .unwrap_or((60, 1));
+    let rate = transport.and_then(frame_rate_of).unwrap_or((60, 1));
     let ctx = TimeContext {
         frame_rate: rate,
         ..TimeContext::default()
@@ -1743,18 +2036,7 @@ pub(crate) fn resolve(
         return Err(format!("{section}/{id} is not in the document"));
     };
     if let Some(sub) = path.sub() {
-        // A mark set's row key is the one part this build names: `items/<set>#<key>/<column>`.
-        let params = member(target, "params").and_then(Value::as_object);
-        return match (path.section(), path.fields(), params) {
-            (Section::Items, [column], Some(params)) if params.contains_key("columns") => {
-                super::rows::row_column(params, sub, column)
-                    .map_err(|what| format!("`#{sub}` names no row of {section}/{id}: {what}"))
-            }
-            _ => Err(format!(
-                "`#{sub}` names a part of {section}/{id}, and only a mark set's row key, \
-                 followed by one of its columns, names a part in this build"
-            )),
-        };
+        return sub_address::resolve_sub(target, path, sub);
     }
     let fields: Vec<&str> = path.fields().iter().map(String::as_str).collect();
     let unreachable = || {
@@ -1763,27 +2045,55 @@ pub(crate) fn resolve(
             fields.join("/")
         ))
     };
+    // #504: an assembly's `value` is what a driver or a channel moves it by, 0 when unwritten,
+    // and the only field anything may write (Assembly: it moves only through value, apart or a
+    // constraint).
+    if path.section() == Section::Assemblies {
+        return match fields.as_slice() {
+            ["value"] => Ok(()),
+            _ => unreachable(),
+        };
+    }
+    let reaches = |from: Option<&Value>, rest: &[&str]| {
+        let held = rest.iter().fold(from, |at, field| match at {
+            Some(Value::Object(map)) => map.get(*field),
+            Some(Value::Array(list)) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
+            _ => None,
+        });
+        held.map_or_else(unreachable, |_| Ok(()))
+    };
     if path.section() != Section::Items {
-        let mut cursor = target;
-        for field in &fields {
-            cursor = match cursor {
-                Value::Object(map) => map.get(*field),
-                Value::Array(list) => field.parse::<usize>().ok().and_then(|i| list.get(i)),
-                _ => None,
-            }
-            .ok_or_else(|| unreachable().unwrap_err())?;
-        }
-        return Ok(());
+        return reaches(Some(target), &fields);
     }
     match fields.as_slice() {
         [] | ["params"] | ["at"] => Ok(()),
+        // #494: what a path or a vector import draws is a path channel's target (Channel and
+        // key: path).
+        ["path"] if matches!(kind_text(target), Some("path@1" | "vector@1")) => Ok(()),
         // A step inside a param, such as a camera's `orbit/azimuth`, must reach a value the item
         // holds: no kind gives a param's parts a schema in this slice.
+        // #222: a path build keys a trim as the next op of a drawn item, where it lists none
+        // there yet; the frame starts the op (`ops/<n>/trim/end`).
+        ["params", "ops", i, "trim", "start" | "end" | "offset"]
+            if i.parse::<usize>().ok()
+                == member(target, "params")
+                    .and_then(Value::as_object)
+                    .map(|p| p.get("ops").and_then(Value::as_array).map_or(0, Vec::len)) =>
+        {
+            Ok(())
+        }
         ["params", name, rest @ ..] if !rest.is_empty() => {
             let mut cursor = member(target, "params").and_then(|p| member(p, name));
             for field in rest {
                 cursor = match cursor {
-                    Some(Value::Object(map)) => map.get(*field),
+                    // A path op is an object with one key, its kind (Path `path@1`: ops), so a
+                    // step that names one of its fields reaches through that key.
+                    Some(Value::Object(map)) => map.get(*field).or_else(|| {
+                        let (only, inner) = (map.len() == 1).then(|| map.iter().next())??;
+                        (*name == "ops" && !only.is_empty())
+                            .then(|| inner.get(*field))
+                            .flatten()
+                    }),
                     Some(Value::Array(list)) => {
                         field.parse::<usize>().ok().and_then(|i| list.get(i))
                     }
@@ -1813,12 +2123,37 @@ pub(crate) fn resolve(
                 unreachable()
             }
         }
-        ["at", name] if AT_VECTORS.contains(name) || *name == "shear" => Ok(()),
+        // A param of one of the item's modifiers (Modifier; #420): it must reach a value the
+        // modifier holds, as a param's parts do.
+        ["modifiers", k, "params", rest @ ..] if !rest.is_empty() => reaches(
+            member(target, "modifiers")
+                .and_then(Value::as_array)
+                .and_then(|list| k.parse::<usize>().ok().and_then(|i| list.get(i)))
+                .and_then(|m| member(m, "params")),
+            rest,
+        ),
+        // #1969: an anchor is held, so a `type` cue keys its cursor onto the text's `#head`.
+        ["at", name] if AT_VECTORS.contains(name) || ["shear", "anchor"].contains(name) => Ok(()),
         ["at", name, index] if AT_VECTORS.contains(name) && ["0", "1", "2"].contains(index) => {
             Ok(())
         }
-        ["adjust", name] if ADJUST_FIELDS.contains(name) => Ok(()),
+        // Every relation field is a channel target (Item and kind: relations), on a relation
+        // the item holds.
+        ["at", name, rest @ ..] if AT_RELATIONS.contains(name) && !rest.is_empty() => {
+            reaches(member(target, "at").and_then(|a| member(a, name)), rest)
+        }
+        [group, name] if super::item_channel(group, name) => Ok(()),
         [field] if ITEM_OWN_FIELDS.contains(field) => Ok(()),
+        // A part of a module's kind, such as a vector's SVG ids (#398): its role, opacity and
+        // offset. The parts come from the module's import, so the module resolves the part.
+        ["parts", _, "role" | "opacity" | "at", ..]
+            if !matches!(
+                kind_text(target).map(|text| lookup(kinds, text)),
+                Some(Lookup::Known { .. })
+            ) =>
+        {
+            Ok(())
+        }
         _ => unreachable(),
     }
 }

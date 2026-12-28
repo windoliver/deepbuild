@@ -1,0 +1,23 @@
+Run at the base 2f549b7ecb, Dec 18 2026, 10:48 to 11:48 PST: NOT RUN.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 PATH=/opt/homebrew/opt/rustup/bin:$PATH \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1369 \
+    --no-file-parallelism --testTimeout=600000 ac1-mercator-bar ac3-tilted
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No binary was built and no test ran: the throttle granted no test slot within its 60-minute wait, and the suite is
+never run bare. Where each file fails at the base, read from the base's code, not from a run:
+
+- The base's geo module knows one mark, `regions` (crates/deep-canvas-marks/src/data/geo.rs: `pub const MARK`). No
+  crate at the base names `scale_bar`, `ground_bar`, `north` as a mark, `graticule` or a geo `locator`, and no
+  geometry reply carries `bar`, `refused`, `ends`, `angle`, `lines` or `footprint`. So ac1, ac2, ac3, ac5, ac6 and ac7
+  fail where they read those fields (helpers.ts `barOf`, `points`, `angleOf`, ac5's `lines`), or earlier where a call
+  refuses the unknown mark.
+- The four planted names are not at the base: `Wrong::named` (crates/deep-canvas-marks/src/data/geo.rs) lists only
+  `straight_geodesic`, `strokes_each_ring` and `ghosts_every_border`, so `deep-canvas-render geometry` answers
+  `{"ok": false, "code": "bad_input"}` to `bar_from_bounds` and `straight_parallel`, and ac1's and ac5's twins fail on
+  `accepted`; `north_typed_angle` and `locator_axis_box` are unknown to `deep-show run` as well.
+- ac8 has no TASTE.json to read, so it is INCONCLUSIVE at best, never a pass.

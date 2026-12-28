@@ -1,0 +1,120 @@
+#2354's blind suite on its base: merge base dd5bb7de3afe57abfe7a5653620ec0b7c379f230 with tests/acceptance/2354 laid over it,
+run once on the Mac line as item mac2354a (2026-12-16T11:16Z, Mac18,1, macOS 27.2.1, node v24.22.0), after npm ci,
+npm run build --workspaces, cargo build of deep-hook, deep-js-list and deep-evidence, and deep-drive built with
+deep-app/test-confirm. Every test fails at its assertion. Home paths are written as ~.
+
+
+ RUN  v5.0.5 ~/mac-runs/c2354a/tests/acceptance/2354
+
+ × app.test.ts > the app sends its answer again after a cut reply > #2354.3ee28f9c The app's answer, sent again after a cut reply, gets the first result, and the record holds one ask.answered 1688ms
+   → expected [ Array(1) ] to deeply equal []
+ × app.test.ts > the app's undo from a view another device has overtaken > #2354.987a4c1d The app's undo of a default from a view that another device's answer has since overtaken is refused, and the app shows that answer 772ms
+   → a press on Undo of ask:01KB1462AK0000000000000001's default: {"code":"locate.none","message":"nothing matches {\"id\":\"card-undo\"} within 5000 ms"}
+ × app.test.ts > the app never sends one request ID with two different params > #2354.fcccd36a The same request ID is never sent with two different params, by the app's answers 860ms
+   → every write the app sent its hub: [{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000001","option":"blue"},"error":"the hub isn't answering. Try again once it's back."},{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000001","option":"blue"}},{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000002","option":"sqlite"}}]: expected [ …(3) ] to deeply equal []
+ × cli.test.ts > deep inbox answer, its reply cut > #2354.7c2450e9 deep inbox answer with its reply cut, then retried, ends with one ask.answered, and the command exits 0 1639ms
+   → deep inbox answer ask:01M9Z92HNNWYS56YQXDEQ7X6D6 sqlite, its first reply cut (the hub had replied {"v":1,"id":1,"result":{"ask":"ask:01M9Z92HNNWYS56YQXDEQ7X6D6","answer":"sqlite","scope":null,"log_pos":7}}), sent ask.answer 1 time(s) and exited 3 saying " the hub closed the connection before it answered\n"; the record holds ask.answered@6 {"answer":"sqlite","option":"sqlite","plan_hash":null,"decision":"none","via":"inbox","verified":true,"on":{"kind":"evidence","ref":"f9a2aadf9972826831590f4f7bbe414df38ef1ce62cfca77e19f949d7ab8b68f"},"token":null,"words":null,"image":null}: expected { exit: 3, answered: 1 } to deeply equal { exit: +0, answered: 1 }
+ × cli.test.ts > deep never sends one request ID with two different params > #2354.fcccd36a The same request ID is never sent with two different params, by deep inbox answer and undo 2298ms
+   → every ask.answer and ask.undo the four commands sent: [{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27","option":"sqlite"}},{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4XFY3ST6VR5P2NE11S","option":"files"}},{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27","option":"files"}},{"method":"ask.undo","params":{"ask":"ask:01M9Z92K4ZTZGPPV13HHKAJN3F"}}]: expected [ …(4) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  app.test.ts > the app sends its answer again after a cut reply > #2354.3ee28f9c The app's answer, sent again after a cut reply, gets the first result, and the record holds one ask.answered
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the replica's copy of the hub can't take the app's next write and cut its reply (README, Pinned 1): {\"call\": \"hub\", \"hub\": {\"state\": \"cutting\"}} answered {\"code\":\"refused\",\"message\":\"hub.state is answering, stopped, slow, refusing or failing, not \\\"cutting\\\"\"}",
++ ]
+
+ ❯ app.test.ts:46:24
+     44|         if (answered.length !== 1) failures.push(`the record holds ${a…
+     45|       }
+     46|       expect(failures).toEqual([]);
+       |                        ^
+     47|     } finally {
+     48|       await r.stop();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  app.test.ts > the app's undo from a view another device has overtaken > #2354.987a4c1d The app's undo of a default from a view that another device's answer has since overtaken is refused, and the app shows that answer
+Error: a press on Undo of ask:01KB1462AK0000000000000001's default: {"code":"locate.none","message":"nothing matches {\"id\":\"card-undo\"} within 5000 ms"}
+ ❯ Replica.must ../1462/helpers.ts:337:34
+    335|   async must(what: string, call: Record<string, unknown>, wallMs = 300…
+    336|     const reply = await this.drive.call(call, wallMs);
+    337|     if (reply.ok !== true) throw Error(`${what}: ${JSON.stringify(repl…
+       |                                  ^
+    338|     return reply;
+    339|   }
+ ❯ app.test.ts:74:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  app.test.ts > the app never sends one request ID with two different params > #2354.fcccd36a The same request ID is never sent with two different params, by the app's answers
+AssertionError: every write the app sent its hub: [{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000001","option":"blue"},"error":"the hub isn't answering. Try again once it's back."},{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000001","option":"blue"}},{"method":"ask.answer","params":{"ask":"ask:01KB1462AK0000000000000002","option":"sqlite"}}]: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the app sent ask.answer {\"ask\":\"ask:01KB1462AK0000000000000001\",\"option\":\"blue\"} with no request ID, so nothing ties a resend to the write it repeats",
++   "the app sent ask.answer {\"ask\":\"ask:01KB1462AK0000000000000001\",\"option\":\"blue\"} with no request ID, so nothing ties a resend to the write it repeats",
++   "the app sent ask.answer {\"ask\":\"ask:01KB1462AK0000000000000002\",\"option\":\"sqlite\"} with no request ID, so nothing ties a resend to the write it repeats",
++ ]
+
+ ❯ app.test.ts:123:143
+    121|       const answers = hub.filter((c) => c.method === 'ask.answer');
+    122|       if (!answers.some((c) => c.params?.ask === TASTE.handle) || !ans…
+    123|       expect(requestFailures(hub, 'the app'), `every write the app sen…
+       |                                                                                                                                               ^
+    124|     } finally {
+    125|       await r.stop();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  cli.test.ts > deep inbox answer, its reply cut > #2354.7c2450e9 deep inbox answer with its reply cut, then retried, ends with one ask.answered, and the command exits 0
+AssertionError: deep inbox answer ask:01M9Z92HNNWYS56YQXDEQ7X6D6 sqlite, its first reply cut (the hub had replied {"v":1,"id":1,"result":{"ask":"ask:01M9Z92HNNWYS56YQXDEQ7X6D6","answer":"sqlite","scope":null,"log_pos":7}}), sent ask.answer 1 time(s) and exited 3 saying " the hub closed the connection before it answered\n"; the record holds ask.answered@6 {"answer":"sqlite","option":"sqlite","plan_hash":null,"decision":"none","via":"inbox","verified":true,"on":{"kind":"evidence","ref":"f9a2aadf9972826831590f4f7bbe414df38ef1ce62cfca77e19f949d7ab8b68f"},"token":null,"words":null,"image":null}: expected { exit: 3, answered: 1 } to deeply equal { exit: +0, answered: 1 }
+
+- Expected
++ Received
+
+  {
+    "answered": 1,
+-   "exit": 0,
++   "exit": 3,
+  }
+
+ ❯ cli.test.ts:20:380
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  cli.test.ts > deep never sends one request ID with two different params > #2354.fcccd36a The same request ID is never sent with two different params, by deep inbox answer and undo
+AssertionError: every ask.answer and ask.undo the four commands sent: [{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27","option":"sqlite"}},{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4XFY3ST6VR5P2NE11S","option":"files"}},{"method":"ask.answer","params":{"ask":"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27","option":"files"}},{"method":"ask.undo","params":{"ask":"ask:01M9Z92K4ZTZGPPV13HHKAJN3F"}}]: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "`deep` sent ask.answer {\"ask\":\"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27\",\"option\":\"sqlite\"} with no request ID, so nothing ties a resend to the write it repeats",
++   "`deep` sent ask.answer {\"ask\":\"ask:01M9Z92K4XFY3ST6VR5P2NE11S\",\"option\":\"files\"} with no request ID, so nothing ties a resend to the write it repeats",
++   "`deep` sent ask.answer {\"ask\":\"ask:01M9Z92K4Q7ARFVX3MJ7NE6Y27\",\"option\":\"files\"} with no request ID, so nothing ties a resend to the write it repeats",
++   "`deep` sent ask.undo {\"ask\":\"ask:01M9Z92K4ZTZGPPV13HHKAJN3F\"} with no request ID, so nothing ties a resend to the write it repeats",
++ ]
+
+ ❯ cli.test.ts:48:127
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  03:16:15
+   Duration  7.72s (tests 97%, transform 2%, import 1%)
+

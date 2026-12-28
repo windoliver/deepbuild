@@ -1,0 +1,69 @@
+# The redrafted blind suite at the base 2eaaeb0e6, run once (2026-11-29, load about 15)
+
+Unit r3106b's step 3, under the repo's build grant, on the Linux arm64 dev machine: in a worktree at 2eaaeb0e6 holding
+tests/acceptance/2568 as of 00a757ceb (the redraft), after npm ci, npm run build --workspaces and cargo build -p deep-hook,
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/2568 with DEEP_PI_CLI set to pi's dist/cli.js.
+5 tests: AC1 and AC2 fail on their assertion, AC3 (2) and AC4 pass, none blocked. The checkout's path is <repo>.
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/2568
+
+ ❯ pi-rules-unreadable.test.ts (5 tests | 2 failed) 12781ms
+   ❯ #2568.3ae12f6f hub running, rules.json cut to its first 40 bytes (1)
+     × #2568.3ae12f6f a pi tool_call for `pkill -f node` is blocked, naming rules.json and that it isn't JSON 4124ms
+   ❯ #2568.8523ddc0 hub running, setup finished, rules.json removed, a hub that never read it (1)
+     × #2568.8523ddc0 a pi tool_call for `pkill -f node` is blocked, naming rules.json 2870ms
+   ✓ #2568.2ab07f36 hub stopped: each of those two states blocks the call, as today (2)
+     ✓ #2568.2ab07f36 rules.json cut to its first 40 bytes: a pi tool_call for `pkill -f node` is blocked 1875ms
+     ✓ #2568.2ab07f36 setup finished, rules.json removed: a pi tool_call for `pkill -f node` is blocked 1948ms
+   ✓ #2568.4918d42c readable rules.json, hub running: a fail_closed entry's call is the hub's to decide (1)
+     ✓ #2568.4918d42c `git checkout -- a.txt`, which a fail_closed entry matches, is decided by the hub's reply and runs, and `ls` runs 1962ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  pi-rules-unreadable.test.ts > #2568.3ae12f6f hub running, rules.json cut to its first 40 bytes > #2568.3ae12f6f a pi tool_call for `pkill -f node` is blocked, naming rules.json and that it isn't JSON
+AssertionError: with the hub running and rules.json cut to its first 40 bytes, the pi tool_call for `pkill -f node` must be blocked; the pi package let `pkill -f node` run: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ judgeBlocked pi-rules-unreadable.test.ts:28:82
+     26|
+     27| function judgeBlocked(r: Ended, what: string): void {
+     28|   expect(r.byNet, `${what} must be blocked; the pi package let \`${CAL…
+       |                                                                                  ^
+     29|   expect(r.blocked, `${what} must be blocked; the pi package let \`${C…
+     30| }
+ ❯ pi-rules-unreadable.test.ts:59:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  pi-rules-unreadable.test.ts > #2568.8523ddc0 hub running, setup finished, rules.json removed, a hub that never read it > #2568.8523ddc0 a pi tool_call for `pkill -f node` is blocked, naming rules.json
+AssertionError: with the hub running, setup finished, rules.json removed and a hub that never read it, the pi tool_call for `pkill -f node` must be blocked; the pi package let `pkill -f node` run: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ judgeBlocked pi-rules-unreadable.test.ts:28:82
+     26|
+     27| function judgeBlocked(r: Ended, what: string): void {
+     28|   expect(r.byNet, `${what} must be blocked; the pi package let \`${CAL…
+       |                                                                                  ^
+     29|   expect(r.blocked, `${what} must be blocked; the pi package let \`${C…
+     30| }
+ ❯ pi-rules-unreadable.test.ts:78:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 3 passed (5)
+   Start at  16:30:52
+   Duration  12.93s (tests 99%)
+

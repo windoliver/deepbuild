@@ -4,18 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fixtures } from '../packages/contracts/dist/index.js';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
-import { openRecord } from '../packages/record/dist/index.js';
+import { openRecord, ulid } from '../packages/record/dist/index.js';
+import { transcriptReaders } from '../packages/adapters/dist/index.js';
 
 const T0 = 1_760_013_451_000;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let counter = 0n;
-/** A ULID at `ms`, with a counter for its random part: unique, ordered, and the same on every run. */
-function ulidAt(ms) {
-  let s = '';
-  let value = (BigInt(ms) << 80n) | counter++;
-  for (let i = 0; i < 26; i++) { s = CROCKFORD[Number(value & 31n)] + s; value >>= 5n; }
-  return s;
-}
+const ulidAt = (ms) => ulid(ms, (counter++).toString(16));
 const seqAt = (ms) => `${BigInt(ms) * 1_000_000n}`;
 const hook = (session) => ({ writer: 'hook', actor: 'you', scope: 'you', session });
 const template = (kind) => fixtures(`${kind}@1`)[0];
@@ -99,7 +93,7 @@ if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(w
 const root = mkdtempSync(join(tmpdir(), 'deep-record-bench-'));
 try {
   const store = await openEvidenceStore({ root: join(root, 'evidence'), now: () => T0 });
-  const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence: store });
+  const record = await openRecord({ path: join(root, 'record.db'), now: () => T0, evidence: store, readers: transcriptReaders });
   await workloads[task](record, store);
   await record.close();
 } finally {

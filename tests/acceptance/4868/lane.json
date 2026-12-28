@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: chained.rs, compiles.rs and warmed.rs run through cargo as the README says; compiles.rs counts every program compile in its process, so its two tests share one lock and nothing else may run in that binary; warmed.rs builds deep-gpu-layer's dependencies; no GPU and nothing timed", "timed": [], "slow": ["warmed.rs"] }

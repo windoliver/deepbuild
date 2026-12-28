@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/238/kit.test.ts › #238.6e920ef3 sandbox@1's kit gives the same results with wasmtime 49.0.5 on macOS arm64, on Linux x86_64 and in headless Chrome › #238.6e920ef3 each refusal fixture is refused at check on macOS arm64 and on Linux x86_64, naming its import, its instruction and function, its segment or its limit, the same on both; the subset's own programs and limits pass",
+      "note": "",
+      "reason": "retired by #3977: its fixture refuse_vector.wat holds a v128.const, which the subset admits since #3977, so the check no longer refuses it; the kit's own refuse.vector fixture now holds f32x4.relaxed_madd and is refused as sandbox.relaxed_simd, and #3977's ac3-relaxed-fuel.test.ts refuses every relaxed_simd op by name and offset",
+      "approval": "#3977, whose scope admits fixed-width v128 into sandbox@1's subset and so contradicts this test; the merge of the PR that adds this entry approves it",
+      "retired": true
+    }
+  ]
+}

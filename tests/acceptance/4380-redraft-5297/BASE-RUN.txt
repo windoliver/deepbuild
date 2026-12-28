@@ -1,0 +1,25 @@
+Run at the base commit 535c7eaf1a (its history holds ec34a00a62) on the reference Mac (macOS, arm64, 18 cores),
+2026-12-11 UTC.
+
+ktx2.test.ts (AC2 #4380.350422fe), "planted twins: ... naming what is wrong (redraft 5297)": INCONCLUSIVE, not run.
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4380-redraft-5297 --no-file-parallelism --testTimeout=1800000 --hookTimeout=1800000
+  waited 61 minutes for a test grant beside 35 other test requests in the throttle's line or holding grants, got none, and was stopped by its
+  PID (exit 143, nothing printed: vitest never started). Load 22.66 32.21 39.00 on 18 cores when it was stopped.
+
+What the run would meet at the base, read without a build (cargo tree on the same manifests the helpers write, in a
+scratch folder with its own CARGO_TARGET_DIR; a reading, not the test):
+  the planted tool, deep-codecs with features = ["env-plants"]: cargo exits 101,
+    error: failed to select a version for `deep-codecs`.
+    package `acceptance-4380-maps-env-plants` depends on `deep-codecs` with feature `env-plants` but `deep-codecs`
+    does not have that feature.
+  That text matches none of buildTool's unreachable-crate patterns, so buildTool throws "the maps-env-plants test
+  tool does not build against this tree (cargo build --release in ~/…/target/acceptance/4380/maps-env-plants):"
+  followed by it, and the twin fails naming the missing feature. It can't pass at the base.
+  the first draft's plain maps tool, deep-codecs with no feature: cargo exits 0 (basisu_c_sys with extra and
+    encoder, deep-codecs default, serde_json, texture2ddecoder), so the feature line is the only difference.
+
+The judge on the base's own plants (the first draft's planted test, whose plain tool is the planted program at this
+base, since maps.rs reads DEEP_CODECS_PLANT in every build): not run. It needs the same test grant and a cold build
+of the maps tool with the C++ reference transcoder, and no grant came within the hour.
+
+node node_modules/typescript/bin/tsc -p tests/acceptance/4380-redraft-5297/tsconfig.json: exit 0.

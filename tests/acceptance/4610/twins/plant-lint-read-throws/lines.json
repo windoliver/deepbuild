@@ -1,0 +1,13 @@
+{
+  "scripts/plant-lint.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('plant', 'plant-lint');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('plant', 'plant-lint');",
+        "process.getBuiltinModule('node:fs').readdirSync(`${root}/crates/deep-app/src`);"
+      ]
+    }
+  ]
+}

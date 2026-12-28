@@ -1,0 +1,62 @@
+The #4234 suite at base commit 74cdf84fb12c6848ec2eb46220af0fd90f207dd3 (main, no implementation of #4234), suite at
+blind commit 848ee8073d29d8bb8411d19456a387ff80213e84: 10 failed, 9 passed. Observed.
+
+Run in the coordinator's approved unit i4234b (grant held 07:53:11, done 08:04:58, 2026-12-04): build exit 0 in 706 s;
+then the readings run, cargo test -p deep-physics-rapier --test acceptance_4234
+ac7_worlds_with_no_contact_force_output_bake_the_merge_bases_step_hashes_and_bytes, which failed on the seed and printed
+
+  READINGS {"set_down":"bbdda54784cd8ca96ca35fc6814fba2b44b0a45ceb8d162a7c0b7f087e21538d","slope":"af4c582bfbe6047b6390e5e34b5e557d9fce4cc9f0dfaf5b33799d8eb6322d3e","stack":"e07b445cac0f9488ab7c5d25b1a1ca62ff5a3b835748aa7f39133695e8c2bf5c"}
+
+which base-readings.json now holds; then the whole suite with that file filled:
+"test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out".
+
+Each test's observed result, with its panic reason quoted from the run (cut at "..."):
+
+  ac1_the_stack_reads_49_05_n_from_the_lower_cube_with_the_floor_29_43_n_with_the_upper_cube_and_49_05_n_from_the_floor   FAILED
+      contact_force.rs:158: the "bake" call is refused: {"ok":false,"issues":[{... "code":"unknown_field" ...
+      "path":"outputs/lower_floor/with" ... "what":"outputs/lower_floor/with is not a field here; the fields are from,
+      read, to, interpolate, reduce, average, sample, keep, expr, reads, unit, crossings" ...},{... "code":
+      "physics.missing_field" ... "path":"outputs/lower_floor/read" ...
+  ac1_a_planted_backend_answering_any_with_by_the_net_impulse_reads_19_62_n_and_fails_naming_the_fixture                  ok
+  ac2_a_box_at_rest_on_a_30_degree_slope_reads_m_g_cos_theta_8_496_n                                                      FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/box_ramp/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/box_ramp/read" ...
+  ac2_a_planted_backend_adding_the_friction_impulse_reads_9_81_n_and_fails                                                ok
+  ac3_a_cube_on_a_floor_rising_at_2_m_s2_reads_23_62_n_from_0_25_s_to_1_s_and_19_62_n_from_1_25_s                         FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/cube_lift/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/cube_lift/read" ...
+  ac3_a_planted_reading_of_the_cubes_weight_alone_fails_during_the_rise                                                   ok
+  ac4_the_cube_alone_reads_19_62_n_at_every_step_from_1_s_to_10_s_through_the_step_it_writes_rest                         FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/cube_floor/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/cube_floor/read" ...
+  ac4_a_planted_backend_reading_0_for_a_sleeping_body_fails_naming_the_rest_step                                          ok
+  ac4_a_cube_in_free_fall_and_a_with_the_body_never_touches_read_0_exactly                                                FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/faller_floor/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/faller_floor/read" ...
+  ac4_a_planted_reading_of_the_net_impulse_for_a_with_never_touched_fails_reading_0_exactly                               ok
+  ac5_a_40_n_level_on_the_lower_cubes_reading_writes_one_rising_crossing_within_3_steps_of_the_upper_cubes_contact_begin  FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/lower_floor/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/lower_floor/read" ...
+  ac5_a_planted_level_on_the_net_impulse_fails_the_same_judge                                                             ok
+  ac6_the_check_refuses_each_unsound_with_or_from_naming_the_output_and_passes_the_sound_one                               FAILED
+      contact_force.rs:590: AC6 #4234.50a1b739: ["the stack with three sound outputs is refused: [\"unknown_field at
+      outputs/lower_floor/with: ...\", \"physics.missing_field at outputs/lower_floor/read: outputs/lower_floor needs a
+      read: one of pose, position, angle, velocity, joint_coordinate, joint_force, contact_count, energy,
+      particle_positions, grounded, sliding, crouched, speed, mass\", ...
+  ac6_a_planted_check_that_reads_no_output_fails_the_same_judge                                                           ok
+  ac7_the_reading_is_in_the_bakes_outputs_at_the_frame_rate_and_a_seek_to_3_s_equals_playing                              FAILED
+      contact_force.rs:158: the "bake" call is refused: {... "code":"unknown_field" ... "path":"outputs/lower_floor/with" ...
+      {... "code":"physics.missing_field" ... "path":"outputs/lower_floor/read" ...
+  ac7_worlds_with_no_contact_force_output_bake_the_merge_bases_step_hashes_and_bytes                                      ok
+      with base-readings.json filled from the readings run above.
+  ac7_a_planted_bake_at_5_substeps_fails_the_same_judge                                                                   ok
+  ac8_the_contact_force_fixtures_join_the_kit_once_and_rapier_passes_them                                                 FAILED
+      contact_force.rs:676: AC8 #4234.d21e18a0: ["the kit holds no fixture whose world has a contact_force output",
+      "no contact_force fixture answers 49.050 N", "no contact_force fixture answers 29.430 N", "no contact_force
+      fixture answers 8.496 N", "no contact_force fixture answers 23.620 N", "no contact_force fixture answers 19.620 N"]
+  ac8_a_planted_fixture_answering_the_net_impulse_19_62_n_for_the_stack_fails_through_the_kit                             FAILED
+      contact_force.rs:689: AC8 #4234.d21e18a0: the kit holds no contact_force fixture answering 49.05 N to plant
+      (expected at the base: it needs the change's fixtures).
+
+Every criterion test fails at the base for the expected reason: the base reads no contact_force and no with, and its
+kit holds no such fixture. Every planted twin but AC8's passes at the base, its plant failing the judge.

@@ -1,0 +1,23 @@
+{
+  "opus-ratio": {
+    "reading": "the Opus fixture: 97246 bytes in the bundle, 8.44% of its 1152000 decoded bytes at 16 bits"
+  },
+  "flac-ratio": {
+    "reading": "the FLAC fixture: 11120205 bytes in the bundle for 23040000 decoded bytes (10 stems of 12 s), a ratio of 48.3% (estimate: under 70%)",
+    "ratio": 0.48264778645833334
+  },
+  "first-second": {
+    "reading": "the ten-stem piece in headless Chrome, its first second: 0 underruns; its mix against the app's differs by no difference (equal sample for sample) at most"
+  },
+  "frame-load": {
+    "reading": "the ten-stem piece in headless Chrome at a 1-minute load of 4.5 on 18 cores: 137 frames held at 6 ms over 2 s, the longest wait between two frames 18 ms; 0 underruns, and each of its 200 blocks of 10 ms equal by hash to the span played without the load"
+  },
+  "load": {
+    "reading": "the ten-stem piece at a 1-minute load of 3.6 on 18 cores: its 10 stems (23040000 decoded bytes) decode at load in 199 ms (estimate: 5000 ms); the browser's processes hold 991363296 bytes with the piece ready and 698759856 with the same piece and no strip, 1170.0% over its decoded sound (estimate: 10%)",
+    "decode_ms": 199,
+    "footprint_bytes": 991363296,
+    "silent_footprint_bytes": 698759856,
+    "decoded_bytes": 23040000,
+    "memory_over": 11.699802083333333
+  }
+}

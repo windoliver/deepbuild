@@ -1,0 +1,8 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["  if (key.startsWith('/')) refuse('starts at /: a path key is relative to its repo root');"],
+      "wrong": ["  if (key.startsWith('//')) refuse('starts at /: a path key is relative to its repo root');"]
+    }
+  ]
+}

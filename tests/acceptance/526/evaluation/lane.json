@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary: each file builds deep-gpu and deep-show into the tree's target folder and drives them; the view3d runs draw on the Metal device",
+  "timed": [],
+  "slow": ["ac2-loop-contacts.test.ts", "ac5-samplers.test.ts", "ac6-bounds-normals.test.ts", "ac7-plants.test.ts", "ac12-unkeyed-joints.test.ts"]
+}

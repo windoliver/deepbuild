@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test drives this checkout's deep-show canvas (DEEP_BIN_DIR's when given) with a panel of three or four documents, as #4215's own folder does", "timed": [], "slow": ["ac1-presented.test.ts", "ac4-revision.test.ts"] }

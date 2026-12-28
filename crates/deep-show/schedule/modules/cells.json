@@ -1,0 +1,24 @@
+{
+  "module": "cells",
+  "phases": {
+    "items": [
+      {
+        "operator": "cells.grid",
+        "module": "cells",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "look",
+          "t",
+          "reading",
+          "refs"
+        ],
+        "writes": [
+          "cells.grid"
+        ],
+        "per": "item"
+      }
+    ]
+  },
+  "contributions": {}
+}

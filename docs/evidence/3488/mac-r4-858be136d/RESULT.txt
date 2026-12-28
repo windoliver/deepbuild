@@ -1,0 +1,10 @@
+git rev-parse origin/main: 32f181d72694ed0fe7d06797b3280e1fdbcd7ef2 (fetched at 22:25:34 PST, the screen step's start)
+git merge-base HEAD origin/main: 8d680e73250b66ab38ba97c1a78f076f1cdb211d
+#3488 r4 at 858be136d72cd883091fc695019195e63199a594, Mac18,1, on AC, 2026-11-29 22:25:34-22:25:53 PST (06:25Z), in a window the Mac coordinator's chain opened. deep-live --view needs-you under throttle.mjs test, TZ=UTC. Rule fixed before the run: RULE.txt.
+Validity: no lock and no Claude window in any of the 26 samples (Finder frontmost in all); HID idle rose from 698 s to 710 s with no reset (idle.txt). The step is valid.
+plain: PASS (try 1). exit 0, captured at settle frame 8, .focus "card-option:yes".
+hide-show: INCONCLUSIVE, no try counted in 6. kept-hidden: INCONCLUSIVE, no try counted in 6.
+ Cause: the run's design, not the product. On a quiet Mac (load 15) each deep-live run ended within 1 s: its window was on screen in the 0.15-0.17 s sample and it captured at settle frame 8 right after. The rule hides only after a window sample; by the time the hide could be confirmed the file existed (9 tries), or no sample caught the window before the file (3 tries). So no try ever had a hidden window, and the case under test never happened.
+ What the 13 runs do show: all exit 0, all captured at settle frame 8, all .focus "card-option:yes", the last window sample before each file showing a deep-live window on screen (*-vis.txt). That is the plain path 13 times, nothing about a hidden window.
+ Still owed: hide-show and kept-hidden at a head containing main 8d680e732. r2 (before the merge, load 48-66) is the only reading of both.
+Setup (16:10-16:20 PST): clean clone, origin/main b56a2cc96 at the clone and 54bc07b37 after the build, npm ci, build --workspaces, deep-live, deep-replica, deep-hook, deep-show through throttle.mjs build; hub smoke PASS; replica smoke needs-you focus "card-option:yes"; deep-live refused --first-screen with exit 2, no window. Clone removed at 22:25:53.

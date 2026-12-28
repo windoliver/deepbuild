@@ -1,0 +1,8 @@
+{
+  "crates/deep-gpu-layer/src/particles.rs": [
+    {
+      "find": ["        if self.planted == Some(Planted::AnchorKeptFromFrame) && held.0.anchors.is_some() {"],
+      "wrong": ["        if held.0.anchors.is_some() {"]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "scripts/budget-window.mjs": [
+    {
+      "find": [
+        "  return second ? { change: second, base: git('merge-base', first, second) } : { change: commit, base: first };"
+      ],
+      "wrong": [
+        "  return second ? { change: second, base: from } : { change: commit, base: from };"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+Base commit 1c55869618feab0f3be243530e77e1e0ed6185f5 (main), 2026-12-10, macOS arm64, Node v26.14.0.
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 20 -- npx vitest run --root tests/acceptance/969 --no-file-parallelism --testTimeout=3600000 ac1-thermal ac2-drainage ac3-fluvial ac4-threads ac6-budget
+ Test Files  5 failed (5)
+      Tests  11 failed (11)
+
+Every test of criteria 1 to 4, the planted twins' included, fails at the same first step, for the expected reason: no
+erode kind exists at the base.
+
+ FAIL  ac1-thermal.test.ts (2), ac2-drainage.test.ts (3), ac3-fluvial.test.ts (2), ac4-threads.test.ts (3)
+AssertionError: the asset-tools plug-in registers the kind erode and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
++ packages/jobs/asset-tools registers no job kind erode; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless
+
+ FAIL  ac6-budget.test.ts > #969.c62e81c5 a budget task runs the 1,025 × 1,025 erode with 100 fluvial steps, 50 thermal steps and 200,000 droplets under 30 s for the budget window; one reading here, and the verdict is the window's
+AssertionError: one task of benchmarks/budgets.json names #969.c62e81c5 and runs node tests/acceptance/969/budget-run.mjs: expected [] to deeply equal [ [ 'node', …(1) ] ]
+
+Not run at the base within this job's 30 minutes: ac5-range-cache.test.ts (needs packages/cli/dist, whose workspace
+build was still waiting on its grant) and ac7-taste.test.ts (builds deep-show with cargo first). Unverified: ac5's
+range test and ac7's test call erode() first and should fail with the registration line above; ac5's cache test opens a
+hub first and should fail on `deep_job lists the kind erode`.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/969/tsconfig.json
+(no error in tests/acceptance/969)

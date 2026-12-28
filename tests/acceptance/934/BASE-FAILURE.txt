@@ -1,0 +1,187 @@
+Base run of tests/acceptance/934 at 850a2d2bf1 (the suite committed on top, no implementation of #934).
+
+Command, from the worktree root (Dec 11, 14:46 start, after a wait for the test grant):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/934 --testTimeout=600000 --no-file-parallelism
+
+Result: 5 files, 10 tests, 10 failed, 0 passed, vitest exit 1. Every test fails for the expected reason: first_party
+lists no pack tileslib, so tiles.lib@1, tiles.masks, the planted libraries and tiles.agree are missing
+(helpers.ts tilesPack). Where a test expands the terrain recipe first, the recipe step passed on the base before that:
+  ac1 (both): the recipe expanded all 10 checkpoints of the 64 x 64 sides grid and of the 32 x 32 hex grid.
+  ac2 planted twin: the recipe retiles at least one neighbour of (10, 20) under corners_and_sides.
+  ac3 first test: the recipe gives (1, 1), (3, 1), (1, 3), (3, 3) the SE, SW, NE, NW water-corner tiles.
+  ac3 twin: the 5 x 5 grid has exactly one full grass tile; ac4 twin: the recipe expanded the 10 checkpoints of the 64 x 64 corners_and_sides grid.
+  ac4 first test: 4 plain grass variants; the reversed edits end in the same terrain.
+ac5 stops at the same missing pack while making its documents, before deep-show is built or run; TASTE.json
+is absent, so with the pack it would read INCONCLUSIVE, never PASS.
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-934-b17774/agent-a8276d3eccd88e506/tests/acceptance/934
+
+ ❯ ac5-taste.test.ts (1 test | 1 failed) 440654ms
+   ❯ #934.c015666a the check run's pictures of the edited grid and the 5 × 5 grass grid, and the one taste call on them (1)
+     × #934.c015666a the check run takes the screenshots and the recording from the canvas's own frames, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS 485ms
+ ❯ ac3-diagonals.test.ts (2 tests | 2 failed) 499648ms
+   ❯ #934.89646ef2 on a 5 × 5 grass grid with water at (2, 2), each diagonal cell takes the tile whose corner toward the water is water (2)
+     × #934.89646ef2 under corners_and_sides the library gives each of the 4 diagonal cells the tile whose corner toward (2, 2) is water, as the recipe does, and tiles.agree passes 1708ms
+     × #934.89646ef2 the planted library that ignores diagonals gives (1, 1) the full grass tile and fails the interface's fixture and tiles.agree, naming (1, 1) 288ms
+ ❯ ac2-block.test.ts (3 tests | 3 failed) 7148ms
+   ❯ #934.7ff981be a one-cell edit rewrites only its 3 × 3 block, or the cell and its six neighbours on a hex grid (3)
+     × #934.7ff981be a one-cell edit at (10, 20) of the 64-wide square grid changes tile or flip only in rows 1,225–1,227, 1,289–1,291 and 1,353–1,355, and the bake's changed row ranges for tile at that step lie within the same rows 554ms
+     × #934.7ff981be a one-cell edit on the 32 × 32 hex grid writes at most 7 cells: the cell and its six neighbours 157ms
+     × #934.7ff981be a planted library that retiles only the edited cell leaves a neighbour stale and fails tiles.agree, naming the first such neighbour and the step 1674ms
+ ❯ ac4-order.test.ts (2 tests | 2 failed) 9978ms
+   ❯ #934.5b086e09 a cell's tile depends only on the terrain and the seed, never on the order of edits, and seeking equals playing (2)
+     × #934.5b086e09 with 4 variants of the plain grass tile, the 1,000 edits applied in reverse order end in equal tile arrays, and a seek from each checkpoint gives the arrays a straight run gives 418ms
+     × #934.5b086e09 a planted library that draws variants from a counter in its memory ends in different tiles for the reversed order and fails tiles.agree, naming the first cell 1446ms
+ ❯ ac1-agree.test.ts (2 tests | 2 failed) 6373ms
+   ❯ #934.1989be19 the reference library's tile and flip equal the recipe's expansion at all 10 checkpoints (2)
+     × #934.1989be19 on a 64 × 64 square grid of three terrains under sides and under corners_and_sides, edited by 600 steps of 1,000 seeded one-cell edits, tile and flip equal the recipe's expansion cell for cell at all 10 checkpoints and tiles.agree passes 2223ms
+     × #934.1989be19 on a 32 × 32 hex grid under edges_6 with precedence [water, sand, grass], edited by 600 steps of 1,000 seeded one-cell edits, tile and flip equal the recipe's expansion cell for cell at all 10 checkpoints and tiles.agree passes 594ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-agree.test.ts > #934.1989be19 the reference library's tile and flip equal the recipe's expansion at all 10 checkpoints > #934.1989be19 on a 64 × 64 square grid of three terrains under sides and under corners_and_sides, edited by 600 steps of 1,000 seeded one-cell edits, tile and flip equal the recipe's expansion cell for cell at all 10 checkpoints and tiles.agree passes
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ agreesAtEveryCheckpoint ac1-agree.test.ts:19:13
+ ❯ ac1-agree.test.ts:37:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac1-agree.test.ts > #934.1989be19 the reference library's tile and flip equal the recipe's expansion at all 10 checkpoints > #934.1989be19 on a 32 × 32 hex grid under edges_6 with precedence [water, sand, grass], edited by 600 steps of 1,000 seeded one-cell edits, tile and flip equal the recipe's expansion cell for cell at all 10 checkpoints and tiles.agree passes
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ agreesAtEveryCheckpoint ac1-agree.test.ts:19:13
+ ❯ ac1-agree.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-block.test.ts > #934.7ff981be a one-cell edit rewrites only its 3 × 3 block, or the cell and its six neighbours on a hex grid > #934.7ff981be a one-cell edit at (10, 20) of the 64-wide square grid changes tile or flip only in rows 1,225–1,227, 1,289–1,291 and 1,353–1,355, and the bake's changed row ranges for tile at that step lie within the same rows
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ ac2-block.test.ts:30:58
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-block.test.ts > #934.7ff981be a one-cell edit rewrites only its 3 × 3 block, or the cell and its six neighbours on a hex grid > #934.7ff981be a one-cell edit on the 32 × 32 hex grid writes at most 7 cells: the cell and its six neighbours
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ ac2-block.test.ts:48:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac2-block.test.ts > #934.7ff981be a one-cell edit rewrites only its 3 × 3 block, or the cell and its six neighbours on a hex grid > #934.7ff981be a planted library that retiles only the edited cell leaves a neighbour stale and fails tiles.agree, naming the first such neighbour and the step
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ plantOf helpers.ts:309:13
+ ❯ ac2-block.test.ts:59:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac3-diagonals.test.ts > #934.89646ef2 on a 5 × 5 grass grid with water at (2, 2), each diagonal cell takes the tile whose corner toward the water is water > #934.89646ef2 under corners_and_sides the library gives each of the 4 diagonal cells the tile whose corner toward (2, 2) is water, as the recipe does, and tiles.agree passes
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ ac3-diagonals.test.ts:28:51
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac3-diagonals.test.ts > #934.89646ef2 on a 5 × 5 grass grid with water at (2, 2), each diagonal cell takes the tile whose corner toward the water is water > #934.89646ef2 the planted library that ignores diagonals gives (1, 1) the full grass tile and fails the interface's fixture and tiles.agree, naming (1, 1)
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ plantOf helpers.ts:309:13
+ ❯ ac3-diagonals.test.ts:39:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac4-order.test.ts > #934.5b086e09 a cell's tile depends only on the terrain and the seed, never on the order of edits, and seeking equals playing > #934.5b086e09 with 4 variants of the plain grass tile, the 1,000 edits applied in reverse order end in equal tile arrays, and a seek from each checkpoint gives the arrays a straight run gives
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ ac4-order.test.ts:22:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac4-order.test.ts > #934.5b086e09 a cell's tile depends only on the terrain and the seed, never on the order of edits, and seeking equals playing > #934.5b086e09 a planted library that draws variants from a counter in its memory ends in different tiles for the reversed order and fails tiles.agree, naming the first cell
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ plantOf helpers.ts:309:13
+ ❯ ac4-order.test.ts:44:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac5-taste.test.ts > #934.c015666a the check run's pictures of the edited grid and the 5 × 5 grass grid, and the one taste call on them > #934.c015666a the check run takes the screenshots and the recording from the canvas's own frames, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: a first-party pack tileslib@1 ships tiles.lib@1; the packs are interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, behave@1.0.0, references@1.0.0: expected undefined to be defined
+ ❯ tilesPack helpers.ts:279:142
+    277|   const packs = arr(reply!['packs'], 'first_party.packs').map((p, i) =…
+    278|   const p = packs.find((x) => x['name'] === 'tileslib' && typeof x['ve…
+    279|   expect(p, `a first-party pack tileslib@1 ships tiles.lib@1; the pack…
+       |                                                                                                                                              ^
+    280|   expect(p!['origin'], 'tileslib is first party').toBe('first_party');
+    281|   const i = obj(obj(p!['interfaces'], 'tileslib.interfaces')[IFACE], I…
+ ❯ film ac5-taste.test.ts:27:39
+ ❯ ac5-taste.test.ts:57:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  10 failed (10)
+   Start at  14:46:56
+   Duration  968.87s (tests 100%)
+
+exit 1

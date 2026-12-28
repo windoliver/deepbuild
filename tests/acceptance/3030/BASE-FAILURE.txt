@@ -1,0 +1,670 @@
+# #3030 blind acceptance tests at the base f982cff48a
+
+Each file ran once, alone, under: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/3030 <file>.test.ts --testTimeout=600000
+(--root: the checkout's root vitest.config.ts imports @deepbuild/config-eval, which this checkout hasn't built, so a run from the root failed at startup before any test.)
+The first file's time includes the debug build of deep-show into this checkout's target/.
+
+Exit codes:
+ac1-seal exit 1
+ac2-estimate exit 1
+ac3-charged exit 1
+ac4-query exit 1
+ac5-sources exit 1
+
+
+==================== ac1-seal.test.ts ====================
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-abba3911d1b03a3b5/tests/acceptance/3030
+
+stdout | ac1-seal.test.ts > AC1 the shipped build seals with a term for each scene3d and effects pass > AC1 deep-show seals the shipped coefficients and its registry prices every scene3d and effects pass it registers
+AC1 the build registers 32 scene3d and effects passes: effects.grid, effects.shadow, effects.strokes, effects.particles, effects.wave_field, effects.arc, effects.outline, effects.checks, effects.glow, effects.haze, scene3d.cull, scene3d.depth_pyramid, scene3d.light_clusters, scene3d.ao, scene3d.geometry, scene3d.shadow, scene3d.cascade, scene3d.local_shadow, scene3d.colored, scene3d.object_id, scene3d.mirror, scene3d.water, scene3d.shafts, scene3d.froxels, scene3d.volumes, scene3d.data_volume, scene3d.dof, scene3d.inset_view, scene3d.inset_unlit, scene3d.flare, scene3d.local_tone, scene3d.output
+
+ ❯ ac1-seal.test.ts (2 tests | 2 failed) 3576847ms
+   ❯ AC1 the shipped build seals with a term for each scene3d and effects pass (2)
+     × AC1 deep-show seals the shipped coefficients and its registry prices every scene3d and effects pass it registers 2500ms
+     × AC1 a planted costs.json with scene3d.mirror removed fails the seal, naming scene3d.mirror 166ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-seal.test.ts > AC1 the shipped build seals with a term for each scene3d and effects pass > AC1 deep-show seals the shipped coefficients and its registry prices every scene3d and effects pass it registers
+AssertionError: the passes the shipped build seals with no term:
+  effects.strokes seals with no term: {}
+  effects.wave_field seals with no term: {}
+  effects.arc seals with no term: {}
+  effects.checks seals with no term: {}
+  effects.haze seals with no term: {}
+  scene3d.cull seals with no term: {}
+  scene3d.depth_pyramid seals with no term: {}
+  scene3d.light_clusters seals with no term: {}
+  scene3d.ao seals with no term: {}
+  scene3d.cascade seals with no term: {}
+  scene3d.local_shadow seals with no term: {}
+  scene3d.colored seals with no term: {}
+  scene3d.object_id seals with no term: {}
+  scene3d.mirror seals with no term: {}
+  scene3d.water seals with no term: {}
+  scene3d.shafts seals with no term: {}
+  scene3d.froxels seals with no term: {}
+  scene3d.volumes seals with no term: {}
+  scene3d.data_volume seals with no term: {}
+  scene3d.dof seals with no term: {}
+  scene3d.inset_view seals with no term: {}
+  scene3d.inset_unlit seals with no term: {}
+  scene3d.flare seals with no term: {}
+  scene3d.local_tone seals with no term: {}: expected [ …(24) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "effects.strokes seals with no term: {}",
++   "effects.wave_field seals with no term: {}",
++   "effects.arc seals with no term: {}",
++   "effects.checks seals with no term: {}",
++   "effects.haze seals with no term: {}",
++   "scene3d.cull seals with no term: {}",
++   "scene3d.depth_pyramid seals with no term: {}",
++   "scene3d.light_clusters seals with no term: {}",
++   "scene3d.ao seals with no term: {}",
++   "scene3d.cascade seals with no term: {}",
++   "scene3d.local_shadow seals with no term: {}",
++   "scene3d.colored seals with no term: {}",
++   "scene3d.object_id seals with no term: {}",
++   "scene3d.mirror seals with no term: {}",
++   "scene3d.water seals with no term: {}",
++   "scene3d.shafts seals with no term: {}",
++   "scene3d.froxels seals with no term: {}",
++   "scene3d.volumes seals with no term: {}",
++   "scene3d.data_volume seals with no term: {}",
++   "scene3d.dof seals with no term: {}",
++   "scene3d.inset_view seals with no term: {}",
++   "scene3d.inset_unlit seals with no term: {}",
++   "scene3d.flare seals with no term: {}",
++   "scene3d.local_tone seals with no term: {}",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac1-seal.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-seal.test.ts > AC1 the shipped build seals with a term for each scene3d and effects pass > AC1 a planted costs.json with scene3d.mirror removed fails the seal, naming scene3d.mirror
+AssertionError: the seal of the file with scene3d.mirror removed:
+  deep-show run --costs <file> seals the file and answers: {"ok":true,"replies":[{"build_set":"full","state":"sealed","kinds":{"rect@1":"marks2d","circle@1":"marks2d","path@1":"marks2d","text@1":"marks2d","image@1":"marks2d","marks@1":"data","axis@1":"data","scale@1":"data","mask@1":"marks2d","group@1":"marks2d","star@1":"marks2d","frame@1":"marks2d","serie: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep-show run --costs <file> seals the file and answers: {\"ok\":true,\"replies\":[{\"build_set\":\"full\",\"state\":\"sealed\",\"kinds\":{\"rect@1\":\"marks2d\",\"circle@1\":\"marks2d\",\"path@1\":\"marks2d\",\"text@1\":\"marks2d\",\"image@1\":\"marks2d\",\"marks@1\":\"data\",\"axis@1\":\"data\",\"scale@1\":\"data\",\"mask@1\":\"marks2d\",\"group@1\":\"marks2d\",\"star@1\":\"marks2d\",\"frame@1\":\"marks2d\",\"serie",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac1-seal.test.ts:24:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:50:38
+   Duration  3577.05s (tests 100%)
+
+
+==================== ac2-estimate.test.ts ====================
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-abba3911d1b03a3b5/tests/acceptance/3030
+
+stdout | ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 a mirror adds scene3d.mirror's term to the GPU time and memory at 1280 × 720
+AC2 scene3d.mirror at 1280 × 720: GPU 0.7335055993600001 → 0.7335055993600001 ms, memory 25.8048 → 25.8048 MB; its term 0 ms and 0 MB; its row 0 ms and 0 MB
+
+stdout | ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 depth of field adds scene3d.dof's term to the GPU time and memory at 1280 × 720
+AC2 scene3d.dof at 1280 × 720: GPU 0.7335055993600001 → 0.7336026793600001 ms, memory 25.8048 → 25.8048 MB; its term 0 ms and 0 MB; its row 0 ms and 0 MB
+
+stdout | ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 ao in the look adds scene3d.ao's term to the GPU time and memory at 1280 × 720
+AC2 scene3d.ao at 1280 × 720: GPU 0.7335055993600001 → 0.7335055993600001 ms, memory 25.8048 → 25.8048 MB; its term 0 ms and 0 MB; its row 0 ms and 0 MB
+
+stdout | ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 water adds scene3d.water's term to the GPU time and memory at 1280 × 720
+AC2 scene3d.water at 1280 × 720: GPU 0.7335055993600001 → 0.7335055993600001 ms, memory 25.8048 → 25.8048 MB; its term 0 ms and 0 MB; its row 0 ms and 0 MB
+
+stdout | ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 a cascaded sun adds scene3d.cascade's term to the GPU time and memory at 1280 × 720
+AC2 scene3d.cascade at 1280 × 720: GPU 0.7335055993600001 → 0.7335055993600001 ms, memory 25.8048 → 25.8048 MB; its term 0 ms and 0 MB; its row 0 ms and 0 MB
+
+ ❯ ac2-estimate.test.ts (5 tests | 5 failed) 1150990ms
+   ❯ AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size (5)
+     × AC2 a mirror adds scene3d.mirror's term to the GPU time and memory at 1280 × 720 2968ms
+     × AC2 depth of field adds scene3d.dof's term to the GPU time and memory at 1280 × 720 512ms
+     × AC2 ao in the look adds scene3d.ao's term to the GPU time and memory at 1280 × 720 530ms
+     × AC2 water adds scene3d.water's term to the GPU time and memory at 1280 × 720 460ms
+     × AC2 a cascaded sun adds scene3d.cascade's term to the GPU time and memory at 1280 × 720 505ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 a mirror adds scene3d.mirror's term to the GPU time and memory at 1280 × 720
+AssertionError: the box under a sun with and without a mirror:
+  scene3d.mirror's sealed term charges 0 ms and 0 MB at 1280 × 720: {}
+  scene3d.mirror adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without
+  scene3d.mirror adds no GPU memory: 25.8048 MB with it, 25.8048 MB without: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.mirror's sealed term charges 0 ms and 0 MB at 1280 × 720: {}",
++   "scene3d.mirror adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without",
++   "scene3d.mirror adds no GPU memory: 25.8048 MB with it, 25.8048 MB without",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-estimate.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 depth of field adds scene3d.dof's term to the GPU time and memory at 1280 × 720
+AssertionError: the box under a sun with and without depth of field:
+  scene3d.dof's sealed term charges 0 ms and 0 MB at 1280 × 720: {}
+  scene3d.dof adds no GPU memory: 25.8048 MB with it, 25.8048 MB without: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.dof's sealed term charges 0 ms and 0 MB at 1280 × 720: {}",
++   "scene3d.dof adds no GPU memory: 25.8048 MB with it, 25.8048 MB without",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-estimate.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 ao in the look adds scene3d.ao's term to the GPU time and memory at 1280 × 720
+AssertionError: the box under a sun with and without ao:
+  scene3d.ao's sealed term charges 0 ms and 0 MB at 1280 × 720: {}
+  scene3d.ao adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without
+  scene3d.ao adds no GPU memory: 25.8048 MB with it, 25.8048 MB without: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.ao's sealed term charges 0 ms and 0 MB at 1280 × 720: {}",
++   "scene3d.ao adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without",
++   "scene3d.ao adds no GPU memory: 25.8048 MB with it, 25.8048 MB without",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-estimate.test.ts:42:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 water adds scene3d.water's term to the GPU time and memory at 1280 × 720
+AssertionError: the box under a sun with and without water:
+  scene3d.water's sealed term charges 0 ms and 0 MB at 1280 × 720: {}
+  scene3d.water adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without
+  scene3d.water adds no GPU memory: 25.8048 MB with it, 25.8048 MB without: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.water's sealed term charges 0 ms and 0 MB at 1280 × 720: {}",
++   "scene3d.water adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without",
++   "scene3d.water adds no GPU memory: 25.8048 MB with it, 25.8048 MB without",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-estimate.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac2-estimate.test.ts > AC2 a box under a sun estimates more GPU time and memory with each pass than without, by the pass's term at the document's size > AC2 a cascaded sun adds scene3d.cascade's term to the GPU time and memory at 1280 × 720
+AssertionError: the box under an unshadowed sun and under a sun with four cascades:
+  scene3d.cascade's sealed term charges 0 ms and 0 MB at 1280 × 720: {}
+  scene3d.cascade adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without
+  scene3d.cascade adds no GPU memory: 25.8048 MB with it, 25.8048 MB without: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "scene3d.cascade's sealed term charges 0 ms and 0 MB at 1280 × 720: {}",
++   "scene3d.cascade adds no GPU time: 0.7335055993600001 ms with it, 0.7335055993600001 ms without",
++   "scene3d.cascade adds no GPU memory: 25.8048 MB with it, 25.8048 MB without",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-estimate.test.ts:50:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  14:00:08
+   Duration  1151.71s (tests 100%)
+
+
+==================== ac3-charged.test.ts ====================
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-abba3911d1b03a3b5/tests/acceptance/3030
+
+stdout | ac3-charged.test.ts > AC3 a document is charged a pass only when it turns that pass on > AC3 a box under an unshadowed sun is charged no shadow pass, and a box under a shadowed sun with no mirror no mirror pass
+AC3 Unshadowed box: scene3d.shadow charged 0.04608 ms and 0 MB
+AC3 Unshadowed box: scene3d.cascade charged 0 ms and 0 MB
+AC3 Unshadowed box: scene3d.local_shadow charged 0 ms and 0 MB
+AC3 Unshadowed box: scene3d.colored charged 0 ms and 0 MB
+AC3 Mirrorless shadowed box: scene3d.mirror charged 0 ms and 0 MB
+
+ ❯ ac3-charged.test.ts (2 tests | 2 failed) 410379ms
+   ❯ AC3 a document is charged a pass only when it turns that pass on (2)
+     × AC3 a box under an unshadowed sun is charged no shadow pass, and a box under a shadowed sun with no mirror no mirror pass 3225ms
+     × AC3 a planted estimate that charges every registered pass fails, naming the pass and the document 191ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-charged.test.ts > AC3 a document is charged a pass only when it turns that pass on > AC3 a box under an unshadowed sun is charged no shadow pass, and a box under a shadowed sun with no mirror no mirror pass
+AssertionError: the passes charged to documents that turn them off:
+  Unshadowed box is charged scene3d.shadow: 0.04608 ms of GPU and 0 MB: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Unshadowed box is charged scene3d.shadow: 0.04608 ms of GPU and 0 MB",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac3-charged.test.ts:28:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac3-charged.test.ts > AC3 a document is charged a pass only when it turns that pass on > AC3 a planted estimate that charges every registered pass fails, naming the pass and the document
+AssertionError: deep-show run answers the scenario: {"ok":false,"code":"bad_input"} : expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ replies helpers.ts:124:114
+    122|
+    123| export function replies(started: Started, count: number): JsonObject[]…
+    124|   expect(started.first?.['ok'], `deep-show run answers the scenario: $…
+       |                                                                                                                  ^
+    125|   const list = started.first!['replies'];
+    126|   expect(Array.isArray(list) && list.length === count, `one reply per …
+ ❯ costOf helpers.ts:242:35
+ ❯ chargedPasses ac3-charged.test.ts:10:18
+ ❯ passesChargedThatAreOff ac3-charged.test.ts:23:14
+ ❯ ac3-charged.test.ts:32:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:24:03
+   Duration  410.59s (tests 100%)
+
+
+==================== ac4-query.test.ts ====================
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-abba3911d1b03a3b5/tests/acceptance/3030
+
+stdout | ac4-query.test.ts > AC4 deep_query cost lists each pass the scene turns on, and the refusal can name one > AC4 deep_query cost on the scene with every pass on lists each of the 13 passes with GPU time above 0, the rows summing to the estimate
+AC4 scene3d.cull: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.cull"}
+AC4 scene3d.depth_pyramid: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.depth_pyramid"}
+AC4 scene3d.light_clusters: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.light_clusters"}
+AC4 scene3d.ao: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.ao"}
+AC4 scene3d.cascade: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.cascade"}
+AC4 scene3d.local_shadow: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.local_shadow"}
+AC4 scene3d.mirror: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.mirror"}
+AC4 scene3d.water: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.water"}
+AC4 scene3d.dof: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.dof"}
+AC4 scene3d.inset_view: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.inset_view"}
+AC4 scene3d.inset_unlit: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.inset_unlit"}
+AC4 scene3d.flare: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.flare"}
+AC4 scene3d.local_tone: {"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0,"share":{"cpu_ms":0,"gpu_ms":0,"gpu_mb":0,"decoded_mb":0},"pass":"scene3d.local_tone"}
+
+stdout | ac4-query.test.ts > AC4 deep_query cost lists each pass the scene turns on, and the refusal can name one > AC4 a showpiece at 3024 × 1964 that only its passes put over its class is refused, naming one of them among its top three
+AC4 at 3024 × 1964: the plain box presented at {"cpu_ms":0.08962451999999999,"gpu_ms":4.281052070425599,"gpu_mb":166.295808,"decoded_mb":0}; every pass on presented at {"cpu_ms":0.2351573599999999,"gpu_ms":4.282993670425601,"gpu_mb":166.295808,"decoded_mb":0}
+AC4 every pass on: over_budget undefined
+
+ ❯ ac4-query.test.ts (2 tests | 2 failed) 4713ms
+   ❯ AC4 deep_query cost lists each pass the scene turns on, and the refusal can name one (2)
+     × AC4 deep_query cost on the scene with every pass on lists each of the 13 passes with GPU time above 0, the rows summing to the estimate 2254ms
+     × AC4 a showpiece at 3024 × 1964 that only its passes put over its class is refused, naming one of them among its top three 310ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-query.test.ts > AC4 deep_query cost lists each pass the scene turns on, and the refusal can name one > AC4 deep_query cost on the scene with every pass on lists each of the 13 passes with GPU time above 0, the rows summing to the estimate
+AssertionError: cost on the scene with every pass on:
+  cost lists scene3d.cull at 0 ms of GPU
+  cost lists scene3d.depth_pyramid at 0 ms of GPU
+  cost lists scene3d.light_clusters at 0 ms of GPU
+  cost lists scene3d.ao at 0 ms of GPU
+  cost lists scene3d.cascade at 0 ms of GPU
+  cost lists scene3d.local_shadow at 0 ms of GPU
+  cost lists scene3d.mirror at 0 ms of GPU
+  cost lists scene3d.water at 0 ms of GPU
+  cost lists scene3d.dof at 0 ms of GPU
+  cost lists scene3d.inset_view at 0 ms of GPU
+  cost lists scene3d.inset_unlit at 0 ms of GPU
+  cost lists scene3d.flare at 0 ms of GPU
+  cost lists scene3d.local_tone at 0 ms of GPU: expected [ …(13) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "cost lists scene3d.cull at 0 ms of GPU",
++   "cost lists scene3d.depth_pyramid at 0 ms of GPU",
++   "cost lists scene3d.light_clusters at 0 ms of GPU",
++   "cost lists scene3d.ao at 0 ms of GPU",
++   "cost lists scene3d.cascade at 0 ms of GPU",
++   "cost lists scene3d.local_shadow at 0 ms of GPU",
++   "cost lists scene3d.mirror at 0 ms of GPU",
++   "cost lists scene3d.water at 0 ms of GPU",
++   "cost lists scene3d.dof at 0 ms of GPU",
++   "cost lists scene3d.inset_view at 0 ms of GPU",
++   "cost lists scene3d.inset_unlit at 0 ms of GPU",
++   "cost lists scene3d.flare at 0 ms of GPU",
++   "cost lists scene3d.local_tone at 0 ms of GPU",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac4-query.test.ts:49:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-query.test.ts > AC4 deep_query cost lists each pass the scene turns on, and the refusal can name one > AC4 a showpiece at 3024 × 1964 that only its passes put over its class is refused, naming one of them among its top three
+AssertionError: the refusal of the showpiece with every pass on:
+  the showpiece with every pass on is presented, not refused
+  no over_budget issue: []: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the showpiece with every pass on is presented, not refused",
++   "no over_budget issue: []",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac4-query.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:18:28
+   Duration  4.92s (tests 99%, transform 1%)
+
+
+==================== ac5-sources.test.ts ====================
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3030-5aa86f/agent-abba3911d1b03a3b5/tests/acceptance/3030
+
+stdout | ac5-sources.test.ts > AC5 every term says its source, and a declared term is the render side's own figure > AC5 each term in the shipped costs.json is measured or declared, and ao, mirror, view inset, depth of field and water are declared at the render side's 0.6, 0.5, 0.5, 0.4 and 0.3 ns a pixel
+AC5 scene3d.ao: undefined
+AC5 scene3d.mirror: undefined
+AC5 scene3d.inset_view: undefined
+AC5 scene3d.dof: undefined
+AC5 scene3d.water: undefined
+
+ ❯ ac5-sources.test.ts (2 tests | 2 failed) 4659ms
+   ❯ AC5 every term says its source, and a declared term is the render side's own figure (2)
+     × AC5 each term in the shipped costs.json is measured or declared, and ao, mirror, view inset, depth of field and water are declared at the render side's 0.6, 0.5, 0.5, 0.4 and 0.3 ns a pixel 9ms
+     × AC5 a planted costs.json whose declared scene3d.ao is 0.9 ns a pixel fails the seal, naming 0.9 and the render side's 0.6 2302ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-sources.test.ts > AC5 every term says its source, and a declared term is the render side's own figure > AC5 each term in the shipped costs.json is measured or declared, and ao, mirror, view inset, depth of field and water are declared at the render side's 0.6, 0.5, 0.5, 0.4 and 0.3 ns a pixel
+AssertionError: the shipped coefficients' sources:
+  core.lower says no source, measured or declared: {"ns_per_item":1701,"ns_per_glyph":1.26}
+  motion.arrange says no source, measured or declared: {"ns_per_item":2833}
+  motion.compile says no source, measured or declared: {"ns_per_item":1731,"ns_per_vertex":0.46,"ns_per_glyph":2.51}
+  scene3d.rest says no source, measured or declared: {"ns_per_item":12083}
+  scene3d.scatter says no source, measured or declared: {"ns_per_item":723000}
+  logic.step says no source, measured or declared: {"ns_per_item":52667}
+  cells.grid says no source, measured or declared: {"ns_per_item":5042}
+  core.fields says no source, measured or declared: {"ns_per_item":36}
+  core.status says no source, measured or declared: {"ns_per_item":354}
+  core.transform says no source, measured or declared: {"ns_per_item":84,"ns_per_vertex":0.1,"ns_per_glyph":0.07}
+  data.columns says no source, measured or declared: {"ns_per_item":1458}
+  data.follow_stream says no source, measured or declared: {"ns_per_item":6709}
+  data.vector_field says no source, measured or declared: {"ns_per_item":2333}
+  look.palette says no source, measured or declared: {"ns_per_item":4694,"ns_per_glyph":1.92}
+  look.finish says no source, measured or declared: {"ns_per_item":6823}
+  marks2d.warp says no source, measured or declared: {"ns_per_item":541}
+  motion.arrangelive says no source, measured or declared: {"ns_per_item":42}
+  motion.channels says no source, measured or declared: {"ns_per_item":3791}
+  building.build says no source, measured or declared: {"ns_per_item":15167}
+  building.shade says no source, measured or declared: {"ns_per_item":5514}
+  motion.clock says no source, measured or declared: {"ns_per_item":3}
+  motion.flip says no source, measured or declared: {"ns_per_item":500}
+  motion.placed says no source, measured or declared: {"ns_per_item":83}
+  scene3d.build says no source, measured or declared: {"ns_per_item":2750}
+  scene3d.lights says no source, measured or declared: {"ns_per_item":6021}
+  scene3d.mark says no source, measured or declared: {"ns_per_item":3041}
+  scene3d.rebuild says no source, measured or declared: {"ns_per_item":15292}
+  scene3d.restlive says no source, measured or declared: {"ns_per_item":11196}
+  scene3d.rested says no source, measured or declared: {"ns_per_item":167}
+  core.world says no source, measured or declared: {"ns_per_item":72}
+  scene3d.shade says no source, measured or declared: {"ns_per_item":2834}
+  scene3d.stack says no source, measured or declared: {"ns_per_item":13250}
+  text.copy_columns says no source, measured or declared: {"ns_per_item":3125}
+  data.decimate says no source, measured or declared: {"ns_per_item":2583}
+  data.scale says no source, measured or declared: {"ns_per_item":1542}
+  graph.layout says no source, measured or declared: {"ns_per_item":4396}
+  record.salience says no source, measured or declared: {"ns_per_item":2541}
+  sheet.place says no source, measured or declared: {"ns_per_item":1750}
+  text.copy says no source, measured or declared: {"ns_per_item":1625}
+  text.counter says no source, measured or declared: {"ns_per_item":4500}
+  text.shape says no source, measured or declared: {"ns_per_item":533,"ns_per_glyph":1012.42,"ns_per_glyph_warm":0.01}
+  marks2d.relations says no source, measured or declared: {"ns_per_item":2458}
+  marks2d.place says no source, measured or declared: {"ns_per_item":125}
+  text.animate says no source, measured or declared: {"ns_per_item":2542}
+  vector.glyphs says no source, measured or declared: {"ns_per_item":750}
+  vector.paint says no source, measured or declared: {"ns_per_item":1375}
+  marks2d.item says no source, measured or declared: {"ns_per_item":3380,"ns_per_vertex":71.21,"ns_per_glyph":7.89}
+  marks2d.frame says no source, measured or declared: {"ns_per_item":598,"ns_per_vertex":161.17,"ns_per_glyph":1.59}
+  text.status says no source, measured or declared: {"ns_per_item":7802}
+  scene3d.geometry says no source, measured or declared: {"ns_per_pass":59789,"bytes_per_px":16,"rw_bytes_per_px":20,"us_per_mb":13.1922,"step_mb":14,"us_per_mb_above":15.2152,"ns_per_item":0,"ns_per_vertex":24.27}
+  scene3d.output says no source, measured or declared: {"ns_per_pass":20759,"bytes_per_px":12,"rw_bytes_per_px":12,"us_per_mb":29.3938,"step_mb":0,"us_per_mb_above":29.3938}
+  effects.grid says no source, measured or declared: {"ns_per_pass":27084,"bytes_per_px":8,"rw_bytes_per_px":12,"us_per_mb":17.4542,"step_mb":0,"us_per_mb_above":17.4542}
+  effects.shadow says no source, measured or declared: {"ns_per_pass":18661,"bytes_per_px":8,"rw_bytes_per_px":12,"us_per_mb":8.6736,"step_mb":0,"us_per_mb_above":8.6736}
+  effects.particles says no source, measured or declared: {"ns_per_pass":25083,"bytes_per_px":8,"rw_bytes_per_px":12,"us_per_mb":0.0454,"step_mb":93.5,"us_per_mb_above":0.06}
+  effects.outline says no source, measured or declared: {"ns_per_pass":10209,"bytes_per_px":8,"rw_bytes_per_px":16,"us_per_mb":3.4503,"step_mb":0,"us_per_mb_above":3.4503}
+  effects.glow says no source, measured or declared: {"ns_per_pass":105428,"bytes_per_px":11,"rw_bytes_per_px":22,"us_per_mb":3.7742,"step_mb":23,"us_per_mb_above":4.876}
+  scene3d.shadow says no source, measured or declared: {"ns_per_px":0.05}
+  the coefficients file holds no term for scene3d.ao
+  the coefficients file holds no term for scene3d.mirror
+  the coefficients file holds no term for scene3d.inset_view
+  the coefficients file holds no term for scene3d.dof
+  the coefficients file holds no term for scene3d.water: expected [ …(62) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "core.lower says no source, measured or declared: {\"ns_per_item\":1701,\"ns_per_glyph\":1.26}",
++   "motion.arrange says no source, measured or declared: {\"ns_per_item\":2833}",
++   "motion.compile says no source, measured or declared: {\"ns_per_item\":1731,\"ns_per_vertex\":0.46,\"ns_per_glyph\":2.51}",
++   "scene3d.rest says no source, measured or declared: {\"ns_per_item\":12083}",
++   "scene3d.scatter says no source, measured or declared: {\"ns_per_item\":723000}",
++   "logic.step says no source, measured or declared: {\"ns_per_item\":52667}",
++   "cells.grid says no source, measured or declared: {\"ns_per_item\":5042}",
++   "core.fields says no source, measured or declared: {\"ns_per_item\":36}",
++   "core.status says no source, measured or declared: {\"ns_per_item\":354}",
++   "core.transform says no source, measured or declared: {\"ns_per_item\":84,\"ns_per_vertex\":0.1,\"ns_per_glyph\":0.07}",
++   "data.columns says no source, measured or declared: {\"ns_per_item\":1458}",
++   "data.follow_stream says no source, measured or declared: {\"ns_per_item\":6709}",
++   "data.vector_field says no source, measured or declared: {\"ns_per_item\":2333}",
++   "look.palette says no source, measured or declared: {\"ns_per_item\":4694,\"ns_per_glyph\":1.92}",
++   "look.finish says no source, measured or declared: {\"ns_per_item\":6823}",
++   "marks2d.warp says no source, measured or declared: {\"ns_per_item\":541}",
++   "motion.arrangelive says no source, measured or declared: {\"ns_per_item\":42}",
++   "motion.channels says no source, measured or declared: {\"ns_per_item\":3791}",
++   "building.build says no source, measured or declared: {\"ns_per_item\":15167}",
++   "building.shade says no source, measured or declared: {\"ns_per_item\":5514}",
++   "motion.clock says no source, measured or declared: {\"ns_per_item\":3}",
++   "motion.flip says no source, measured or declared: {\"ns_per_item\":500}",
++   "motion.placed says no source, measured or declared: {\"ns_per_item\":83}",
++   "scene3d.build says no source, measured or declared: {\"ns_per_item\":2750}",
++   "scene3d.lights says no source, measured or declared: {\"ns_per_item\":6021}",
++   "scene3d.mark says no source, measured or declared: {\"ns_per_item\":3041}",
++   "scene3d.rebuild says no source, measured or declared: {\"ns_per_item\":15292}",
++   "scene3d.restlive says no source, measured or declared: {\"ns_per_item\":11196}",
++   "scene3d.rested says no source, measured or declared: {\"ns_per_item\":167}",
++   "core.world says no source, measured or declared: {\"ns_per_item\":72}",
++   "scene3d.shade says no source, measured or declared: {\"ns_per_item\":2834}",
++   "scene3d.stack says no source, measured or declared: {\"ns_per_item\":13250}",
++   "text.copy_columns says no source, measured or declared: {\"ns_per_item\":3125}",
++   "data.decimate says no source, measured or declared: {\"ns_per_item\":2583}",
++   "data.scale says no source, measured or declared: {\"ns_per_item\":1542}",
++   "graph.layout says no source, measured or declared: {\"ns_per_item\":4396}",
++   "record.salience says no source, measured or declared: {\"ns_per_item\":2541}",
++   "sheet.place says no source, measured or declared: {\"ns_per_item\":1750}",
++   "text.copy says no source, measured or declared: {\"ns_per_item\":1625}",
++   "text.counter says no source, measured or declared: {\"ns_per_item\":4500}",
++   "text.shape says no source, measured or declared: {\"ns_per_item\":533,\"ns_per_glyph\":1012.42,\"ns_per_glyph_warm\":0.01}",
++   "marks2d.relations says no source, measured or declared: {\"ns_per_item\":2458}",
++   "marks2d.place says no source, measured or declared: {\"ns_per_item\":125}",
++   "text.animate says no source, measured or declared: {\"ns_per_item\":2542}",
++   "vector.glyphs says no source, measured or declared: {\"ns_per_item\":750}",
++   "vector.paint says no source, measured or declared: {\"ns_per_item\":1375}",
++   "marks2d.item says no source, measured or declared: {\"ns_per_item\":3380,\"ns_per_vertex\":71.21,\"ns_per_glyph\":7.89}",
++   "marks2d.frame says no source, measured or declared: {\"ns_per_item\":598,\"ns_per_vertex\":161.17,\"ns_per_glyph\":1.59}",
++   "text.status says no source, measured or declared: {\"ns_per_item\":7802}",
++   "scene3d.geometry says no source, measured or declared: {\"ns_per_pass\":59789,\"bytes_per_px\":16,\"rw_bytes_per_px\":20,\"us_per_mb\":13.1922,\"step_mb\":14,\"us_per_mb_above\":15.2152,\"ns_per_item\":0,\"ns_per_vertex\":24.27}",
++   "scene3d.output says no source, measured or declared: {\"ns_per_pass\":20759,\"bytes_per_px\":12,\"rw_bytes_per_px\":12,\"us_per_mb\":29.3938,\"step_mb\":0,\"us_per_mb_above\":29.3938}",
++   "effects.grid says no source, measured or declared: {\"ns_per_pass\":27084,\"bytes_per_px\":8,\"rw_bytes_per_px\":12,\"us_per_mb\":17.4542,\"step_mb\":0,\"us_per_mb_above\":17.4542}",
++   "effects.shadow says no source, measured or declared: {\"ns_per_pass\":18661,\"bytes_per_px\":8,\"rw_bytes_per_px\":12,\"us_per_mb\":8.6736,\"step_mb\":0,\"us_per_mb_above\":8.6736}",
++   "effects.particles says no source, measured or declared: {\"ns_per_pass\":25083,\"bytes_per_px\":8,\"rw_bytes_per_px\":12,\"us_per_mb\":0.0454,\"step_mb\":93.5,\"us_per_mb_above\":0.06}",
++   "effects.outline says no source, measured or declared: {\"ns_per_pass\":10209,\"bytes_per_px\":8,\"rw_bytes_per_px\":16,\"us_per_mb\":3.4503,\"step_mb\":0,\"us_per_mb_above\":3.4503}",
++   "effects.glow says no source, measured or declared: {\"ns_per_pass\":105428,\"bytes_per_px\":11,\"rw_bytes_per_px\":22,\"us_per_mb\":3.7742,\"step_mb\":23,\"us_per_mb_above\":4.876}",
++   "scene3d.shadow says no source, measured or declared: {\"ns_per_px\":0.05}",
++   "the coefficients file holds no term for scene3d.ao",
++   "the coefficients file holds no term for scene3d.mirror",
++   "the coefficients file holds no term for scene3d.inset_view",
++   "the coefficients file holds no term for scene3d.dof",
++   "the coefficients file holds no term for scene3d.water",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac5-sources.test.ts:27:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac5-sources.test.ts > AC5 every term says its source, and a declared term is the render side's own figure > AC5 a planted costs.json whose declared scene3d.ao is 0.9 ns a pixel fails the seal, naming 0.9 and the render side's 0.6
+AssertionError: the seal of the file whose declared scene3d.ao differs from the render side's:
+  deep-show run --costs <file> seals the file and answers: {"ok":true,"replies":[{"build_set":"full","state":"sealed","kinds":{"rect@1":"marks2d","circle@1":"marks2d","path@1":"marks2d","text@1":"marks2d","image@1":"marks2d","marks@1":"data","axis@1":"data","scale@1":"data","mask@1":"marks2d","group@1":"marks2d","star@1":"marks2d","frame@1":"marks2d","serie
+  the seal's answer doesn't name 0.6: {"ok":true,"replies":[{"build_set":"full","state":"sealed","kinds":{"rect@1":"marks2d","circle@1":"marks2d","path@1":"marks2d","text@1":"marks2d","image@1":"marks2d","marks@1":"data","axis@1":"data","scale@1":"data","mask@1":"marks2d","group@1":"marks2d","star@1":"marks2d","frame@1":"marks2d","series@1":"marks2d","matte@1":"marks2d","axes3d@1":"data","vector_field@1":"data","grid_image@1":"data","sources@1":"data","camera@1":"core","score.music@1":"core","anim.layer@1":"core","arch.wall@1":"building","arch.opening@1":"building","arch.slab@1":"building","arch.roof@1":"building","arch.stair@1":"building","arch.zone@1":"building","arch.level@1":"building","arch.guard_rail@1":"building","arch.bay_frame@1":"building","arch.bracket@1":"building","cells@1":"cells","gpu.material@1":"effects","gpu.pass@1":"effects","gpu.compute@1":"effects","paint.layer@1":"effects","graph@1":"graph","logic@1":"logic","world.cells@1":"logic","look.finish@1":"look","media.strip@1":"media","cut.words@1":"media","arrange@1":"motion","cues@1":"motion","net@1":"net","net.server@1":"net","spread@1":"popup","card@1":"popup","salience@1":"record","record.timeline@1":"record","mark.box@1":"scene3d","mark.cylinder@1": expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep-show run --costs <file> seals the file and answers: {\"ok\":true,\"replies\":[{\"build_set\":\"full\",\"state\":\"sealed\",\"kinds\":{\"rect@1\":\"marks2d\",\"circle@1\":\"marks2d\",\"path@1\":\"marks2d\",\"text@1\":\"marks2d\",\"image@1\":\"marks2d\",\"marks@1\":\"data\",\"axis@1\":\"data\",\"scale@1\":\"data\",\"mask@1\":\"marks2d\",\"group@1\":\"marks2d\",\"star@1\":\"marks2d\",\"frame@1\":\"marks2d\",\"serie",
++   "the seal's answer doesn't name 0.6: {\"ok\":true,\"replies\":[{\"build_set\":\"full\",\"state\":\"sealed\",\"kinds\":{\"rect@1\":\"marks2d\",\"circle@1\":\"marks2d\",\"path@1\":\"marks2d\",\"text@1\":\"marks2d\",\"image@1\":\"marks2d\",\"marks@1\":\"data\",\"axis@1\":\"data\",\"scale@1\":\"data\",\"mask@1\":\"marks2d\",\"group@1\":\"marks2d\",\"star@1\":\"marks2d\",\"frame@1\":\"marks2d\",\"series@1\":\"marks2d\",\"matte@1\":\"marks2d\",\"axes3d@1\":\"data\",\"vector_field@1\":\"data\",\"grid_image@1\":\"data\",\"sources@1\":\"data\",\"camera@1\":\"core\",\"score.music@1\":\"core\",\"anim.layer@1\":\"core\",\"arch.wall@1\":\"building\",\"arch.opening@1\":\"building\",\"arch.slab@1\":\"building\",\"arch.roof@1\":\"building\",\"arch.stair@1\":\"building\",\"arch.zone@1\":\"building\",\"arch.level@1\":\"building\",\"arch.guard_rail@1\":\"building\",\"arch.bay_frame@1\":\"building\",\"arch.bracket@1\":\"building\",\"cells@1\":\"cells\",\"gpu.material@1\":\"effects\",\"gpu.pass@1\":\"effects\",\"gpu.compute@1\":\"effects\",\"paint.layer@1\":\"effects\",\"graph@1\":\"graph\",\"logic@1\":\"logic\",\"world.cells@1\":\"logic\",\"look.finish@1\":\"look\",\"media.strip@1\":\"media\",\"cut.words@1\":\"media\",\"arrange@1\":\"motion\",\"cues@1\":\"motion\",\"net@1\":\"net\",\"net.server@1\":\"net\",\"spread@1\":\"popup\",\"card@1\":\"popup\",\"salience@1\":\"record\",\"record.timeline@1\":\"record\",\"mark.box@1\":\"scene3d\",\"mark.cylinder@1\"",
++ ]
+
+ ❯ none helpers.ts:39:60
+     37|
+     38| export function none(failures: readonly string[], what: string): void {
+     39|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     40| }
+     41| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac5-sources.test.ts:35:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:40:50
+   Duration  4.85s (tests 99%, transform 1%)
+

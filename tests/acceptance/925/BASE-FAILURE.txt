@@ -1,0 +1,141 @@
+Base d80cb4477 (main), macOS arm64. Every file once (base-925.log); after levels.ts's nav.graph@2 check became an expect, the two files it reaches again (rerun-925.log). Every test fails at its own assertion: navlib() finds no first-party pack declaring nav.lib@1 (after the programs assembled and their layouts were checked), or the navigate job at the base writes the three-block level as nav.graph@1 (no links).
+
+## base-925.log
+ ❯ ac2-funnel.test.ts (3 tests | 3 failed) 177029ms
+     × #925.ff141af3 every funnelled route from the 50 pairs on both levels, written into arrays a logic item holds, passes nav.reach's paths sweep with no crossing 1241ms
+     × #925.ff141af3 on an L-shaped corridor 2 m wide with a capsule of radius 0.4 m, the funnel gives one waypoint between start and goal, 0.4 m off the inner corner 11502ms
+     × #925.ff141af3 a planted library that skips the corner test cuts a corner and fails nav.reach with a crossing, naming the segment 34ms
+ ❯ ac1-path.test.ts (3 tests | 3 failed) 1831ms
+     × #925.a35997bb on #183's 12 × 12 m level and the three-block level, path between 50 seeded pairs gives a route whose cost is the least within 1e-6 m and whose node list walks it 943ms
+     × #925.a35997bb with an overlay blocking #183's gate, path and the least-cost search both go the same way around or both find none 116ms
+     × #925.a35997bb a planted library whose heuristic is 1.5 × the straight line returns a costlier route on at least one pair and fails, naming the pair and both costs 22ms
+ ❯ ac9-clamp.test.ts (3 tests | 3 failed) 710ms
+     × #925.ff577eb1 on a hand-written grid graph of 0.2 m cells, 6 wide and 50 long, clamp on a move from the middle line to 1 m outside a long edge returns where the move meets that edge within 1e-6 m, and on a move that stays inside returns to bit for bit 396ms
+     × #925.ff577eb1 with one unwalkable row 0.2 m wide across the graph, a move from one side to the other returns the point at the near edge of the row 32ms
+     × #925.ff577eb1 a planted clamp that tests only the end point returns to beyond the row and fails, naming the call 21ms
+ ❯ ac5-interface.test.ts (3 tests | 3 failed) 685ms
+     × #925.e5a9d2ee navlib's pack check passes: each of nav.lib@1's planted libraries fails one of its fixtures 217ms
+     × #925.e5a9d2ee a pack whose planted library for nav.lib@1 passes every fixture is refused, naming the interface 17ms
+     × #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again and reruns exactly nav.lib@1's fixtures 202ms
+ ❯ ac4-budget.test.ts (2 tests | 2 failed) 794ms
+     × #925.fa52b980 a path call with a budget of 500 nodes on a 10,000-node grid finishes within 20 steps with the same route as one unbudgeted call, and no step passes the item's fuel ceiling 495ms
+     × #925.fa52b980 a planted library that ignores the budget passes the ceiling and fails with over_budget, naming the step 40ms
+ ❯ ac1-hosts.test.ts (2 tests | 2 failed) 2466ms
+     × #925.a35997bb on #183's 12 × 12 m level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's 1738ms
+     × #925.a35997bb on the three-block level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's 436ms
+ ❯ ac6-off-route.test.ts (3 tests | 3 failed) 745ms
+     × #925.f59bc9ff a unit of radius 0.4 m on a straight 10 m route at 4 m/s in a 60 Hz world, moved 1.0 m sideways at step 60, reads off_route true on that step 410ms
+     × #925.f59bc9ff moved 0.5 m sideways instead, off_route reads false on every step and the unit still stops within 0.05 m of the goal 22ms
+     × #925.f59bc9ff a planted follow that never reports reads false at 1.0 m and fails, naming the step 22ms
+ ❯ ac3-follow.test.ts (2 tests | 2 failed) 1041ms
+     × #925.14f6d35c follow at 4 m/s with arrival 1 m moves a unit at 2 m/s within 1e-6 at 0.5 m from the goal, stops within 0.05 m of it and never passes it 460ms
+     × #925.14f6d35c a planted follow that doesn't slow passes the goal and fails, naming the step 25ms
+ ❯ ac8-passed-waypoint.test.ts (2 tests | 2 failed) 1044ms
+     × #925.cd7ef161 on a route from (0, 0) to (5, 0) to (5, 5) with arrival 1 m, a unit moved from (3, 0) to (5, 2) has a velocity along +y above 0 on the next step 528ms
+     × #925.cd7ef161 a planted follow that waits to come within arrival of the corner turns back toward (5, 0) and fails, naming the step 29ms
+ ❯ ac7-stray.test.ts (2 tests | 2 failed) 1119ms
+     × #925.6dd9b75f on the straight 10 m route, off_route reads false at 0.79 m sideways and true at 0.81 m 588ms
+     × #925.6dd9b75f a planted follow that measures to the next waypoint, 5 m ahead, reads true at 0.5 m sideways and fails, naming the step 38ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 25 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-hosts.test.ts > #925.a35997bb path's node lists are the same on macOS arm64, Linux x86_64 and in headless Chrome > #925.a35997bb on #183's 12 × 12 m level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac1-hosts.test.ts:34:11
+ FAIL  ac1-hosts.test.ts > #925.a35997bb path's node lists are the same on macOS arm64, Linux x86_64 and in headless Chrome > #925.a35997bb on the three-block level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's
+ ❯ ac1-hosts.test.ts:38:19
+ FAIL  ac1-path.test.ts > #925.a35997bb path gives the least-cost route between 50 seeded pairs, around a blocked doorway too, and a planted 1.5× heuristic fails > #925.a35997bb on #183's 12 × 12 m level and the three-block level, path between 50 seeded pairs gives a route whose cost is the least within 1e-6 m and whose node list walks it
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac1-path.test.ts:19:29
+ FAIL  ac1-path.test.ts > #925.a35997bb path gives the least-cost route between 50 seeded pairs, around a blocked doorway too, and a planted 1.5× heuristic fails > #925.a35997bb with an overlay blocking #183's gate, path and the least-cost search both go the same way around or both find none
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac1-path.test.ts:30:15
+ FAIL  ac1-path.test.ts > #925.a35997bb path gives the least-cost route between 50 seeded pairs, around a blocked doorway too, and a planted 1.5× heuristic fails > #925.a35997bb a planted library whose heuristic is 1.5 × the straight line returns a costlier route on at least one pair and fails, naming the pair and both costs
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac1-path.test.ts:39:15
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 every funnelled route from the 50 pairs on both levels, written into arrays a logic item holds, passes nav.reach's paths sweep with no crossing
+ ❯ ac2-funnel.test.ts:25:43
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 on an L-shaped corridor 2 m wide with a capsule of radius 0.4 m, the funnel gives one waypoint between start and goal, 0.4 m off the inner corner
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac2-funnel.test.ts:40:15
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 a planted library that skips the corner test cuts a corner and fails nav.reach with a crossing, naming the segment
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac2-funnel.test.ts:54:15
+ FAIL  ac3-follow.test.ts > #925.14f6d35c follow slows inside arrival, stops at the goal and never passes it, and a follow that doesn't slow fails > #925.14f6d35c follow at 4 m/s with arrival 1 m moves a unit at 2 m/s within 1e-6 at 0.5 m from the goal, stops within 0.05 m of it and never passes it
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac3-follow.test.ts:11:15
+ FAIL  ac3-follow.test.ts > #925.14f6d35c follow slows inside arrival, stops at the goal and never passes it, and a follow that doesn't slow fails > #925.14f6d35c a planted follow that doesn't slow passes the goal and fails, naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac3-follow.test.ts:26:15
+ FAIL  ac4-budget.test.ts > #925.fa52b980 a budgeted path splits its search across steps under the fuel ceiling, and a library that ignores the budget fails > #925.fa52b980 a path call with a budget of 500 nodes on a 10,000-node grid finishes within 20 steps with the same route as one unbudgeted call, and no step passes the item's fuel ceiling
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac4-budget.test.ts:23:15
+ FAIL  ac4-budget.test.ts > #925.fa52b980 a budgeted path splits its search across steps under the fuel ceiling, and a library that ignores the budget fails > #925.fa52b980 a planted library that ignores the budget passes the ceiling and fails with over_budget, naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac4-budget.test.ts:40:15
+ FAIL  ac5-interface.test.ts > #925.e5a9d2ee nav.lib@1's planted libraries fail its fixtures or the pack is refused, and a swap relinks and reruns exactly its fixtures > #925.e5a9d2ee navlib's pack check passes: each of nav.lib@1's planted libraries fails one of its fixtures
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac5-interface.test.ts:19:15
+ FAIL  ac5-interface.test.ts > #925.e5a9d2ee nav.lib@1's planted libraries fail its fixtures or the pack is refused, and a swap relinks and reruns exactly its fixtures > #925.e5a9d2ee a pack whose planted library for nav.lib@1 passes every fixture is refused, naming the interface
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac5-interface.test.ts:25:15
+ FAIL  ac5-interface.test.ts > #925.e5a9d2ee nav.lib@1's planted libraries fail its fixtures or the pack is refused, and a swap relinks and reruns exactly its fixtures > #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again and reruns exactly nav.lib@1's fixtures
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac5-interface.test.ts:34:15
+ FAIL  ac6-off-route.test.ts > #925.f59bc9ff off_route reads true for a unit pushed past 2 × its radius from the route, false within it, and a follow that never reports fails > #925.f59bc9ff a unit of radius 0.4 m on a straight 10 m route at 4 m/s in a 60 Hz world, moved 1.0 m sideways at step 60, reads off_route true on that step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac6-off-route.test.ts:13:15
+ FAIL  ac6-off-route.test.ts > #925.f59bc9ff off_route reads true for a unit pushed past 2 × its radius from the route, false within it, and a follow that never reports fails > #925.f59bc9ff moved 0.5 m sideways instead, off_route reads false on every step and the unit still stops within 0.05 m of the goal
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac6-off-route.test.ts:21:15
+ FAIL  ac6-off-route.test.ts > #925.f59bc9ff off_route reads true for a unit pushed past 2 × its radius from the route, false within it, and a follow that never reports fails > #925.f59bc9ff a planted follow that never reports reads false at 1.0 m and fails, naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac6-off-route.test.ts:29:15
+ FAIL  ac7-stray.test.ts > #925.6dd9b75f off_route turns at 2 × the radius from the route, and a follow that measures to the next waypoint fails > #925.6dd9b75f on the straight 10 m route, off_route reads false at 0.79 m sideways and true at 0.81 m
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac7-stray.test.ts:11:15
+ FAIL  ac7-stray.test.ts > #925.6dd9b75f off_route turns at 2 × the radius from the route, and a follow that measures to the next waypoint fails > #925.6dd9b75f a planted follow that measures to the next waypoint, 5 m ahead, reads true at 0.5 m sideways and fails, naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac7-stray.test.ts:18:15
+ FAIL  ac8-passed-waypoint.test.ts > #925.cd7ef161 follow moves on once the route left to walk lies past the current waypoint, and a follow that waits for arrival fails > #925.cd7ef161 on a route from (0, 0) to (5, 0) to (5, 5) with arrival 1 m, a unit moved from (3, 0) to (5, 2) has a velocity along +y above 0 on the next step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac8-passed-waypoint.test.ts:22:15
+ FAIL  ac8-passed-waypoint.test.ts > #925.cd7ef161 follow moves on once the route left to walk lies past the current waypoint, and a follow that waits for arrival fails > #925.cd7ef161 a planted follow that waits to come within arrival of the corner turns back toward (5, 0) and fails, naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac8-passed-waypoint.test.ts:29:15
+ FAIL  ac9-clamp.test.ts > #925.ff577eb1 clamp stops a straight move at the edge of the walkable nodes, and a clamp that tests only the end point fails > #925.ff577eb1 on a hand-written grid graph of 0.2 m cells, 6 wide and 50 long, clamp on a move from the middle line to 1 m outside a long edge returns where the move meets that edge within 1e-6 m, and on a move that stays inside returns to bit for bit
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac9-clamp.test.ts:25:15
+ FAIL  ac9-clamp.test.ts > #925.ff577eb1 clamp stops a straight move at the edge of the walkable nodes, and a clamp that tests only the end point fails > #925.ff577eb1 with one unwalkable row 0.2 m wide across the graph, a move from one side to the other returns the point at the near edge of the row
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac9-clamp.test.ts:33:15
+ FAIL  ac9-clamp.test.ts > #925.ff577eb1 clamp stops a straight move at the edge of the walkable nodes, and a clamp that tests only the end point fails > #925.ff577eb1 a planted clamp that tests only the end point returns to beyond the row and fails, naming the call
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac9-clamp.test.ts:40:15
+ Test Files  10 failed (10)
+      Tests  25 failed (25)
+
+## rerun-925.log
+ ❯ ac2-funnel.test.ts (3 tests | 3 failed) 2454ms
+     × #925.ff141af3 every funnelled route from the 50 pairs on both levels, written into arrays a logic item holds, passes nav.reach's paths sweep with no crossing 1019ms
+     × #925.ff141af3 on an L-shaped corridor 2 m wide with a capsule of radius 0.4 m, the funnel gives one waypoint between start and goal, 0.4 m off the inner corner 490ms
+     × #925.ff141af3 a planted library that skips the corner test cuts a corner and fails nav.reach with a crossing, naming the segment 34ms
+ ❯ ac1-hosts.test.ts (2 tests | 2 failed) 1865ms
+     × #925.a35997bb on #183's 12 × 12 m level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's 1027ms
+     × #925.a35997bb on the three-block level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's 449ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-hosts.test.ts > #925.a35997bb path's node lists are the same on macOS arm64, Linux x86_64 and in headless Chrome > #925.a35997bb on #183's 12 × 12 m level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac1-hosts.test.ts:34:11
+ FAIL  ac1-hosts.test.ts > #925.a35997bb path's node lists are the same on macOS arm64, Linux x86_64 and in headless Chrome > #925.a35997bb on the three-block level, every pair's node list and cost on this Mac equal headless Chrome's and Linux x86_64's
+AssertionError: the navigate job writes the three-block level, baked with links, as nav.graph@2: expected 1 to be 2 // Object.is equality
+ ❯ ac1-hosts.test.ts:38:19
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 every funnelled route from the 50 pairs on both levels, written into arrays a logic item holds, passes nav.reach's paths sweep with no crossing
+AssertionError: the navigate job writes the three-block level, baked with links, as nav.graph@2: expected 1 to be 2 // Object.is equality
+ ❯ ac2-funnel.test.ts:25:43
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 on an L-shaped corridor 2 m wide with a capsule of radius 0.4 m, the funnel gives one waypoint between start and goal, 0.4 m off the inner corner
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac2-funnel.test.ts:40:15
+ FAIL  ac2-funnel.test.ts > #925.ff141af3 funnelled routes pass nav.reach's sweep, the funnel keeps the capsule's radius off a corner, and a funnel that skips the corner test fails > #925.ff141af3 a planted library that skips the corner test cuts a corner and fails nav.reach with a crossing, naming the segment
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ ac2-funnel.test.ts:54:15
+ Test Files  2 failed (2)
+      Tests  5 failed (5)

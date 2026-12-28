@@ -1,0 +1,20 @@
+[
+  {
+    "name": "replica-after.png",
+    "bytes": 339946,
+    "sha256": "33d50aa51f069465e7b83c1a4ff127b26167458b96d634a1114e5332b9d49a5a",
+    "commit": "a96d2ddc250595adac2e7d62324b16b77b858733"
+  },
+  {
+    "name": "replica-before-at-base.png",
+    "bytes": 342053,
+    "sha256": "72a2d8af7f27db8a4b7e9d5fb8b1fcdd5233106db755520dc37f122b9dc02d0c",
+    "commit": "a96d2ddc250595adac2e7d62324b16b77b858733"
+  },
+  {
+    "name": "replica-twin-no-arabic-fallback.png",
+    "bytes": 342053,
+    "sha256": "72a2d8af7f27db8a4b7e9d5fb8b1fcdd5233106db755520dc37f122b9dc02d0c",
+    "commit": "a96d2ddc250595adac2e7d62324b16b77b858733"
+  }
+]

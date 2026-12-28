@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "    const key = keyOf(first);"
+      ],
+      "wrong": [
+        "    const key = first.agent;"
+      ]
+    }
+  ]
+}

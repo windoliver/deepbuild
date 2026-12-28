@@ -1,0 +1,12 @@
+{
+  "packages/jobs/import/sprites/sprites.mjs": [
+    {
+      "find": [
+        "const PLANT_2378 = process.env.DEEP_2378_PLANT;"
+      ],
+      "wrong": [
+        "const PLANT_2378 = process.env.DEEP_2378_PLANT ?? 'group_opacity_always';"
+      ]
+    }
+  ]
+}

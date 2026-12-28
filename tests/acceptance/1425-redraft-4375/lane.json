@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "AC5 times the load path of the 12 panels against itself, and the tree tests build the release app with the panel runtime; other work on the machine moves the readings",
+  "timed": ["tests/acceptance/1425-redraft-4375/panels.rs"],
+  "slow": ["tests/acceptance/1425-redraft-4375/imports.test.mjs", "tests/acceptance/1425-redraft-4375/renders.test.mjs"]
+}

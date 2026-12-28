@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show and deep-replica-canvas with cargo, starts a hub whose canvas core and hooks run from target/, and opens the app's canvas panel on this Mac's window server" }

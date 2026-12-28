@@ -1,0 +1,200 @@
+Base run of tests/acceptance/2387 at cf269a7496d640d7814cb6f777533a3b948c25af, 2026-12-13, macOS arm64, Node 24.22.0.
+Command (the node-only legs): NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/2387 ac1-keep ac2-retired ac3-bytes ac6-budget -t "pack to 0 to 39|third time|fourth pack|atlas is its image|ten sprites|budget tasks pack" --no-file-parallelism
+
+Result: 6 of 6 run fail, each at its own assertion, none passes:
+- AC1: the second pack ignores keep at the base: "a06: 7, not 6" first among 34 renumbered names (what pack_ignores_keep must give).
+- AC2 third pack: the index has no retired (undefined, not {a10: 10}).
+- AC2 fourth pack: "a00b: 1, not 41".
+- AC3 hashes: no index records atlas or kept.
+- AC3 refusal: the base refuses ten sprites in a 64 px atlas, naming 10 and "3 × 3", not 9.
+- AC6 budget tasks: benchmarks/budgets.json holds no task naming #2387.6d481b87, so no reading is taken.
+
+Not run here (need a cargo build of deep-canvas-render or deep-show, or a hub; this Mac runs no cargo outside its line):
+- ac3-bytes.test.ts "through deep_job each of the four packs reruns as a cache hit ..." (hub through #3569's openHub; packages/cli/dist built). Without DEEP_2387_X64_LINUX_EXPORT it ends INCONCLUSIVE after its cache-hit legs, never a pass.
+- ac4-index-check.test.ts (both tests) and ac5-names.test.ts (both tests): deep-canvas-render check and raster. Their outcome at the base is unread.
+- ac6-budget.test.ts "a set that names an index ... in each of 60 frames": deep-show. Its outcome at the base is unread.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1578-restart-no-refold-c3dcd0/tests/acceptance/2387
+
+ ❯ ac3-bytes.test.ts (3 tests | 2 failed | 1 skipped) 436ms
+   ❯ AC3 #2387.45835d77 the four packs' bytes, hashes and the cells a size holds (3)
+     × AC3 #2387.45835d77 each index's atlas is its image's hash and its kept the hash of the index it kept 394ms
+     × AC3 #2387.45835d77 ten sprites of 16 px with padding 1 and size 64, which holds 9 cells, are refused, naming 10 and 9 40ms
+ ❯ ac6-budget.test.ts (2 tests | 1 failed | 1 skipped) 25ms
+   ❯ AC6 #2387.6d481b87 budgets (2)
+     × AC6 #2387.6d481b87 budget tasks pack 200 tiles of 16 px with keep (1 s) and resolve 65,536 names at check (20 ms, a target); one reading of the pack here with the load, and the verdict is the reference Mac's in the local preflight against the merge base 25ms
+ ❯ ac2-retired.test.ts (2 tests | 2 failed) 426ms
+   ❯ AC2 #2387.1e15ce77 a name keep holds that the inputs no longer have (2)
+     × AC2 #2387.1e15ce77 packed a third time with keep the second index and a10 gone, the index lists a10 under retired with 10, cell 10 is all alpha 0, and every other number is unchanged 207ms
+     × AC2 #2387.1e15ce77 a fourth pack that adds a00b with keep the third index gives it 41, and every other number is unchanged 218ms
+ ❯ ac1-keep.test.ts (1 test | 1 failed) 159ms
+   ❯ AC1 #2387.902f651c atlas.pack with keep (1)
+     × AC1 #2387.902f651c a00 to a39 pack to 0 to 39; packed again with a05b and keep the first index, each of the 40 keeps its number, a05b is 40, and the 40 cells with their padding rings equal the first atlas's 158ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-keep.test.ts > AC1 #2387.902f651c atlas.pack with keep > AC1 #2387.902f651c a00 to a39 pack to 0 to 39; packed again with a05b and keep the first index, each of the 40 keeps its number, a05b is 40, and the 40 cells with their padding rings equal the first atlas's
+AssertionError: packed again with keep the first index, each of the 40 keeps its number: expected [ 'a06: 7, not 6', …(33) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "a06: 7, not 6",
++   "a07: 8, not 7",
++   "a08: 9, not 8",
++   "a09: 10, not 9",
++   "a10: 11, not 10",
++   "a11: 12, not 11",
++   "a12: 13, not 12",
++   "a13: 14, not 13",
++   "a14: 15, not 14",
++   "a15: 16, not 15",
++   "a16: 17, not 16",
++   "a17: 18, not 17",
++   "a18: 19, not 18",
++   "a19: 20, not 19",
++   "a20: 21, not 20",
++   "a21: 22, not 21",
++   "a22: 23, not 22",
++   "a23: 24, not 23",
++   "a24: 25, not 24",
++   "a25: 26, not 25",
++   "a26: 27, not 26",
++   "a27: 28, not 27",
++   "a28: 29, not 28",
++   "a29: 30, not 29",
++   "a30: 31, not 30",
++   "a31: 32, not 31",
++   "a32: 33, not 32",
++   "a33: 34, not 33",
++   "a34: 35, not 34",
++   "a35: 36, not 35",
++   "a36: 37, not 36",
++   "a37: 38, not 37",
++   "a38: 39, not 38",
++   "a39: 40, not 39",
++ ]
+
+ ❯ ac1-keep.test.ts:10:130
+      8|     const first = Object.fromEntries(FIRST.map((n, k) => [n, k]));
+      9|     expect(numberProblems(one!.index.numbers, first), 'the first pack …
+     10|     expect(numberProblems(two!.index.numbers, first), 'packed again wi…
+       |                                                                                                                                  ^
+     11|     expect(numberProblems(two!.index.numbers, { [ADDED]: 40 }), `${ADD…
+     12|     const moved = FIRST.flatMap((n, k) => (sameRing(ringOf(two!.atlas,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac2-retired.test.ts > AC2 #2387.1e15ce77 a name keep holds that the inputs no longer have > AC2 #2387.1e15ce77 packed a third time with keep the second index and a10 gone, the index lists a10 under retired with 10, cell 10 is all alpha 0, and every other number is unchanged
+AssertionError: the third index lists a10 under retired with 10: {"a00":0,"a01":1,"a02":2,"a03":3,"a04":4,"a05":5,"a05b":6,"a06":7,"a07":8,"a08":9,"a09":10,"a11":11,"a12":12,"a13":13,"a14":14,"a15":15,"a16":16,"a17":17,"a18":18,"a19":19,"a20":20,"a21":21,"a22":22,"a23":23,"a24":24,"a25":25,"a26":26,"a27":27,"a28":28,"a29":29,"a30":30,"a31":31,"a32":32,"a33":33,"a34":34,"a35":35,"a36":36,"a37":37,"a38":38,"a39":39}: expected undefined to deeply equal { a10: 10 }
+
+- Expected:
+{
+  "a10": 10,
+}
+
++ Received:
+undefined
+
+ ❯ ac2-retired.test.ts:8:121
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-retired.test.ts > AC2 #2387.1e15ce77 a name keep holds that the inputs no longer have > AC2 #2387.1e15ce77 a fourth pack that adds a00b with keep the third index gives it 41, and every other number is unchanged
+AssertionError: a00b takes the next number above the highest keep ever gave, never retired 10: expected [ 'a00b: 1, not 41' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "a00b: 1, not 41",
++ ]
+
+ ❯ ac2-retired.test.ts:18:149
+     16|   it(`${AC[2]} a fourth pack that adds ${LATE} with keep the third ind…
+     17|     const [, , three, four] = await packs(4);
+     18|     expect(numberProblems(four!.index.numbers, { [LATE]: 41 }), `${LAT…
+       |                                                                                                                                                     ^
+     19|     expect(numberProblems(four!.index.numbers, numbered(NAMES[3], thre…
+     20|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-bytes.test.ts > AC3 #2387.45835d77 the four packs' bytes, hashes and the cells a size holds > AC3 #2387.45835d77 each index's atlas is its image's hash and its kept the hash of the index it kept
+AssertionError: each index records its atlas, and with keep the index it kept, by hash: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "pack 1: atlas is undefined, not its image's hash 6c25edea586ab55a99c360b1070244710894c2feb8931900c7920625bd1873a4",
++   "pack 2: atlas is undefined, not its image's hash 77e7fb5efc4f646fc0aa1d89d22be0e141dce26788a732381f1a34c805529bc5",
++   "pack 2: kept is undefined, not 8192b4ec89774d3d79dbae7878b7cf2e00b8dfd0978bd35224faa53973919967",
++   "pack 3: atlas is undefined, not its image's hash 6fc46a6e8966ae966b52fb9a38f13c6281adb1eaed0d197e68f1182bd6173ab1",
++   "pack 3: kept is undefined, not 2010eeb14e8402b3cdfa2ae4851e11062a582369866ec84df515b55d208296f5",
++   "pack 4: atlas is undefined, not its image's hash a37d91f01adb3fd0924a1421a85888a7814472f8d9481a8daf742f412fadebb5",
++   "pack 4: kept is undefined, not dafa48c4970976f96e096c181cf985154bdcbc272a4cbad0a9a182ff062a9b75",
++ ]
+
+ ❯ ac3-bytes.test.ts:25:91
+     23|       return out;
+     24|     });
+     25|     expect(off, 'each index records its atlas, and with keep the index…
+       |                                                                                           ^
+     26|   }, TIMEOUT);
+     27|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac3-bytes.test.ts > AC3 #2387.45835d77 the four packs' bytes, hashes and the cells a size holds > AC3 #2387.45835d77 ten sprites of 16 px with padding 1 and size 64, which holds 9 cells, are refused, naming 10 and 9
+AssertionError: the refusal names the count, 10, and the room, 9: atlas.pack: 10 tiles don't fit a 64 × 64 atlas of 16 × 16 cells with padding 1: it holds 3 × 3: expected [ true, false ] to deeply equal [ true, true ]
+
+- Expected
++ Received
+
+  [
+    true,
+-   true,
++   false,
+  ]
+
+ ❯ ac3-bytes.test.ts:34:137
+     32|     expect(r.status, `the ${KIND} tool answers: ${r.stderr}`).toBe(0);
+     33|     expect(typeof r.refused, `the pack is refused, not packed: ${show(…
+     34|     expect([namesNumber(r.refused!, 10), namesNumber(r.refused!, 9)], …
+       |                                                                                                                                         ^
+     35|   }, TIMEOUT);
+     36|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac6-budget.test.ts > AC6 #2387.6d481b87 budgets > AC6 #2387.6d481b87 budget tasks pack 200 tiles of 16 px with keep (1 s) and resolve 65,536 names at check (20 ms, a target); one reading of the pack here with the load, and the verdict is the reference Mac's in the local preflight against the merge base
+AssertionError: one budget task naming #2387.6d481b87 runs node tests/acceptance/2387/budget-run.mjs pack, and another naming it reads a check resolving 65,536 names: []: expected [ +0, false ] to deeply equal [ 1, true ]
+
+- Expected
++ Received
+
+  [
+-   1,
+-   true,
++   0,
++   false,
+  ]
+
+ ❯ ac6-budget.test.ts:45:193
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed | 2 skipped (8)
+   Start at  19:21:33
+   Duration  1.54s (tests 81%, transform 9%, import 9%, worker 1%)
+

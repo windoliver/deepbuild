@@ -1,0 +1,80 @@
+Redraft A's generator (tests/acceptance/3799-redraft-5049/base_pixels.rs) run again in full, closing the gap its BASE-FAILURE.txt names: its first log was overwritten in a shared scratchpad. Run on this branch's head; packs/fx-1.0.0 is unchanged since d80cb4477, the base the record names, and deep-canvas-effects differs from it only by nine lines in module.rs. The record it writes is byte-identical to the committed one.
+
+1471ad13c0eaeb1f795dd144641d07d30034486c
+2026-12-07T23:59:01Z
+15:59  up 9 days, 16:54, 7 users, load averages: 47.41 30.37 19.16
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo run --locked -q -p deep-effects-render --example acceptance_3799_redraft_base_pixels
+fx.arithmetic@1 sets 17 finite_pixels 4352 of 4352
+fx.bend@1 sets 17 finite_pixels 4352 of 4352
+fx.bilateral_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.black_white@1 sets 17 finite_pixels 4352 of 4352
+fx.block_dissolve@1 sets 17 finite_pixels 4352 of 4352
+fx.brightness_contrast@1 sets 17 finite_pixels 4352 of 4352
+fx.bulge@1 sets 17 finite_pixels 4352 of 4352
+fx.cartoon@1 sets 17 finite_pixels 4352 of 4352
+fx.cell_pattern@1 sets 17 finite_pixels 4352 of 4352
+fx.channel_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.channel_mixer@1 sets 17 finite_pixels 4352 of 4352
+fx.checkerboard@1 sets 17 finite_pixels 4352 of 4352
+fx.choker@1 sets 17 finite_pixels 4352 of 4352
+fx.color_difference_key@1 sets 17 finite_pixels 4352 of 4352
+fx.compound_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.corner_pin@1 sets 17 finite_pixels 4352 of 4352
+fx.curves@1 sets 17 finite_pixels 4352 of 4352
+fx.directional_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.displacement_map@1 sets 17 finite_pixels 4352 of 4352
+fx.dust_scratches@1 sets 17 finite_pixels 4352 of 4352
+fx.emboss@1 sets 17 finite_pixels 4352 of 4352
+fx.exposure@1 sets 17 finite_pixels 4352 of 4352
+fx.find_edges@1 sets 17 finite_pixels 4352 of 4352
+fx.four_color_gradient@1 sets 17 finite_pixels 4352 of 4352
+fx.gamma_pedestal_gain@1 sets 17 finite_pixels 4352 of 4352
+fx.glass@1 sets 17 finite_pixels 4352 of 4352
+fx.gradient_map@1 sets 17 finite_pixels 4352 of 4352
+fx.gradient_wipe@1 sets 17 finite_pixels 4352 of 4352
+fx.invert@1 sets 17 finite_pixels 4352 of 4352
+fx.kaleida@1 sets 17 finite_pixels 4352 of 4352
+fx.key_light@1 sets 17 finite_pixels 4352 of 4352
+fx.leave_color@1 sets 17 finite_pixels 4352 of 4352
+fx.lens_distort@1 sets 17 finite_pixels 4352 of 4352
+fx.levels@1 sets 17 finite_pixels 4352 of 4352
+fx.light_burst@1 sets 17 finite_pixels 4352 of 4352
+fx.light_rays@1 sets 17 finite_pixels 4352 of 4352
+fx.light_sweep@1 sets 17 finite_pixels 4352 of 4352
+fx.light_wipe@1 sets 17 finite_pixels 4352 of 4352
+fx.linear_color_key@1 sets 17 finite_pixels 4352 of 4352
+fx.luma_key@1 sets 17 finite_pixels 4352 of 4352
+fx.magnify@1 sets 17 finite_pixels 4352 of 4352
+fx.minimax@1 sets 17 finite_pixels 4352 of 4352
+fx.mirror@1 sets 17 finite_pixels 4352 of 4352
+fx.mosaic@1 sets 17 finite_pixels 4352 of 4352
+fx.motion_tile@1 sets 17 finite_pixels 4352 of 4352
+fx.noise@1 sets 17 finite_pixels 4352 of 4352
+fx.offset@1 sets 17 finite_pixels 4352 of 4352
+fx.page_turn@1 sets 17 finite_pixels 4352 of 4352
+fx.polar@1 sets 17 finite_pixels 4352 of 4352
+fx.posterize@1 sets 17 finite_pixels 4352 of 4352
+fx.radial_blur@1 sets 17 finite_pixels 4352 of 4352
+fx.radial_wipe@1 sets 17 finite_pixels 4352 of 4352
+fx.ripple@1 sets 17 finite_pixels 4352 of 4352
+fx.roughen_edges@1 sets 17 finite_pixels 4352 of 4352
+fx.scatter@1 sets 17 finite_pixels 4352 of 4352
+fx.selective_color@1 sets 17 finite_pixels 4352 of 4352
+fx.set_channels@1 sets 17 finite_pixels 4352 of 4352
+fx.sharpen@1 sets 17 finite_pixels 4352 of 4352
+fx.slice_shift@1 sets 17 finite_pixels 4352 of 4352
+fx.spherize@1 sets 17 finite_pixels 4352 of 4352
+fx.spill_suppressor@1 sets 17 finite_pixels 4352 of 4352
+fx.threshold@1 sets 17 finite_pixels 4352 of 4352
+fx.tint@1 sets 17 finite_pixels 4352 of 4352
+fx.tritone@1 sets 17 finite_pixels 4352 of 4352
+fx.turbulent_displace@1 sets 17 finite_pixels 4352 of 4352
+fx.twirl@1 sets 17 finite_pixels 4352 of 4352
+fx.unsharp@1 sets 17 finite_pixels 4352 of 4352
+fx.venetian_blinds@1 sets 17 finite_pixels 4352 of 4352
+fx.vibrance@1 sets 17 finite_pixels 4352 of 4352
+fx.wave_warp@1 sets 17 finite_pixels 4352 of 4352
+recorded 70 operators at d80cb44772e1921670629031d2a2628f66139e7d
+exit 0
+$ git diff --stat -- tests/acceptance/3799-redraft-5049/base_pixels.json
+base_pixels.json byte-identical to the committed record

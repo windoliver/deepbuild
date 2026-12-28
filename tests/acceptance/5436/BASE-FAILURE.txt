@@ -1,0 +1,74 @@
+Base runs (b5436a, b5436b, b5436c) on the Spark at base b1666359ca139054008ad905c9dd4888bb34d039 (fresh clone, this suite copied in, npm ci,
+workspace build, deep-hook), load 11 to 14 on 20 cores. tsc -p tests/acceptance/5436/tsconfig.json: exit 0.
+
+Every criterion test fails at base for the reason the issue names; every control passes.
+
+- AC1: research reads the attachment's path again after submission (and again after a hub restart), so the kept
+  evidence holds the replacement's bytes.
+- AC2: identity keys on the first 256 KiB, so a second file differing beyond it gets the first file's brief, and
+  nothing the person sees mentions the excerpt.
+- AC3: the 256 KiB cap holds for kept evidence, but nothing tells the person a large file or response was cut; the
+  hub's peak RSS grows by 400 MiB for a 200 MiB file (read whole) and by 626 MiB in all once a 200 MiB response
+  is read too (buffered whole).
+
+== b5436a (2026-12-12T06:26Z), snapshot.test.ts
+   × AC1 #5436.526c7312 research uses the submitted bytes when the attachment is replaced after submission is recorded 2066ms
+   × AC1 #5436.526c7312 research resumed by a hub restart still uses the submitted bytes after the attachment is replaced 10734ms
+   ✓ AC1 #5436.526c7312 control: an attachment replaced before submission is read as its replacement 1731ms
+AssertionError: the kept evidence never holds the replacement written after submission (sha256 dcdd8434357bda3f395abe533153adab0e34fe43ef25b936ed6b6415cc8f20ab): expected [ …(6) ] to not include 'dcdd8434357bda3f395abe533153adab0e34f…'
+AssertionError: the kept evidence never holds the replacement written after submission (sha256 dcdd8434357bda3f395abe533153adab0e34fe43ef25b936ed6b6415cc8f20ab): expected [ …(5) ] to not include 'dcdd8434357bda3f395abe533153adab0e34f…'
+      Tests  2 failed | 1 passed (3)
+
+== b5436a, identity.test.ts
+   ✓ AC2 #5436.07204710 the same words and the same attachment submitted twice yield one brief 3055ms
+   × AC2 #5436.07204710 two attachments that differ only beyond 256 KiB get distinct identities or disclose that only the shared excerpt was accepted 3200ms
+   ✓ AC2 #5436.07204710 control: two attachments that differ within the first 256 KiB get two briefs 3000ms
+AssertionError: the second attachment, /tmp/dh1342-aYHWP9/mine/beyond-b.txt, shares the first's brief (edf616c0f06b2d7e42d4ccd1716a5e670028d7f1483e0976bf2d281f5e52e0a0), so what the person sees says only the identical excerpt was accepted: expected '{"key":"edf616c0f06b2d7e42d4ccd1716a5…' to match /truncat|excerpt|only the first|first…/i
+      Tests  1 failed | 2 passed (3)
+
+== b5436a, memory.test.ts (timed)
+#5436 intake memory and wall time: [{"input":"small file","bytes":65536,"wallMs":1188,"peakMiB":155.63671875,"load":12.32},{"input":"small link","bytes":65536,"wallMs":1196,"peakMiB":158.4609375,"load":12.32},{"input":"large file","bytes":209715200,"wallMs":1362,"peakMiB":558.53125,"load":12.32},{"input":"large link","bytes":209715200,"wallMs":5023,"peakMiB":784.265625,"load":12.22}]
+   × AC3 #5436.056103d1 the hub's peak memory grows by less than 64 MiB from a small to a 200 MiB attachment and a 200 MiB streamed response 9381ms
+AssertionError: the hub's peak RSS after a 200 MiB attachment stays within 64 MiB of its peak after the small inputs: [...]: expected 400.0703125 to be less than 64
+      Tests  1 failed (1)
+
+== b5436b (2026-12-12T06:56Z), bounded.test.ts, after the control's fixture fix (b5436a's control failed because its
+   own small file's text held the word "excerpt"; that line was changed, nothing else)
+   × AC3 #5436.056103d1 a large local attachment is kept as at most a 256 KiB excerpt and the truncation is shown to the person 1922ms
+   × AC3 #5436.056103d1 a large streamed text response is kept as at most a 256 KiB excerpt and the truncation is shown to the person 2053ms
+   ✓ AC3 #5436.056103d1 control: a small attachment and a small streamed response are kept whole with no truncation shown 1896ms
+AssertionError: the person sees that /tmp/dh1342-vdMzmO/mine/archive.txt (8 MiB) was cut to an excerpt: expected '{"key":"487e9c6f51b7d585006cbbc9b3c76…' to match /truncat|excerpt|only the first|first…/i
+AssertionError: the person sees that http://127.0.0.1:34511/text/16777216 (16 MiB) was cut to an excerpt: expected '{"key":"963b36eb6a94795842680b9fb1f3e…' to match /truncat|excerpt|only the first|first…/i
+      Tests  2 failed | 1 passed (3)
+
+== b5436c (2026-12-12T11:29Z), after the wait-ratchet fix (aa1e8282c: event waits, stream paced by backpressure). All four
+   files at base, tsc on the suite exit 0, load about 11. Same verdicts and reasons as b5436a and b5436b.
+-- base-snapshot
+   × AC1 #5436.526c7312 research uses the submitted bytes when the attachment is replaced after submission is recorded 2120ms
+   × AC1 #5436.526c7312 research resumed by a hub restart still uses the submitted bytes after the attachment is replaced 3499ms
+   ✓ AC1 #5436.526c7312 control: an attachment replaced before submission is read as its replacement 1865ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the kept evidence never holds the replacement written after submission (sha256 dcdd8434357bda3f395abe533153adab0e34fe43ef25b936ed6b6415cc8f20ab): expected [ …(6) ] to not include 'dcdd8434357bda3f395abe533153adab0e34f…'
+AssertionError: the kept evidence never holds the replacement written after submission (sha256 dcdd8434357bda3f395abe533153adab0e34fe43ef25b936ed6b6415cc8f20ab): expected [ …(8) ] to not include 'dcdd8434357bda3f395abe533153adab0e34f…'
+      Tests  2 failed | 1 passed (3)
+-- base-identity
+   ✓ AC2 #5436.07204710 the same words and the same attachment submitted twice yield one brief 3215ms
+   × AC2 #5436.07204710 two attachments that differ only beyond 256 KiB get distinct identities or disclose that only the shared excerpt was accepted 3598ms
+   ✓ AC2 #5436.07204710 control: two attachments that differ within the first 256 KiB get two briefs 3158ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the second attachment, /tmp/dh1342-FH33eU/mine/beyond-b.txt, shares the first's brief (edf616c0f06b2d7e42d4ccd1716a5e670028d7f1483e0976bf2d281f5e52e0a0), so what the person sees says only the identical excerpt was accepted: expected '{"key":"edf616c0f06b2d7e42d4ccd1716a5…' to match /truncat|excerpt|only the first|first…/i
+      Tests  1 failed | 2 passed (3)
+-- base-bounded
+   × AC3 #5436.056103d1 a large local attachment is kept as at most a 256 KiB excerpt and the truncation is shown to the person 2077ms
+   × AC3 #5436.056103d1 a large streamed text response is kept as at most a 256 KiB excerpt and the truncation is shown to the person 1910ms
+   ✓ AC3 #5436.056103d1 control: a small attachment and a small streamed response are kept whole with no truncation shown 2404ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the person sees that /tmp/dh1342-lPnCmG/mine/archive.txt (8 MiB) was cut to an excerpt: expected '{"key":"487e9c6f51b7d585006cbbc9b3c76…' to match /truncat|excerpt|only the first|first…/i
+AssertionError: the person sees that http://127.0.0.1:39181/text/16777216 (16 MiB) was cut to an excerpt: expected '{"key":"22fed0fea30b98be40f7675a74ea5…' to match /truncat|excerpt|only the first|first…/i
+      Tests  2 failed | 1 passed (3)
+-- base-memory
+#5436 intake memory and wall time: [{"input":"small file","bytes":65536,"wallMs":1231,"peakMiB":156.2578125,"load":11.33},{"input":"small link","bytes":65536,"wallMs":1214,"peakMiB":158.671875,"load":11.33},{"input":"large file","bytes":209715200,"wallMs":1729,"peakMiB":558.33984375,"load":11.33},{"input":"large link","bytes":209715200,"wallMs":2035,"peakMiB":835.92578125,"load":11.22}]
+   × AC3 #5436.056103d1 the hub's peak memory grows by less than 64 MiB from a small to a 200 MiB attachment and a 200 MiB streamed response 6947ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the hub's peak RSS after a 200 MiB attachment stays within 64 MiB of its peak after the small inputs: [{"input":"small file","bytes":65536,"wallMs":1231,"peakMiB":156.2578125,"load":11.33},{"input":"small link","bytes":65536,"wallMs":1214,"peakMiB":158.671875,"load":11.33},{"input":"large file","bytes":209715200,"wallMs":1729,"peakMiB":558.33984375,"load":11.33},{"input":"large link","bytes":209715200
+      Tests  1 failed (1)

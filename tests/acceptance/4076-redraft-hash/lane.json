@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cargo target folder <tmp>/deep-4076-redraft/target; hash.test.mjs builds deep-show there from its checkout and runs the binary it leaves, so a second run from another checkout could replace it mid-run, and cargo can take one tree's artifacts as fresh for another", "slow": ["hash.test.mjs"] }

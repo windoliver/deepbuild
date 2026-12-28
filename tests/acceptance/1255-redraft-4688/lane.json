@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-logic, then times separation@1's conflicts over forty movers and two hours as the median one-step frame CPU (eval_ns) of a piece that calls it less one that doesn't, five runs after a warm-up, judged by judgeLimit on each run's idle cores", "timed": ["budget.test.ts"] }

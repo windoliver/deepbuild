@@ -1,0 +1,12 @@
+{
+  "scripts/main-watch.mjs": [
+    {
+      "find": [
+        "        } else failing.set(test.id, test.note ?? '');"
+      ],
+      "wrong": [
+        "        } else failing.set(test.id, `${test.id}: ${test.note ?? ''}`);"
+      ]
+    }
+  ]
+}

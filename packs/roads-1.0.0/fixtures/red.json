@@ -1,0 +1,216 @@
+{
+  "name": "red",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "c7f0ec5af4ad03762cb156b47aeb519a766646dc94c733a4d3991f5a77cbdd53",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "9d3e9ef68aa8055907767ef2e752ac76daa1f0ed26787431b2e1164af83935f4",
+        "junctions": [
+          {
+            "id": "cross",
+            "at": [
+              10.002543662110595,
+              45
+            ],
+            "signals": true
+          }
+        ],
+        "restrictions": [
+          {
+            "from": "west",
+            "via": "cross",
+            "to": "north"
+          },
+          {
+            "from": "south",
+            "via": "cross",
+            "to": "east"
+          }
+        ],
+        "plans": [
+          {
+            "junction": "cross",
+            "phases": [
+              {
+                "movements": [
+                  [
+                    "south",
+                    "north"
+                  ]
+                ],
+                "green": 60,
+                "amber": 4,
+                "all_red": 2
+              },
+              {
+                "movements": [
+                  [
+                    "west",
+                    "east"
+                  ]
+                ],
+                "green": 60,
+                "amber": 4,
+                "all_red": 2
+              }
+            ]
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 300,
+  "expect": {
+    "arrays": {
+      "299": {
+        "pos": [
+          [
+            190.75,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "speed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "state": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.25,
+      "rel": 0
+    }
+  },
+  "answer": "A car seated 60 m before a stop line at 10 m/s, its light red for 66 s: after 30 s it stands at the light, its nose 0 to 0.5 m before the line, which is 6.75 m short of the crossing: half of the other street's one lane and 5 m for the corner."
+}

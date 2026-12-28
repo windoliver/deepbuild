@@ -1,0 +1,12 @@
+const NAME = '__NAME__';
+const NOTHING = { type: 'object', properties: {}, additionalProperties: false };
+
+export default async function (deep: any): Promise<void> {
+  deep.on('tool.before', async () => undefined);
+  await deep.schedule(`ext.${NAME}.tick`, {
+    every: 60_000,
+    deadline: 60_000,
+    declares: { readings: [], notices: [], stores: [], sends: [], noop: true },
+  }, async () => ({ noop: `${NAME} has nothing to do` }));
+  deep.registerAction(`ext.${NAME}.ping`, { declares: 'read', input: NOTHING }, async () => ({ pong: NAME }));
+}

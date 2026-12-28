@@ -1,0 +1,16 @@
+{
+  "id": "deep-hook-mcp-start-and-call",
+  "command": [
+    "node",
+    "benchmarks/deep-hook-mcp.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "report.startToInitializeOfBase": 1,
+    "report.forwardedP95OfBase": 1
+  },
+  "initialReason": "Issue #3504 first measurement: the merge base has no task for the session's deep_* server. Before #3504, deep setup wrote deep mcp (Node, packages/hub/src/mcp.ts) as that server; now it writes deep-hook mcp, and deep mcp stays a command that answers as it did. A task the merge base lacks runs on one side only, so the comparison the criterion asks for is made inside each run: one process builds the release deep-hook, starts the hub on a temp home, binds a session through hooks from its own children, and over a warm-up round and 20 alternated rounds starts each server fresh, timing spawn to its initialize reply and 20 forwarded deep_status calls each. Its report gives startToInitializeOfBase, deep-hook mcp's median start over deep mcp's, and forwardedP95OfBase, deep-hook mcp's p95 forwarded call over deep mcp's; each is held to 1, the criterion's 'no longer' and 'no higher', as a count judged on every limit run: FAIL when all are over 1, PASS when all are within, INCONCLUSIVE when they straddle it. Off a reference Mac, off mains power, in Low Power Mode, or at a load at or above the cores, both are null, so the task reads INCONCLUSIVE, never PASS. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3504.1e6991ae"
+  ]
+}

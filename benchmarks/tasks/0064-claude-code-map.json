@@ -1,0 +1,11 @@
+{
+  "id": "claude-code-map",
+  "command": [
+    "node",
+    "benchmarks/claude-code.mjs",
+    "map"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #18 first measurement: the merge base has no Claude Code bench. One process maps the corpus's recorded payloads of the newest Claude Code version the facts cover, all nine hooks the issue maps among them, through the shipped adapters as the hub's parser maps a hook, timing 1,045 one at a time after a warm-up, so p50 includes Node's start; the issue's 1 ms p95 per hook stays in tests/acceptance/18/kit/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

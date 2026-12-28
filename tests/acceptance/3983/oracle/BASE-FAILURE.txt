@@ -1,0 +1,193 @@
+#3983 oracle lane at the base, 762da65bf ("Merge pull request #4126"), in the blind oracle job's worktree: a checkout
+of the base with only tests/acceptance/3983/ (and .oracle-input/) added, untracked. Machine: macOS arm64, 18 cores,
+Node v24.22.2, cargo 1.99.1 (5f94df478 2026-08-27), vitest 5.0.5. The 1-minute load was about 44 when the run was asked for and
+23.33 35.53 38.61 (1, 5, 15 min) after it ended, shared with other sessions.
+
+Command (asked 2026-12-02T08:03:13Z, build grant at 08:03:16Z, released 08:15:11Z; throttle exit 0):
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 20 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3983/oracle
+
+Before it: node node_modules/typescript/bin/tsc -p tests/acceptance/3983/tsconfig.json   # exit 0
+           node node_modules/vitest/vitest.mjs list --root tests/acceptance/3983/oracle  # 7 tests in 2 files
+
+Result: all 7 tests fail at the base (vitest exit 1), each at its first serve call: deep-show run answers the whole
+scenario {"ok":false,"code":"bad_input"} (runShow's "answers the scenario ok" fails before any reply is read, so
+whether the net.server@1 piece would have been presented isn't shown). The base has no serve call. No
+test reaches its judgement or its twin. The 707 s is mostly the first file's cargo build of deep-show (full); each
+test then fails in under 4 s.
+
+Output:
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/acc-3983/tests/acceptance/3983/oracle
+
+ ❯ scene-multiplayer.test.ts (4 tests | 4 failed) 706257ms
+   ❯ AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication (4)
+     × AC1 #3983.5636ed03 Is properly sent / Is properly completed: a connected peer is pending and gets no state until its token at 2 s admits it, and its twin that never sends one stays pending with nothing 3600ms
+     × AC1 #3983.5636ed03 peer_authentication_failed when a peer is deleted before authentication is completed: a peer leaving at step 60 unauthenticated closes net.auth_failed with no state, no seat and no server state change, where its twin that authenticated first was seated 221ms
+     × AC1 #3983.5636ed03 peer_authentication_failed when authentication times out: two peers connecting at steps 0 and 30 that never authenticate under auth_timeout 1 s both close net.auth_timeout at 1 s, in that order, with no state, while one authenticating at 0.5 s is seated 206ms
+     × AC1 #3983.5636ed03 Fails to send auth or complete for a second time: an authenticated peer's second token packet is rejected, re-seats nobody and changes no server state 205ms
+ ❯ multiplayer-spawner.test.ts (3 tests | 3 failed) 706593ms
+   ❯ AC2 #3983.636c2143 Godot MultiplayerSpawner: Spawn (3)
+     × AC2 #3983.636c2143 Spawns a node, track it and add it to spawn node: player 3 joining a 2-player match at step 120 is seated as player 3 and spawned exactly once on both existing clients, and its twin that connects without a token spawns on neither 3563ms
+     × AC2 #3983.636c2143 Spawns multiple nodes properly if there is no spawn limit: players 3, 4 and 5 joining at steps 60, 120 and 180 each spawn once on every client there before them, and the record lists their joins in that order 203ms
+     × AC2 #3983.636c2143 Fails if spawn limit is reached: with max_players 2, peer 3 joining at step 60 closes net.server_full with no state and spawns on no client, where the twin with max_players 3 seats and spawns it 187ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  multiplayer-spawner.test.ts > AC2 #3983.636c2143 Godot MultiplayerSpawner: Spawn > AC2 #3983.636c2143 Spawns a node, track it and add it to spawn node: player 3 joining a 2-player match at step 120 is seated as player 3 and spawned exactly once on both existing clients, and its twin that connects without a token spawns on neither
+AssertionError: Godot one spawn: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ multiplayer-spawner.test.ts:34:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  multiplayer-spawner.test.ts > AC2 #3983.636c2143 Godot MultiplayerSpawner: Spawn > AC2 #3983.636c2143 Spawns multiple nodes properly if there is no spawn limit: players 3, 4 and 5 joining at steps 60, 120 and 180 each spawn once on every client there before them, and the record lists their joins in that order
+AssertionError: Godot many spawns: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ multiplayer-spawner.test.ts:44:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  multiplayer-spawner.test.ts > AC2 #3983.636c2143 Godot MultiplayerSpawner: Spawn > AC2 #3983.636c2143 Fails if spawn limit is reached: with max_players 2, peer 3 joining at step 60 closes net.server_full with no state and spawns on no client, where the twin with max_players 3 seats and spawns it
+AssertionError: Godot spawn limit: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ multiplayer-spawner.test.ts:71:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 Is properly sent / Is properly completed: a connected peer is pending and gets no state until its token at 2 s admits it, and its twin that never sends one stays pending with nothing
+AssertionError: Godot auth sent and completed: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ scene-multiplayer.test.ts:49:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 peer_authentication_failed when a peer is deleted before authentication is completed: a peer leaving at step 60 unauthenticated closes net.auth_failed with no state, no seat and no server state change, where its twin that authenticated first was seated
+AssertionError: Godot honest peers only: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ scene-multiplayer.test.ts:60:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 peer_authentication_failed when authentication times out: two peers connecting at steps 0 and 30 that never authenticate under auth_timeout 1 s both close net.auth_timeout at 1 s, in that order, with no state, while one authenticating at 0.5 s is seated
+AssertionError: Godot auth timeout: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ scene-multiplayer.test.ts:74:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 Fails to send auth or complete for a second time: an authenticated peer's second token packet is rejected, re-seats nobody and changes no server state
+AssertionError: Godot one auth: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ serve ../helpers.ts:129:13
+ ❯ scene-multiplayer.test.ts:93:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  7 failed (7)
+   Start at  00:03:16
+   Duration  707.07s (tests 100%)
+
+exit 1

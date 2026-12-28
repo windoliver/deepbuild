@@ -1,0 +1,35 @@
+r9 setup start: room; cloning 02:58:44 load { 3.42 4.08 4.88 } thermal 0 free KB 167624260 lock 1 front [loginwindow]
+clone at 9c345d6ae3247463ecb4cb7d98e3a6520e442115 exit=0 02:59:31 load { 3.45 4.00 4.81 } thermal 0 free KB 165615572 lock 1 front [loginwindow]
+setup exit=0 03:07:40 load { 22.00 23.85 15.84 } thermal 0 free KB 130286244 lock 1 front [loginwindow]
+setup did: clean clone at 9c345d6ae324, npm ci, npm run build --workspaces, deep-hook, deep-show, deep-live and the deep-replica headless test built through throttle.mjs build 03:07:40 load { 22.00 23.85 15.84 } thermal 0 free KB 130285736 lock 1 front [loginwindow]
+hub smoke exit=0: SMOKE PASS: a hub started 03:07:42 load { 22.00 23.85 15.84 } thermal 0 free KB 130275664 lock 1 front [loginwindow]
+a fix-1810-redraft.txt: Tests 6 passed (6) exit=0 (no screen gate, same command as r7) 03:10:19 load { 23.46 24.51 17.52 } thermal 0 free KB 125437384 lock 1 front [loginwindow]
+b fix-1461-ac27.txt: Tests 2 passed | 6 skipped (8) exit=0 (no screen gate, same command as r7) 03:10:44 load { 17.92 23.14 17.23 } thermal 0 free KB 124141992 lock 1 front [loginwindow]
+c fix-1459-ac6.txt: test result: ok. 1 passed; 0 failed exit=0 (no screen gate, same command as r6) 03:10:49 load { 16.65 22.79 17.14 } thermal 0 free KB 124123108 lock 1 front [loginwindow]
+git status lines after headless tests: 0 03:10:49 load { 16.65 22.79 17.14 } thermal 0 free KB 124122716 lock 1 front [loginwindow]
+R9 SETUP DONE (slot A; clone kept for slot B and #1172 AC3; no watchdog while it waits) 03:10:49 load { 16.65 22.79 17.14 } thermal 0 free KB 124122716 lock 1 front [loginwindow]
+CLONE DELETED (coordinator's request, disk at 62 GB): d2880r9 removed 04:08:22; slot B and #1172 AC3 need a fresh setup at 9c345d6ae first
+r9 setup start: room; cloning 07:51:47 load { 6.78 11.03 12.81 } thermal 0 free KB 114282696 lock 1 front [loginwindow]
+clone at 9c345d6ae3247463ecb4cb7d98e3a6520e442115 exit=0 07:52:25 load { 6.18 10.31 12.46 } thermal 0 free KB 138935864 lock 1 front [loginwindow]
+setup exit=0 08:00:30 load { 14.28 15.12 14.15 } thermal 0 free KB 118291356 lock 1 front [loginwindow]
+setup did: clean clone at 9c345d6ae324, npm ci, npm run build --workspaces, deep-hook, deep-show, deep-live and the deep-replica headless test built through throttle.mjs build 08:00:30 load { 14.28 15.12 14.15 } thermal 0 free KB 118291340 lock 1 front [loginwindow]
+hub smoke exit=0: SMOKE PASS: a hub started 08:00:31 load { 14.28 15.12 14.15 } thermal 0 free KB 118291324 lock 1 front [loginwindow]
+R9 REBUILD DONE (clone at 9c345d6ae rebuilt for slot B and #1172 AC3; no readings) 08:00:32 load { 14.28 15.12 14.15 } thermal 0 free KB 118291416 lock 1 front [loginwindow]
+CHAIN: rebuild done in 8 min; slot B starts with 51 min of the hour left 08:00:32
+slot B start: proof lanes guard, before, trace 08:00:32 load { 14.28 15.12 14.15 } free KB 118291376 lock 1 front [loginwindow]
+d-guard exit=0: 4 PASS guard 08:00:46 load { 12.16 14.60 13.98 } free KB 118294116 lock 1 front [loginwindow]
+d-before-trace exit=0: 3 PASS before 1 PASS trace 08:15:48 load { 6.63 12.49 14.12 } free KB 95142924 lock 1 front [loginwindow]
+twins: 2 lines name a twin failure; BLOCKED before lines: 0 08:15:48 load { 6.63 12.49 14.12 } free KB 95142892 lock 1 front [loginwindow]
+git status lines after lanes: 0 08:15:49 load { 6.63 12.49 14.12 } free KB 95141800 lock 1 front [loginwindow]
+R9 LANES DONE (clone kept for #1172 AC3) 08:15:49 load { 6.63 12.49 14.12 } free KB 95141800 lock 1 front [loginwindow]
+ARM: go-file present: owner, directly in my session: "Mac is unlocked, Claude is hidden" (13:00 PST 2026-11-29), then "Y" in answer to "How long will you be away from the Mac, for example "away 25 min", or are you not away yet?" (offered buttons: "Away 25 min" / "Not away yet"). Read as away 25 min.
+UNTIL 1795987530 (13:25:30) 13:00:30
+ARM: firing inside the owner's window (until 13:25:30) 13:00:30
+git rev-parse origin/main: 9d4fd09b0ef7447f32c46bd1962fb09f93f4c68a; git merge-base HEAD origin/main: 2d588ffee549bd782e8a271638d2069678293bbe 13:00:31 load { 20.07 18.22 14.20 } thermal 0 free KB 73600480 lock 0 front [Terminal]
+RULE (fixed 2026-11-28 before the run, not to change after it): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included. 13:00:32 load { 20.07 18.22 14.20 } thermal 0 free KB 73589228 lock 0 front [Terminal]
+r9 test start: unlocked, no Claude window on screen, idle 102 s 13:00:32 load { 20.07 18.22 14.20 } thermal 0 free KB 73589132 lock 0 front [Terminal]
+RESULT (unlocked and uncovered in every 15 s sample): fix-1172-rows.txt: Tests 2 passed (2) exit=0; samples 28 13:07:38 load { 7.69 15.49 14.88 } thermal 0 free KB 71256256 lock 0 front [Finder]
+git status lines: 0 13:07:38 load { 7.69 15.49 14.88 } thermal 0 free KB 71255608 lock 0 front [Finder]
+clone ~/mac-runs/d2880r9 removed 13:07:46 load { 7.30 15.14 14.76 } thermal 0 free KB 114878648 lock 0 front [Finder]
+R9 1172 DONE 13:07:46 load { 7.30 15.14 14.76 } thermal 0 free KB 114878644 lock 0 front [Finder]
+ARM: #3488 r3 starting in the same window 13:07:46

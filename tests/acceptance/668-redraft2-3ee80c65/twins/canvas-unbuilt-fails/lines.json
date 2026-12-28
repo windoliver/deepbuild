@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/canvas-doctor.ts": [
+    {
+      "find": [
+        "  item: name, agent: AGENT, code: 'not_checked', level: 'skip',"
+      ],
+      "wrong": [
+        "  item: name, agent: AGENT, code: 'binary_missing', level: 'fail',"
+      ]
+    }
+  ]
+}

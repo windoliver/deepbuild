@@ -1,0 +1,20 @@
+[
+  {
+    "name": "after.png",
+    "bytes": 233055,
+    "sha256": "73cda4bc13635d12bcd87920642851f9bef33d0b31ffc27c93727997eae710bc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-after.png",
+    "bytes": 219053,
+    "sha256": "9e3016dde786905755e2292e97aeed09b83d77f7ee63b6b27c9a662079f76d9d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before.png",
+    "bytes": 286011,
+    "sha256": "2abde1d2ed96b8a908907d9647240ec4b11607ac661e36118f99db8677576269",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

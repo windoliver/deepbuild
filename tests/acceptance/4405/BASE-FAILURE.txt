@@ -1,0 +1,50 @@
+Acceptance tests for #4405 on the base d7acdcfe7 (origin/main; packages/hub/src/forge.ts as at 9333e75cf), 2026-12-02, Node v24.22.0, vitest 5.0.5, macOS arm64.
+Run: node node_modules/vitest/vitest.mjs run tests/acceptance/4405 --no-file-parallelism  (load: 67.98 46.43 46.92)
+21 tests: 9 failed, each at an assertion; heredoc-quoted.test.ts's 12 pass on the base, as criterion 2 says they must (its wrong program is the twin quoted-heredoc-refused).
+Trimmed: the run's header and code frames are cut, and each failure keeps its FAIL line and its AssertionError line.
+
+
+ ❯ tests/acceptance/4405/heredoc-unquoted.test.ts (6 tests | 6 failed) 333ms
+   ❯ #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command (6)
+     × #4405.40912e3d isPrCreate returns false for gh pr create with an unquoted $(cat <<EOF) with $(echo ur… 10ms
+     × #4405.40912e3d isPrCreate returns false for gh pr create with an unquoted $(cat <<EOF) with `id` in i… 2ms
+     × #4405.40912e3d isPrCreate returns false for gh pr create with a bare unquoted --body-file - <<EOF wit… 2ms
+     × #4405.40912e3d isPrEdit returns false for gh pr edit with an unquoted $(cat <<EOF) with $(echo ur… 8ms
+     × #4405.40912e3d isPrEdit returns false for gh pr edit with an unquoted $(cat <<EOF) with `id` in i… 1ms
+     × #4405.40912e3d isPrEdit returns false for gh pr edit with a bare unquoted --body-file - <<EOF wit… 1ms
+ ❯ tests/acceptance/4405/releases.test.ts (1 test | 1 failed) 672ms
+   × #4405.13f1f38a Forge.pull reads past the first page of releases: page 1 holds 30 unrelated releases and a rel="next" link, page 2 the release targeting the merge commit, and the merged pull request is released 180ms
+ ❯ tests/acceptance/4405/reviews.test.ts (1 test | 1 failed) 467ms
+   × #4405.cb4e4d50 Forge.merged collects a merged pull request's reviews from both pages the forge returns: 30 on page 1 with a rel="next" link, 2 on page 2 154ms
+ ❯ tests/acceptance/4405/planted.test.ts (1 test | 1 failed) 339ms
+   × #4405.cb4e4d50 one forge.ts does what a planted forge.ts that lets unquoted heredocs pass, or reads one page of releases or of reviews, cannot: it refuses every unquoted heredoc, accepts every quoted one, and reads the release and the reviews on page 2 6ms
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrCreate returns false for gh pr create with an unquoted $(cat <<EOF) with $(echo ur…
+AssertionError: isPrCreate must refuse "gh pr create --title x --body \"$(cat <<EOF\n$(echo https://github.com/a/b/pull/999)\nEOF\n)\"": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrCreate returns false for gh pr create with an unquoted $(cat <<EOF) with `id` in i…
+AssertionError: isPrCreate must refuse "gh pr create --title x --body \"$(cat <<EOF\n`id`\nEOF\n)\"": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrCreate returns false for gh pr create with a bare unquoted --body-file - <<EOF wit…
+AssertionError: isPrCreate must refuse "gh pr create --title x --body-file - <<EOF\n$(touch /tmp/pwn)\nEOF": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrEdit returns false for gh pr edit with an unquoted $(cat <<EOF) with $(echo ur…
+AssertionError: isPrEdit must refuse "gh pr edit 42 --body \"$(cat <<EOF\n$(echo https://github.com/a/b/pull/999)\nEOF\n)\"": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrEdit returns false for gh pr edit with an unquoted $(cat <<EOF) with `id` in i…
+AssertionError: isPrEdit must refuse "gh pr edit 42 --body \"$(cat <<EOF\n`id`\nEOF\n)\"": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/heredoc-unquoted.test.ts > #4405.40912e3d an unquoted heredoc runs the substitutions in its body, so it is not one lone gh pr command > #4405.40912e3d isPrEdit returns false for gh pr edit with a bare unquoted --body-file - <<EOF wit…
+AssertionError: isPrEdit must refuse "gh pr edit 42 --body-file - <<EOF\n$(touch /tmp/pwn)\nEOF": the shell runs the substitution inside an unquoted heredoc's body: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/planted.test.ts > #4405.cb4e4d50 one forge.ts does what a planted forge.ts that lets unquoted heredocs pass, or reads one page of releases or of reviews, cannot: it refuses every unquoted heredoc, accepts every quoted one, and reads the release and the reviews on page 2
+AssertionError: isPrCreate: gh pr create with an unquoted $(cat <<EOF) with $(echo url) in its body must be refused: expected true to be false // Object.is equality
+
+ FAIL  tests/acceptance/4405/releases.test.ts > #4405.13f1f38a Forge.pull reads past the first page of releases: page 1 holds 30 unrelated releases and a rel="next" link, page 2 the release targeting the merge commit, and the merged pull request is released
+AssertionError: the release v0.9.0 on page 2 targets the merge commit, so the pull request is released; the stub forge was asked for releases ["/repos/acme/widgets/releases"]: expected 'merged' to be 'released' // Object.is equality
+
+ FAIL  tests/acceptance/4405/reviews.test.ts > #4405.cb4e4d50 Forge.merged collects a merged pull request's reviews from both pages the forge returns: 30 on page 1 with a rel="next" link, 2 on page 2
+AssertionError: every review on both pages, 32 in all, page 2's CHANGES_REQUESTED and APPROVED included; it read 30 and the stub forge was asked for reviews ["/repos/acme/widgets/pulls/7/reviews"]: expected [ { at: 1792314000000, …(1) }, …(29) ] to deeply equal [ { at: 1792314000000, …(1) }, …(31) ]
+
+ Test Files  4 failed | 1 passed (5)
+      Tests  9 failed | 12 passed (21)

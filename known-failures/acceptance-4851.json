@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/4851/record.test.mjs › #4851.e70900da AC1: docs/spikes/1477/record.json holds lists_1477's kit arm read in a real window on a reference Mac at nominal thermal state as arms.kit, beside #1477's gpui-component reading as arms[\"kit-gpui-component\"], each table naming the one it timed",
+      "note": "",
+      "reason": "retired by #4851: the first draft keeps #1477's gpui-component reading as arms[\"kit-gpui-component\"], and #1477's own record test (tests/acceptance/1477/redraft/helpers.ts, judgeRecord) fails any record whose arms hold a key other than blank, kit, panel, list-10k, list-100k and ours, so no record passes both; tests/acceptance/4851-redraft-1477/ and tests/acceptance/4851-redraft-1477-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (4851-redraft-1477 and 4851-redraft-1477-b, 2026-12-16)",
+      "redraft": "tests/acceptance/4851-redraft-1477/record.test.mjs"
+    }
+  ]
+}

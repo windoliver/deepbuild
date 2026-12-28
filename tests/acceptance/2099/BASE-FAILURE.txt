@@ -1,0 +1,75 @@
+# #2099 acceptance suite at the base: this worktree's HEAD 85163f49e1 (clean but for tests/acceptance/2099 added),
+# on macOS arm64 (darwin/arm64), deep-logic and the assembler built first under scripts/lease into a CARGO_TARGET_DIR
+# of the job's own.
+# Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<tmp>/target NO_COLOR=1 CARGO_INCREMENTAL=0
+#   CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2099
+#   --testTimeout=600000 --no-file-parallelism
+# Also: npx tsc -p tests/acceptance/2099/tsconfig.json exits 0; node scripts/alone-lint.mjs prints PASS.
+# Result: 2 of 2 tests fail, each for the missing behavior:
+#   - the 20-save test: the never-quit bake asks for frames of fixture.pos, a linear write, and the base refuses it
+#     ({"ok":false,"code":"bad_input","what":"fixture.pos is a linear write, whose frames a bake doesn't give yet
+#     (#2099)"}), before any save is written;
+#   - the twin test: the base doesn't know the planted name save_drops_linear_previous (it writes
+#     {"ok":false,"code":"bad_input"} and exits 2) on the run that would write the save.
+# Behind the first failure, the base has a second gap this test reaches next (a probe, not committed, run the same
+# harness with the frames of fixture.pos left out): every one of the 20 saves is written (each the newest of slot 1 at
+# step k + 1, with the fixture's page map entries), and every open_save of one panics in deep-logic
+# (crates/deep-logic/src/mirrors.rs:223: "index out of bounds: the len is 0 but the index is 0") and exits 101: the
+# opened fixture has no pending ranges for its mirror. With the mirror also left out, all 20 open straight at k + 1,
+# and every checkpoint of both items from k + 1 to k + 601, every step k + 1 to k + 600 and all 1,800 frames of the
+# four hold arrays equal the never-quit run's.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/2099
+
+ ❯ fixture-state.test.ts (2 tests | 2 failed) 2101ms
+   ❯ #2099.73983bd0 a save of a fixture with a linear write, world pages, a mirror, a service answer and a search reopens as it played (2)
+     × #2099.73983bd0 saved at 20 seeded steps (one with a move queued, one mid-search), quit and reopened, each gives the never-quit run's full-state hashes at every checkpoint and its frames for the next 600 steps 1176ms
+     × #2099.73983bd0 a planted save that drops the linear write's previous values (save_drops_linear_previous) blends from zero on the first frame and fails, naming the array and the frame 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  fixture-state.test.ts > #2099.73983bd0 a save of a fixture with a linear write, world pages, a mirror, a service answer and a search reopens as it played > #2099.73983bd0 saved at 20 seeded steps (one with a move queued, one mid-search), quit and reopened, each gives the never-quit run's full-state hashes at every checkpoint and its frames for the next 600 steps
+AssertionError: the never-quit run baked the piece (ok: true): {"ok":false,"code":"bad_input","what":"fixture.pos is a linear write, whose frames a bake doesn't give yet (#2099)"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ bakedOf helpers.ts:247:77
+
+ ❯ neverQuit fixture-state.test.ts:49:50
+ ❯ fixture-state.test.ts:61:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  fixture-state.test.ts > #2099.73983bd0 a save of a fixture with a linear write, world pages, a mirror, a service answer and a search reopens as it played > #2099.73983bd0 a planted save that drops the linear write's previous values (save_drops_linear_previous) blends from zero on the first frame and fails, naming the array and the frame
+AssertionError: deep-logic --planted save_drops_linear_previous on darwin/arm64 exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ run helpers.ts:138:138
+    136|   const s = start(logicBin(), args, calls);
+    137|   expect(s.timedOut, `${what} finished within its timeout`).toBe(false…
+    138|   expect(s.status, `${what} exits 0 (${s.signal ?? 'no signal'}); stdo…
+       |                                                                                                                                          ^
+    139|   expect(s.lines.length, `${what}: one reply per call (stdout: ${s.std…
+    140|   return s.lines.map((l, i) => obj(l, `${what}: reply ${i} (to ${show(…
+ ❯ saveQuitAndReopen fixture-state.test.ts:53:21
+ ❯ fixture-state.test.ts:75:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  20:10:11
+   Duration  2.36s (tests 97%, transform 2%, import 1%)
+

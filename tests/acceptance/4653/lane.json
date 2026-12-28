@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; image-input.test.ts builds deep-gpu with cargo and draws three view3d frames on the Metal device, as #429's and #431's suites do; no criterion names a time, so nothing is timed", "slow": ["image-input.test.ts"] }

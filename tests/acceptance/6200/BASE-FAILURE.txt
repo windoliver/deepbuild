@@ -1,0 +1,186 @@
+# #6200 acceptance tests: the run on the base
+
+## The redraft (sparse files and an apparent-size du in place of APFS clones): not yet run
+
+The first draft failed at its own setup on the Linux host (`cp -c` in fill(), helpers.mjs:164: ext4 has no clones). This
+redraft changes only how target/ is filled and measured, and how the held file is checked open (/proc, else lsof).
+On the coordinator's instruction it was not run on this Mac by this job: the Mac and Linux readings of the base are
+taken through their coordinators and belong here, replacing this section. Until then nothing below is a reading of the
+redraft. What it must show on the base, as the first draft's run did, every failure an AssertionError at the test's own
+check after both ticks exited 0 and ran the unit and lint lanes:
+
+not ok #6200.03143836 -> the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)
+not ok #6200.63c523e9 -> the tick didn't clear target/ before its lanes (it left 408 of 408 old build files), so no clearing tick was seen
+ok     #6200.07329ab0 (the base never clears; the twin clears-always fails it)
+not ok #6200.361c95ae -> these lane commands ran without CARGO_INCREMENTAL=0 (unit and lint of both ticks: unset)
+
+## The first draft's run (APFS clones), kept for comparison
+## The base (3c7d3b1d: scripts/main-watch.mjs never clears target/ and passes no CARGO_INCREMENTAL)
+
+$ node --test 'tests/acceptance/6200/*.test.mjs'
+(run in this checkout on this Mac, 2026-12-21; 3.7 s. Each failure is an AssertionError at the test's own check, after both
+ticks exited 0 and ran the unit and lint lanes. #6200.07329ab0 passes, as the base never clears; its twin clears-always
+fails it (README: Twins). Home folders and sandbox paths are redacted below.)
+
+Summary:
+not ok 1 - #6200.03143836 a due tick that finds its checkout's target/ over 100 GB starts its lanes with the old build output gone, and says what it cleared
+not ok 2 - #6200.63c523e9 that tick leaves a file under target/ that a running process has open
+ok 3 - #6200.07329ab0 a due tick that finds target/ at or under 100 GB leaves its build output in place
+not ok 4 - #6200.361c95ae the lanes' commands run with CARGO_INCREMENTAL=0, whatever the tick's own environment leaves unset
+
+First lines of each failure:
+ not ok 1 - #6200.031438 -> the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)
+ not ok 2 - #6200.63c523 -> the tick didn't clear target/ before its lanes (it left 408 of 408 old build files), so no clearing tick was seen
+ not ok 4 - #6200.361c95 -> these lane commands ran without CARGO_INCREMENTAL=0
+
+## The full output
+
+TAP version 13
+# Subtest: \#6200.03143836 a due tick that finds its checkout's target/ over 100 GB starts its lanes with the old build output gone, and says what it cleared
+not ok 1 - \#6200.03143836 a due tick that finds its checkout's target/ over 100 GB starts its lanes with the old build output gone, and says what it cleared
+  ---
+  duration_ms: 3229.058291
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/clear.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the unit lane started with 408 of the 408 old build files still under target/ (108.4 GB)
+    stand-in calls:
+    deep lease -- node scripts/note-lane.mjs unit
+    deep lease -- node scripts/note-lane.mjs lint
+    deep lease -- node scripts/note-lane.mjs unit
+    deep lease -- node scripts/note-lane.mjs lint
+    exit 0
+    stdout:
+    RUN main-watch: the unit and lint lanes on main at f57b1c22e7
+    RUN unit
+    noted the unit lane
+    PASS unit (0.36 s)
+    RUN lint
+    noted the lint lane
+    PASS lint (0.24 s)
+    SETTLED main-watch: 0 of 0 suites on main at f57b1c22e7
+    landings open
+    
+    stderr:
+    
+    + actual - expected
+    
+    + [
+    +   '.rustc_info.json',
+    +   'CACHEDIR.TAG',
+    +   'acceptance-1/debug/deps/libold-0000000000000001.rlib',
+    +   'debug/deps/libcrate0-10000000.rlib',
+    +   'debug/deps/libcrate10-1000000a.rlib'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: '.rustc_info.json'
+    1: 'CACHEDIR.TAG'
+    2: 'acceptance-1/debug/deps/libold-0000000000000001.rlib'
+    3: 'debug/deps/libcrate0-10000000.rlib'
+    4: 'debug/deps/libcrate10-1000000a.rlib'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/clear.test.mjs:18:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: \#6200.63c523e9 that tick leaves a file under target/ that a running process has open
+not ok 2 - \#6200.63c523e9 that tick leaves a file under target/ that a running process has open
+  ---
+  duration_ms: 0.690083
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/clear.test.mjs:26:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the tick didn't clear target/ before its lanes (it left 408 of 408 old build files), so no clearing tick was seen
+    stand-in calls:
+    deep lease -- node scripts/note-lane.mjs unit
+    deep lease -- node scripts/note-lane.mjs lint
+    deep lease -- node scripts/note-lane.mjs unit
+    deep lease -- node scripts/note-lane.mjs lint
+    exit 0
+    stdout:
+    RUN main-watch: the unit and lint lanes on main at f57b1c22e7
+    RUN unit
+    noted the unit lane
+    PASS unit (0.36 s)
+    RUN lint
+    noted the lint lane
+    PASS lint (0.24 s)
+    SETTLED main-watch: 0 of 0 suites on main at f57b1c22e7
+    landings open
+    
+    stderr:
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/clear.test.mjs:31:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: \#6200.07329ab0 a due tick that finds target/ at or under 100 GB leaves its build output in place
+ok 3 - \#6200.07329ab0 a due tick that finds target/ at or under 100 GB leaves its build output in place
+  ---
+  duration_ms: 3033.369208
+  type: 'test'
+  ...
+# Subtest: \#6200.361c95ae the lanes' commands run with CARGO_INCREMENTAL=0, whatever the tick's own environment leaves unset
+not ok 4 - \#6200.361c95ae the lanes' commands run with CARGO_INCREMENTAL=0, whatever the tick's own environment leaves unset
+  ---
+  duration_ms: 0.579208
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/keep.test.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    these lane commands ran without CARGO_INCREMENTAL=0
+    + actual - expected
+    
+    + [
+    +   'unit: unset',
+    +   'lint: unset',
+    +   'unit: unset',
+    +   'lint: unset'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: 'unit: unset'
+    1: 'lint: unset'
+    2: 'unit: unset'
+    3: 'lint: unset'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-6200-watch-target-ee3fb0/tests/acceptance/6200/keep.test.mjs:27:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3721.229083
+real 3.74
+user 3.05
+sys 2.94

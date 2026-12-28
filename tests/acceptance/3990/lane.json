@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo under scripts/lease and runs it from target/; ac1-frame-budget also times ui.draw + ui.hit over five deep-show runs, a reading another lane's load would move", "timed": ["ac1-frame-budget.test.ts"], "slow": ["ac1-frame-budget.test.ts", "ac3-tabs-panes.test.ts", "ac4-planted.test.ts"] }

@@ -1,0 +1,44 @@
+{
+ "build": "debug",
+ "items": 10000,
+ "limit_ms": 50,
+ "since": "d85d8929139030cb2282bfe3ce4c524df14e715a53b7610c76af8cd7a74ba757",
+ "readings": [
+  {
+   "run": "warm-up",
+   "result": "PASS",
+   "changed": 1,
+   "unchanged": 9999,
+   "check_ms": 37.667,
+   "load_start": 35.9,
+   "load_end": 36.3
+  },
+  {
+   "run": 1,
+   "result": "PASS",
+   "changed": 1,
+   "unchanged": 9999,
+   "check_ms": 11.633,
+   "load_start": 36.3,
+   "load_end": 36
+  },
+  {
+   "run": 2,
+   "result": "PASS",
+   "changed": 1,
+   "unchanged": 9999,
+   "check_ms": 26.383,
+   "load_start": 36,
+   "load_end": 35.2
+  },
+  {
+   "run": 3,
+   "result": "PASS",
+   "changed": 1,
+   "unchanged": 9999,
+   "check_ms": 15.31,
+   "load_start": 35.2,
+   "load_end": 34.8
+  }
+ ]
+}

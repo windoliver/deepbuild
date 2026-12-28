@@ -1,0 +1,13 @@
+{
+  "issue": 284,
+  "criterion": "#284.9da0562a",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #284",
+  "when": "2026-12-20T08:20:00-08:00",
+  "screenshots": {
+    "walk.png": "4fee91ff66194682549716782d4d74e4935fb55d7806c27305c486ba9b72ea98",
+    "crowd.png": "9bd73a764750b66590cfdf509c2e7de93574be48bd2d74774dca25cd681a57ca",
+    "walk.apng": "bc4be45cbe917e3b6bf7e15baed57ae39da7b7500c6059f7bb3c3617ed2deab4"
+  },
+  "note": "walk.png: the walker mid-stride, one leg forward and one back, arms swinging opposite, its feet on their shadows. crowd.png: eight characters from one array, each at its own phase of the walk, all grounded, none popped or scrambled. walk.apng: 30 frames of one stride; consecutive frames move smoothly from the crossed stride to the passing pose with no pop, and the feet stay on the ground. The rig is the suite's bare 87-bone box skeleton, so the call is on the pose and its motion, not on the character's art."
+}

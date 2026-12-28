@@ -1,0 +1,14 @@
+{
+  "scripts/budget-window.mjs": [
+    {
+      "find": [
+        "closeWindow(worst(states) ?? 'PASS');"
+      ],
+      "wrong": [
+        "git('fetch', '-q', 'origin', 'main');",
+        "writeFileSync(mark, git('rev-parse', 'origin/main'));",
+        "closeWindow(worst(states) ?? 'PASS');"
+      ]
+    }
+  ]
+}

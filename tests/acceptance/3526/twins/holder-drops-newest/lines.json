@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/film_operator.rs": [
+    {
+      "find": [
+        "                    m.insert(key, v, bytes);",
+        "                    m.evict();"
+      ],
+      "wrong": [
+        "                    m.insert(key.clone(), v, bytes);",
+        "                    m.remove(&key);"
+      ]
+    }
+  ]
+}

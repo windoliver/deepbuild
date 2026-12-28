@@ -1,0 +1,20 @@
+[
+  {
+    "name": "held-out-gate.mp4",
+    "bytes": 278981,
+    "sha256": "e31f94924f314ea310b1a868405a1514205d04c2115fb8053fe2e9eaae6bf3f3",
+    "commit": "73a8d1aebedb9f5885d24fd5bd08f1b546f008b6"
+  },
+  {
+    "name": "held-out-gate.png",
+    "bytes": 81936,
+    "sha256": "ddcda2470dc3e1ee34f45c1b93853897f3a81a792bdb072d49d51aacf9947844",
+    "commit": "73a8d1aebedb9f5885d24fd5bd08f1b546f008b6"
+  },
+  {
+    "name": "held-out-seeds.png",
+    "bytes": 105502,
+    "sha256": "8081f60217ed8bc246580b1084239dbdc5e4d4b607849bef40eb050610c7627b",
+    "commit": "73a8d1aebedb9f5885d24fd5bd08f1b546f008b6"
+  }
+]

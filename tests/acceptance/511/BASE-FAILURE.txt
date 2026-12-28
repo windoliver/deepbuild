@@ -1,0 +1,62 @@
+The #511 suite run at the base commit 1c842f123 (one docs-only commit on top of 2d1d07ebb; no implementation of
+#511), on November 30, 2026, on macOS 27.2 arm64 (Mac17,10, shared; 1-minute load 13.7 when it ran, 9.0 over 5
+minutes), Node 24.22.0, vitest 5.0.5, TypeScript 5.9.3. node_modules was installed and the workspaces were built
+(`npm run build --workspaces`), which the three files need to load; no cargo build ran: at the base every test fails
+before it needs one.
+
+The type-check first:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/511/tsconfig.json            (exit 0, no error)
+
+then the whole suite, once:
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/511 --no-file-parallelism --testTimeout=600000
+
+It ran bare, not in a test grant: at the base the run starts no extension host, no canvas core, no build and no tool,
+0.9 s of vitest reading files. The command is the README's with a 10-minute test timeout in place of its hour, since
+nothing builds. Vitest's cache under tests/acceptance/511/node_modules was deleted after.
+
+Result: Test Files 3 failed (3); Tests 6 failed (6); 0.89 s. Every test fails at an assertion in its own test file,
+the first in it, because the base lacks what its criterion asks: there is no packages/checks/lipsync and no
+packages/jobs/face-track, so no package registers the check kind lipsync.video or the job kind face.track. None fails
+in a helper, at an import or at a timeout, none is BLOCKED or INCONCLUSIVE, and no test passes at the base.
+
+  ac1-in-sync-and-late.test.ts:13               × AC1 #511.8394c420 a clip whose face.track table opens the mouth within one frame of each of its 40 words passes lipsync.video; with its audio 3 frames late it fails lipsync.late, naming the first word and 3 frames
+      AssertionError: packages/checks/lipsync holds the extension deepbuild/lipsync, whose manifest lists the check kind lipsync.video and the code lipsync.late: expected [ undefined, false, false ] to deeply equal [ 'deepbuild/lipsync', true, true ]
+  ac1-in-sync-and-late.test.ts:50               × AC1 #511.8394c420 the conformance kit refuses a planted check that judges by the picture's mean brightness and never the table, naming lipsync.video
+      AssertionError: packages/checks/lipsync/kit.ts exports lipsyncKit(), check.kind@1's kit: expected undefined to be defined
+  ac2-face-away-and-agent-threshold.test.ts:13  × AC2 #511.9b04f2d3 a clip whose face turns away for 2 s leaves the words it hides INCONCLUSIVE with lipsync.no_face, naming the frames, never PASS
+      AssertionError: packages/checks/lipsync holds the extension deepbuild/lipsync, whose manifest lists the code lipsync.no_face: expected [ undefined, false ] to deeply equal [ 'deepbuild/lipsync', true ]
+  ac2-face-away-and-agent-threshold.test.ts:36  × AC2 #511.9b04f2d3 an open_within the working agent wrote passes the clip 3 frames late and leaves the requirement INCONCLUSIVE with one ask; the same threshold from the definition passes it
+      AssertionError: packages/checks/lipsync/index.ts exports lipsyncSource(input): expected 'undefined' to be 'function'
+  ac3-definition-model.test.ts:14               × AC3 #511.39b5a0bb a check whose definition names m@1.0.0, on a clip that lists m@2.0.0's record, tracks with m@1.0.0: with no record of it the check is BLOCKED naming that job, and with one it reads it and keeps it in its evidence
+      AssertionError: packages/checks/lipsync holds the check extension deepbuild/lipsync, and packages/jobs/face-track the job extension deepbuild/face-track, whose manifest lists the job kind face.track and its output check face.track_record: expected [ undefined, undefined, false, false ] to deeply equal [ 'deepbuild/lipsync', …(3) ] (expected in full: 'deepbuild/lipsync', 'deepbuild/face-track', true, true)
+  ac3-definition-model.test.ts:40               × AC3 #511.39b5a0bb the conformance kit refuses a planted check that takes the model the document's clip lists: it tracks with m@2.0.0 and fails, naming the model
+      AssertionError: packages/checks/lipsync/kit.ts exports lipsyncKit(), check.kind@1's kit: expected undefined to be defined
+
+Checked of the harness by this job's first run, at 2d1d07ebb before the design's correction, in throwaway probes
+and a throwaway copy of the tree, neither kept in the suite, and not run again at 1c842f123:
+
+- On the base's own canvas core (a deep-show built there): it presents the fixture films; its `time` call answers
+  each word's start and end where the fixture laid them, the first word at 929,040,000 flicks, the clip's frame 24;
+  `deep_query` answers `ref_unresolved` for `items/presenter/plays`, `strips/presenter_sound/plays`,
+  `script/lines/l1/words` and `records/<sha256>`; and with the catalog extension standing in, the harness installs
+  it, passes conformance and loads it in the hub, where `runCheck("lipsync.video")` answers `missing`, "no loaded
+  extension registered the check kind lipsync.video".
+- The fixtures against a literal reading of the design's rules: in sync passes with 43 judged; 3 frames late fails
+  with 40 late words, the first by 3 frames; turned away is uncounted with 38 judged, frames 200 to 259 and the five
+  words; `m@2.0.0`'s table fails; `open_within` 4 passes the late film and 3 fails it. Through #184's `judge`: an
+  uncounted run reads pending, an own check's pass INCONCLUSIVE with one ask, the definition's PASS, a missing run
+  BLOCKED.
+- A stand-in package of this job's own writing, one package holding the check kind and the job kind as the design
+  then read, on a copy of the extension host with the one exemption that took, and with the three paths answered in
+  front of the base's canvas core: the six tests passed, and each of eight mutants of it failed a test: a check that
+  ignores the clip's `in`, one that counts frames at the document's rate, one that takes the first record listed,
+  one that passes a span with no face, one that ignores its input's thresholds, one that leaves the record out of its
+  evidence, a source that always answers `definition`, and a kit that admits `judges_by_brightness`.
+
+Not run after the correction: the suite on any stand-in or implementation. The correction changed one assertion, the
+first of AC3's document test: it read the job kind in packages/checks/lipsync's manifest, and now reads it, with its
+output check, in packages/jobs/face-track's; the run above is its only run. That a package holding the check kind
+alone installs on the base's extension host as it is, and one holding `face.track` and `face.track_record`, is read
+in the base's rule (packages/extension-host/src/jobs.ts), not run.

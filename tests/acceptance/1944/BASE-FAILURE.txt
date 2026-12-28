@@ -1,0 +1,386 @@
+The suite on the base (86b30fc9c), each file run alone through the throttle:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1944/<file> --testTimeout=600000
+Home folders are written ~, the checkout <checkout>, temp folders <tmp>.
+kit.test.ts is its run on the files as delivered. local.test.ts and host.test.ts are their last runs with a hub: the
+only edit after them took the word export off ten declarations of helpers.ts, and a rerun after it was BLOCKED,
+since target/debug/deep-hook was gone from the checkout by then and the hub needs it to start.
+
+===== kit.test.ts =====
+Mon Nov 30 23:06:14 PST 2026
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/1944/kit.test.ts (7 tests | 7 failed) 85ms
+   ❯ #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core (7)
+     × #1944.93c4cc27 the kit holds a model's answer to the job's schema: its reference model passes, and the same model answering outside the schema fails 4ms
+     × #1944.93c4cc27 the kit holds a model's answer to the job's deadline: the same answer given after the deadline fails 1ms
+     × #1944.93c4cc27 the kit holds an answer to naming the model that answered: the same answer naming no model fails 0ms
+     × #1944.93c4cc27 the kit holds an answer to naming its usage: the same answer naming no usage fails 0ms
+     × #1944.93c4cc27 the kit holds the model and the usage to their basis: the same answer naming no basis fails 0ms
+     × #1944.93c4cc27 a failure returns the failure: a planted model that returns canned text where the reference model returned its failure fails the kit, naming the case 0ms
+     × #1944.93c4cc27 the kit fails its planted model whose answer is submitted as a verdict, with that fill's own message 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit holds a model's answer to the job's schema: its reference model passes, and the same model answering outside the schema fails
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:87:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit holds a model's answer to the job's deadline: the same answer given after the deadline fails
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:103:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit holds an answer to naming the model that answered: the same answer naming no model fails
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:121:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit holds an answer to naming its usage: the same answer naming no usage fails
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:127:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit holds the model and the usage to their basis: the same answer naming no basis fails
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:133:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 a failure returns the failure: a planted model that returns canned text where the reference model returned its failure fails the kit, naming the case
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ reference tests/acceptance/1944/kit.test.ts:54:15
+ ❯ tests/acceptance/1944/kit.test.ts:139:52
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/1944/kit.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 the kit fails its planted model whose answer is submitted as a verdict, with that fill's own message
+AssertionError: slotKits() of the conformance package holds a model@1 kit; it holds check.kind@1, index@1, environment@1, source@1, reading.source@1, resolver@1, panel@1, route@1, action@1, channel@1, state-source@1, job.kind@1, asset.library@1, port@1: expected undefined to be defined
+ ❯ modelKit tests/acceptance/1944/kit.test.ts:48:130
+     46| function modelKit(): SlotKit {
+     47|   const kit = slotKits().find((k) => k.slot === SLOT);
+     48|   expect(kit, `slotKits() of the conformance package holds a ${SLOT} k…
+       |                                                                                                                                  ^
+     49|   return kit!;
+     50| }
+ ❯ tests/acceptance/1944/kit.test.ts:161:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  7 failed (7)
+   Start at  23:16:19
+   Duration  463ms (transform 50%, tests 26%, import 20%, setup 2%, worker 1%)
+
+VITEST EXIT 1
+Mon Nov 30 23:16:20 PST 2026
+
+===== local.test.ts =====
+Mon Nov 30 22:48:38 PST 2026
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/1944/local.test.ts (6 tests | 6 failed) 4592ms
+   ❯ #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core (3)
+     × #1944.93c4cc27 a model registered with deep.registerModel at an endpoint that answers in the job's schema passes model@1 at install, its kit's jobs asked of that endpoint 4431ms
+     × #1944.93c4cc27 a planted model that returns canned text on timeout fails model@1 at install, the refusal naming the kit and the case 0ms
+     × #1944.93c4cc27 a planted model's answer submitted as a verdict is refused by the core, and the record holds no verdict of it 0ms
+   ❯ #1944.9b786cc0 A model registered with `deep.registerModel` shows in the composition graph as an output, with the pieces whose runner jobs used it as users, and a new version of it reopens those users' claims (3)
+     × #1944.9b786cc0 a registered model shows in the composition graph as an output of the piece that registered it 0ms
+     × #1944.9b786cc0 its users are the pieces whose runner jobs used it, each once, and no other piece 0ms
+     × #1944.9b786cc0 a new version of the model's piece reopens the claims of the pieces whose jobs used it, each once, and of no other piece 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 a model registered with deep.registerModel at an endpoint that answers in the job's schema passes model@1 at install, its kit's jobs asked of that endpoint
+AssertionError: test/served-a, which registers the model alpha with deep.registerModel(name, endpoint), installs and loads: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]; the hub said deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+(node:50984) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:71:182
+     69|   it(`${AC[3]} a model registered with deep.registerModel at an endpoi…
+     70|     const s = await scene();
+     71|     expect(s.servedA.open, `${A}, which registers the model alpha with…
+       |                                                                                                                                                                                      ^
+     72|     expect(s.alphaAtInstall.length, `model@1's jobs were asked of the …
+     73|   }, 900_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 a planted model that returns canned text on timeout fails model@1 at install, the refusal naming the kit and the case
+AssertionError: the kit is no wall: test/served-a's model, which answers in the job's schema, passes it: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:77:133
+     75|   it(`${AC[3]} a planted model that returns canned text on timeout fai…
+     76|     const s = await scene();
+     77|     expect(s.servedA.open, `the kit is no wall: ${A}'s model, which an…
+       |                                                                                                                                     ^
+     78|     expect(s.gammaAtInstall.length, `the planted model was asked at in…
+     79|     expect(s.servedC.open, `${C}, whose model returns canned text once…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.93c4cc27 A model registered with `deep.registerModel` passes `model@1` (#13) at install: its answer matches the job's schema within the deadline and names the model that answered and its usage with their basis, and a failure returns the failure; a planted model that returns canned text on timeout fails it, naming the case, and one whose answer is submitted as a verdict is refused by the core > #1944.93c4cc27 a planted model's answer submitted as a verdict is refused by the core, and the record holds no verdict of it
+AssertionError: test/served-a registers the model whose answer is submitted: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:89:105
+     87|   it(`${AC[3]} a planted model's answer submitted as a verdict is refu…
+     88|     const s = await scene();
+     89|     expect(s.servedA.open, `${A} registers the model whose answer is s…
+       |                                                                                                         ^
+     90|     const got = s.gotV.get('v');
+     91|     await answered(s, SUBMITS, got, s.alpha);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.9b786cc0 A model registered with `deep.registerModel` shows in the composition graph as an output, with the pieces whose runner jobs used it as users, and a new version of it reopens those users' claims > #1944.9b786cc0 a registered model shows in the composition graph as an output of the piece that registered it
+AssertionError: test/served-a registers the model alpha: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:103:85
+    101|   it(`${AC[4]} a registered model shows in the composition graph as an…
+    102|     const s = await scene();
+    103|     expect(s.servedA.open, `${A} registers the model alpha: ${refusal(…
+       |                                                                                     ^
+    104|     await answered(s, ASKS_A, s.gotA.get('a1'), s.alpha);
+    105|     const providers = [...new Set(s.used.filter((e) => e.data.user ===…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.9b786cc0 A model registered with `deep.registerModel` shows in the composition graph as an output, with the pieces whose runner jobs used it as users, and a new version of it reopens those users' claims > #1944.9b786cc0 its users are the pieces whose runner jobs used it, each once, and no other piece
+AssertionError: test/served-a and test/served-b each register a model: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]; installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"beta"}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:111:131
+    109|   it(`${AC[4]} its users are the pieces whose runner jobs used it, eac…
+    110|     const s = await scene();
+    111|     expect(s.servedA.open && s.servedB.open, `${A} and ${B} each regis…
+       |                                                                                                                                   ^
+    112|     await answered(s, ASKS_A, s.gotA.get('a1'), s.alpha);
+    113|     await answered(s, ASKS_A, s.gotA.get('a2'), s.alpha);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/1944/local.test.ts > #1944.9b786cc0 A model registered with `deep.registerModel` shows in the composition graph as an output, with the pieces whose runner jobs used it as users, and a new version of it reopens those users' claims > #1944.9b786cc0 a new version of the model's piece reopens the claims of the pieces whose jobs used it, each once, and of no other piece
+AssertionError: test/served-a 1.0.0 registers the model alpha: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"alpha"}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1944/local.test.ts:121:91
+    119|   it(`${AC[4]} a new version of the model's piece reopens the claims o…
+    120|     const s = await scene();
+    121|     expect(s.servedA.open, `${A} 1.0.0 registers the model alpha: ${re…
+       |                                                                                           ^
+    122|     await answered(s, ASKS_A, s.gotA.get('a1'), s.alpha);
+    123|     await answered(s, ASKS_B, s.gotB.get('b1'), s.beta);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Start at  22:48:39
+   Duration  4.94s (tests 95%, transform 3%, import 1%)
+
+VITEST EXIT 1
+Mon Nov 30 22:48:44 PST 2026
+
+===== host.test.ts =====
+Mon Nov 30 22:49:07 PST 2026
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/1944/host.test.ts (5 tests | 5 failed) 78997ms
+   ❯ #1944.9494903c A model registered with `deep.registerModel` runs a runner job, and its cost is recorded in GPU-hours (2)
+     × #1944.9494903c a model registered with deep.registerModel(name, endpoint, host) runs a runner job: the model served on that host's localhost answers it over the SSH link, under a GPU lease on that host 77719ms
+     × #1944.9494903c each job's cost is recorded in GPU-hours on its job.ended, counted from the time it ran on the host's GPUs: the longer job costs more 2ms
+   ❯ #1944.2b603952 A service bound wider than localhost is refused unless an authority ask approved it and an API key protects it (3)
+     × #1944.2b603952 a service bound wider than localhost is refused, while one bound to localhost on the same host is served with no ask 2ms
+     × #1944.2b603952 with its authority ask approved and no API key it is still refused, naming the API key, and it opens once the key is held 1ms
+     × #1944.2b603952 with an API key and its authority ask not approved it is still refused, naming the ask, and it opens once you say yes 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1944/host.test.ts > #1944.9494903c A model registered with `deep.registerModel` runs a runner job, and its cost is recorded in GPU-hours > #1944.9494903c a model registered with deep.registerModel(name, endpoint, host) runs a runner job: the model served on that host's localhost answers it over the SSH link, under a GPU lease on that host
+AssertionError: test/hosted, which registers the model served on dh-ubuntu-121d37d8's localhost with deep.registerModel(name, endpoint, host), installs and loads: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"hosted"}]; the hub said deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+(node:57279) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ served tests/acceptance/1944/host.test.ts:99:213
+
+ ❯ answeredJob tests/acceptance/1944/host.test.ts:102:3
+ ❯ tests/acceptance/1944/host.test.ts:114:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/1944/host.test.ts > #1944.9494903c A model registered with `deep.registerModel` runs a runner job, and its cost is recorded in GPU-hours > #1944.9494903c each job's cost is recorded in GPU-hours on its job.ended, counted from the time it ran on the host's GPUs: the longer job costs more
+AssertionError: test/hosted, which registers the model served on dh-ubuntu-121d37d8's localhost with deep.registerModel(name, endpoint, host), installs and loads: installed: it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"hosted"}]; the hub said deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+(node:57279) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ served tests/acceptance/1944/host.test.ts:99:213
+
+ ❯ answeredJob tests/acceptance/1944/host.test.ts:102:3
+ ❯ tests/acceptance/1944/host.test.ts:125:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/1944/host.test.ts > #1944.2b603952 A service bound wider than localhost is refused unless an authority ask approved it and an API key protects it > #1944.2b603952 a service bound wider than localhost is refused, while one bound to localhost on the same host is served with no ask
+AssertionError: with no approved authority ask and no API key, the refusal names the host: expected 'it failed conformance: its manifest f…' to contain 'dh-ubuntu-121d37d8'
+
+Expected: "dh-ubuntu-121d37d8"
+Received: "it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"widea","secret":"api_key"}]"
+
+ ❯ refused tests/acceptance/1944/host.test.ts:89:70
+     87|   expect(stepOf.reply.open, `${when}, the service bound to 0.0.0.0:${a…
+     88|   expect(stepOf.reply.status, `${when}, its piece stays installed and …
+     89|   expect(stepOf.reply.reason, `${when}, the refusal names the host`).t…
+       |                                                                      ^
+     90|   expect(stepOf.reply.reason, `${when}, the refusal names the service …
+     91|   expect(completions(stepOf.seen).length, `${when}, no job is sent to …
+ ❯ tests/acceptance/1944/host.test.ts:144:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/1944/host.test.ts > #1944.2b603952 A service bound wider than localhost is refused unless an authority ask approved it and an API key protects it > #1944.2b603952 with its authority ask approved and no API key it is still refused, naming the API key, and it opens once the key is held
+AssertionError: with no approved authority ask and no API key, the refusal names the host: expected 'it failed conformance: its manifest f…' to contain 'dh-ubuntu-121d37d8'
+
+Expected: "dh-ubuntu-121d37d8"
+Received: "it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"widea","secret":"api_key"}]"
+
+ ❯ refused tests/acceptance/1944/host.test.ts:89:70
+     87|   expect(stepOf.reply.open, `${when}, the service bound to 0.0.0.0:${a…
+     88|   expect(stepOf.reply.status, `${when}, its piece stays installed and …
+     89|   expect(stepOf.reply.reason, `${when}, the refusal names the host`).t…
+       |                                                                      ^
+     90|   expect(stepOf.reply.reason, `${when}, the refusal names the service …
+     91|   expect(completions(stepOf.seen).length, `${when}, no job is sent to …
+ ❯ tests/acceptance/1944/host.test.ts:153:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/1944/host.test.ts > #1944.2b603952 A service bound wider than localhost is refused unless an authority ask approved it and an API key protects it > #1944.2b603952 with an API key and its authority ask not approved it is still refused, naming the ask, and it opens once you say yes
+AssertionError: with no approved authority ask and no API key, the refusal names the host: expected 'it failed conformance: its manifest f…' to contain 'dh-ubuntu-121d37d8'
+
+Expected: "dh-ubuntu-121d37d8"
+Received: "it failed conformance: its manifest fails extension.manifest@1 at /models: unlisted_field [{"name":"wideb","secret":"api_key"}]"
+
+ ❯ refused tests/acceptance/1944/host.test.ts:89:70
+     87|   expect(stepOf.reply.open, `${when}, the service bound to 0.0.0.0:${a…
+     88|   expect(stepOf.reply.status, `${when}, its piece stays installed and …
+     89|   expect(stepOf.reply.reason, `${when}, the refusal names the host`).t…
+       |                                                                      ^
+     90|   expect(stepOf.reply.reason, `${when}, the refusal names the service …
+     91|   expect(completions(stepOf.seen).length, `${when}, no job is sent to …
+ ❯ tests/acceptance/1944/host.test.ts:165:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  22:49:08
+   Duration  79.17s (tests 100%)
+
+VITEST EXIT 1
+Mon Nov 30 22:50:27 PST 2026

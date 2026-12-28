@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": ["      ...(plant === 'churn-keeps-every-answer' ? { recording: 'every' as const } : options.recording === false ? { recording: false } : {}),"],
+      "wrong": ["      recording: 'every' as const,"]
+    }
+  ]
+}

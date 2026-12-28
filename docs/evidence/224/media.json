@@ -1,0 +1,38 @@
+[
+  {
+    "name": "checker.png",
+    "bytes": 173315,
+    "sha256": "c4529ee7ebe992263e380a656a73d28a839860899cbf7e78222c074c6010f3a4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "family-slider.apng",
+    "bytes": 3158211,
+    "sha256": "bcd03358004da84c6ee9927d39f19d2b9a83b47f53326350570d2841a24db99a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "family.png",
+    "bytes": 150356,
+    "sha256": "2d90486a0aeadf545191839bbc4ed5d6e5dfb90bfa758ba32c2658b0e0763ec5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "film-3s.png",
+    "bytes": 199955,
+    "sha256": "ba94c2227ff3d60bee32da9dfeaea413593cb4838cbc05f7389ded53f90aadba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sphere.png",
+    "bytes": 173113,
+    "sha256": "2a1a393f0bf2890766a39a3c8d68d2ce7e182c4ce9b39e51684d36a192d3cd74",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "value-colored.png",
+    "bytes": 236707,
+    "sha256": "ca378ea9c4e0eafe661b7759ae601e460d84edc6afedf49d8e10818d142c3dfc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

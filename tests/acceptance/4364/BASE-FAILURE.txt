@@ -1,0 +1,27 @@
+The #4364 suite run at the base (worktree at 6db2698b7, one merge past bb228c4b5 that touches no physics crate; no
+implementation of #4364), on macOS 27.2 arm64 (Mac17,10, rustc 1.99.1, Node 26.14.0, vitest 5.0.5), 1-minute load 15
+to 28 throughout (other sessions' builds), with `PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/4364 --testTimeout=600000 --no-file-parallelism`.
+
+Whole suite, 1423 s: 9 tests, 3 passed, 6 failed, none BLOCKED or INCONCLUSIVE.
+
+- ac1-byte-parity (criterion 1): 3 of 3 pass, as they must at the base: the drop and the rig bake to the recorded
+  fixtures (same runtime_digest, so the keys are compared too), and the planted occurrences_in_engine_order is caught on
+  the drop ("the occurrences differ from the merge base's"). On the rig engine order equals sorted order (at most one
+  pair a step), so the twin runs on the drop.
+- ac2-collider-lookup (criterion 2): 2 of 2 fail at an assertion. The counting build's backend_calls has no `uses`
+  count ("backend_calls counts each build of the all-collider lookup as `uses`: expected null not to be null"); the
+  planted occurrences_rebuild_uses isn't a name the base's runner takes (`{"ok":false,"code":"bad_input"}`, exit 2).
+- ac3-one-read (criterion 3): 2 of 2 fail at an assertion. "Backend::read() calls per step: expected 2 to be less than
+  or equal to 1" (reading::take and Run::take each read once a step); the planted take_reads_twice is refused as above.
+- ac4-wrapper-time (criteria 4 and 2's twin): 2 of 2 fail at an assertion, after both release builds succeeded (the
+  bb228c4b5 export and this checkout, each its own target). In the first run the two tests shared one alternation
+  that started the twin first, so both failed on the twin's bad_input; the twin was then given its own rounds, and
+  ac4 alone was run again (366 s): "this checkout run 1: the time reply gives solver_ms, Rapier's own step time inside
+  each step: expected null not to be null", and the twin's test fails on the twin's bad_input. No timing reading was
+  judged: the base can't split its wrapper from Rapier's step.
+
+Fixtures: fixtures/base.json was recorded from this tree's debug deep-physics before the run, through a temporary
+vitest file (deleted, not committed) calling the same helpers: runtime_digest, and for the drop (600 steps, 601 step
+hashes, 2,400 occurrence rows, baked in 0.55 s) and the rig (240 steps) the key, every step hash and the SHA-256 of
+occurrences, outputs, bodies and values. A second bake of the drop matched the first.

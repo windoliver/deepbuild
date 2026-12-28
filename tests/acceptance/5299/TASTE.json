@@ -1,0 +1,14 @@
+{
+  "issue": 5299,
+  "criterion": "AC6",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), the session that built #5299, by the owner's delegation of taste criteria (AGENTS.md, Delivery); not the owner's own call",
+  "when": "2026-12-11T09:52:00Z",
+  "files": {
+    "run.json": "733a301d16e495ba15d27d57e38a6caa4269e42bc4520b2ab18512f02b317a52",
+    "terminal-tab-dark.png": "cbbca9edc4841c9b4cf1098bc35c1c57800e4b436bb9c5b4aba0548da53dbbb7",
+    "terminal-tab-light.png": "da0149cd64613432a255c5bf44161c82fca50ad02cc35ba8bbe52395c1b14e62"
+  },
+  "note": "Pictures taken by ac6-shown itself from the replica at the reference window, 3024x1964. In light, inverse text draws white on the look's near-black text color and in dark near-black on its snow text color, each ground exactly its cells, and every glyph starts 2 px into its own cell through column 24 (measured on the pixels). The first run's pictures were judged wrong and not recorded: the mono face advances 7.8 px against the grid's 8 px cell, so glyphs drifted 0.2 px a cell and the bold-and-inverse 'b' of 'both' fell off its ground, invisible in light; the grid now tracks each glyph to one cell. Weak point: bold draws in JetBrains Mono Medium, the heaviest mono face bundled, so it reads only a little heavier than regular.",
+  "maker": {"agent": {"model": "claude-opus-5-5", "session": "7152f0b2-52b8-454f-840c-a957e31971d0"}}
+}

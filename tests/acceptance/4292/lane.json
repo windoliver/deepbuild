@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo (release, and the test-backends build) and runs it from a copy out of target/, ac6-kit-and-unchanged.test.ts also builds a merge-base release deep-physics in its own checkout and target folder and builds the physics crate for wasm32-unknown-unknown through scripts/physics-wasm32.mjs" }

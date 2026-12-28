@@ -1,0 +1,6 @@
+{
+  "#4405.40912e3d": ["heredoc-unquoted-passes"],
+  "#4405.c2240d9d": ["quoted-heredoc-refused"],
+  "#4405.13f1f38a": ["releases-one-page"],
+  "#4405.cb4e4d50": ["heredoc-unquoted-passes", "releases-one-page", "reviews-one-page"]
+}

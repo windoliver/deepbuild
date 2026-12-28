@@ -1,0 +1,12 @@
+{
+  "packages/github/src/comment.ts": [
+    {
+      "find": [
+        "  const body = bodyOf(o.change, o.settings.screenshots?.[o.repo] === 'on' ? logLines(o.change) : []);"
+      ],
+      "wrong": [
+        "  const body = `${bodyOf(o.change, o.settings.screenshots?.[o.repo] === 'on' ? logLines(o.change) : [])}\\n\\n${o.change.evidence.filter((e) => e.kind === 'screenshot').map((e) => `![${e.sha256.slice(0, 7)}](data:image/png;base64,${readFileSync(e.path).toString('base64')})`).join('\\n')}`;"
+      ]
+    }
+  ]
+}

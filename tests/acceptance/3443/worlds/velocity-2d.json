@@ -1,0 +1,32 @@
+{
+  "kind": "physics.world@1",
+  "dimensions": 2,
+  "step_rate": 120,
+  "substeps": 4,
+  "gravity": [0, 0],
+  "seed": 3443,
+  "mode": "dynamic",
+  "capacity": { "bodies": 8, "shapes": 8, "joints": 0, "contacts": 64, "particles": 0 },
+  "backend": { "name": "rapier2d", "version": "=0.36.1" },
+  "contact_materials": { "block": { "friction": 0.5, "restitution": 0.2, "density": 500 } },
+  "shapes": {
+    "disc": { "kind": "circle", "radius": 0.25 },
+    "pebble": { "kind": "circle", "radius": 0.1 }
+  },
+  "bodies": {
+    "nan_velocity": {
+      "kind": "dynamic",
+      "shapes": [{ "shape": "disc", "contact_material": "block" }],
+      "pose": { "pos": [0, 0] },
+      "velocity": { "linear": [2, 0] },
+      "sleep": false
+    },
+    "bystander": {
+      "kind": "dynamic",
+      "shapes": [{ "shape": "pebble", "contact_material": "block" }],
+      "pose": { "pos": [0, 3] },
+      "velocity": { "linear": [2, 0] },
+      "sleep": false
+    }
+  }
+}

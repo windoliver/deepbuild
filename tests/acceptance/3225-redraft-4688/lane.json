@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds a release deep-show and times its scene.relations reading of 64 relations over a 1,000-item scene (timing.check_ms, forty readings a run), five runs after a warm-up judged by judgeLimit on each run's idle cores", "timed": ["budget.test.ts"] }

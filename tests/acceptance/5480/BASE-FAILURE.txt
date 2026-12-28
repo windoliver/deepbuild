@@ -1,0 +1,32 @@
+Base: 74c91e49ce8393c83b0788c52a074dc4849f3146, built in this checkout's own target/ (deep-show, deep-logic, deep-hook)
+and packages/*/dist. One run under node scripts/throttle.mjs test --wait 60:
+
+  npx vitest run --root tests/acceptance/5480 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Tests 5 failed (5).
+
+AC1 #5480.1fe10cc1, the live piece played in the app: FAIL (19.5 s)
+AC2 #5480.43b4f139, the replay of the app session: FAIL (17.3 s)
+  Both fail before Play, at `deep show`, with the same refusal:
+  BLOCKED: deep show didn't present the live piece (exit 1, outcome refused):
+    logic_refused at items/painter/params: the logic module refuses this logic item
+      [{"rule":"field","what":"logic@1 has no field images","field":"images"}];
+    unknown_field at items/painter/params/images: logic@1.0 does not define `images`;
+    unknown_field at items/painter/params/live: logic@1.0 does not define `live`
+
+  So the app can't show a live piece at the base at all: a canvas document's logic@1 item (kind 1.0) defines neither
+  #1447's `live` nor `images`, and deep-logic's check takes `images` only at a piece's top level, never on an item.
+  The brief's base fact, that a live piece's Play starts ({playing: true}) through canvas.user, does not hold at
+  this base: no document form reaches Play. The criterion fails because the slot never switches in the app; it fails
+  here one step earlier than the brief expected, with the piece not shown rather than shown and stuck on its fallback.
+  The click and Play steps (input down/up at the panel rect's centre, then play with the down's serial) were never
+  reached at the base and are unproven against it.
+
+AC1 twin live-app-ask-waits: FAIL (2.7 s)
+AC1 twin live-app-keeps-fallback: FAIL (2.6 s)
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=<plant>: <worktree>/packages/hub/dist/plant.js:182
+    throw Error(`DEEP_HUB_PLANT=${value} names no planted program`)
+  The base lists neither plant, so the world can't start, and each twin test fails, never passes.
+
+AC2 twin live-replay-calls (#1447's, listed at the base): FAIL (16.0 s)
+  The hub starts; the judge stops at the same deep show refusal as AC2, so no failure names calls at the fixture.

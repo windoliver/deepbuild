@@ -1,0 +1,59 @@
+Acceptance tests for #4609 on the base 5aee25592 (no `idle` anywhere: measureOnce returns none, judgeLimit, the loads
+lint, setAsideUnderLoad, runTiming and the throttle's timed drain still read the one-minute load), run 2026-12-03 on
+this Mac (18 cores, 1-minute load 18 to 31 while they ran), Node v26.14.0, one file at a time:
+
+  node --test --test-reporter=spec tests/acceptance/4609/<file>.test.mjs
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/4609/gate.test.ts   (after npm run build --workspaces)
+
+Trimmed to each test's result and first failing assertion. Every criterion test fails at an assertion of its own,
+not a load error. The planted-twin tests pass on the base on purpose: each shows its plant fails the criterion's
+test (counters, spin, timed, unread, and the counts-run-under-load test in gate.test.ts).
+
+== counters.test.mjs (exit 1)
+FAIL #4609.61c4fb8c counters showing 0.5 cores idle read loaded beside a load of 0.5, and 1.5 cores idle read not loaded beside a load of 200
+     AssertionError: the run whose counters show 0.5 cores idle beside a one-minute load of 0.5 has idle null, not 500 thousandths of a core
+PASS #4609.61c4fb8c a planted judge that reads the load calls the first run not loaded and the second loaded, and fails   (twin)
+
+== spin.test.mjs (exit 1, 6 s, spins 18 threads twice for 3 s)
+FAIL #4609.24741421 a run timed inside threads spinning on every core for three seconds has idle under one core and reads loaded
+     AssertionError: the run timed inside the spinning threads has no idle: {"elapsedMs":1017.2,"idle":null,"loadStart":1,"loadEnd":1}
+PASS #4609.24741421 a planted reading taken once after the run, of the minute before it, reads it not loaded and fails   (twin)
+
+== judge.test.mjs (exit 1)
+FAIL #4609.604af528 five runs within the limit with two cores idle each read PASS, and five over it by more than the margin read FAIL, whatever load is given
+     AssertionError: within the limit beside a load of 200; actual 'INCONCLUSIVE', expected 'PASS'
+FAIL #4609.604af528 one run with idle under one core reads INCONCLUSIVE, naming the run and its idle
+     AssertionError: actual 'PASS', expected 'INCONCLUSIVE'
+FAIL #4609.604af528 a call that gives no idle reads INCONCLUSIVE
+     AssertionError: actual 'PASS', expected 'INCONCLUSIVE'
+FAIL #4609.604af528 the loads lint fails a judgeLimit call that gives loads and no idle, naming its file and line, and passes one that gives both
+     AssertionError: the lint exits 0 (PASS loads) on the call with loads and no idle
+
+== gate.test.ts (exit 1)
+FAIL #4609.f14909bb a failed run with under one core idle beside a load of 0.5 is set aside once and run again alone, and that run decides
+     AssertionError: expected 'INCONCLUSIVE' to be 'PASS'
+FAIL #4609.f14909bb a failed run with one core or more idle beside a load of 200 counts as failed, with its idle and its load kept
+     AssertionError: expected [ 'uncounted', 'failed', …(2) ] to deeply equal [ 'failed', 'failed', 'failed' ]
+FAIL #4609.f14909bb setAsideUnderLoad sets a failed run aside on an idle under one core, once
+     AssertionError: only once: expected true to be false
+PASS #4609.f14909bb the plant counts-run-under-load still fails the set-aside test   (twin: the hub's plant)
+FAIL #4609.cbe83654 with the counters unreadable the gate counts each failed run as failed, as it counts one with no load reading
+     AssertionError: the gate asked for each failed run's idle: expected 0 to be greater than 0
+
+== timed.test.mjs (exit 1, 47 s, spins 18 threads for 16 s)
+FAIL #4609.52979fc8 with every grant drained and half the cores idle over five seconds a top-level timed request starts while the load reads above the cores
+     AssertionError: the top-level timed request (throttle pid 60729, --wait 0.25), with every grant drained, half the cores idle and a load of 16 on 8 cores, must start, but ended 3
+PASS #4609.52979fc8 with threads spinning on every core a top-level timed request waits, and stands aside after its bound   (passes on the base: today's rule waits there too; it guards the change)
+PASS #4609.52979fc8 a planted wait on the load holds the first request and fails, naming it   (twin)
+
+== unread.test.mjs (exit 1)
+FAIL #4609.cbe83654 with the counters unreadable judgeLimit reads INCONCLUSIVE and says the cores weren't read
+     AssertionError: a run whose counters can't be read must read INCONCLUSIVE, but read PASS
+FAIL #4609.cbe83654 a run of about 20 ms, under the counters' 100 ms, reads INCONCLUSIVE and says the cores weren't read
+     AssertionError: a run of 35.5 ms must read INCONCLUSIVE, but read PASS
+PASS #4609.cbe83654 a planted reader that answers every core idle when it can't read passes a loaded run and fails   (twin)
+
+== tsc -p tests/acceptance/4609/tsconfig.json (exit 2, expected on the base: the new signatures)
+gate.test.ts(29,33): error TS2345: Argument of type 'boolean' is not assignable to parameter of type 'number'.
+gate.test.ts(42,32): error TS2339: Property 'idle' does not exist on type 'TimedRun'.
+gate.test.ts(73,12): error TS2554: Expected 3-4 arguments, but got 2.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac03, ac05, ac10 and ac11 export bundles with deep-show and play them in headless Chrome with WebGPU, and every file builds deep-show or deep-input with cargo and copies it out of target/" }

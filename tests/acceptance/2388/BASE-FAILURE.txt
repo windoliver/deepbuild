@@ -1,0 +1,39 @@
+# The suite on the base, c228d141b, with nothing but these files added:
+# NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2388
+# --no-file-parallelism --testTimeout=600000 --hookTimeout=180000 --reporter=verbose. macOS 27.2, node v26.14.0, 18 cores,
+# load average 31 as the budget file ran. The packages are the base's own build (npm run build --workspaces), the debug
+# deep-hook and deep-evidence the base's own sources'. Each hub ran in a temp home under <tmp>; home folders are ~.
+#
+# A first run stopped at BLOCKED in every file: the hub needs target/debug/deep-evidence, which wasn't built
+# ("no deep-evidence is built under ~/…/target; run cargo build -p deep-evidence first", the hub exiting 75 at install).
+# openWorld now names that binary as BLOCKED too, and the README's Run them builds it. The run below is the one after.
+#
+# Test Files  8 failed (8); Tests  20 failed (20); Duration 121.91 s. Each hub started and installed
+# packages/jobs/import, and deep_job listed tilemap-import@1.0.0. Every test fails at an assertion of the work:
+#
+# ac1-forms   forms.tmx: "the table holds (0,0), which the map leaves empty". That was this suite's own error: the
+#             base writes a row with cell 0 for an empty cell, which #515's tables do. cellsDiffer now allows a 0 row
+#             where the map is empty (README). ac1 was started once more after that fix to see what the base does
+#             then, but it waited for a test grant past the hour this job had and was stopped by its task: whether
+#             the base's six forms already agree is INCONCLUSIVE here. lz4.tmx's refusal wasn't reached.
+# ac1-forms   planted base64_high_byte_first: installs (exit 0), so "is refused at install" fails: the base has no plant.
+# ac2-order   one table hash for the two orders: 02aa54ee… against ed2fcc33…: the base keeps the file's numbers.
+# ac2-order   planted keeps_file_numbers: installs, not refused.
+# ac3-chunks  chunks.tmx refused: "map_infinite: the map is infinite; set it to a fixed size to import it".
+# ac3-chunks  planted moves_corner_to_origin: installs, not refused.
+# ac4-stagger stagger-odd.tmx and stagger-even.tmx refused: "orientation_unsupported: the map is staggered, and the import
+#             reads orthogonal and isometric maps".
+# ac4-stagger planted reads_stagger_as_square: installs, not refused.
+# ac5-hex     hex-pointy.tmx refused: "orientation_unsupported: the map is hexagonal, …".
+# ac5-hex     hex-turned.tmx is refused for its layout, not naming the turned cell (2, 1).
+# ac5-hex     planted swaps_stagger_axis: installs, not refused.
+# ac6-tall    walls and trees carry draw and anchor at the base, but posts, offset 8 px down: anchor [0.5, 0.75], not
+#             [0.5, 0.5].
+# ac6-tall    mixed.tmx imports (status done) where it must fail naming the layer and both sizes.
+# ac6-tall    planted leaves_draw_out: installs, not refused.
+# ac7-anim    flame.tmx's row at (2, 1): frames 1, not 8: the base doesn't read the animation.
+# ac7-anim    flame-1000.tmx imports (status done) where it must fail naming the tile and 1,000.
+# ac7-anim    planted mean_frame_time: installs, not refused.
+# ac8-budget  each fixture: chunks.tmx "ends done" fails (refused as infinite). The readings before it were 160 to 273 ms,
+#             each INCONCLUSIVE: Mac17,10 (Apple M5 Max), thermal fair, load 31 on 18 cores, not a fit reference Mac.
+# ac8-budget  benchmarks/budgets.json has no task whose criteria name #2388.d4d3609f.

@@ -1,0 +1,20 @@
+{
+  "packages/jobs/import/geo/layer.mjs": [
+    {
+      "find": [
+        "    const ids = raw.map((p) => vertices.id(p));"
+      ],
+      "wrong": [
+        "    const o = parts[0][0], ids = raw.map((p) => [0, 1].map((d) => o[d] + Math.round((p[d] - o[d]) / 1e-7) * 1e-7));"
+      ]
+    },
+    {
+      "find": [
+        "  for (const line of lines) line.refs = line.parts.map((ids) => arcs.push(ids.map((id) => vertices.point(id))));"
+      ],
+      "wrong": [
+        "  for (const line of lines) line.refs = line.parts.map((ids) => arcs.push(ids));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        Ok(Value::Object(input)) => Some(input),"
+      ],
+      "wrong": [
+        "        Ok(Value::Object(input)) => {",
+        "            static TAKEN: std::sync::Mutex<Vec<(Map<String, Value>, String)>> =",
+        "                std::sync::Mutex::new(Vec::new());",
+        "            let text = Value::Object(input.clone()).to_string();",
+        "            TAKEN.lock().unwrap().push((input.clone(), text));",
+        "            Some(input)",
+        "        }"
+      ]
+    }
+  ]
+}

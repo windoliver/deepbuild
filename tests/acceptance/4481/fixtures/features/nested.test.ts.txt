@@ -1,0 +1,13 @@
+import { describe, it, test } from 'vitest';
+
+test('top', () => {});
+describe('outer', () => {
+  it('first', () => {});
+  describe('inner', () => {
+    test('deep', () => {});
+    describe('innermost', () => {
+      it('deepest', () => {});
+    });
+  });
+  it('last', () => {});
+});

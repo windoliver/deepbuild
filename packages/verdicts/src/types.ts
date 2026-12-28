@@ -5,7 +5,8 @@ export type Outcome = 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE';
 /** A verdict, or pending while results still come. Precedence: FAIL > INVALID > BLOCKED > INCONCLUSIVE > pending > PASS. */
 export type Result = Outcome | 'pending';
 /** How a run ended: the closed set a check runner returns. */
-export type RunOutcome = 'passed' | 'failed' | 'ran_nothing' | 'missing' | 'overran' | 'stopped' | 'uncounted';
+export const RUN_OUTCOMES = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 /** Proof depth, shallowest first; a deeper check satisfies a shallower requirement, never the reverse. */
 export type Depth = 'unit' | 'integration' | 'journey' | 'live';
 export type Oracle = 'code' | 'model' | 'person';
@@ -26,6 +27,9 @@ export interface Requirement {
   ask?: string;
   /** A person's answer: absent while the ask is open, unanswered once it ended so. */
   answer?: 'PASS' | 'FAIL' | 'unanswered';
+  /** About what real users get (#30): a check whose setup seeds a stand-in can't pass it. */
+  real_users?: boolean;
+  score?: { unit: string; better: 'lower' | 'higher'; honest_bound: number | null };
 }
 
 /** How a check ran on the merge base. */
@@ -43,12 +47,16 @@ export interface ClaimCheck {
   source: Source;
   depth: Depth;
   proof: Proof;
+  /** Absent: code. A model's check is a reading (#68): it can fail a requirement, never pass one alone. */
+  oracle?: Oracle;
   covers: string[];
   /** Declared input globs; absent or empty: the whole commit. */
   inputs?: string[];
   runs?: number;
   /** The failure rate accepted, a decimal with its unit, e.g. '10%'. */
   accept?: string;
+  /** The fewest tests a passing run may count (#2218): a pass that counted fewer can't vouch for the suite. */
+  min_tests?: number;
   deadline?: string;
   /** Why it can't fail, e.g. 'exit status masked by `|| true`'. */
   cant_fail?: string;
@@ -61,7 +69,7 @@ export interface ClaimCheck {
   never_started?: 'quick_check_failed' | 'kept_working' | 'loop' | 'newer_claim';
 }
 
-export interface Frame { file: string; line: number }
+interface Frame { file: string; line: number }
 /** One failed test of a run, read from the tool's report. */
 export interface Failure {
   test: string;
@@ -107,12 +115,25 @@ export interface Run {
   missing?: { cause: string; owner: string; since: number };
   steps?: JourneyStep[];
   contract?: ContractResult;
+  /** Why an uncounted run counts neither way (#87), e.g. 'review not independent: same model'. */
+  uncounted_because?: string;
+  stopped_because?: string;
+  reading?: { sha256: string; quote: string | null };
+  crash?: string;
+  /** A timing check's report (#87): the speed a claim states, re-run against its named baseline. */
+  timing?: TimingReport;
+  score?: number | null;
+  /** Every attempt the tool's report lists (#30): a test that failed and passed within one run is a pass and a fail on the commit. */
+  attempts?: { test: string; outcome: 'passed' | 'failed' }[];
+  /** Tables the run's setup wrote that nothing outside the repo's test, fixture and script folders writes (#30). */
+  stand_ins?: { table: string; by: string }[];
 }
 /** The paths that changed from an earlier commit to the claim's commit. */
-export interface Change { from: string; paths: string[] }
+interface Change { from: string; paths: string[] }
 /** A known failure, accepted by its exact error text. */
 export interface Waiver {
   check: string;
+  test?: string;
   error: string;
   owner: string;
   approved_by: string;
@@ -142,7 +163,11 @@ export interface ClaimInput {
   predictions?: Prediction[];
   /** On a workspace, the digests of what its state sources read: sha256 hex, as verdict.made's key holds them. */
   state?: string[];
+  /** What the claim's words cite (#402): a cell grid or a captured screen is never evidence of an agent's state. */
+  cites?: Cite[];
 }
+/** One thing a claim cites, by its handle. */
+interface Cite { kind: 'file' | 'line' | 'test' | 'run' | 'link' | 'cell_grid' | 'screen'; handle: string }
 
 export interface CheckResult {
   check: string;
@@ -183,6 +208,7 @@ export interface OpenItem {
   check: string | null;
   closes_with: { evidence: string; depth: Depth | null; environment: string | null; runs_needed: number };
   needs_you: boolean;
+  count: number;
 }
 export interface SendBack { cause: string; checks: string[]; smallest: string | null }
 export interface FixTask { cause: string; checks: string[]; tests: string[] }
@@ -201,6 +227,9 @@ export interface Verdict {
   /** A check never started on it because a newer claim changed its inputs. */
   stale: boolean;
   reasons: string[];
+  /** The reasons the core gave it of its own, each by its code (verdict.reason@1) with its sentence among `reasons` (#2029). */
+  why?: { reason: string; text: string }[];
+  directives?: { file: string; line: number; directive: string; hid: string[] }[];
   checks: CheckResult[];
   requirements: RequirementOutcome[];
   smallest: string | null;
@@ -215,7 +244,7 @@ export interface Verdict {
 }
 
 export type Outputs = Record<string, readonly number[]>;
-export interface OutputTolerance { output: string; size: number; atol: number; rtol: number; unit: string }
+interface OutputTolerance { output: string; size: number; atol: number; rtol: number; unit: string }
 export interface NumericContract {
   reference: { precision: Precision };
   accumulate: Precision;
@@ -226,11 +255,16 @@ export interface NumericContract {
   assert: string;
 }
 export interface ContractSide {
-  outcome: 'passed' | 'failed';
+  /** unrun: a side the report never compared, as a command run's precision twin (#30). */
+  outcome: 'passed' | 'failed' | 'unrun';
   failed_at: string | null;
   compared: Record<string, number>;
   largest_error: Record<string, number>;
 }
+/** How a timing check ran (#87): INVALID with its reasons (a baseline missing or unresolved, a repeat not flushed), a
+ *  reading naming why (a side off the toolchain or machine the check names), or it counts; `warm` when the check
+ *  declares warm caches, so its receipt line says so. */
+export interface TimingReport { outcome: 'counts' | 'reading' | 'INVALID'; reasons: string[]; warm: boolean }
 export interface ContractResult { run: ContractSide; twin: ContractSide; outcome: 'counts' | 'INVALID'; reasons: string[] }
 
 export interface RecordedVerdict { id: string; handle: string; log_pos: number }

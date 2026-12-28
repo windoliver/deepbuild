@@ -1,0 +1,12 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "const named = (x: string, y: string): boolean => x === y || (x.includes('*') || y.includes('*')) && meeting([...x], [...y], (c, d) => c === d, '*');"
+      ],
+      "wrong": [
+        "const named = (x: string, y: string): boolean => x === y || x === '*' || y === '*';"
+      ]
+    }
+  ]
+}

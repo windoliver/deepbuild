@@ -1,0 +1,43 @@
+#4076.c0b11656 at the base f3a568730: the criterion holds there, and the test guards it.
+
+Base tree: git archive f3a568730 | tar -x into <tmp>/deep-4076/base-f3a568730, no .git.
+This folder copied into it; run from it with every GIT_* variable left out.
+Build target for these readings: <tmp>/deep-4076/target, shared then with a newer tree (README, Readings).
+
+1. The readings, through helpers.mjs's buildShow() and webExport(), December 1, 2026 (UTC):
+
+First try, DEEP_LEASE_WAIT=60:
+build start 2026-12-01T04:44:33.741Z
+Error: INCONCLUSIVE: the throttle gave cargo build --locked --bin deep-show no grant:
+INCONCLUSIVE no grant: no build grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-show` runs under the throttle's grant with no lease
+
+Retry, DEEP_LEASE_WAIT=60:
+checkout <tmp>/deep-4076/base-f3a568730
+build start 2026-12-01T05:44:42.215Z
+build exit 0 after 50.4 min
+figure: outcome exported, 8.1 s
+{"core_version":"0.0.0","module_set_digest":"c8c6ee89b798b891090df0a26bee982c656c7662c182f45432933188b5624c7f","hash":"3b75d5d5809a7e2211c4710898b73a12a91400b2bddf223a602ec696bce426f1","module_set":"figure"}
+game2d: outcome exported, 2.5 s
+{"core_version":"0.0.0","module_set_digest":"5e8ea05630d5262c401eb53646e910810f35d4ed1ff6d4e4258d497123084087","hash":"9bec6cc80945177027f842501815479230604ddf657d81a6ef85dcbeefcca25b","module_set":"game2d"}
+full: outcome exported, 2.2 s
+{"core_version":"0.0.0","module_set_digest":"0c9f1cda05ac0579d1f6b433761be308895fe85d03dd0849588d33f23109e2e9","hash":"f7607324007ff046e903480087416532e9a105682de223be9d68b61dcc284805","module_set":"full"}
+
+Cross-check of the three bundles against the base tree:
+figure { storedFile: true, storedSha: true, inflatesToCommittedWasm: true, setsJsonWasmSha: 'b0d3cdc80649e8f152b11ca171e95d0f01ce56568bb64956c82f731f48287bde', sameAsSetsJson: false }
+game2d { storedFile: true, storedSha: true, inflatesToCommittedWasm: true, setsJsonWasmSha: '0ae76d371de1095c7517e752d72c79b79f026056ce070d66c47990165f37ac2c', sameAsSetsJson: false }
+full { storedFile: true, storedSha: true, inflatesToCommittedWasm: true, setsJsonWasmSha: '7131f2883feb989ff1871417b3d2c9cf7ad095d69b2f26817c7c004827147a88', sameAsSetsJson: false }
+
+The compressor's inputs, base tree against the newer tree that shared the target:
+same crates/deep-show/src/export/gzip.rs  base fb2f6b5f75977dd6  newer fb2f6b5f75977dd6
+base  adler2 2.0.1, crc32fast 1.5.2, miniz_oxide 0.8.9, miniz_oxide 0.9.1
+newer adler2 2.0.1, crc32fast 1.5.2, miniz_oxide 0.8.9, miniz_oxide 0.9.1
+
+2. The test file at the base, node --test tests/acceptance/4076-redraft-hash/hash.test.mjs, DEEP_LEASE_WAIT=60:
+INCONCLUSIVE, not run to its end. Its lease waited 55 minutes with no grant and no cargo started, and it was stopped by its PIDs (exit 143).
+Its build and its three exports are the readings' own buildShow() and webExport(), which wrote the three values the test holds.
+
+3. The twin player-gains-a-section: not run, since it needs another build. Its find line appears once at the base:
+git show f3a568730:crates/deep-show/src/export/web.rs | grep -c "    let mut wasm = set.wasm.to_vec();"
+1

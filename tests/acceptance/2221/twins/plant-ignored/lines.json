@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/pack_kinds.rs": [
+    {
+      "find": [
+        "            let moved = driven.get(id.as_str()).filter(|_| !planted.reads_authored);"
+      ],
+      "wrong": [
+        "            let moved = driven.get(id.as_str()).filter(|_| !planted.reads_authored || true);"
+      ]
+    }
+  ]
+}

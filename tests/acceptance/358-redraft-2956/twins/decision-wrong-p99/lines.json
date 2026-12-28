@@ -1,0 +1,12 @@
+{
+  "docs/technical-design.md": [
+    {
+      "find": [
+        "| Where agent-built panels run | An out-of-process panel host that sends element trees, with the JIT off. gpui-shell turns its JIT on in release builds and has no switch for it yet, so the panel host carries one, and a panel's git dependencies, which gpui-shell fetches before its policy applies, are refused at install. Shipped panels run in the app, on the UI thread where gpui-shell runs script, under a 4 ms per-update budget. Measured by issue #358: gpui-shell's 443-node benchmark costs 2.10 ms at worst P99 per update, with a median near 1.63 ms, from an invalidation to a tree the app holds, across the process boundary with the JIT off, on a reference Mac on mains at nominal thermal state, against the 4 ms budget, so the panel host stays. The app denies itself native code too, so shipped panels are interpreted as well. The Seatbelt sandbox from #236 doesn't wrap this host yet; only gpui-shell's empty policy holds it. | The measured cost doesn't fit the budget |"
+      ],
+      "wrong": [
+        "| Where agent-built panels run | An out-of-process panel host that sends element trees, with the JIT off. gpui-shell turns its JIT on in release builds and has no switch for it yet, so the panel host carries one, and a panel's git dependencies, which gpui-shell fetches before its policy applies, are refused at install. Shipped panels run in the app, on the UI thread where gpui-shell runs script, under a 4 ms per-update budget. Measured by issue #358: gpui-shell's 443-node benchmark costs 1.50 ms at worst P99 per update, with a median near 1.63 ms, from an invalidation to a tree the app holds, across the process boundary with the JIT off, on a reference Mac on mains at nominal thermal state, against the 4 ms budget, so the panel host stays. The app denies itself native code too, so shipped panels are interpreted as well. The Seatbelt sandbox from #236 doesn't wrap this host yet; only gpui-shell's empty policy holds it. | The measured cost doesn't fit the budget |"
+      ]
+    }
+  ]
+}

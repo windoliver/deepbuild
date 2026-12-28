@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/pack_kinds/values.rs": [
+    {
+      "find": [
+        "            let named = first.map(|(step, field)| {"
+      ],
+      "wrong": [
+        "            let named = first.filter(|_| false).map(|(step, field)| {"
+      ]
+    }
+  ]
+}

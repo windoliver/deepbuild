@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checkout itself, whose docs, scripts and tracked taste records the doc lanes and scripts/taste.mjs read in place, so a file a sibling suite writes into the checkout and takes back would be read; the .live. files read GitHub through gh", "timed": [], "slow": ["ac2-lanes.live.test.mjs"] }

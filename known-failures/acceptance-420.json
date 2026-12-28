@@ -1,0 +1,28 @@
+{
+ "skips": [
+  {
+   "id": "tests/acceptance/420/dirty.test.ts \u203a AC8 #420.34e8fe7a every schema path of every scene3d and building kind: a one-path revision and one frame equal a clean rebuild \u203a AC8 #420.34e8fe7a the kinds call lists every scene3d and building kind the issue adds, each with a fixture and a sweep over every param and every dirty-map path",
+   "note": "",
+   "reason": "retired by #420's final blind redraft under the owner's ruling: this test wants the kinds call's one fixture per kind to hold two values of every path, and on the work it lists 14 sweeps of one value or fixtures without item it, at hull@1 of (in place of its points), surface@1 zero (in place of fn, u, v), instance@1 from (in place of its columns), instance@1 live, gen, seen and parts (arrays of a logic item), and mark.bar@1 and mesh.logic@1 (whose params read a logic item's arrays), and the three lights' distribution, which names an IES file the kinds call doesn't stage. tests/acceptance/420-redraft-5806-b/, the final blind redraft, written from the issue, the design and the base 1675e699fe with the owner's ruling, sweeps each such path on a fixture that holds it (building it from the kind's design fields where the kinds call gives none), passes on the work (3 of 3), and fails the planted slab_size_as_shading naming slab@1 params/size",
+   "approval": "the owner's ruling on 2026-12-16, asked once as the design's Dogfooding rule sends a redraft that also fails on the work: after this first draft and the blind redraft tests/acceptance/420-redraft-5806/ both failed on the work on paths no single fixture can hold with two values, the owner chose \"Final redraft\", a last blind redraft that sweeps each such path on a fixture that holds it",
+   "redraft": "tests/acceptance/420-redraft-5806-b/",
+   "retired": true
+  },
+  {
+   "id": "tests/acceptance/420/dirty.test.ts \u203a AC8 #420.34e8fe7a every schema path of every scene3d and building kind: a one-path revision and one frame equal a clean rebuild \u203a AC8 #420.34e8fe7a for every path of every scene3d and building kind, a revision changing only that path and one frame equal a clean rebuild, node by node, by hash",
+   "note": "",
+   "reason": "retired by #420's final blind redraft under the owner's ruling: this test patches every path on the kinds call's one fixture per kind, and on the work it stops at surface@1 params/zero, which its fixture can't take beside fn (the design: zero in place of fn, u, v), so its fixture with zero set carries an error issue and is never presented. tests/acceptance/420-redraft-5806-b/, the final blind redraft, written from the issue, the design and the base 1675e699fe with the owner's ruling, sweeps each such path on a fixture that holds it (building it from the kind's design fields where the kinds call gives none), passes on the work (3 of 3), and fails the planted slab_size_as_shading naming slab@1 params/size",
+   "approval": "the owner's ruling on 2026-12-16, asked once as the design's Dogfooding rule sends a redraft that also fails on the work: after this first draft and the blind redraft tests/acceptance/420-redraft-5806/ both failed on the work on paths no single fixture can hold with two values, the owner chose \"Final redraft\", a last blind redraft that sweeps each such path on a fixture that holds it",
+   "redraft": "tests/acceptance/420-redraft-5806-b/",
+   "retired": true
+  },
+  {
+   "id": "tests/acceptance/420-redraft-5806/dirty.test.ts \u203a AC8 #420.34e8fe7a \u203a AC8 #420.34e8fe7a for every schema path of every scene3d and building kind, a patch changing only that path followed by one frame equals a clean rebuild by hash",
+   "note": "",
+   "reason": "retired by #420's final blind redraft under the owner's ruling: this first blind redraft sweeps every path on the kinds call's one fixture per kind with the base's own two values, and on the work it reads 9 paths as unproven, at hull@1 of (in place of its points), surface@1 zero (in place of fn, u, v), instance@1 from (in place of its columns), instance@1 live, gen, seen and parts (arrays of a logic item), and mark.bar@1 and mesh.logic@1 (whose params read a logic item's arrays). tests/acceptance/420-redraft-5806-b/, the final blind redraft, written from the issue, the design and the base 1675e699fe with the owner's ruling, sweeps each such path on a fixture that holds it (building it from the kind's design fields where the kinds call gives none), passes on the work (3 of 3), and fails the planted slab_size_as_shading naming slab@1 params/size. Its planted-twin test still runs",
+   "approval": "the owner's ruling on 2026-12-16, asked once as the design's Dogfooding rule sends a redraft that also fails on the work: after this first draft and the blind redraft tests/acceptance/420-redraft-5806/ both failed on the work on paths no single fixture can hold with two values, the owner chose \"Final redraft\", a last blind redraft that sweeps each such path on a fixture that holds it",
+   "redraft": "tests/acceptance/420-redraft-5806-b/",
+   "retired": true
+  }
+ ]
+}

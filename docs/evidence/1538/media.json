@@ -1,0 +1,20 @@
+[
+  {
+    "name": "menu-bar-after-hub-stopped.png",
+    "bytes": 8963,
+    "sha256": "68b0fa88c4abcdf826f822701ce5cd031e04c82166417aec8926430fc59416e0",
+    "commit": "f55fbb8ffb5a978dd381c4c8d11a6757bd8e072b"
+  },
+  {
+    "name": "menu-bar-after-three-asks.png",
+    "bytes": 12475,
+    "sha256": "ba1a4f5e1f1c843942e62641604d72be2342f05daf3a2e2dab9b09e20dbc3431",
+    "commit": "f55fbb8ffb5a978dd381c4c8d11a6757bd8e072b"
+  },
+  {
+    "name": "menu-bar-before-three-asks.png",
+    "bytes": 33729,
+    "sha256": "cf6ec8aa951d908e84b47ef2df175adb26bbd77fb88e3becf6fb295bd9943a75",
+    "commit": "f55fbb8ffb5a978dd381c4c8d11a6757bd8e072b"
+  }
+]

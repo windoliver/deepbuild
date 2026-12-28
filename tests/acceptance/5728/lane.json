@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: own-look.test.ts builds deep-show with cargo and presents 3D frames through deep-show run on the Metal device", "timed": [], "slow": ["own-look.test.ts"] }

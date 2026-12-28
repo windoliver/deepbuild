@@ -1,0 +1,184 @@
+Base failure of tests/acceptance/1072, run on the Spark (Linux arm64) in run i1072a, 2026-12-11T01:01Z-01:19Z,
+at 289a17bbb (this suite only, on base 6ce58701f = merge base). Command: npx vitest run --testTimeout=3600000
+--no-file-parallelism --root tests/acceptance/1072 --reporter=verbose. All 9 tests fail at their first assertion:
+the ladder holds no input_NN_<idea> examples. ANSI codes stripped, home paths as ~.
+
+
+ RUN  v5.0.5 ~/runs/i1072a/repo/tests/acceptance/1072
+
+ × proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track 1067102ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 2ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL 1ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × web.test.ts > AC2 #1072.e01a1221 each input example plays from a web player link with the app's step hashes > AC2 #1072.e01a1221 each input example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's 1892ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × coverage.test.ts > AC1 #1072.182d7b42 every available kind of input is used by at least one input example > AC1 #1072.182d7b42 every available kind of input this core lists is used by at least one input example, by its stored document, and the input part's coverage report says so 1473ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 the installed ladder holds at least 4 examples named input_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core 1520ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 each input example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash 2ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 each input example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own 1ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+ × coverage-kind.test.ts > AC1 #1072.182d7b42 coverage fails a kind of input no example uses > AC1 #1072.182d7b42 a planted kind added to input with no example fails coverage, naming the kind 1656ms
+   → the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  coverage-kind.test.ts > AC1 #1072.182d7b42 coverage fails a kind of input no example uses > AC1 #1072.182d7b42 a planted kind added to input with no example fails coverage, naming the kind
+AssertionError: the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in input, fewer than 4",
++   "the ladder holds 0 examples named input_01_<idea>, not one",
++   "the ladder holds 0 examples named input_02_<idea>, not one",
++   "the ladder holds 0 examples named input_03_<idea>, not one",
++   "the ladder holds 0 examples named input_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:52:122
+     50|   const rows = ladderOf(world(), 'the installed gallery');
+     51|   const names = rows.map((row) => row.name);
+     52|   expect(inputLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     53|   return rows.filter((row) => row.ladder.module === MODULE);
+     54| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:56:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage-kind.test.ts:10:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  coverage.test.ts > AC1 #1072.182d7b42 every available kind of input is used by at least one input example > AC1 #1072.182d7b42 every available kind of input this core lists is used by at least one input example, by its stored document, and the input part's coverage report says so
+AssertionError: the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in input, fewer than 4",
++   "the ladder holds 0 examples named input_01_<idea>, not one",
++   "the ladder holds 0 examples named input_02_<idea>, not one",
++   "the ladder holds 0 examples named input_03_<idea>, not one",
++   "the ladder holds 0 examples named input_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:52:122
+     50|   const rows = ladderOf(world(), 'the installed gallery');
+     51|   const names = rows.map((row) => row.name);
+     52|   expect(inputLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     53|   return rows.filter((row) => row.ladder.module === MODULE);
+     54| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:56:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:16:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 the installed ladder holds at least 4 examples named input_NN_<idea>, numbered from 01, listed in number order as examples of a module on this core
+ FAIL  examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 each input example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash
+ FAIL  examples.test.ts > AC1 #1072.182d7b42 at least 4 examples in input, each within the ladder's rules > AC1 #1072.182d7b42 each input example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own
+AssertionError: the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in input, fewer than 4",
++   "the ladder holds 0 examples named input_01_<idea>, not one",
++   "the ladder holds 0 examples named input_02_<idea>, not one",
++   "the ladder holds 0 examples named input_03_<idea>, not one",
++   "the ladder holds 0 examples named input_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:52:122
+     50|   const rows = ladderOf(world(), 'the installed gallery');
+     51|   const names = rows.map((row) => row.name);
+     52|   expect(inputLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     53|   return rows.filter((row) => row.ladder.module === MODULE);
+     54| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:14:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track
+ FAIL  proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1072.182d7b42 each input example passes #945's proof on this core > AC1 #1072.182d7b42 each input example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL
+AssertionError: the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in input, fewer than 4",
++   "the ladder holds 0 examples named input_01_<idea>, not one",
++   "the ladder holds 0 examples named input_02_<idea>, not one",
++   "the ladder holds 0 examples named input_03_<idea>, not one",
++   "the ladder holds 0 examples named input_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:52:122
+     50|   const rows = ladderOf(world(), 'the installed gallery');
+     51|   const names = rows.map((row) => row.name);
+     52|   expect(inputLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     53|   return rows.filter((row) => row.ladder.module === MODULE);
+     54| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:56:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:36:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  web.test.ts > AC2 #1072.e01a1221 each input example plays from a web player link with the app's step hashes > AC2 #1072.e01a1221 each input example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's
+AssertionError: the installed ladder's input examples (the ladder holds logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in input, fewer than 4",
++   "the ladder holds 0 examples named input_01_<idea>, not one",
++   "the ladder holds 0 examples named input_02_<idea>, not one",
++   "the ladder holds 0 examples named input_03_<idea>, not one",
++   "the ladder holds 0 examples named input_04_<idea>, not one",
++ ]
+
+ ❯ helpers.ts:52:122
+     50|   const rows = ladderOf(world(), 'the installed gallery');
+     51|   const names = rows.map((row) => row.name);
+     52|   expect(inputLadderFailures(names), `the installed ladder's ${MODULE}…
+       |                                                                                                                          ^
+     53|   return rows.filter((row) => row.ladder.module === MODULE);
+     54| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:56:65
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:57:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  9 failed (9)
+   Start at  17:01:22
+   Duration  1074.44s (tests 100%)
+

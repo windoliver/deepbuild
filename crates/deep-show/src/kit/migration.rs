@@ -9,14 +9,14 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use deep_canvas::document::check_in;
+use deep_canvas::document::{check_in, elements_in, entries_in};
 use deep_canvas::kinds::ParamType;
 use deep_canvas::schedule::{sha256_hex, Scheduler};
 use serde_json::{json, Map, Value};
 
 use super::catalog::stamped;
 use super::instance::{self, How, Painter};
-use super::{derive, failure, Case, Ctx, PartRun, Rng, Verdict};
+use super::{derive, failure, read_json, Case, Ctx, PartRun, Rng, Verdict};
 use crate::hub::Hub;
 
 /// What a build draws of a document at each time: each item's lowered form, by time and ID, and
@@ -43,12 +43,7 @@ pub fn draw(hub: &Hub<'_>, doc: &Value, times: &[i64]) -> Drawn {
         for &t in times {
             session.frame(&mut s, t, &view);
             let mut items = BTreeMap::new();
-            for id in doc["items"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(k, _)| k)
-            {
+            for id in entries_in(doc.get("items")).map(|(k, _)| k) {
                 if let Some(deep_canvas::schedule::Val::Json(v)) =
                     session.value(&s, "core.lowered", Some(id))
                 {
@@ -75,7 +70,7 @@ fn modules_of(hub: &Hub<'_>) -> Map<String, Value> {
         .collect()
 }
 
-fn drawn_json(d: &Drawn) -> (Value, Value) {
+pub(super) fn drawn_json(d: &Drawn) -> (Value, Value) {
     let values: Map<String, Value> = d
         .values
         .iter()
@@ -123,30 +118,35 @@ impl<'a> Hub<'a> {
         cause: &str,
         decision: &str,
     ) -> Result<(), String> {
-        let path = corpus.join(format!("{name}.json"));
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-        let mut file: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        let times: Vec<i64> = file["times"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_i64)
-            .collect();
-        let drawn = draw(self, &file["document"].clone(), &times);
-        let (values, snapshots) = drawn_json(&drawn);
-        let entry = json!({"cause": cause, "decision": decision, "set_digest": self.startup.sealed.set_digest,
-                           "values": values, "snapshots": snapshots});
-        if !file["accepted"].is_array() {
-            file["accepted"] = json!([]);
-        }
-        file["accepted"].as_array_mut().expect("a list").push(entry);
-        std::fs::write(&path, serde_json::to_vec_pretty(&file).unwrap_or_default())
-            .map_err(|e| e.to_string())
+        accept_into(&corpus.join(format!("{name}.json")), |file| {
+            let drawn = draw(self, &file["document"], &times_of(file));
+            let (values, snapshots) = drawn_json(&drawn);
+            json!({"cause": cause, "decision": decision, "set_digest": self.startup.sealed.set_digest,
+                   "values": values, "snapshots": snapshots})
+        })
     }
 }
 
+/// Keeps the accepted result `entry` makes of a corpus file beside what its release recorded.
+pub(super) fn accept_into(path: &Path, entry: impl FnOnce(&Value) -> Value) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut file: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let entry = entry(&file);
+    if !file["accepted"].is_array() {
+        file["accepted"] = json!([]);
+    }
+    file["accepted"].as_array_mut().expect("a list").push(entry);
+    std::fs::write(path, serde_json::to_vec_pretty(&file).unwrap_or_default())
+        .map_err(|e| e.to_string())
+}
+
+pub(super) fn times_of(file: &Value) -> Vec<i64> {
+    let times = elements_in(file.get("times"));
+    times.filter_map(Value::as_i64).collect()
+}
+
 /// The corpus documents in a folder, by name.
-fn corpus_files(dir: &Path) -> Vec<(String, Value)> {
+pub(super) fn corpus_files(dir: &Path) -> Vec<(String, Value)> {
     let mut out = Vec::new();
     let Ok(read) = std::fs::read_dir(dir) else {
         return out;
@@ -157,10 +157,7 @@ fn corpus_files(dir: &Path) -> Vec<(String, Value)> {
         if p.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        if let Some(v) = std::fs::read(&p)
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-        {
+        if let Some(v) = read_json(&p) {
             if let Some(name) = v["name"].as_str() {
                 out.push((name.to_string(), v));
             }
@@ -169,24 +166,25 @@ fn corpus_files(dir: &Path) -> Vec<(String, Value)> {
     out
 }
 
-/// Whether a document holds an item of one of `module`'s kinds.
-fn uses(hub: &Hub<'_>, doc: &Value, module: &str) -> bool {
-    doc["items"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .any(|(_, item)| {
-            item["kind"]
-                .as_str()
-                .and_then(deep_canvas::kinds::parse_kind)
-                .and_then(|(full, _)| {
-                    hub.startup
-                        .sealed
-                        .module_of_kind(&full)
-                        .map(|m| m == module)
-                })
-                .unwrap_or(false)
-        })
+/// Whether a document holds an item of one of `module`'s kinds, or for motion, anything that
+/// moves: a document of bare kinds would otherwise reach no module, and pass unread.
+pub(super) fn uses(hub: &Hub<'_>, doc: &Value, module: &str) -> bool {
+    let moves = |section: &str| doc[section].as_object().is_some_and(|m| !m.is_empty());
+    if module == "motion" && (moves("placements") || moves("channels")) {
+        return true;
+    }
+    entries_in(doc.get("items")).any(|(_, item)| {
+        item["kind"]
+            .as_str()
+            .and_then(deep_canvas::kinds::parse_kind)
+            .and_then(|(full, _)| {
+                hub.startup
+                    .sealed
+                    .module_of_kind(&full)
+                    .map(|m| m == module)
+            })
+            .unwrap_or(false)
+    })
 }
 
 /// The field a migration wrote on an item: a param its migrated form holds that the saved one
@@ -205,21 +203,28 @@ fn migrated_field(saved: &Value, lowered: &Value) -> String {
 /// seeded param sets.
 pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let module = ctx.module;
-    let corpus: Vec<(String, Value)> = ctx
-        .call
-        .corpus
-        .as_deref()
-        .map(corpus_files)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(_, f)| uses(hub, &f["document"], module))
-        .collect();
-    let migrated: Vec<deep_canvas::kinds::Entry> = hub
+    // The preview kinds the module removed: a document that lists one in `requires.preview` is
+    // the module's too, and must open through the removal's migration (#1802).
+    let removed: Vec<String> = hub
         .startup
         .sealed
         .modules
         .iter()
-        .find(|m| m.name == module)
+        .filter(|m| m.name == module)
+        .flat_map(|m| m.shapes.removed.iter().map(|r| r.kind.clone()))
+        .collect();
+    let lists_removed = |doc: &Value| {
+        elements_in(doc["requires"].get("preview"))
+            .any(|p| p.as_str().is_some_and(|p| removed.iter().any(|r| r == p)))
+    };
+    let corpus: Vec<(String, Value)> = corpus_files(&ctx.call.corpus)
+        .into_iter()
+        .filter(|(_, f)| uses(hub, &f["document"], module) || lists_removed(&f["document"]))
+        .collect();
+    let migrated: Vec<deep_canvas::kinds::Entry> = hub
+        .startup
+        .sealed
+        .module(module)
         .map(|m| {
             m.shapes
                 .kinds
@@ -262,17 +267,9 @@ fn corpus_case(
     failures: &mut Vec<Value>,
 ) -> Case {
     let doc = file["document"].clone();
-    let times: Vec<i64> = file["times"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_i64)
-        .collect();
+    let times = times_of(file);
     let drawn = draw(hub, &doc, &times);
-    let accepted = file["accepted"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let accepted = elements_in(file.get("accepted"))
         .rev()
         .find(|a| a["set_digest"] == hub.startup.sealed.set_digest.as_str());
     let (values, snapshots) = match accepted {
@@ -316,8 +313,7 @@ fn corpus_case(
     );
     if let Some(f) = first {
         let fl = failure("migration", module, "migration", f);
-        case.fail(Verdict::Fail, fl.clone());
-        failures.push(fl);
+        case.fail_in(failures, Verdict::Fail, fl);
     }
     // The twin: the recorded values with one moved must not match what this build draws.
     let twin_failed = times.first().is_some_and(|t| {
@@ -334,8 +330,7 @@ fn corpus_case(
     );
     if !twin_failed && case.verdict == Verdict::Pass {
         let fl = failure("twin_passed", module, "migration", json!({"case": name}));
-        case.fail(Verdict::Invalid, fl.clone());
-        failures.push(fl);
+        case.fail_in(failures, Verdict::Invalid, fl);
     }
     case
 }
@@ -365,7 +360,7 @@ fn param_set(
                 let (lo, hi) = (p.min.unwrap_or(-100.0), p.max.unwrap_or(100.0));
                 json!((rng.range(lo, hi) * 100.0).round() / 100.0)
             }
-            (ParamType::Json, _) if p.name == "box" => json!([10, 10, 40, 30]),
+            (ParamType::Json(_), _) if p.name == "box" => json!([10, 10, 40, 30]),
             _ => p.default.clone(),
         };
         if value.is_null() {
@@ -401,8 +396,7 @@ fn param_set(
     }
     if let Some(p) = problem {
         let fl = failure("migration_range", module, "migration", p);
-        case.fail(Verdict::Fail, fl.clone());
-        failures.push(fl);
+        case.fail_in(failures, Verdict::Fail, fl);
     }
     case
 }

@@ -1,0 +1,106 @@
+{
+ "document": {
+  "agents": 8000,
+  "blocks": 8,
+  "steps": 180,
+  "program": "885854016389f95f57111d8d2ec8b24bb4cdae94b8c8e6a813d7bc99085fb6cf"
+ },
+ "film": {
+  "presented": "presented",
+  "export": "exported",
+  "frames": 180,
+  "steps": 180,
+  "traps": [],
+  "elements_compared": 4320000,
+  "elements_differing": 0,
+  "spreads_differing": 0,
+  "spread_first": 5.975832574519371,
+  "spread_last": 5.932462749642706
+ },
+ "forms": {
+  "runs": [
+   {
+    "verdict": "one_instance",
+    "threads": 1,
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "one_instance",
+    "threads": 1,
+    "block_order": "descending",
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "one_instance",
+    "threads": 1,
+    "block_order": {
+     "shuffle": 212
+    },
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "copy_on_write",
+    "threads": 1,
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "copy_on_write",
+    "threads": 4,
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "copy_on_write",
+    "threads": 4,
+    "block_order": "descending",
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   },
+   {
+    "verdict": "copy_on_write",
+    "threads": 4,
+    "block_order": {
+     "shuffle": 212
+    },
+    "ok": true,
+    "traps": 0,
+    "same_bits": true
+   }
+  ],
+  "step_hashes_each": 180,
+  "deep_hashes_each": 7,
+  "fuel_a_step_most": 1489323,
+  "block_fuel_most": 121371,
+  "critical_path_4_threads_most": 762527
+ },
+ "before": {
+  "outcome": "refused",
+  "issues": [
+   {
+    "code": "logic_refused",
+    "path": "items/flock/params",
+    "what": "the logic module refuses this logic item"
+   },
+   {
+    "code": "ref_unresolved",
+    "path": "items/ring0/params/pos/array",
+    "what": "no logic item or world in the document writes this array"
+   },
+   {
+    "code": "ref_unresolved",
+    "path": "items/ring0/params/live/array",
+    "what": "no logic item or world in the document writes this array"
+   }
+  ]
+ }
+}

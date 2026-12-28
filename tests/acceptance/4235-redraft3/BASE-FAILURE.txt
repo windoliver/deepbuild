@@ -1,0 +1,26 @@
+Unit i4235p1, 2026-12-04 23:05-23:17 UTC, tree d9aba5856 (the base) with this folder's arm.rs as committed, its wiring file and an uncommitted probe file.
+cargo test -p deep-physics-rapier --locked -j 1 --test probe_4235 --test acceptance_4235_redraft3 -- --nocapture --test-threads 1
+Logs ~/runs/i4235p1/out.
+
+Probe: the bob's speed (m/s) at 120 Hz, bake of 360 steps at frame rate 60/1; target pi/2 = 1.5707963, 0.5% band 1.562942..1.578650.
+candidate                            step 60    step 120   min..max 121..=240     min..max 241..=360
+A this world (10 kg arm, hz 10)      1.570666   1.570685   1.570671..1.570692     1.570672..1.570694
+B arm mass 100 kg                    1.570704   1.570709   1.570682..1.570717     1.570675..1.570716
+C motor hz 30                        1.570749   1.570745   1.570742..1.570763     1.570744..1.570766
+D A with gravity -9.81 along +Y      1.570666   1.570685   1.570671..1.570692     1.570672..1.570694
+E arm mass 1000 kg                   1.488776   1.570702   1.570684..1.570721     1.570685..1.570709
+F A with 8 substeps                  1.570733   1.570727   1.570720..1.570763     1.570719..1.570761
+Every candidate holds pi/2 within 0.01% through the third second; A is the suite's world.
+A's bob after step 360: (-0.0669, 0.0000, 0.9978), 1.0000 m from the hinge.
+
+acceptance_4235_redraft3 at the base: 1 passed; 2 failed.
+test acceptance_4235_redraft3::the_body_on_the_arm_moves_at_a_quarter_turn_a_second_at_every_step_of_its_third_second ... ok
+test acceptance_4235_redraft3::the_body_on_the_arm_reads_v_squared_over_r_toward_the_hinge_at_every_step_of_its_third_second ... FAILED
+  panicked at tests/acceptance/4235-redraft3/arm.rs:144:5:
+    "the bake is refused: {\"ok\":false,\"issues\":[{\"check\":\"document.validate\",\"code\":\"physics.missing_field\",\"severity\":\"error\",\"ids\":[\"acceleration\"],\"path\":\"outputs/acceleration/read\",\"actual\":\"acceleration\",\"t\":null,\"what\":\"outputs/acceleration needs a read: one of pose, position, angle, velocity, joint_coordinate, joint_force, motor_force, contact_count, energy, ...
+  The base has no acceleration read, so the check refuses the world.
+test acceptance_4235_redraft3::a_reading_over_the_frame_in_place_of_the_step_fails_naming_the_output_and_both_values ... FAILED
+  panicked at tests/acceptance/4235-redraft3/arm.rs:150:10:
+  the runner with the acceleration_over_frame fault planted
+  The base plants no such fault: Run::new(Some("acceleration_over_frame")) returns None.
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

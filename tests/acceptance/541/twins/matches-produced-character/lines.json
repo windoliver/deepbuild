@@ -1,0 +1,14 @@
+{
+  "crates/deep-show/src/input/actions.rs": [
+    {
+      "find": [
+        "        code: name(\"code\").filter(|_| key).map(str::to_string),"
+      ],
+      "wrong": [
+        "        code: name(\"key\")",
+        "            .filter(|_| key && name(\"code\").is_some())",
+        "            .map(|produced| format!(\"Key{}\", produced.to_uppercase())),"
+      ]
+    }
+  ]
+}

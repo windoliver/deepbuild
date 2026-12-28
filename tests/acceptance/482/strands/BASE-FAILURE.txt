@@ -1,0 +1,16 @@
+Not run at the base: no test grant came within the 60-minute wait. The base run is owed.
+
+Base: 2500bfa8d8. Command, from the worktree's root, on 2026-12-18 (UTC), the run's whole output after it:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/482/strands \
+  --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Checked without a grant: the suite type-checks (tsc -p tests/acceptance/482/strands/tsconfig.json, exit 0), and the
+generated fixtures were read back offline: AC5's head has 20,000 vertices and 50,000 strands, every root lies within
+9e-9 m of its bound place at the bind pose, and every root left at its bind position is 1.4 mm or more off its place at
+0.5 s. No test of this folder has run against deep-gpu.

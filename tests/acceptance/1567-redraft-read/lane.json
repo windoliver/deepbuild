@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream, as read.test.ts and reserve.test.ts start real hubs under /tmp/dh1567-* through tests/acceptance/1567/helpers.ts, whose runner jobs run in the supervisor's sandbox and steps their clocks by hours, as tests/acceptance/1567/ does", "slow": ["read.test.ts", "reserve.test.ts"] }

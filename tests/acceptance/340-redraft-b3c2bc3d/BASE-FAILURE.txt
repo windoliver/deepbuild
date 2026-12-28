@@ -1,0 +1,144 @@
+# #340's blind redraft of criterion #340.b3c2bc3d (tests/acceptance/340-redraft-b3c2bc3d/), on its base: main 7bf4b6553
+# with this folder added (branch head 1487c3afe, tree a8165981e764), then each of its four twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/340-redraft-b3c2bc3d/
+#
+# Run on 2026-12-01 on the Spark (Linux) in a fresh GitHub clone, run l340s (12:05-12:53Z): npm ci, the workspace
+# build and cargo build -j 1 --locked -p deep-hook (each exit 0), tsc of the suite (exit 0), then the suite on cores
+# 4-15. A twin was laid by its lines.json (each find matched at exactly one place by whole lines, as
+# scripts/proof-runs.mjs lays it), then npm run build --workspaces (exit 0 for each), then the suite; the tree was
+# checked out clean between twins. Colour codes are left out; home folders are written as ~.
+#
+# At the head: 4 of 4 pass. Each twin fails at its named assertions.
+
+## At the head (1487c3afe)
+
+ RUN  v5.0.5 ~/runs/l340s
+
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 4812ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 1831ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app 1130ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown 1267ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  04:21:36
+   Duration  10.68s (tests 87%, transform 11%, import 1%)
+
+## Twin waiter-note-recorded-as-nothing
+
+ RUN  v5.0.5 ~/runs/l340s
+
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 17610ms
+   → the note "Add a retry with backoff to the upload step 4b131f14" (request 01M8RS9736VRRTRAC80KWH4VNM), which the waiter delivered to the idle session, must be recorded as user.ask with from: app and request 01M8RS9736VRRTRAC80KWH4VNM; the record's user.ask events carrying it: none: expected undefined to be defined
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 5337ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app 5592ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown 1390ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would
+AssertionError: the note "Add a retry with backoff to the upload step 4b131f14" (request 01M8RS9736VRRTRAC80KWH4VNM), which the waiter delivered to the idle session, must be recorded as user.ask with from: app and request 01M8RS9736VRRTRAC80KWH4VNM; the record's user.ask events carrying it: none: expected undefined to be defined
+ ❯ expectRecordedAppAsk tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:33:195
+
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:60:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  04:29:11
+   Duration  30.38s (tests 99%, transform 1%)
+
+## Twin app-note-as-person-without-request
+
+ RUN  v5.0.5 ~/runs/l340s
+
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 15781ms
+   → the note "Add a retry with backoff to the upload step ad151be6" (request 01M8RSN1CTZRTPXY25SPSVF6EZ), which the waiter delivered to the idle session, must be recorded as user.ask with from: app and request 01M8RSN1CTZRTPXY25SPSVF6EZ; the record's user.ask events carrying it: user.ask#01M8RSN1EWW4HFXEV03CM32STN {"msg":1,"text":"Add a retry with backoff to the upload step ad151be6","tasks":["session:38847e2a9b0146b9b34a5411b32a29c6#1"],"from":"person"}: expected undefined to be defined
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 15876ms
+   → the note "Add a retry with backoff to the upload step 272e45fb" (request 01M8RSNGSM90YD2W0HNN2SETBK), which the next prompt's context carried, must be recorded as user.ask with from: app and request 01M8RSNGSM90YD2W0HNN2SETBK; the record's user.ask events carrying it: user.ask#01M8RSNGV15FZADM437VTJKFGA {"msg":2,"text":"Add a retry with backoff to the upload step 272e45fb","tasks":["session:c6689f28e2b84c8286c9eac0c16cf69a#2"],"from":"person"}: expected undefined to be defined
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app 760ms
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown 15821ms
+   → the note "Add a retry with backoff to the upload step 7ebb20fc" (request 01M8RSP0ZTR7VHAWRAG48HNWK6), which the next prompt's context carried, must be recorded as user.ask with from: app and request 01M8RSP0ZTR7VHAWRAG48HNWK6; the record's user.ask events carrying it: user.ask#01M8RSP116BK3ZTVRS75YSAGNX {"msg":2,"text":"Add a retry with backoff to the upload step 7ebb20fc","tasks":["session:d86ddbba3913454aa589c882208ee011#2"],"from":"person"}: expected undefined to be defined
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would
+AssertionError: the note "Add a retry with backoff to the upload step ad151be6" (request 01M8RSN1CTZRTPXY25SPSVF6EZ), which the waiter delivered to the idle session, must be recorded as user.ask with from: app and request 01M8RSN1CTZRTPXY25SPSVF6EZ; the record's user.ask events carrying it: user.ask#01M8RSN1EWW4HFXEV03CM32STN {"msg":1,"text":"Add a retry with backoff to the upload step ad151be6","tasks":["session:38847e2a9b0146b9b34a5411b32a29c6#1"],"from":"person"}: expected undefined to be defined
+ ❯ expectRecordedAppAsk tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:33:195
+
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:60:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would
+AssertionError: the note "Add a retry with backoff to the upload step 272e45fb" (request 01M8RSNGSM90YD2W0HNN2SETBK), which the next prompt's context carried, must be recorded as user.ask with from: app and request 01M8RSNGSM90YD2W0HNN2SETBK; the record's user.ask events carrying it: user.ask#01M8RSNGV15FZADM437VTJKFGA {"msg":2,"text":"Add a retry with backoff to the upload step 272e45fb","tasks":["session:c6689f28e2b84c8286c9eac0c16cf69a#2"],"from":"person"}: expected undefined to be defined
+ ❯ expectRecordedAppAsk tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:33:195
+
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:72:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown
+AssertionError: the note "Add a retry with backoff to the upload step 7ebb20fc" (request 01M8RSP0ZTR7VHAWRAG48HNWK6), which the next prompt's context carried, must be recorded as user.ask with from: app and request 01M8RSP0ZTR7VHAWRAG48HNWK6; the record's user.ask events carrying it: user.ask#01M8RSP116BK3ZTVRS75YSAGNX {"msg":2,"text":"Add a retry with backoff to the upload step 7ebb20fc","tasks":["session:d86ddbba3913454aa589c882208ee011#2"],"from":"person"}: expected undefined to be defined
+ ❯ expectRecordedAppAsk tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:33:195
+
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:98:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 1 passed (4)
+   Start at  04:35:39
+   Duration  48.55s (tests 100%)
+
+## Twin typed-words-matched-as-note
+
+ RUN  v5.0.5 ~/runs/l340s
+
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 2429ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 2922ms
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app 2911ms
+   → the words "Add a retry with backoff to the upload step 60101924" a test process typed into the session's terminal are never the app's note (request 01M8RT2B0BAX9MCD72GXWFNXF2): recorded {"msg":1,"text":"Add a retry with backoff to the upload step 60101924 (request 01M8RT2B0BAX9MCD72GXWFNXF2)","tasks":["session:26ca5e86ab8445f490ac566561e258eb#1"],"from":"app","request":"01M8RT2B0BAX9MCD72GXWFNXF2"}: expected 'app' not to be 'app' // Object.is equality
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown 921ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app
+AssertionError: the words "Add a retry with backoff to the upload step 60101924" a test process typed into the session's terminal are never the app's note (request 01M8RT2B0BAX9MCD72GXWFNXF2): recorded {"msg":1,"text":"Add a retry with backoff to the upload step 60101924 (request 01M8RT2B0BAX9MCD72GXWFNXF2)","tasks":["session:26ca5e86ab8445f490ac566561e258eb#1"],"from":"app","request":"01M8RT2B0BAX9MCD72GXWFNXF2"}: expected 'app' not to be 'app' // Object.is equality
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:86:196
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  04:42:48
+   Duration  9.56s (tests 98%, transform 1%, import 1%)
+
+## Twin old-reader-keeps-app
+
+ RUN  v5.0.5 ~/runs/l340s
+
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token to an idle Claude Code session, delivered by its waiter, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 3186ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a note sent over the hub's socket with the control token while no waiter waits, carried as the next prompt's context, is recorded as user.ask with from app and its request ID and opens a task as a typed prompt would 2980ms
+ ✓ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d the note's same words written into the session's terminal by a test process after its waiter woke the session are recorded person with no request ID, never app 5754ms
+ × tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown 3479ms
+   → a reader built against user.ask's minor before app must read the note "Add a retry with backoff to the upload step c28c3689" (request 01M8RTCABBPKAC1FSAYTFX4BDJ), recorded {"msg":2,"text":"Add a retry with backoff to the upload step c28c3689 (request 01M8RTCABBPKAC1FSAYTFX4BDJ)","tasks":["session:3e7e72afd93147dfbbd2971cc87cd0a0#2"],"from":"app","request":"01M8RTCABBPKAC1FSAYTFX4BDJ"}, with from unknown; it read {"msg":2,"text":"Add a retry with backoff to the upload step c28c3689 (request 01M8RTCABBPKAC1FSAYTFX4BDJ)","tasks":["session:3e7e72afd93147dfbbd2971cc87cd0a0#2"],"from":"app"}: expected 'app' to be 'unknown' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/340-redraft-b3c2bc3d/note.test.ts > #340.b3c2bc3d a note sent from the app is recorded as user.ask from app with its delivery's request ID > #340.b3c2bc3d a reader built against user.ask's minor before app reads the recorded note's from as unknown
+AssertionError: a reader built against user.ask's minor before app must read the note "Add a retry with backoff to the upload step c28c3689" (request 01M8RTCABBPKAC1FSAYTFX4BDJ), recorded {"msg":2,"text":"Add a retry with backoff to the upload step c28c3689 (request 01M8RTCABBPKAC1FSAYTFX4BDJ)","tasks":["session:3e7e72afd93147dfbbd2971cc87cd0a0#2"],"from":"app","request":"01M8RTCABBPKAC1FSAYTFX4BDJ"}, with from unknown; it read {"msg":2,"text":"Add a retry with backoff to the upload step c28c3689 (request 01M8RTCABBPKAC1FSAYTFX4BDJ)","tasks":["session:3e7e72afd93147dfbbd2971cc87cd0a0#2"],"from":"app"}: expected 'app' to be 'unknown' // Object.is equality
+
+Expected: "unknown"
+Received: "app"
+
+ ❯ tests/acceptance/340-redraft-b3c2bc3d/note.test.ts:101:229
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  04:48:07
+   Duration  15.81s (tests 98%, transform 1%)

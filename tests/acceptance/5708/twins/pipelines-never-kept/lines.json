@@ -1,0 +1,52 @@
+{
+  "crates/deep-gpu/src/counted.rs": [
+    {
+      "find": [
+        "                |k| &mut k.render,",
+        "                key,",
+        "                PIPELINE_BYTES,",
+        "                pipelines,",
+        "                Some(label),",
+        "                make,",
+        "            )",
+        "        };",
+        "        let mut made = kept(Some(key));"
+      ],
+      "wrong": [
+        "                |k| &mut k.render,",
+        "                key,",
+        "                PIPELINE_BYTES,",
+        "                pipelines,",
+        "                Some(label),",
+        "                make,",
+        "            )",
+        "        };",
+        "        let mut made = kept(None);"
+      ]
+    },
+    {
+      "find": [
+        "                |k| &mut k.compute,",
+        "                key,",
+        "                PIPELINE_BYTES,",
+        "                pipelines,",
+        "                Some(label),",
+        "                make,",
+        "            )",
+        "        };",
+        "        let mut made = kept(Some(key));"
+      ],
+      "wrong": [
+        "                |k| &mut k.compute,",
+        "                key,",
+        "                PIPELINE_BYTES,",
+        "                pipelines,",
+        "                Some(label),",
+        "                make,",
+        "            )",
+        "        };",
+        "        let mut made = kept(None);"
+      ]
+    }
+  ]
+}

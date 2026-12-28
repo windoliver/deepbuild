@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-transitions.mjs": [
+    {
+      "find": [
+        "      const inside = SEAMS_PLANT === 'transitions_ragged_into_edge' && ragged && !hex && !(mask & ABOVE[rules]) ? (x, y) => (y === 0 && x === w >> 1) || cut(x, y) : cut;"
+      ],
+      "wrong": [
+        "      const inside = cut;"
+      ]
+    }
+  ]
+}

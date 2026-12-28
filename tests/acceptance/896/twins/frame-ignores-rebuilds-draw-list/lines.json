@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/hub/schedule_options.rs": [
+    {
+      "find": [
+        "        forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),"
+      ],
+      "wrong": [
+        "        forgets_changes: false,"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "    async retain({ cited, archived, installed = new Set(), kinds }) {",
+        "      const at = now();",
+        "      const kept = new Set([...cited, ...archived]);"
+      ],
+      "wrong": [
+        "    async retain({ cited, archived, installed = new Set(), kinds }) {",
+        "      const at = now();",
+        "      const kept = new Set([...cited, ...[...archived].slice(0, 0)]);"
+      ]
+    }
+  ]
+}

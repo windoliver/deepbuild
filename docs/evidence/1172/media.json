@@ -1,0 +1,86 @@
+[
+  {
+    "name": "card-dark.png",
+    "bytes": 223771,
+    "sha256": "eed9221a6dbbd0532134bc44ac8e36fd13feb84b8795d3e2a95142eebd4c2bda",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "card-light.png",
+    "bytes": 359517,
+    "sha256": "71fcacd8982b9d62b33c10870cb58d89fbfa686e0100708c389c7a38e3353f74",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-after-dark.png",
+    "bytes": 10195,
+    "sha256": "0ea9474ecabda14edc2bd63a1f208bba73243e12e1a43cd9f7eaf600086a5951",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-after-light.png",
+    "bytes": 10195,
+    "sha256": "0ea9474ecabda14edc2bd63a1f208bba73243e12e1a43cd9f7eaf600086a5951",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-before-dark.png",
+    "bytes": 10415,
+    "sha256": "667402a8340fe12fb97e1365f5fb65a7c62ef1a3206526cf9ed82ecceba083b4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "menu-before-light.png",
+    "bytes": 10415,
+    "sha256": "667402a8340fe12fb97e1365f5fb65a7c62ef1a3206526cf9ed82ecceba083b4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "panel-dark.png",
+    "bytes": 163116,
+    "sha256": "946555f324c737247c161bfde13515ad70f5cfcc91a175545d6988fa0e7ff3b1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "panel-light.png",
+    "bytes": 292227,
+    "sha256": "173bee8dc5506d8c0c24818c4f1ac88c83255e60e50a71b5ee40d7c9671f4590",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "replica-first-screen-dark.png",
+    "bytes": 161204,
+    "sha256": "b858a1bc6c9955d5c4b449af864f785aa4c1b53b292efdcdd40118b924db4e29",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "replica-first-screen-light.png",
+    "bytes": 160685,
+    "sha256": "17d5fd79b721865baccb8bda85d5c6bd9c003a6490c8b21f89a284e10f5e6c55",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shell-dark.png",
+    "bytes": 175780,
+    "sha256": "fdcef8d5f0f07ece9a87eae77fe8847f8a1bb6c493e05be5a6cd70e4100a7819",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shell-light.png",
+    "bytes": 308728,
+    "sha256": "17b143738e07f05708d7fe539754ecd6154df84e5c348b31a5fe224f1c40f7b5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-dark.png",
+    "bytes": 169999,
+    "sha256": "20ee9b0777dde7ad7b536ae30424b56cc5b290e48f8034d31cb3c5c7275fc589",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-light.png",
+    "bytes": 300948,
+    "sha256": "bedfe2ccbdacae2289485be0f5dd77df806787c67dff6d60e4f0c4ccafde07a4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

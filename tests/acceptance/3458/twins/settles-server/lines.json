@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/holds.ts": [
+    {
+      "find": [
+        "    const k = key({ source: 'mcp.tool_changed', server, unlisted: source, tool });"
+      ],
+      "wrong": [
+        "    const k = key({ source: 'mcp.tool_changed', server, unlisted: source });"
+      ]
+    }
+  ]
+}

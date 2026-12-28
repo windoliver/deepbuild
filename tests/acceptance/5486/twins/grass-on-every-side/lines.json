@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/run-transitions.mjs": [
+    {
+      "find": ["      out[`tile.${name}`] = encodeRgba(w, h, snapped(data, palette));"],
+      "wrong": ["      out[`tile.${name}`] = encodeRgba(w, h, snapped(mask === 255 ? bases[a].data : data, palette));"]
+    }
+  ]
+}

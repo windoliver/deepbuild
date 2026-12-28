@@ -1,0 +1,36 @@
+#5441 blind acceptance suite, run on its own merge base, 9ab603ec2423168935c6ace73b81dd90bbd9db9f (main before any change for #5441), Node 24.22.0, vitest 5.0.5.
+
+Ran here: same.test.ts (#5441.6d702964), untimed. Command: node node_modules/vitest/vitest.mjs run --reporter=verbose tests/acceptance/5441/same.test.ts
+It ran in a scratch clone of the base checkout whose node_modules/@deepbuild/{verdicts,contracts,record,evidence} link that clone's own packages, with a minimal vitest config (include this folder, tests/vitest-setup.ts), because the checkout's node_modules links a shared install whose @deepbuild packages are another commit's (there packages/verdicts/src/engine.ts can't import stableText from @deepbuild/contracts). origin/main was pinned to the base commit, so git merge-base HEAD origin/main is the base itself.
+
+Result: all 14 tests PASS on the base. That is expected for an equality criterion at its own merge base: both sides are the same code. This suite fails only on a program whose outputs differ from the merge base's, so its before-proof needs a planted twin of packages/verdicts/src (not this job's). As a local check only, a scratch edit of engine.ts that puts each newly withdrawn run ID first instead of last in the stale reason failed 6 of the 14 tests (every stale-workload test and the generated claims); the edit was reverted and is not part of the suite.
+
+Not run here: budgets.test.ts (#5441.f129a0bb and #5441.64b43a6d). Both are timing tests: they are judged only on a reference Mac in a budget window, the line's coordinator runs them, and this machine runs no timed suites. Off a reference Mac, or with a loaded sample, they read INCONCLUSIVE (skipped with the reason), never PASS. On this base, #5441.f129a0bb compares the base with itself, so its median can't fall: on a reference Mac it reads FAIL or INCONCLUSIVE, never PASS. #5441.64b43a6d is #28's under-10-ms limit and may pass on the base; it guards against a slower change.
+
+---- output of same.test.ts ----
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/5441/same.test.ts
+the merge base: 9ab603ec2423168935c6ace73b81dd90bbd9db9f (git merge-base HEAD origin/main), packages contracts, evidence, record, verdicts
+
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 500-check, 5,000-run workload: the full verdict and selectReruns output equal the merge base's 498ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 500-check, 5,000-run workload, reordered with runs sent twice: the full verdict and selectReruns output equal the merge base's 1574ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 500-check, 5,000-run workload, with conflicting run IDs: the full verdict and selectReruns output equal the merge base's 337ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 500-check, 5,000-run workload, with conflicting run IDs, reordered: the full verdict and selectReruns output equal the merge base's 304ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 5,000-stale-run workload: the full verdict and selectReruns output equal the merge base's 66ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 5,000-stale-run workload, reordered with runs sent twice: the full verdict and selectReruns output equal the merge base's 120ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 5,000-stale-run workload, with conflicting run IDs: the full verdict and selectReruns output equal the merge base's 73ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 5,000-stale-run workload, with conflicting run IDs, reordered: the full verdict and selectReruns output equal the merge base's 113ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 1,000-run control: the full verdict and selectReruns output equal the merge base's 13ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 1,000-run control, reordered with runs sent twice: the full verdict and selectReruns output equal the merge base's 21ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 1,000-run control, with conflicting run IDs: the full verdict and selectReruns output equal the merge base's 13ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the 20-check, 1,000-run control, with conflicting run IDs, reordered: the full verdict and selectReruns output equal the merge base's 22ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 the stale workload's reasons name every withdrawn run ID and the changed read, as the merge base's do 74ms
+ ✓ tests/acceptance/5441/same.test.ts > #5441.6d702964 the verdict and selectReruns match the merge base's > #5441.6d702964 600 claims from #28's generator, as drawn, reordered and with conflicting run IDs: every output equals the merge base's 157ms
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  23:48:32
+   Duration  4.21s (tests 98%, import 1%, transform 1%)
+

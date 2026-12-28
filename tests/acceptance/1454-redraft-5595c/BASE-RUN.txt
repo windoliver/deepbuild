@@ -1,0 +1,45 @@
+Blind redraft c of #1454 AC4 (#1454.913e347e), written at base a7314d9509.
+
+Base run: NOT RUN (the coordinator runs it)
+Twin run (session-page-drops-canvas): NOT RUN (the coordinator runs it)
+
+No window run was made by this job: the coordinator was running window suites on this screen, and two runs would
+collide. tsc is clean; alone-lint and repo-rules give no line for this folder.
+
+Setup, once, from the checkout's root:
+
+  export PATH="$HOME/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH:/opt/homebrew/opt/rustup/bin"
+  DEEP_LEASE_WAIT=60 scripts/lease npm ci --ignore-scripts
+  DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces
+
+Prebuild (run again after any Rust edit, so the test needs no build grant of its own):
+
+  DEEP_LEASE_WAIT=60 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease /bin/sh -c 'cargo build --locked -q -p deep-show --bin deep-show && cargo build --locked -q -p deep-app --bin deep-app --features test-confirm,test-secrets && mkdir -p target/da1454c && cp target/debug/deep-app target/da1454c/deep-app'
+
+Before a window run, check the lock once (<true/> means locked: don't run):
+
+  ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked
+
+Base run:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595c --testTimeout=1800000
+  rm -r tests/acceptance/1454-redraft-5595c/node_modules
+
+  Expected: 1 passed. A BLOCKED line names a locked screen, a covered window, missing permissions, or a deep_show
+  reply that wasn't presented.
+
+Twin run (session-page-drops-canvas), after the base run:
+
+  Apply its one line to crates/deep-app/src/views.rs:
+  node -e 'const fs=require("fs");const e=JSON.parse(fs.readFileSync("tests/acceptance/1454-redraft-5595c/twins/session-page-drops-canvas/lines.json","utf8"));for(const [p,l] of Object.entries(e)){let t=fs.readFileSync(p,"utf8");for(const {find,wrong} of l){const f=find.join("\n");if(t.split(f).length!==2)throw Error(p+": its find must match once");t=t.replace(f,()=>wrong.join("\n"))}fs.writeFileSync(p,t)}'
+
+  Rebuild with the prebuild command above, then run:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595c --testTimeout=1800000
+  rm -r tests/acceptance/1454-redraft-5595c/node_modules
+
+  Expected: 1 failed, at the assertion, its message starting
+  "#1454.913e347e: the real app's window on session/<id> shows the canvas the session drew through deep_show".
+
+  Restore the file and rebuild, so no twin stays in the app:
+  git checkout -- crates/deep-app/src/views.rs
+  then the prebuild command above.

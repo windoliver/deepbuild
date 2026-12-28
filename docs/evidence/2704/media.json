@@ -1,0 +1,62 @@
+[
+  {
+    "name": "castle-after-corner.png",
+    "bytes": 30697,
+    "sha256": "34af03b77479e09baffb2f67de52e37034613b0394ffe5888abe52f6d248f292",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "castle-after.png",
+    "bytes": 262703,
+    "sha256": "3c9c1775617223792b2ae8b95e5f0c52674bbf5a0d775a27e06e158e010e0a38",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "castle-main-corner.png",
+    "bytes": 31083,
+    "sha256": "f549bee83cbf8767cefbb9e2e6bf173d85cfd45e4a7629eb45ca836350674a50",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "castle-main.png",
+    "bytes": 263026,
+    "sha256": "706f8df0eaa0761fdfacc42847cb64ab2e6115319353fee2652306ebe81c32fb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-after-corner.png",
+    "bytes": 14921,
+    "sha256": "d1e3d38d921c77e1f357fa141355532afa78091218dda19ce7994ce63527589e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-after.png",
+    "bytes": 43688,
+    "sha256": "f8a313873ad0db2927e9bc10dedc0b5080ec127fb2b9a204559e3bad669ae6d5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-main-corner.png",
+    "bytes": 18916,
+    "sha256": "d73ae068e74300ca1779ef6aae32cac080d8b53d59625a587666a0d247b13893",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "room-main.png",
+    "bytes": 57048,
+    "sha256": "ff92aa5206e60f0d9cbb8ae2cdcd1367e82fc4785b1f6afd5aeeecfd5c728293",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "wall-turn-main-pattern-vs-after.mp4",
+    "bytes": 1590297,
+    "sha256": "37a1df88c3a8fb7802a1046a854a00c470776fad9324648735966c10838a5c25",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "wall-turn-still.png",
+    "bytes": 403621,
+    "sha256": "0b381845e0f48c885c5d5f5aebb0f33da00dc93ca7ed2077381ab5f0022ac496",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,80 @@
+{
+  "id": "mech.rack",
+  "version": "1.0",
+  "title": "Rack",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A rack whose teeth are the straight-sided basic rack of its module and pressure angle. Its pitch line is its own x through its origin, its teeth point along its own y, it is as wide as a gear along its own z, and its height runs from its tooth tips to its back.",
+  "inputs": {
+    "teeth": {
+      "type": "integer",
+      "default": null,
+      "min": 1,
+      "max": 400,
+      "about": "how many teeth"
+    },
+    "module": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the pitch over pi",
+      "min": 0.25,
+      "max": 50
+    },
+    "pressure_angle": {
+      "type": "number",
+      "unit": "deg",
+      "default": 20,
+      "min": 14.5,
+      "max": 25,
+      "about": "the angle of each flank from the tooth's center line"
+    },
+    "width": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the face width",
+      "min": 0.5,
+      "max": 500
+    },
+    "height": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "from the tooth tips to the back; more than 2.25 modules"
+    }
+  },
+  "steps": {
+    "body": {
+      "op": "builder",
+      "kind": "mesh.asset@1",
+      "parent": "instance",
+      "params": {
+        "sha256": {
+          "gen": "\\mech.rack",
+          "params": {
+            "teeth": "teeth",
+            "module": "module",
+            "pressure_angle": "pressure_angle",
+            "width": "width",
+            "height": "height"
+          }
+        },
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    }
+  },
+  "outputs": {
+    "parts": [
+      "body"
+    ],
+    "values": {
+      "pitch": "pi * module",
+      "length": "teeth * pi * module"
+    }
+  }
+}

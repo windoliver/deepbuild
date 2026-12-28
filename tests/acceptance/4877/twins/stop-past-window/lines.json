@@ -1,0 +1,17 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "  async stop(reason: string): Promise<void> {",
+        "    if (this.stopping) return;",
+        "    this.stopping = true;"
+      ],
+      "wrong": [
+        "  async stop(reason: string): Promise<void> {",
+        "    if (this.stopping) return;",
+        "    this.stopping = true;",
+        "    await new Promise((done) => setTimeout(done, 21_000));"
+      ]
+    }
+  ]
+}

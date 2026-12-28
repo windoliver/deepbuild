@@ -1,7 +1,8 @@
 // Regressions the acceptance suite doesn't reach: schemas the lint must refuse because the validator or a
 // generator can't serve them, and refusals that must stay in the one error shape.
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { canonicalize, contextBoundFor, decode, encode, fixtures, generateRust, generateTypeScript, joinHookReplies, lintSchemas, parseHandle, recordHash, registry, sha256Hex, validate } from '../src/index.js';
+import { canonicalize, catalogue, contextBoundFor, decode, encode, fixtures, generateRust, generateTypeScript, joinHookReplies, lintSchemas, parseHandle, recordHash, registry, sha256Hex, validate } from '../src/index.js';
 import type { JsonValue, Schema } from '../src/index.js';
 
 const record = (properties: Record<string, Schema>, required = Object.keys(properties)): Schema =>
@@ -48,6 +49,16 @@ describe('the lint refuses schemas the validator or a generator cannot serve', (
     expect(problemsOf(record({ a: { type: 'string', enum: ['x', 'x'] } })).length).toBeGreaterThan(0);
     expect(problemsOf(record({ a: { type: 'string', minLength: -1 } })).length).toBeGreaterThan(0);
     expect(problemsOf(record({ a: { type: ['string', 'null'], enum: ['x'] } as unknown as Schema })).length).toBeGreaterThan(0);
+  });
+
+  it('a uniqueItems that is no boolean, beside an array that takes uniqueItems', () => {
+    expect(problemsOf(record({ a: { type: 'array', items: { type: 'string' }, uniqueItems: true } }))).toEqual([]);
+    expect(problemsOf(record({ a: { type: 'array', items: { type: 'string' }, uniqueItems: 1 } as unknown as Schema }))).toEqual([expect.objectContaining({ path: '/properties/a/uniqueItems', reason: 'uniqueItems must be a boolean' })]);
+  });
+
+  it('an exclusive bound that is no number, beside a number and an integer that take exclusive bounds', () => {
+    expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: 0 }, b: { type: 'integer', exclusiveMaximum: 10 } }))).toEqual([]);
+    expect(problemsOf(record({ a: { type: 'number', exclusiveMinimum: '0' } as unknown as Schema }))).toEqual([expect.objectContaining({ path: '/properties/a/exclusiveMinimum', reason: 'exclusiveMinimum must be a number' })]);
   });
 });
 
@@ -140,6 +151,20 @@ describe('the join counts characters, as the schema bounds them', () => {
 it('a fixture name that leaves the fixtures folder reads nothing', () => {
   expect(fixtures('..')).toEqual([]);
   expect(fixtures('.')).toEqual([]);
+});
+
+it('a caller that changes the catalogue or a fixture it was handed changes nobody else\'s', () => {
+  const entries = catalogue();
+  const before = structuredClone(entries);
+  entries[0]!.kind = 'changed';
+  entries[0]!.feeds.push('changed');
+  entries.pop();
+  expect(catalogue()).toEqual(before);
+  const handed = fixtures('verdict@1');
+  const whole = structuredClone(handed);
+  (handed[0] as Record<string, unknown>).outcome = 'changed';
+  handed.pop();
+  expect(fixtures('verdict@1')).toEqual(whole);
 });
 
 it('an integer is one both languages hold exactly: within ±(2^53 - 1)', () => {
@@ -384,4 +409,22 @@ it("encode reads a seq array by its indices, never through the array's own map",
   Object.defineProperty(own, 'map', { value: () => ['2'] });
   class Mapped extends Array<unknown> { override map<U>(): U[] { return ['2'] as U[]; } }
   for (const s of [own, Mapped.from([1n])]) expect(reg.encode('s@1', { s })).toBe('{"s":["1"]}');
+});
+
+describe('a schema an entry read', () => {
+  it("is kept once, parsed: its file's text goes", () => {
+    // The built package in a process of its own, so the heap read is this module's alone.
+    const script = `import { listSchemas } from ${JSON.stringify(new URL('../dist/index.js', import.meta.url).href)};
+const settle = () => { for (let i = 0; i < 3; i++) gc({ type: 'major', execution: 'sync', flavor: 'last-resort' }); return process.memoryUsage().heapUsed; };
+const before = settle();
+let bytes = 0;
+for (const entry of listSchemas()) bytes += JSON.stringify(entry.schema).length;
+console.log(JSON.stringify({ kept: settle() - before, bytes }));`;
+    const ran = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', script], { encoding: 'utf8' });
+    expect(ran.status, ran.stderr).toBe(0);
+    const { kept, bytes } = JSON.parse(ran.stdout) as { kept: number; bytes: number };
+    expect(bytes, 'every published schema was read').toBeGreaterThan(500_000);
+    // The entries are gone with the loop. A module that keeps each text it read holds as much again as the schemas.
+    expect(kept, `${kept} B stay on the heap after ${bytes} B of schemas were read and dropped`).toBeLessThan(bytes / 4);
+  });
 });

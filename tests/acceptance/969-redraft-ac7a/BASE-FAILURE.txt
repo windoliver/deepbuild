@@ -1,0 +1,38 @@
+Base commit 64f0bcbf9c (the first draft of tests/acceptance/969, no erode job), 2026-12-10, macOS 27.2 arm64, Node v26.14.0.
+
+$ PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<scratchpad>/redraft-969-base-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/969-redraft-ac7a --testTimeout=3600000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-969-f41124/<worktree>/tests/acceptance/969-redraft-ac7a
+
+ ❯ taste.test.ts (1 test | 1 failed) 137333ms
+   ❯ #969.4a3cb579 the eroded terrain beside the same terrain before erosion, from the renderer's own frames, and one taste call on them (1)
+     × #969.4a3cb579 the check run draws the plate before erosion and the erode job's heightmap after it on the same camera, writes both frames for the PR, and passes only on one recorded taste call on exactly those frames 6642ms
+
+ FAIL  taste.test.ts > #969.4a3cb579 the eroded terrain beside the same terrain before erosion, from the renderer's own frames, and one taste call on them > #969.4a3cb579 the check run draws the plate before erosion and the erode job's heightmap after it on the same camera, writes both frames for the PR, and passes only on one recorded taste call on exactly those frames
+AssertionError: the asset-tools plug-in registers the kind erode and one tool for it, run by Node from its own folder: expected 'packages/jobs/asset-tools registers n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers no job kind erode; it registers table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, simulate, render, tessellate, convert, preview, bake.occlusion, import.headless
+
+ ❯ erodeTool ../969/helpers.ts:68:149
+ ❯ runTool ../969/helpers.ts:75:13
+ ❯ erode ../969/helpers.ts:111:21
+ ❯ taste.test.ts:54:22
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  137.69s (tests 100%)
+
+It stops where expected: the before frame is drawn and written, then the erode job isn't there.
+
+The before frame, drawn on the base before the stop: docs/evidence/969/969-redraft-ac7a/before.png, 640 x 480 RGBA,
+sha256 6de9a696bb7a67f7f89dc62fe359a008ad98c5b0185d4e30ff3228e97543f870. A separate probe sent the same document
+through the same deep-show binary's `deep_show` and `eval` with `pixels: true`: `outcome: evaluated`, no issues, the
+same sha256, 271 distinct colours, luminance 157 to 234. Looked at: the 256 m plate's four ridged faces, lit from the
+sun's side, against the sky; not blank.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/969-redraft-ac7a/tsconfig.json
+(no error in tests/acceptance/969-redraft-ac7a)

@@ -1,0 +1,12 @@
+{
+  "packages/record/build-fold.mjs": [
+    {
+      "find": [
+        "writeFileSync(new URL('fold.json', dist), `${JSON.stringify({ digest: hash.digest('hex') })}\\n`);"
+      ],
+      "wrong": [
+        "writeFileSync(new URL('fold.json', dist), `${JSON.stringify({ digest: '4f0c1d2e9a7b3c5d6e8f' })}\\n`);"
+      ]
+    }
+  ]
+}

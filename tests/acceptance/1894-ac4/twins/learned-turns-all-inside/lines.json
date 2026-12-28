@@ -1,0 +1,12 @@
+{
+  "packages/record/src/learned.ts": [
+    {
+      "find": [
+        "      entries.set(id, rest);"
+      ],
+      "wrong": [
+        "      entries.set(id, { ...rest, outside: false });"
+      ]
+    }
+  ]
+}

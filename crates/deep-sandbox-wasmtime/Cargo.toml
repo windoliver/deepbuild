@@ -1,0 +1,69 @@
+[package]
+name = "deep-sandbox-wasmtime"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Issue #238: sandbox@1's engine in the app: wasmtime pinned to 49.0.5, running the bytes the
+# sandbox module rewrote, with wasmtime's own fuel and NaN canonicalization off, so a trap lands
+# where the rewrite put it. Outside the canvas lint's scope: the engine computes nothing a check
+# reads but what the rewritten program itself computes.
+[dependencies]
+deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
+base64 = "0.22"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+wat = "=1.258.3"
+# #172: a call's time on the page's clock in the web player, the system's elsewhere.
+web-time = "=1.1.0"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmtime = { version = "=49.0.5", default-features = false, features = ["cranelift", "runtime", "std", "addr2line", "pooling-allocator"] }
+# #4371: the fast tier, an interpreter for cold check-time programs, and the AOT cache's digest.
+wasmi = { version = "=1.1.0", default-features = false, features = ["std", "simd"] }
+sha2 = "0.10"
+
+# #172: in the web player the browser's own WebAssembly engine runs the rewritten bytes, reached
+# through the page's JavaScript; wasmparser reads the program's global types there.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "=0.3.106"
+wasm-bindgen = "=0.2.129"
+wasmparser = { version = "=0.258.3", default-features = false, features = ["std", "validate", "features", "simd"] }
+
+[features]
+# Issue #2324: the planted engine build, whose engine gives the kit fixture `pass.subset` another
+# result, so it isn't the reference's engine. In no shipped build.
+plant-engine-differs = []
+
+[[bin]]
+name = "deep-sandbox"
+path = "src/main.rs"
+
+# Issue #4371: the acceptance tests, written blind in tests/acceptance/4371.
+[[test]]
+name = "acceptance_4371_reinstantiate"
+path = "../../tests/acceptance/4371/reinstantiate.rs"
+
+[[test]]
+name = "acceptance_4371_reinstantiate_planted"
+path = "../../tests/acceptance/4371/reinstantiate_planted.rs"
+
+[[test]]
+name = "acceptance_4371_fast_tier_cold"
+path = "../../tests/acceptance/4371/fast_tier_cold.rs"
+
+[[test]]
+name = "acceptance_4371_tier_parity"
+path = "../../tests/acceptance/4371/tier_parity.rs"
+
+[[test]]
+name = "acceptance_4371_tier_parity_planted"
+path = "../../tests/acceptance/4371/tier_parity_planted.rs"
+
+[[test]]
+name = "acceptance_4371_aot_cache"
+path = "../../tests/acceptance/4371/aot_cache.rs"
+
+[[test]]
+name = "acceptance_4371_aot_cache_planted"
+path = "../../tests/acceptance/4371/aot_cache_planted.rs"

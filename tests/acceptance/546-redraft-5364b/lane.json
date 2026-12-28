@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files run target/debug/deep-logic and target/debug/deep-show, which a sibling's cargo build rewrites, and build #190's assembler into target/acceptance-5364b-wat", "timed": [], "slow": [] }

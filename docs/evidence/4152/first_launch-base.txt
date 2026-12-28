@@ -1,0 +1,6 @@
+running 1 test
+---- a_new_home_offers_set_up_after_the_window_keeps_itself_and_not_once_the_hub_has_a_ledger stdout ----
+thread 'a_new_home_offers_set_up_after_the_window_keeps_itself_and_not_once_the_hub_has_a_ledger' (29332) panicked at crates\deep-app\tests\first_launch.rs:27:5:
+app/window.json alone reads as a finished setup
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p deep-app --test first_launch`

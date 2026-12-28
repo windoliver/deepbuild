@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "three-kinds",
+  "profile": "chart",
+  "title": "A stroke, a glyph run and a gradient on a flat page",
+  "description": "A two-stop gradient rect, a line of text and a stroked arc on a 480 by 270 page with no camera, apart from each other and in view after a pan of (37, 23) px.",
+  "size": [480, 270],
+  "layers": {
+    "main": { "writer": "agent-a", "title": "Main", "order": "a0" }
+  },
+  "items": {
+    "wash": {
+      "id": "wash", "kind": "rect@1", "layer": "main", "name": "Wash", "order": "a0",
+      "params": { "box": [60, 40, 160, 90], "paint": { "fill": { "gradient": { "kind": "linear", "stops": [{ "at": 0, "role": "accent", "opacity": 1 }, { "at": 1, "role": "warm", "opacity": 1 }] } } } }
+    },
+    "title": {
+      "id": "title", "kind": "text@1", "layer": "main", "name": "Title", "order": "a1",
+      "params": { "text": "Pan by an odd px", "font": "body", "size": 18, "box": { "w": 160, "h": 28 }, "paint": { "fill": { "role": "line" } } },
+      "at": { "pos": [250, 50, 0] }
+    },
+    "arc": {
+      "id": "arc", "kind": "path@1", "layer": "main", "name": "Arc", "order": "a2",
+      "params": { "d": "M 40 200 C 120 150 260 150 340 200", "paint": { "stroke": { "role": "line", "width": 3 } } }
+    }
+  }
+}

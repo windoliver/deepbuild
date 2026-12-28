@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; sorting-game.test.ts builds the release deep-show with cargo and plays the sorting game's window of frames under the GPU lease for deep_query's frame_cost read, judging its measured CPU rows on the reference Mac", "timed": ["sorting-game.test.ts"] }

@@ -1,0 +1,57 @@
+One run of each file at the merge base 01c5af53e150399b8c982b9f78577270ee7cf828, Dec 7, on a Mac17,10 (M5 Max, 18
+cores), macOS 26B8119, load 18 to 35, every build and test under node scripts/throttle.mjs with
+PATH=/opt/homebrew/opt/rustup/bin:$PATH and CARGO_TARGET_DIR in <tmp>. Home folders are written as ~ and temp
+folders as <tmp>.
+
+== ac1-threads.test.mjs  #4393.2e056c3a  (78 s, builds cached)
+
+  FAIL  each stage's output SHA-256 is the same at DEEP_THREADS = 1, 4, 18
+        Four stages read the same bytes at every thread count (the base runs one thread whatever DEEP_THREADS says):
+          deep-canvas check, 10,000 items            f1de6cd8facfc099…  at 1, 4 and 18
+          deep-canvas merge, 10,000 items            b01735899a463a18…  at 1, 4 and 18
+          deep-graph layered layout, 10,000 nodes    b9cb9238a6751d3a…  at 1, 4 and 18
+          deep-show scene3d build, 10,000 items      8c4ec6d9b26bbeeb…  at 1, 4 and 18
+        Two stages are BLOCKED, which fails the test:
+          deep-replica --chrome-fx-check: cargo build --locked --release -p deep-replica --bin deep-replica
+            --features chrome-fixture exited 101 (crates/deep-replica/src/chrome.rs, found struct `Screenshot`),
+            main's own breakage (README: Main's own breakage at the base)
+          deep_canvas::expr eval_batch: the change probe does not build:
+            error[E0599]: no method named `eval_batch` found for reference `&Expr` in the current scope
+  FAIL  a planted reduction summing floats in worker completion order (DEEP_THREADS_PLANT=completion_order_sum) fails
+        the thread-count invariance test
+        The base has no plant: the four stages that build wrote the same bytes at every thread count with it set.
+
+== ac2-bytecode.test.mjs  #4393.25f94f3b  (54 s)
+
+  The base probe built against the merge base's crates/deep-canvas; the change probe did not:
+    BLOCKED: the change probe (deep_canvas::expr from crates/deep-canvas, with eval_batch) does not build:
+    error[E0599]: no method named `eval_batch` found for reference `&Expr` in the current scope --> main.rs:63:10
+  So the before hook failed and all four tests read cancelled (failed):
+  FAIL  all 10000 seeded expression cases give the AST walker's libm point values, scalar and through eval_batch, and
+        its interval bounds, bit for bit
+  FAIL  a planted interval form rounding to nearest (deep_canvas::expr Planted rounds_to_nearest) fails the 10,000-case
+        equivalence test
+  FAIL  scalar bytecode is at least 4x and eval_batch at least 10x faster than the AST walker over 100,000 vertices
+  FAIL  the merge base's AST walker timed against itself misses the 4x and 10x speedups in all five runs
+  The base probe alone answered all 10,000 cases (TWINS-RUN.txt).
+
+== ac3-speedup.test.mjs  #4393.9031447c  (547 s, under timed grants)
+
+  FAIL  each stage's time at DEEP_THREADS = the machine's cores is at most a quarter of its time at DEEP_THREADS = 1
+        INCONCLUSIVE deep-show scene3d build: 1.098, 0.954, 1.032, 1.263, 0.816 against 0.25 (one thread about 4.2 to
+          6.5 s, 18 threads about 4.3 to 6.3 s)
+        INCONCLUSIVE deep-graph layered layout: 1.098, 1.020, 0.925, 0.928, 0.994 against 0.25 (about 22 ms each)
+        BLOCKED deep-replica --chrome-fx-check: its release build failed
+        All ten readings are over the line by about 4x; judgeLimit calls them a reading, not a budget result: power is
+        "battery", not "ac", and the thermal state "fair", not "nominal". On a fit reference Mac this reads FAIL.
+  FAIL  at DEEP_THREADS = 4 no stage keeps more than 4 cores busy
+        scene3d 0.97 to 1.00 cores busy, graph 0.50: within the cap; the test fails on the BLOCKED chrome-fx stage.
+  FAIL  a planted pool that takes every core whatever DEEP_THREADS says (DEEP_THREADS_PLANT=ignores_core_cap) fails the
+        core-cap test
+        The base has no plant: scene3d 0.97 to 1.00 cores busy, graph 0.50.
+
+== ac4-suites.test.mjs  #4393.76181b5e
+
+  NOT RUN (INCONCLUSIVE). The worktree has no node_modules (npm ci not run) and the six suites take hours, several on
+  the GPU; at the base they are the suites as main has them, and #1436 cannot build its chrome-fixture binaries there
+  (main's breakage above).

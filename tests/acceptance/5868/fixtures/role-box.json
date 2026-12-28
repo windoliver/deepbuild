@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A box painted in the accent role, in no look of its own",
+  "description": "A box whose fill is the accent role, still, in a document that names no look: a #5868 acceptance fixture for a 3D item's paint role drawn in the session's look.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "8s" },
+  "requires": { "modules": { "scene3d": "^1" } },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "target": [0, 0, 0], "orbit": { "azimuth": 30, "elevation": 25, "distance": 12 }, "fov": 30, "near": 0.5, "far": 200 }
+    },
+    "box": {
+      "id": "box", "name": "box", "order": "a001", "kind": "mark.box@1",
+      "params": { "size": [3, 2, 2], "paint": { "fill": { "role": "accent" } } }
+    }
+  }
+}

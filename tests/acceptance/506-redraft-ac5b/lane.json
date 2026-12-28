@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: the file builds deep-show (full) with cargo, copies it out of target/, and draws a 3D room's frames on this machine's GPU through deep-show run's view", "slow": ["close-button.test.ts"] }

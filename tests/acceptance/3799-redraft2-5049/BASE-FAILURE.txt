@@ -1,0 +1,249 @@
+#3799 criterion 3, blind redraft 2: runs at base d80cb44772e1921670629031d2a2628f66139e7d
+Cargo's unused fontdb patch warning is left out of each run below.
+
+== 1. Generator at the base (writes base_pixels.json; a second run rewrote it byte for byte)
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo run --locked -q -p deep-effects-render --example acceptance_3799_redraft2_base_pixels
+fx.arithmetic@1: 17 sets, 4352 of 4352 pixels finite
+fx.bend@1: 17 sets, 4352 of 4352 pixels finite
+fx.bilateral_blur@1: 17 sets, 4352 of 4352 pixels finite
+fx.black_white@1: 17 sets, 4352 of 4352 pixels finite
+fx.block_dissolve@1: 17 sets, 4352 of 4352 pixels finite
+fx.brightness_contrast@1: 17 sets, 4352 of 4352 pixels finite
+fx.bulge@1: 17 sets, 4352 of 4352 pixels finite
+fx.cartoon@1: 17 sets, 4352 of 4352 pixels finite
+fx.cell_pattern@1: 17 sets, 4352 of 4352 pixels finite
+fx.channel_blur@1: 17 sets, 4352 of 4352 pixels finite
+fx.channel_mixer@1: 17 sets, 4352 of 4352 pixels finite
+fx.checkerboard@1: 17 sets, 4352 of 4352 pixels finite
+fx.choker@1: 17 sets, 4352 of 4352 pixels finite
+fx.color_difference_key@1: 17 sets, 4352 of 4352 pixels finite
+fx.compound_blur@1: 17 sets, 4352 of 4352 pixels finite
+fx.corner_pin@1: 17 sets, 4352 of 4352 pixels finite
+fx.curves@1: 17 sets, 4352 of 4352 pixels finite
+fx.directional_blur@1: 17 sets, 4352 of 4352 pixels finite
+fx.displacement_map@1: 17 sets, 4352 of 4352 pixels finite
+fx.dust_scratches@1: 17 sets, 4352 of 4352 pixels finite
+fx.emboss@1: 17 sets, 4352 of 4352 pixels finite
+fx.exposure@1: 17 sets, 4352 of 4352 pixels finite
+fx.find_edges@1: 17 sets, 4352 of 4352 pixels finite
+fx.four_color_gradient@1: 17 sets, 4352 of 4352 pixels finite
+fx.gamma_pedestal_gain@1: 17 sets, 4352 of 4352 pixels finite
+fx.glass@1: 17 sets, 4352 of 4352 pixels finite
+fx.gradient_map@1: 17 sets, 4352 of 4352 pixels finite
+fx.gradient_wipe@1: 17 sets, 4352 of 4352 pixels finite
+fx.invert@1: 17 sets, 4352 of 4352 pixels finite
+fx.kaleida@1: 17 sets, 4352 of 4352 pixels finite
+fx.key_light@1: 17 sets, 4352 of 4352 pixels finite
+fx.leave_color@1: 17 sets, 4352 of 4352 pixels finite
+fx.lens_distort@1: 17 sets, 4352 of 4352 pixels finite
+fx.levels@1: 17 sets, 4352 of 4352 pixels finite
+fx.light_burst@1: 17 sets, 4352 of 4352 pixels finite
+fx.light_rays@1: 17 sets, 4352 of 4352 pixels finite
+fx.light_sweep@1: 17 sets, 4352 of 4352 pixels finite
+fx.light_wipe@1: 17 sets, 4352 of 4352 pixels finite
+fx.linear_color_key@1: 17 sets, 4352 of 4352 pixels finite
+fx.luma_key@1: 17 sets, 4352 of 4352 pixels finite
+fx.magnify@1: 17 sets, 4352 of 4352 pixels finite
+fx.minimax@1: 17 sets, 4352 of 4352 pixels finite
+fx.mirror@1: 17 sets, 4352 of 4352 pixels finite
+fx.mosaic@1: 17 sets, 4352 of 4352 pixels finite
+fx.motion_tile@1: 17 sets, 4352 of 4352 pixels finite
+fx.noise@1: 17 sets, 4352 of 4352 pixels finite
+fx.offset@1: 17 sets, 4352 of 4352 pixels finite
+fx.page_turn@1: 17 sets, 4352 of 4352 pixels finite
+fx.polar@1: 17 sets, 4352 of 4352 pixels finite
+fx.posterize@1: 17 sets, 4352 of 4352 pixels finite
+fx.radial_blur@1: 17 sets, 4352 of 4352 pixels finite
+fx.radial_wipe@1: 17 sets, 4352 of 4352 pixels finite
+fx.ripple@1: 17 sets, 4352 of 4352 pixels finite
+fx.roughen_edges@1: 17 sets, 4352 of 4352 pixels finite
+fx.scatter@1: 17 sets, 4352 of 4352 pixels finite
+fx.selective_color@1: 17 sets, 4352 of 4352 pixels finite
+fx.set_channels@1: 17 sets, 4352 of 4352 pixels finite
+fx.sharpen@1: 17 sets, 4352 of 4352 pixels finite
+fx.slice_shift@1: 17 sets, 4352 of 4352 pixels finite
+fx.spherize@1: 17 sets, 4352 of 4352 pixels finite
+fx.spill_suppressor@1: 17 sets, 4352 of 4352 pixels finite
+fx.threshold@1: 17 sets, 4352 of 4352 pixels finite
+fx.tint@1: 17 sets, 4352 of 4352 pixels finite
+fx.tritone@1: 17 sets, 4352 of 4352 pixels finite
+fx.turbulent_displace@1: 17 sets, 4352 of 4352 pixels finite
+fx.twirl@1: 17 sets, 4352 of 4352 pixels finite
+fx.unsharp@1: 17 sets, 4352 of 4352 pixels finite
+fx.venetian_blinds@1: 17 sets, 4352 of 4352 pixels finite
+fx.vibrance@1: 17 sets, 4352 of 4352 pixels finite
+fx.wave_warp@1: 17 sets, 4352 of 4352 pixels finite
+wrote 70 operators' pixels at d80cb44772e1921670629031d2a2628f66139e7d
+exit 0
+shasum -c: base_pixels.json OK, same bytes as the first run
+
+== 2. Test at the base: passes
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-effects-render --test acceptance_3799_redraft2_pixels -- --nocapture
+
+PROOF #3799.302154ad fx.arithmetic@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bend@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bilateral_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.black_white@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.block_dissolve@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.brightness_contrast@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bulge@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.cartoon@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.cell_pattern@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.channel_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.channel_mixer@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.checkerboard@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.choker@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.color_difference_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.compound_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.corner_pin@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.curves@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.directional_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.displacement_map@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.dust_scratches@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.emboss@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.exposure@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.find_edges@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.four_color_gradient@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gamma_pedestal_gain@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.glass@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gradient_map@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gradient_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.invert@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.kaleida@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.key_light@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.leave_color@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.lens_distort@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.levels@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_burst@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_rays@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_sweep@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.linear_color_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.luma_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.magnify@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.minimax@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.mirror@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.mosaic@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.motion_tile@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.noise@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.offset@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.page_turn@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.polar@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.posterize@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.radial_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.radial_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.ripple@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.roughen_edges@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.scatter@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.selective_color@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.set_channels@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.sharpen@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.slice_shift@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.spherize@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.spill_suppressor@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.threshold@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.tint@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.tritone@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.turbulent_displace@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.twirl@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.unsharp@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.venetian_blinds@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.vibrance@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.wave_warp@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad CPU reference against d80cb44772e1921670629031d2a2628f66139e7d: 70 operators, 1190 runs, 304640 base-finite pixels compared, 0 base non-finite pixels left out, 0 operators differ
+test every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_wherever_the_base_was_finite ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+exit 0
+
+== 3. Planted twin: fx.invert@1's s7_sub takes a 1.0009765625 for 1.0 in packs/fx-1.0.0/pack.json; the test fails naming only fx.invert@1
+The first try read 'INCONCLUSIVE no grant: no test grant came within 30 min' (exit 3) and ran nothing; the second, below, had its grant.
+pack.json was restored byte for byte after it (cmp equal; git status shows only this folder and crates/deep-effects-render/Cargo.toml).
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-effects-render --test acceptance_3799_redraft2_pixels -- --nocapture
+
+PROOF #3799.302154ad fx.arithmetic@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bend@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bilateral_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.black_white@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.block_dissolve@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.brightness_contrast@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.bulge@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.cartoon@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.cell_pattern@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.channel_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.channel_mixer@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.checkerboard@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.choker@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.color_difference_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.compound_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.corner_pin@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.curves@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.directional_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.displacement_map@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.dust_scratches@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.emboss@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.exposure@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.find_edges@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.four_color_gradient@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gamma_pedestal_gain@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.glass@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gradient_map@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.gradient_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.invert@1: 0 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.kaleida@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.key_light@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.leave_color@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.lens_distort@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.levels@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_burst@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_rays@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_sweep@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.light_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.linear_color_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.luma_key@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.magnify@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.minimax@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.mirror@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.mosaic@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.motion_tile@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.noise@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.offset@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.page_turn@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.polar@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.posterize@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.radial_blur@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.radial_wipe@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.ripple@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.roughen_edges@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.scatter@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.selective_color@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.set_channels@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.sharpen@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.slice_shift@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.spherize@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.spill_suppressor@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.threshold@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.tint@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.tritone@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.turbulent_displace@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.twirl@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.unsharp@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.venetian_blinds@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.vibrance@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad fx.wave_warp@1: 17 of 17 sets (defaults + 16 seeded) equal bit for bit over 4352 base-finite pixels
+PROOF #3799.302154ad CPU reference against d80cb44772e1921670629031d2a2628f66139e7d: 70 operators, 1190 runs, 304640 base-finite pixels compared, 0 base non-finite pixels left out, 1 operators differ
+
+thread 'every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_wherever_the_base_was_finite' panicked at crates/deep-effects-render/../../tests/acceptance/3799-redraft2-5049/pixels.rs:77:5:
+fx@1 operators whose CPU reference pixels differ from the base's:
+fx.invert@1: set 0 (defaults): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 1 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 2 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 3 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 4 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 5 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 6 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 7 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 8 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 9 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 10 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 11 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 12 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 13 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 14 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 15 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite; set 16 (seeded): pixels differ from the base's, 256 of 256 base-finite pixels still finite
+test every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_wherever_the_base_was_finite ... FAILED
+
+failures:
+
+failures:
+    every_fx_operator_gives_the_base_commits_pixels_bit_for_bit_wherever_the_base_was_finite
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+exit 101

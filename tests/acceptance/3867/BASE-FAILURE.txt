@@ -1,0 +1,165 @@
+The blind tests of #3867 on the base commit 9cfbd1cd7 (origin/main), before any fix: 6 fail, 5 pass.
+Run on Linux aarch64 (Node 24.22.0) in a fresh GitHub clone, 2026-11-30, by the session working the issue, not by the blind job.
+Criteria 1 and 2 fail at their assertions; criterion 3 keeps today's behavior and passes here (see twins/).
+
+$ node node_modules/vitest/vitest.mjs run tests/acceptance/3867/admit.test.ts
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/3867/admit.test.ts (11 tests | 6 failed) 70ms
+   ❯ #3867.17715a84 a declared peak above 0 and under half a megabyte (3)
+     × #3867.17715a84 admitOn([], 0.4, 1000) gives {"mb":1,"on":"declared"} 10ms
+     × #3867.17715a84 a run with one or two clean peaks that declares 0.4 MB is admitted on 1 MB, from its declaration 1ms
+     × #3867.17715a84 every declared peak above 0 and under 0.5 MB, with fewer than three clean peaks, is admitted on 1 MB, from its declaration 7ms
+   ❯ #3867.0a59c6d5 a declared peak that is not a finite number (3)
+     × #3867.0a59c6d5 a declared peak of NaN is refused by a throw whose message names it, with no admission returned 1ms
+     × #3867.0a59c6d5 a declared peak of Infinity is refused by a throw whose message names it, with no admission returned 0ms
+     × #3867.0a59c6d5 a declared peak of -Infinity is refused by a throw whose message names it, with no admission returned 0ms
+   ✓ #3867.f0814caf a declared whole number from 1, and no declaration, as today (5)
+     ✓ #3867.f0814caf admitOn([], 900, 1000) gives {"mb":900,"on":"declared"} 0ms
+     ✓ #3867.f0814caf a declared 1 MB, and a declared 900 MB beside one or two clean peaks, are admitted as declared 0ms
+     ✓ #3867.f0814caf a run that declares nothing is admitted on its class constant: 1000 for a check, 4000 for a heavy command 0ms
+     ✓ #3867.f0814caf every declared whole number of megabytes from 1, with fewer than three clean peaks, is admitted on itself, from its declaration 10ms
+     ✓ #3867.f0814caf every run with fewer than three clean peaks that declares nothing is admitted on its class constant 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.17715a84 a declared peak above 0 and under half a megabyte > #3867.17715a84 admitOn([], 0.4, 1000) gives {"mb":1,"on":"declared"}
+AssertionError: expected { mb: +0, on: 'declared' } to deeply equal { mb: 1, on: 'declared' }
+
+- Expected
++ Received
+
+  {
+-   "mb": 1,
++   "mb": 0,
+    "on": "declared",
+  }
+
+ ❯ tests/acceptance/3867/admit.test.ts:15:40
+     13| describe('#3867.17715a84 a declared peak above 0 and under half a mega…
+     14|   it('#3867.17715a84 admitOn([], 0.4, 1000) gives {"mb":1,"on":"declar…
+     15|     expect(admitOn([], 0.4, CHECK_MB)).toEqual({ mb: 1, on: 'declared'…
+       |                                        ^
+     16|   });
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.17715a84 a declared peak above 0 and under half a megabyte > #3867.17715a84 a run with one or two clean peaks that declares 0.4 MB is admitted on 1 MB, from its declaration
+AssertionError: expected { mb: +0, on: 'declared' } to deeply equal { mb: 1, on: 'declared' }
+
+- Expected
++ Received
+
+  {
+-   "mb": 1,
++   "mb": 0,
+    "on": "declared",
+  }
+
+ ❯ tests/acceptance/3867/admit.test.ts:19:43
+     17|
+     18|   it('#3867.17715a84 a run with one or two clean peaks that declares 0…
+     19|     expect(admitOn([700], 0.4, CHECK_MB)).toEqual({ mb: 1, on: 'declar…
+       |                                           ^
+     20|     expect(admitOn([700, 800], 0.4, HEAVY_MB)).toEqual({ mb: 1, on: 'd…
+     21|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.17715a84 a declared peak above 0 and under half a megabyte > #3867.17715a84 every declared peak above 0 and under 0.5 MB, with fewer than three clean peaks, is admitted on 1 MB, from its declaration
+AssertionError: [peaks, declared, constant] not admitted on {"mb":1,"on":"declared"}: [[],5e-324,1000]: expected [ [], 5e-324, 1000 ] to be null
+
+- Expected:
+null
+
++ Received:
+[
+  [],
+  5e-324,
+  1000,
+]
+
+ ❯ tests/acceptance/3867/admit.test.ts:28:133
+     26|       expect(admitOn(peaks, declared, constant)).toEqual({ mb: 1, on: …
+     27|     }), { seed: SEED, numRuns: RUNS });
+     28|     expect(out.counterexample, `[peaks, declared, constant] not admitt…
+       |                                                                                                                                     ^
+     29|     expect(out.numRuns, 'every generated declaration was tried').toBe(…
+     30|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.0a59c6d5 a declared peak that is not a finite number > #3867.0a59c6d5 a declared peak of NaN is refused by a throw whose message names it, with no admission returned
+AssertionError: admitOn([], NaN, 1000) admits nothing, but it returned {"mb":1000,"on":"class"}: expected { mb: 1000, on: 'class' } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+{
+  "mb": 1000,
+  "on": "class",
+}
+
+ ❯ tests/acceptance/3867/admit.test.ts:43:127
+     41|         caught = error;
+     42|       }
+     43|       expect(admitted, `admitOn(${show(peaks)}, ${declared}, ${constan…
+       |                                                                                                                               ^
+     44|       expect(caught, `admitOn(${show(peaks)}, ${declared}, ${constant}…
+     45|       expect((caught as Error).message, 'the message names the declare…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.0a59c6d5 a declared peak that is not a finite number > #3867.0a59c6d5 a declared peak of Infinity is refused by a throw whose message names it, with no admission returned
+AssertionError: admitOn([], Infinity, 1000) admits nothing, but it returned {"mb":"Infinity","on":"declared"}: expected { mb: Infinity, on: 'declared' } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+{
+  "mb": Infinity,
+  "on": "declared",
+}
+
+ ❯ tests/acceptance/3867/admit.test.ts:43:127
+     41|         caught = error;
+     42|       }
+     43|       expect(admitted, `admitOn(${show(peaks)}, ${declared}, ${constan…
+       |                                                                                                                               ^
+     44|       expect(caught, `admitOn(${show(peaks)}, ${declared}, ${constant}…
+     45|       expect((caught as Error).message, 'the message names the declare…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/3867/admit.test.ts > #3867.0a59c6d5 a declared peak that is not a finite number > #3867.0a59c6d5 a declared peak of -Infinity is refused by a throw whose message names it, with no admission returned
+AssertionError: admitOn([], -Infinity, 1000) admits nothing, but it returned {"mb":1000,"on":"class"}: expected { mb: 1000, on: 'class' } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+{
+  "mb": 1000,
+  "on": "class",
+}
+
+ ❯ tests/acceptance/3867/admit.test.ts:43:127
+     41|         caught = error;
+     42|       }
+     43|       expect(admitted, `admitOn(${show(peaks)}, ${declared}, ${constan…
+       |                                                                                                                               ^
+     44|       expect(caught, `admitOn(${show(peaks)}, ${declared}, ${constant}…
+     45|       expect((caught as Error).message, 'the message names the declare…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 5 passed (11)
+   Start at  01:11:38
+   Duration  397ms (transform 51%, tests 28%, import 13%, setup 6%, worker 2%)
+

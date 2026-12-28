@@ -1,0 +1,94 @@
+Base run of tests/acceptance/4382-redraft-c70930bc at 552df8a88489690646492a5d049673aaeee4c410 (HEAD = the merge base)
+
+Command (from the worktree root):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4382-redraft-c70930bc/
+
+Machine: Mac17,10 (Apple M5 Max, 64 GB, 18 cores), mains power, Low Power Mode off, thermal state nominal (from the run's fingerprint).
+
+Before the suite: both release apps built through scripts/lease (head in <checkout>/target, 7m 21s; the base from a git archive export in <tmp>/deep-4382-c70930bc-base-552df8a88489690646492a5d049673aaeee4c410 with its own target), and a smoke check of the base's release deep-app, run without a grant, 30 s each:
+  deep-app --panel crates/deep-app/panels/codex -> ended with SIGABRT after 1388 ms: "panel crates/deep-app/panels/codex: main.js:1 uses `quotes`, which is not on the panel catalog."
+  deep-app (no arguments, fresh HOME)           -> first-frame-ms 453.0, still running at 30 s, RSS 133808 KiB
+
+Attempt 1: no test grant came in its wait; the suite never started.
+start 2026-12-07T07:41:42Z
+Mac17,10
+18
+23:41  up 9 days, 37 mins, 3 users, load averages: 49.41 55.64 47.98
+Now drawing from 'AC Power'
+end 2026-12-07T08:11:42Z
+ 0:11  up 9 days,  1:07, 3 users, load averages: 33.72 25.49 24.52
+--- output ---
+INCONCLUSIVE no grant: no test grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Attempt 2 (the run this record is for):
+start 2026-12-07T08:11:55Z
+Mac17,10
+ 0:11  up 9 days,  1:07, 3 users, load averages: 34.84 25.99 24.71
+Now drawing from 'AC Power'
+end 2026-12-07T08:41:09Z
+ 0:41  up 9 days,  1:37, 3 users, load averages: 7.02 7.17 12.16
+The reading itself began at 08:30:36Z, once the test and timed grants came.
+--- output ---
+✖ #4382.c70930bc on Mac15,12 (M3, 16 GB) the release deep-app's idle RSS is no higher than the merge base's deep-app's (108.619875ms)
+✖ #4382.c70930bc on Mac17,10 (M5 Max, 64 GB) the release deep-app's idle RSS is no higher than the merge base's deep-app's (346851.442542ms)
+ℹ HEAD is the merge base 552df8a88489690646492a5d049673aaeee4c410: this run reads the base's deep-app against itself
+ℹ INCONCLUSIVE: head idle RSS 153.0, 152.3, 145.1, 153.9, 144.8 MiB against the merge base's worst of five 153.2 MiB (base runs 145.3, 153.2, 152.6, 152.6, 144.7 MiB); head idle cores [13308,11662,12581,12538,11742]; loads [{"start":8.173828125,"end":7.251953125},{"start":6.5830078125,"end":6.4169921875},{"start":5.6103515625,"end":6.3916015625},{"start":6.646484375,"end":6.0615234375},{"start":6.6552734375,"end":6.7958984375}]; machine Mac17,10 Apple M5 Max, power ac, low power false, thermal nominal; first frames ms base [181.5,221.8,215.4,218.2,213.8] head [216.3,252.8,405.7,238.9,260.6]: the five runs are neither all within 160661504 nor all over it by more than the 5.9% margin
+✔ #4382.c70930bc planted: a program holding 512 MiB of random bytes reads over the merge base's deep-app in every run and never passes (293340.668916ms)
+ℹ FAIL: twin idle RSS 513.8, 513.8, 513.8, 513.8, 513.8 MiB against the merge base's worst of five 153.1 MiB (base runs 144.2, 144.5, 153.1, 144.5, 144.6 MiB); twin idle cores [10988,12859,11976,12149,12858]; loads [{"start":6.908203125,"end":7.0048828125},{"start":6.1396484375,"end":6.9296875},{"start":6.45654296875,"end":6.21240234375},{"start":6.31298828125,"end":6.24072265625},{"start":6.0615234375,"end":5.71923828125}]; machine Mac17,10 Apple M5 Max, power ac, low power false, thermal nominal; first frames ms base [166.7,306.5,239.3,236.7,228.6] twin [147.3,146.9,135.8,144,137.2]: all five runs are over 160546816 by more than the 5.0% margin
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 640396.861166
+
+✖ failing tests:
+
+test at tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:28:1
+✖ #4382.c70930bc on Mac15,12 (M3, 16 GB) the release deep-app's idle RSS is no higher than the merge base's deep-app's (108.619875ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: this reading belongs to Mac15,12 (M3, 16 GB), and this machine is Mac17,10 (Apple M5 Max)
+      at blocked (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/helpers.mjs:20:40)
+      at onlyOn (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:9:32)
+      at idleRssNoHigherThanTheBase (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:13:3)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:29:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:32:1
+✖ #4382.c70930bc on Mac17,10 (M5 Max, 64 GB) the release deep-app's idle RSS is no higher than the merge base's deep-app's (346851.442542ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: head idle RSS 153.0, 152.3, 145.1, 153.9, 144.8 MiB against the merge base's worst of five 153.2 MiB (base runs 145.3, 153.2, 152.6, 152.6, 144.7 MiB); head idle cores [13308,11662,12581,12538,11742]; loads [{"start":8.173828125,"end":7.251953125},{"start":6.5830078125,"end":6.4169921875},{"start":5.6103515625,"end":6.3916015625},{"start":6.646484375,"end":6.0615234375},{"start":6.6552734375,"end":6.7958984375}]; machine Mac17,10 Apple M5 Max, power ac, low power false, thermal nominal; first frames ms base [181.5,221.8,215.4,218.2,213.8] head [216.3,252.8,405.7,238.9,260.6]: the five runs are neither all within 160661504 nor all over it by more than the 5.9% margin; this is not a pass
+      at inconclusive (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/helpers.mjs:21:45)
+      at idleRssNoHigherThanTheBase (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:23:42)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/deepbuild-4382-rss-blind/tests/acceptance/4382-redraft-c70930bc/idle-rss.test.mjs:33:3)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+exit 1
+
+Results:
+  Mac15,12 test: BLOCKED (this machine is Mac17,10).
+  Mac17,10 test: reading taken, INCONCLUSIVE. Head and base are the same program here. Four head runs are within the base's worst of five (153.2 MiB) and one, 153.9 MiB, is 0.5% over it. judgeLimit's margin is 5.9%, so this is neither a PASS nor a FAIL. The app's idle RSS reads at about 145 or about 153 MiB from launch to launch.
+  Every head run left at least 11.6 cores idle, so no run was loaded.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timing: budgets.test.ts builds the release deep-show and deep-logic with cargo into this checkout's target/, and deep-show at the merge base of HEAD and origin/main in its own checkout when the sources differ, then times a port's handoffs and an each reading's steps, judged on each run's idle cores", "timed": ["budgets.test.ts"] }

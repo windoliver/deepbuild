@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-vector/src/svg.rs": [
+    {
+      "find": [
+        "            n(\"refX\", 0.0),"
+      ],
+      "wrong": [
+        "            Some(0.0),"
+      ]
+    }
+  ]
+}

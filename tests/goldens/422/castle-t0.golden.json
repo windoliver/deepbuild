@@ -1,0 +1,10 @@
+{
+  "fixture": "castle-t0",
+  "fingerprint": {
+    "os": "14.7.7 (23H723)",
+    "gpu": "Apple M3",
+    "driver": "Metal",
+    "wgpu": "30.0.1"
+  },
+  "digest": "5268e5c1d1c1813b44e125fdfff5dc933da618a93284fc785e40af8a1367479c"
+}

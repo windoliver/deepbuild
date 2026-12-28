@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    if (unreported.length) row('INVALID', `no contract report from ${unreported.map((r) => r.run).join(', ')}`, 'a run has no contract report');"],"wrong":["    if (unreported.length < 0) row('INVALID', `no contract report from ${unreported.map((r) => r.run).join(', ')}`, 'a run has no contract report');"]}]}

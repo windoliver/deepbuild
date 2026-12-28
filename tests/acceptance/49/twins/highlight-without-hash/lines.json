@@ -1,0 +1,12 @@
+{
+  "packages/github/src/png.ts": [
+    {
+      "find": [
+        "  const text = Object.entries(texts).map(([key, value]) => chunk('tEXt', Buffer.from(`${key}\\0${value}`, 'latin1')));"
+      ],
+      "wrong": [
+        "  const text = Object.entries(texts).filter(([key]) => key !== 'deepbuild-original').map(([key, value]) => chunk('tEXt', Buffer.from(`${key}\\0${value}`, 'latin1')));"
+      ]
+    }
+  ]
+}

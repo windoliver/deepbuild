@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "export function checkArguments(tool: string, args: unknown): Obj {"
+      ],
+      "wrong": [
+        "export function checkArguments(tool: string, args: unknown): Obj {",
+        "  if (tool === 'deep_show' && isObj(args) && typeof args.document === 'string') throw refuse('type', '/params/arguments/document', 'Give document as a JSON object.', '');"
+      ]
+    }
+  ]
+}

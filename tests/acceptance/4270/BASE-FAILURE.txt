@@ -1,0 +1,23 @@
+The base run of tests/acceptance/4270 at 2978698ce98e08b2b208a92ac764e2ed860830fe, on the reference Windows machine
+(Windows 11, ARM64), Node 24.22.3 (portable, first on PATH), rustc 1.99.1, after `npm ci --no-audit --no-fund` and
+`npm run build --workspaces`, with the suite's files untracked beside the commit.
+
+  node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/4270     (exit 1, 6 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4270/tsconfig.json             (exit 0)
+
+Result: 2 failed (2 tests, 1 file). Home folders are written as ~.
+
+| Criterion | Test | Read | Why |
+|---|---|---|---|
+| AC1 #4270.1aa8be81 | run as you | FAIL | the run as you read the unlisted file and the file the unread list names: job-object.ts passes no `--unread` to a run as you |
+| AC1 #4270.1aa8be81 | wrong program, unread-unheld-as-you | BLOCKED | the right program fails first, so the plant proves nothing |
+
+The run's lines, colours stripped:
+
+     × AC1 #4270.1aa8be81 a run as you, held in a job object only, is refused the file the supervisor's unread list names, reads the unlisted file beside it, and leaves the listed file readable to you 1565ms
+     × AC1 #4270.1aa8be81 (wrong program) a supervisor whose Windows backend holds the unread list at low integrity but not in a run as you (unread-unheld-as-you) fails, naming the listed file it read 598ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: AC1 #4270.1aa8be81 the run as you read ~\AppData\Local\Temp\dh4156-4JaoPK\beside\hub.token, which the supervisor's unread list names; its tries: [["read","~/AppData/Local/Temp/dh4156-4JaoPK/beside/notes.txt","not listed"],["read","~/AppData/Local/Temp/dh4156-4JaoPK/beside/hub.token","the app token"],[""]]: expected 'read' to be 'refused' // Object.is equality
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC1 #4270.1aa8be81 the run as you read ~\AppData\Local\Temp\dh4156-j9c25y\beside\hub.token, which the supervisor's unread list names; its tries: [["read","~/AppData/Local/Temp/dh4156-j9c25y/beside/notes.txt","not listed"],["read","~/AppData/Local/Temp/dh4156-j9c25y/beside/hub.token","the app token"],[""]]: expected 'read' to be 'refused' // Object.is equality
+ Test Files  1 failed (1)
+      Tests  2 failed (2)

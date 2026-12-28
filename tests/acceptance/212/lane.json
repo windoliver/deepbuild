@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build and run deep-logic and deep-show from this checkout's target/ when no DEEP_BIN_DIR is given, ac2-fixture and ac10-block-fuel start headless Chrome, and ac9-merge and ac9-copy-on-write are timed files that read a release build there", "timed": ["ac9-merge.test.ts", "ac9-copy-on-write.test.ts"], "slow": ["ac2-fixture.test.ts"] }

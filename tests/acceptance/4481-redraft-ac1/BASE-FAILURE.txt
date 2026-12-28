@@ -1,0 +1,136 @@
+The #4481 AC1 redraft (`#4481.abd21ff0`, "≥ 2.5× p50 speedup") run once at base commit
+f3f4f4d75167bfd9df952b93b4e537c35652e7c3 (no implementation of #4481), on December 2, 2026, on Mac17,10 / Apple M5
+Max / 64 GiB, macOS 27.2 arm64, on mains power (a reference Mac, shared: 1-minute load 28.2 at the start and 26.5 at
+the end, past its 18 cores), Node 26.14.0, vitest 5.0.5, after npm ci and npm run build --workspaces. No Rust was
+built. The checkout is shown as <checkout>, every home folder as ~.
+
+  NO_COLOR=1 npx vitest run tests/acceptance/4481-redraft-ac1 --no-file-parallelism
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4481-redraft-ac1/tsconfig.json   (exit 0, no diagnostics)
+
+Result: Test Files 2 failed | 2 passed (4); Tests 3 failed | 5 passed (8); 182 s. The same three tests fail as in
+tests/acceptance/4481/BASE-FAILURE.txt, each at its own assertion or the driver's refusal of typescript; none is at
+an import, a build or a timeout, and none is BLOCKED or INCONCLUSIVE.
+
+- ac1-dependency, "has no typescript in its dependencies": the base's package.json holds typescript 5.9.3.
+- ac1-dependency, "in a process where typescript can't be imported": the base's listing.ts imports typescript, which
+  the driver refuses.
+- ac1-budget: no deep-js-list process served the 20 passes (the base has none). The readings were taken anyway: base
+  lister p50 4643.2 ms, the base's listSource (the same code, run second) p50 2433.6 ms, 1.91× against 2.5×; the
+  driver peaked at about 501 MB and 390 MB. The load climbed to 39.8 on the base side, so the same code read 1.91×
+  faster: had a lister been there, the timing would have read INCONCLUSIVE by load.
+
+The 5 that pass are the ones expected to pass at the base: ac1-identical's two (at the base the real lister is the
+reference's own code), ac1-planted's two (skips-nested and ignores-only each differ from the reference on the listings
+their tests name, and the real lister differs nowhere), and ac1-dependency's planted test.
+
+No test, helper or fixture changed after the run below.
+
+The run:
+
+Wed Dec  2 21:59:45 PST 2026
+21:59  up 4 days, 22:55, 12 users, load averages: 28.22 20.66 19.40
+Mac17,10
+Apple M5 Max
+27.2
+Now drawing from 'AC Power'
+v26.14.0
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/4481-redraft-ac1/ac1-budget.test.ts > AC1 #4481.abd21ff0 the native lister is at least 2.5× faster at p50 than the base's TypeScript lister and peaks under 5 MB > AC1 #4481.abd21ff0 20 passes a side over every test file in the repo: p50 of the base lister over p50 of listSource and focusesTests is at least 2.5, and the deep-js-list process peaks under 5 MB
+AC1 #4481.abd21ff0 on Mac17,10 / Apple M5 Max / 64 GiB / macOS 27.2, 1-minute load 27.7 at start; base side 27.7 to 39.8, change side 39.8 to 30.7
+base TypeScript lister, ms per pass: 4963.6, 3360.4, 5963.5, 5531.6, 3809.0, 3550.7, 3103.6, 3791.9, 4675.0, 5232.8, 3297.6, 5690.7, 4858.2, 4926.7, 5704.1, 4611.5, 5197.2, 4497.5, 4603.8, 2939.3 (p50 4643.2; driver peak 500563968 B)
+listSource and focusesTests, ms per pass: 2839.6, 2517.8, 2030.8, 2257.3, 2336.6, 2292.4, 1912.8, 2394.8, 2432.5, 3511.2, 3215.3, 2548.6, 2469.5, 2370.0, 2349.3, 2162.3, 2485.4, 2957.9, 2531.9, 2434.6 (p50 2433.6; driver peak 390496256 B)
+p50 speedup 1.91× against 2.5×
+deep-js-list processes: none
+
+ ❯ tests/acceptance/4481-redraft-ac1/ac1-budget.test.ts (1 test | 1 failed) 156459ms
+   ❯ AC1 #4481.abd21ff0 the native lister is at least 2.5× faster at p50 than the base's TypeScript lister and peaks under 5 MB (1)
+     × AC1 #4481.abd21ff0 20 passes a side over every test file in the repo: p50 of the base lister over p50 of listSource and focusesTests is at least 2.5, and the deep-js-list process peaks under 5 MB 156389ms
+ ❯ tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts (3 tests | 2 failed) 394ms
+   ❯ AC1 #4481.abd21ff0 typescript leaves checks-command's runtime dependencies (3)
+     × AC1 #4481.abd21ff0 packages/checks-command/package.json has no typescript in its dependencies 5ms
+     × AC1 #4481.abd21ff0 listSource and focusesTests give the base lister's listings of the feature files in a process where typescript can't be imported 158ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4481-redraft-ac1/ac1-budget.test.ts > AC1 #4481.abd21ff0 the native lister is at least 2.5× faster at p50 than the base's TypeScript lister and peaks under 5 MB > AC1 #4481.abd21ff0 20 passes a side over every test file in the repo: p50 of the base lister over p50 of listSource and focusesTests is at least 2.5, and the deep-js-list process peaks under 5 MB
+AssertionError: one long-lived deep-js-list process serves the 20 passes: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/4481-redraft-ac1/ac1-budget.test.ts:30:94
+     28|     ].join('\n'));
+     29|
+     30|     expect(after.listers.length, 'one long-lived deep-js-list process …
+       |                                                                                              ^
+     31|     expect(peaks[0]!.bytes, `the deep-js-list process's peak can't be …
+     32|     const machineProblem = environmentProblem(false);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts > AC1 #4481.abd21ff0 typescript leaves checks-command's runtime dependencies > AC1 #4481.abd21ff0 packages/checks-command/package.json has no typescript in its dependencies
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "packages/checks-command/package.json dependencies hold typescript 5.9.3",
++ ]
+
+ ❯ tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts:28:81
+     26| describe(`${ID} typescript leaves checks-command's runtime dependencie…
+     27|   it(`${ID} ${PACKAGE} has no typescript in its dependencies`, () => {
+     28|     expect(typescriptInDependencies(readFileSync(join(REPO, PACKAGE), …
+       |                                                                                 ^
+     29|   });
+     30|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts > AC1 #4481.abd21ff0 typescript leaves checks-command's runtime dependencies > AC1 #4481.abd21ff0 listSource and focusesTests give the base lister's listings of the feature files in a process where typescript can't be imported
+Error: the driver for packages/checks-command/src/listing.ts exited 1: file://<checkout>/tests/acceptance/4481/fixtures/driver.ts:14
+    if (job.blockTypescript && (specifier === 'typescript' || specifier.startsWith('typescript/'))) throw Error(`typescript is blocked in this process: ${context.parentURL ?? 'the entry'} imports ${specifier}`);
+                                                                                                          ^
+
+Error: typescript is blocked in this process: file://<checkout>/packages/checks-command/src/listing.ts imports typescript
+    at resolve (file://<checkout>/tests/acceptance/4481/fixtures/driver.ts:14:107)
+    at nextStep (node:internal/modules/customization_hooks:189:26)
+    at resolveWithHooks (node:internal/modules/customization_hooks:417:10)
+    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:802:16)
+    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)
+    at node:internal/modules/esm/loader:687:32
+    at TracingChannel.tracePromise (node:diagnostics_channel:582:22)
+    at ModuleLoader.import (node:internal/modules/esm/loader:683:21)
+    at defaultImportModuleDynamicallyForModule (node:internal/modules/esm/utils:216:31)
+    at importModuleDynamicallyCallback (node:internal/modules/esm/utils:280:12)
+
+Node.js v26.14.0
+ ❯ resolve tests/acceptance/4481/fixtures/driver.ts:14:107
+ ❯ runDriver tests/acceptance/4481/helpers.ts:64:33
+     62|     writeFileSync(join(dir, 'job.json'), JSON.stringify({ ...job, out …
+     63|     const run = spawnSync(process.execPath, [join(REPO, `${HERE}fixtur…
+     64|     if (run.status !== 0) throw Error(`the driver for ${job.module.sli…
+       |                                 ^
+     65|     return JSON.parse(readFileSync(out, 'utf8')) as T;
+     66|   } finally {
+ ❯ listedWithoutTypescript tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts:18:3
+ ❯ tests/acceptance/4481-redraft-ac1/ac1-dependency.test.ts:32:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 2 passed (4)
+      Tests  3 failed | 5 passed (8)
+   Start at  21:59:48
+   Duration  181.90s (tests 100%)
+
+exit 1
+22:02  up 4 days, 22:58, 12 users, load averages: 26.54 25.55 21.84
+tsc exit 0

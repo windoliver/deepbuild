@@ -1,0 +1,24 @@
+#3257's drawn tests, redrafted for #5560, at the base commit 24996ee784 (main).
+
+Type-check: `npx tsc --noEmit -p tests/acceptance/3257-redraft-5560` passes (exit 0).
+
+== The suite at the base: not run ==
+
+Every file builds deep-gpu with cargo in its beforeAll (#1634's useGpu), and ac3 and ac8 also build the merge base's
+deep-gpu (#3257's useBase), before any test reaches the gate. This Linux machine cannot draw on Metal and this job may
+not start a cargo build, so `vitest run tests/acceptance/3257-redraft-5560` was not run.
+
+== What the gate gives at the base (no build needed) ==
+
+The gate, machine.ts `requireReferenceMac`, runs `return b.judgeMachine();` against scripts/benchmark.mjs in a child
+process (#1634's `lane`). At the base, run directly in node:
+
+  $ node --input-type=module -e "import * as b from './scripts/benchmark.mjs'; console.log('typeof judgeMachine:', typeof b.judgeMachine); try { console.log(JSON.stringify(b.judgeMachine())); } catch (e) { console.log(String(e)); }"
+  typeof judgeMachine: undefined
+  TypeError: b.judgeMachine is not a function
+
+So in `lane`, the child exits non-zero and each gated test fails on the assertion "scripts/benchmark.mjs ran: ...
+TypeError: b.judgeMachine is not a function", on every machine, reference Macs included. None of the three tests can
+PASS at the base. Once #5560 lands judgeMachine, off the reference Macs each reads `INCONCLUSIVE: the drawn criteria
+run on the reference Mac: <judgeMachine's reason>`, and on a reference Mac on mains each reads its criterion's own
+PASS or FAIL.

@@ -1,0 +1,14 @@
+
+ RUN  v5.0.5 /var/tmp/prq/i2958/tree
+
+ ✓ tests/acceptance/2958-redraft/sources.test.ts (1 test) 367ms
+   ✓ #2958.2a729810 a source site in crates/deep-app/src or crates/deep-replica/src that names control.token outside the one function fails, naming its file and line 313ms
+ ✓ tests/acceptance/2958-redraft/hub-check.test.ts (2 tests) 16784ms
+   ✓ #2958.9c0089ca with hub.address at a hub run with --root in another folder, deep-app --hub-check is answered by that hub as the app, with no refusal 15688ms
+   ✓ #2958.db948145 with no config, deep-app --hub-check reaches the installed hub as before 787ms
+
+ Test Files  2 passed (2)
+      Tests  3 passed (3)
+   Start at  00:38:58
+   Duration  17.04s (tests 99%, transform 1%)
+

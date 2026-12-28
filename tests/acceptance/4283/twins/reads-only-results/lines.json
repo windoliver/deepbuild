@@ -1,0 +1,12 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "    else at.tests.set(row.id, row.type === 'complete' || at.tests.get(row.id) === true);"
+      ],
+      "wrong": [
+        "    else if (row.type === 'complete') at.tests.set(row.id, true);"
+      ]
+    }
+  ]
+}

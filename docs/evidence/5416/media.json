@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-channel-add-0.7s.png",
+    "bytes": 11688,
+    "sha256": "5cf6ed8681b1df089b724a19b073c6fb60af0b6cc02ee32e37812fbe90b20f37",
+    "commit": "49f2a637d20e29c38d3a2f99941df31dce579dff"
+  },
+  {
+    "name": "after-pose-bind-0.7s.png",
+    "bytes": 11381,
+    "sha256": "ee2948cc52d8541ba365403aecc3a1cbc36fa61a882deaa58f4e5dc25799cddd",
+    "commit": "49f2a637d20e29c38d3a2f99941df31dce579dff"
+  },
+  {
+    "name": "before-channel-add-0.7s.png",
+    "bytes": 11688,
+    "sha256": "720e1ab7866560fd72a0425d5c6f879f9bc52664a88b3de5568f7a284a91ac78",
+    "commit": "49f2a637d20e29c38d3a2f99941df31dce579dff"
+  },
+  {
+    "name": "before-pose-bind-0.7s.png",
+    "bytes": 11688,
+    "sha256": "720e1ab7866560fd72a0425d5c6f879f9bc52664a88b3de5568f7a284a91ac78",
+    "commit": "49f2a637d20e29c38d3a2f99941df31dce579dff"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "packages/github/src/comment.ts": [
+    {
+      "find": [
+        "  for (const home of homes()) out = out.replace(new RegExp(`${escapeRegExp(home)}(?![\\\\w.-])`, 'g'), '~');"
+      ],
+      "wrong": [
+        "  for (const home of homes()) out = out.replace(new RegExp(`${escapeRegExp(home)}(?![\\\\w.-])`, 'g'), home);"
+      ]
+    }
+  ]
+}

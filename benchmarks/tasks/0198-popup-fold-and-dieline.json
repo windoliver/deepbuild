@@ -1,0 +1,17 @@
+{
+  "id": "popup-fold-and-dieline",
+  "command": [
+    "node",
+    "benchmarks/popup.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "fold_check_ms": 2000,
+    "export_s": 10
+  },
+  "initialReason": "Issue #829 first measurement (#829.bc21281b): the merge base has no popup module. A release deep-show shows a spread of ten parallel-fold cards and judges its fold check, the geometry audit sweeping the spread's angle from 0 to 180 degrees with 19 samples and bounding the cards between them, and reads the row's timing.check_ms, held to 2,000 ms. It then shows a six-spread book of 40 cards and exports its dieline as PDF, fold check, bleed art, packing, the file and its read-back by the independent reader included, and reads the receipt's timing.wall, held to 10 s. One warm-up run and five, each a fresh process. popup.mjs judge holds both on a reference Mac at rest. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#829.bc21281b"
+  ]
+}

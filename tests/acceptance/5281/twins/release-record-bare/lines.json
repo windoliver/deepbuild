@@ -1,0 +1,14 @@
+{
+  "scripts/release-budgets.mjs": [
+    {
+      "find": [
+        "import { fileURLToPath } from 'node:url';"
+      ],
+      "wrong": [
+        "import { fileURLToPath } from 'node:url';",
+        "const stringifyValue = JSON.stringify;",
+        "JSON.stringify = (value, ...rest) => stringifyValue(value && typeof value === 'object' && 'lastRelease' in value ? Object.fromEntries(Object.entries(value).filter(([key]) => !['machine', 'method'].includes(key))) : value, ...rest);"
+      ]
+    }
+  ]
+}

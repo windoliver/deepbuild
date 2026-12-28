@@ -1,0 +1,28 @@
+Run at the base, 2026-12-08, on commit d4734fc41 (base 9162d8f7b1 plus this suite), both trees at 9162d8f7b1:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/4379-redraft-ac4 --no-file-parallelism
+
+Tests  2 failed | 2 passed (4), 1411 s.
+
+1. FAIL, for the expected reason: the base has no smaller checkpoint.
+   base {"bodies":200,"step":120,"state_bytes":873798,"rollback":{"restored":true,"difference":null},"fresh":{"restored":true,"difference":null}}
+   the checkpoint is 873798 bytes, 1.333x under the base's 1165066 bytes of base64 JSON over 873798 bytes of bincode, not 5x
+
+2. FAIL, a fault of this suite, not of the base: the base's-bytes twin failed on size as meant, but the stale twin
+   (the checkpoint of step 119 restored in place of step 120's) matched the straight run, because that first pile
+   (layers 0.42 m apart, sleep on) had settled and slept by step 119. probe.rs now drops the layers 0.7 m apart with
+   sleep off, so the pile still moves at step 120. That change has NOT been run: no reading of it exists yet.
+
+3. PASS, as expected at the base: no #2009, #1918, #1919, #1921 or #4039 suite file differs from the merge base, and
+   the judge sees the last commit that edited tests/acceptance/2009.
+
+4. PASS at the base, where the change is the base, so its roundtrip is within 2x of itself by construction; this test
+   can't fail at the base. The run's log printed no reading for it, so the roundtrip times are not recorded here.
+
+Recorded under the earlier text of the criterion (#4379.5239e076: at least 5x smaller, roundtrip within 2x). The
+criterion was amended again on 2026-12-08 (#4379.dd26862d: at least 3.5x smaller on a moving 200-box pile, roundtrip
+within 4x); the suite now judges those bounds and was not rerun at the base. The record stands for test 1: the base's
+checkpoint is 1.333x under its base64 JSON, under 3.5x as under 5x. The timing twin is now the base's probe doing each
+roundtrip six times (--plant sixfold), since three times would sit under the new 4x limit; neither it nor the moving
+pile has been run.

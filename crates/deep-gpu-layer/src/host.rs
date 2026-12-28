@@ -11,11 +11,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
-use deep_canvas::document::{canonical_in, check_in, Issue};
+use deep_canvas::document::{canonical_in, check_in, shown_inside, Issue};
 use deep_canvas::registry::Sealed;
 use deep_canvas_marks::look::Status;
+use deep_canvas_scene3d::data_roles;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::{evaluate, Labels};
+use deep_canvas_scene3d::scene::{evaluate_with, Labels};
 use deep_gpu::device::Backend;
 use deep_scene3d_render::status::Mode;
 use serde_json::{json, Map, Value};
@@ -24,7 +25,9 @@ use sha2::{Digest, Sha256};
 use crate::frames::{hex, Capture};
 use crate::session3::{self, lock};
 use crate::status;
-use crate::view3d::{apply_patch, pair, png, write_named, FLICKS_PER_SECOND};
+use crate::view3d::FLICKS_PER_SECOND;
+use crate::view3d_args::{apply_patch, pair};
+use crate::view3d_reply::{picks_json, png, write_final, write_named};
 use crate::{effects, plugin, refused, App, Planted};
 
 const KINDS: [&str; 3] = ["return_card", "lod_open", "sheet_cell"];
@@ -58,6 +61,8 @@ struct Args {
     revisions: Vec<(u64, String, Value)>,
     targets: Vec<String>,
     capture: Capture,
+    /// #1729: files by hash, which its `mesh.asset@1` items and HDRs read as view3d's do.
+    assets: BTreeMap<String, std::path::PathBuf>,
 }
 
 fn parse(call: &Value) -> Result<Args, Value> {
@@ -69,14 +74,15 @@ fn parse(call: &Value) -> Result<Args, Value> {
         .to_string();
     let theme = status::theme_of(call)?;
     let host_json = status::themed(&call["look"], &theme);
-    let host = Look3::read(&host_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let files = crate::color_transform::assets_of(call);
+    let host = crate::color_transform::look_of(&host_json, &files, "look", None)?;
     let host_status =
         status::status_of(&host_json)?.ok_or_else(|| bad("look has no status map"))?;
     let (draw_json, draw, doc_status) = match call.get("doc_look") {
         None | Some(Value::Null) => (host_json.clone(), host.clone(), None),
         Some(l) => {
             let json = status::themed(l, &theme);
-            let look = Look3::read(&json).map_err(|e| bad(&format!("doc_look: {e}")))?;
+            let look = crate::color_transform::look_of(&json, &files, "doc_look", None)?;
             let status = status::status_of(&json)?;
             (json, look, status)
         }
@@ -88,7 +94,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
     let mut revisions = Vec::new();
     for r in call["revisions"].as_array().into_iter().flatten() {
@@ -115,6 +121,11 @@ fn parse(call: &Value) -> Result<Args, Value> {
         Value::Array(f) => Capture::Frames(f.iter().filter_map(Value::as_u64).collect()),
         _ => Capture::None,
     };
+    let mut assets = BTreeMap::new();
+    for (sha, path) in call["assets"].as_object().into_iter().flatten() {
+        let path = path.as_str().ok_or_else(|| bad("an asset is a path"))?;
+        assets.insert(sha.clone(), std::path::PathBuf::from(path));
+    }
     Ok(Args {
         kind,
         theme,
@@ -132,11 +143,13 @@ fn parse(call: &Value) -> Result<Args, Value> {
         revisions,
         targets,
         capture,
+        assets,
     })
 }
 
-/// One revision's check by the host: the document check in the build's sealed set, then its data
-/// roles against the host's status map at the host's distance. The clash is the look's refusal
+/// One revision's check by the host: the document check in the build's sealed set, the story
+/// numbers it may not show inside a host, then its data roles against the host's status map at
+/// the host's distance. The clash is the look's refusal
 /// as a check issue, so a reply can carry it with the rest.
 fn check(
     doc: &Value,
@@ -145,10 +158,16 @@ fn check(
     status: &Status,
     theme: &str,
 ) -> (bool, Vec<Value>, Option<Value>) {
-    let result = check_in(doc, sealed());
+    let mut own = doc.clone();
+    if let Some(fields) = own.as_object_mut() {
+        fields.remove("declared_size");
+    }
+    let result = check_in(&own, sealed());
     let mut issues: Vec<Value> = result.issues.iter().map(Issue::to_json).collect();
+    // Shown inside a view of the record, it may show no story number (Honest numbers).
+    issues.extend(shown_inside(doc).iter().map(Issue::to_json));
     let mut clash = None;
-    if let Some(r) = status::clash(doc, look_json, roles, status, theme) {
+    if let Some(r) = data_roles::clash(doc, look_json, roles, status, theme) {
         let role = r["role"].as_str().unwrap_or("").to_string();
         let state = r["state"].as_str().unwrap_or("");
         let issue = Issue {
@@ -203,13 +222,7 @@ struct Cached {
     picks: Vec<(String, u32)>,
 }
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut args = parse(call)?;
     let noop = app.backend == Backend::Noop;
     // The status map, legend and distance that apply: the host's; the planted host keeps the
@@ -219,7 +232,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         _ => args.host_status.clone(),
     };
     // The host's own ink draws the legend over the guarded frame, so it keeps the distance too.
-    if let Some(r) = status::role_clash("ink", args.host_ink, &status, &args.theme) {
+    if let Some(r) = data_roles::role_clash("ink", args.host_ink, &status, &args.theme) {
         return Err(r);
     }
     let mut bindings = status::bindings(&args.doc)?;
@@ -242,13 +255,13 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let opened = session3::open(app, size, false, true)?;
     let fx = opened.fx.clone();
     let mut text = status::Text::default();
-    let mut labels = Labels::new();
+    let mut labels = Labels::sharing(app.memo.clone());
     let mut cache: HashMap<String, Cached> = HashMap::new();
     let mut frames = Vec::new();
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
     let mut moved: Option<u32> = None;
     let (mut rev, mut current_rev) = (1u64, 1u64);
-    let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(&args.doc);
     let wants_targets = args.targets.contains(&"ids".to_string());
     let result = (|| -> Result<(), Value> {
         for n in 0..args.frames {
@@ -296,8 +309,9 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 }
             }
             let t = (n * FLICKS_PER_SECOND / args.fps) as i64;
+            let read = |sha: &str| std::fs::read(args.assets.get(sha)?).ok();
             let scene = Arc::new(
-                evaluate(&args.doc, t, &args.draw, &mut labels)
+                evaluate_with(&args.doc, t, &args.draw, &mut labels, &read)
                     .map_err(|r| refused(r.code, r.path))?,
             );
             let key = cache_key(&args, &args.doc, app.planted)?;
@@ -313,7 +327,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                     &scene,
                     &args.draw,
                     args.host_ink,
-                    &status,
+                    (&status, &args.theme),
                     &bindings,
                     &args.states,
                     &mut text,
@@ -323,7 +337,12 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 }
                 if let Some(stage) = &opened.stage {
                     let mut st = lock(stage);
-                    st.guard = Some(status::guard_of(&status, status.min_distance, Mode::Line));
+                    st.guard = Some(status::guard_of(
+                        &status,
+                        &args.theme,
+                        status.min_distance,
+                        Mode::Line,
+                    ));
                     st.layer = Some(layer);
                 }
                 lock(&fx).settings = effects::settings(
@@ -369,26 +388,14 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
             );
             frame.insert("cache".into(), json!({"key": key, "hit": hit}));
             if capture && !shown.bytes.is_empty() && args.targets.contains(&"final".to_string()) {
-                let mut rgba = shown.bytes.clone();
-                for p in rgba.as_chunks_mut::<4>().0 {
-                    p.swap(0, 2);
-                }
-                frame.insert(
-                    "final".into(),
-                    json!(write_named(out, &png(&rgba, size)?, "png")?),
-                );
+                frame.insert("final".into(), json!(write_final(out, &shown.bytes, size)?));
             }
             if let (true, Some((_, ids))) = (capture && wants_targets, &shown.targets) {
                 frame.insert(
                     "ids".into(),
                     json!(write_named(out, &png(ids, size)?, "png")?),
                 );
-                let picks: Map<String, Value> = shown
-                    .picks
-                    .iter()
-                    .map(|(id, p)| (p.to_string(), json!(id)))
-                    .collect();
-                frame.insert("picks".into(), Value::Object(picks));
+                frame.insert("picks".into(), picks_json(&shown.picks));
             }
             frames.push(Value::Object(frame));
         }

@@ -1,0 +1,252 @@
+Run once at the base, 4542887cee01b0083fe39ece0d48431c4c19fcee (the head of PR #4168, #3975), against a debug deep-logic
+built at that commit (copied from a clean checkout of it; this job's own cargo build got no build grant in 30 minutes):
+
+  DEEP_BIN_DIR=<bin> NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3976 ac1-out-of-slice.test.ts ac4-planted-copy.test.ts --testTimeout=600000 --hookTimeout=600000
+  DEEP_BIN_DIR=<bin> NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3976 ac2-lowest-block.test.ts --testTimeout=1200000
+  DEEP_BIN_DIR=<bin> NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3976 ac3-overhead.test.ts -t "runs the rewrite without" --testTimeout=600000
+
+Every binary test fails for the expected reason. The base finds stray writes only by its post-block page diff, so
+each trap names the lowest changed byte outside the block's slice and scratch, 1024 (the later, lower write each
+program makes after its stray one), never the first out-of-slice byte the stray instruction writes; and the base
+knows no planted name block_bounds_skip_memory_copy or rewrite_skips_block_bounds, so deep-logic refuses its startup.
+The tests that read the programs in Node's own engine pass. The checkout is written <checkout>, the binary's folder <bin>.
+
+==> ac1-out-of-slice.test.ts, ac4-planted-copy.test.ts <==
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3976
+
+ ❯ ac4-planted-copy.test.ts (2 tests | 2 failed) 16ms
+   ❯ AC4 #3976.3a3fefbe a rewrite that checks scalar stores and skips memory.copy fails criterion 1's bulk-copy test (2)
+     × AC4 #3976.3a3fefbe under --planted block_bounds_skip_memory_copy block 3's scalar store past out[3] still traps block_write at offset 4352 in both forms, so the twin checks scalar stores 9ms
+     × AC4 #3976.3a3fefbe under --planted block_bounds_skip_memory_copy block 3's bulk memory.copy into out[4] doesn't trap block_write at block 3 and offset 4352, failing criterion 1's bulk-copy test in each form 6ms
+ ❯ ac1-out-of-slice.test.ts (4 tests | 3 failed) 661ms
+   ❯ AC1 #3976.e10d79c8 an out-of-slice write in block 3 traps block_write at its first out-of-slice byte, the same in worker_buffers, one_instance and headless Chrome (4)
+     × AC1 #3976.e10d79c8 block 3 storing a word whose last byte lands one byte past out[3], in out[4], traps block_write naming block 3 and offset 4352 on worker_buffers on 4 threads, one_instance and the web player in headless Chrome 590ms
+     × AC1 #3976.e10d79c8 block 3 running memory.fill from the end of its scratch over the shared heap traps block_write naming block 3 and the heap's first byte, offset 8448, on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+     × AC1 #3976.e10d79c8 block 3 running a bulk memory.copy from the end of out[3] into out[4] traps block_write naming block 3 and offset 4352 on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-out-of-slice.test.ts > AC1 #3976.e10d79c8 an out-of-slice write in block 3 traps block_write at its first out-of-slice byte, the same in worker_buffers, one_instance and headless Chrome > AC1 #3976.e10d79c8 block 3 storing a word whose last byte lands one byte past out[3], in out[4], traps block_write naming block 3 and offset 4352 on worker_buffers on 4 threads, one_instance and the web player in headless Chrome
+AssertionError: edge: block 3's i32.store at 4349 at step 2: 3 problems
+  edge_store (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_store (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_store in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_store (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_store (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_store in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ ac1-out-of-slice.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac1-out-of-slice.test.ts > AC1 #3976.e10d79c8 an out-of-slice write in block 3 traps block_write at its first out-of-slice byte, the same in worker_buffers, one_instance and headless Chrome > AC1 #3976.e10d79c8 block 3 running memory.fill from the end of its scratch over the shared heap traps block_write naming block 3 and the heap's first byte, offset 8448, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: block 3's memory.fill of 32 bytes at 8432 over the heap at 8448: 3 problems
+  edge_fill (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 8448 at step 2
+  edge_fill (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 8448 at step 2
+  edge_fill in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 8448 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_fill (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 8448 at step 2",
++   "edge_fill (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 8448 at step 2",
++   "edge_fill in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 8448 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ ac1-out-of-slice.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac1-out-of-slice.test.ts > AC1 #3976.e10d79c8 an out-of-slice write in block 3 traps block_write at its first out-of-slice byte, the same in worker_buffers, one_instance and headless Chrome > AC1 #3976.e10d79c8 block 3 running a bulk memory.copy from the end of out[3] into out[4] traps block_write naming block 3 and offset 4352 on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: block 3's memory.copy of 32 bytes to 4336: 3 problems
+  edge_copy (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_copy (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_copy in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_copy (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_copy (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_copy in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ ac1-out-of-slice.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac4-planted-copy.test.ts > AC4 #3976.3a3fefbe a rewrite that checks scalar stores and skips memory.copy fails criterion 1's bulk-copy test > AC4 #3976.3a3fefbe under --planted block_bounds_skip_memory_copy block 3's scalar store past out[3] still traps block_write at offset 4352 in both forms, so the twin checks scalar stores
+AssertionError: deep-logic --verdict worker_buffers --planted block_bounds_skip_memory_copy exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf ../212/helpers.ts:99:156
+     97|   const replies = stdout.split('\n').filter((l) => l !== '').map((l): …
+     98|   if (code === 'ETIMEDOUT') inconclusive(`${what} didn't end within ${…
+     99|   expect(ran.status, `${what} exits 0 (${ran.signal ?? 'no signal'}); …
+       |                                                                                                                                                            ^
+    100|   expect(replies.length, `${what} answers each line once`).toBe(lines.…
+    101|   return replies.map((r, i) => {
+ ❯ Module.logicAnswers ../212/helpers.ts:108:3
+ ❯ logicAnswers ../3975/helpers.ts:18:8
+ ❯ bakesOf helpers.ts:31:5
+ ❯ ac4-planted-copy.test.ts:14:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac4-planted-copy.test.ts > AC4 #3976.3a3fefbe a rewrite that checks scalar stores and skips memory.copy fails criterion 1's bulk-copy test > AC4 #3976.3a3fefbe under --planted block_bounds_skip_memory_copy block 3's bulk memory.copy into out[4] doesn't trap block_write at block 3 and offset 4352, failing criterion 1's bulk-copy test in each form
+AssertionError: deep-logic --verdict worker_buffers --planted block_bounds_skip_memory_copy exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf ../212/helpers.ts:99:156
+     97|   const replies = stdout.split('\n').filter((l) => l !== '').map((l): …
+     98|   if (code === 'ETIMEDOUT') inconclusive(`${what} didn't end within ${…
+     99|   expect(ran.status, `${what} exits 0 (${ran.signal ?? 'no signal'}); …
+       |                                                                                                                                                            ^
+    100|   expect(replies.length, `${what} answers each line once`).toBe(lines.…
+    101|   return replies.map((r, i) => {
+ ❯ Module.logicAnswers ../212/helpers.ts:108:3
+ ❯ logicAnswers ../3975/helpers.ts:18:8
+ ❯ bakesOf helpers.ts:31:5
+ ❯ ac4-planted-copy.test.ts:19:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed | 1 passed (6)
+   Start at  14:46:17
+   Duration  781ms (tests 90%, import 6%, transform 3%, worker 1%)
+
+
+==> ac2-lowest-block.test.ts <==
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3976
+
+ ❯ ac2-lowest-block.test.ts (2 tests | 1 failed) 282ms
+   ❯ AC2 #3976.a108ae79 when blocks 2 and 5 both write outside their slices on one step on 4 threads, the trap names block 2 every time (2)
+     × AC2 #3976.a108ae79 100 consecutive worker_buffers bakes on 4 threads, in ascending, descending and two seeded shuffled block orders, each trap block_write naming block 2 and its first out-of-slice byte 4304 at step 2, never block 5 275ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-lowest-block.test.ts > AC2 #3976.a108ae79 when blocks 2 and 5 both write outside their slices on one step on 4 threads, the trap names block 2 every time > AC2 #3976.a108ae79 100 consecutive worker_buffers bakes on 4 threads, in ascending, descending and two seeded shuffled block orders, each trap block_write naming block 2 and its first out-of-slice byte 4304 at step 2, never block 5
+AssertionError: blocks 2 and 5 both stray at step 2; the reports seen: [[2,1024]]: 100 problems
+  run 1 of 100 (worker_buffers, 4 threads, blocks "ascending"): edge_two (worker_buffers, 4 threads, blocks "ascending"): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":2,"offset":1024}], not one block_write naming block 2 and offset 4304 at step 2
+  run 2 of 100 (worker_buffers, 4 threads, blocks "descending"): edge_two (worker_buffers, 4 threads, blocks "descending"): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":2,"offset":1024}], not one block_write naming block 2 and offset 4304 at step 2
+  run 3 of 100 (worker_buffers, 4 threads, blocks {"shuffle":3976002}): edge_two (worker_buffers, 4 threads, blocks {"shuffle":3976002}): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":2,"offset":1024}], not one block_write naming block 2 and offset 4304 at step 2
+  run 4 of 100 (worker_buffers, 4 threads, blocks {"shuffle":3976005}): edge_two (worker_buffers, 4 threads, blocks {"shuffle":3976005}): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":2,"offset":1024}], not one block_write naming block 2 and offset 4304 at step 2
+: expected [ …(100) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ ac2-lowest-block.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  14:47:10
+   Duration  430ms (tests 83%, transform 9%, import 7%, worker 1%)
+
+
+==> ac3-overhead.test.ts (its untimed test) <==
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3976
+
+ ❯ ac3-overhead.test.ts (2 tests | 1 failed | 1 skipped) 12ms
+   ❯ AC3 #3976.788f04e9 rewrite-checked valid stores cost at most 15% over unchecked stores on the 8,000-agent fixture (2)
+     × AC3 #3976.788f04e9 --planted rewrite_skips_block_bounds runs the rewrite without block bounds checks: block 3's store past out[3] no longer traps at its own first out-of-slice byte, and the fixture's bits are the checked rewrite's 11ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-overhead.test.ts > AC3 #3976.788f04e9 rewrite-checked valid stores cost at most 15% over unchecked stores on the 8,000-agent fixture > AC3 #3976.788f04e9 --planted rewrite_skips_block_bounds runs the rewrite without block bounds checks: block 3's store past out[3] no longer traps at its own first out-of-slice byte, and the fixture's bits are the checked rewrite's
+AssertionError: deep-logic --verdict one_instance --planted rewrite_skips_block_bounds exits 0 (no signal); its last output: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answersOf ../212/helpers.ts:99:156
+     97|   const replies = stdout.split('\n').filter((l) => l !== '').map((l): …
+     98|   if (code === 'ETIMEDOUT') inconclusive(`${what} didn't end within ${…
+     99|   expect(ran.status, `${what} exits 0 (${ran.signal ?? 'no signal'}); …
+       |                                                                                                                                                            ^
+    100|   expect(replies.length, `${what} answers each line once`).toBe(lines.…
+    101|   return replies.map((r, i) => {
+ ❯ Module.logicAnswers ../212/helpers.ts:108:3
+ ❯ logicAnswers ../3975/helpers.ts:18:8
+ ❯ bakesOf helpers.ts:31:5
+ ❯ ac3-overhead.test.ts:35:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  14:46:47
+   Duration  128ms (import 51%, tests 27%, transform 17%, worker 5%)
+
+rc 1

@@ -1,0 +1,69 @@
+use std::collections::BTreeMap;
+
+use deep_canvas::document::elements_in;
+use serde_json::{json, Map, Value};
+
+use crate::scene::{self, Palette};
+
+pub fn tokens(palette: &Palette) -> BTreeMap<String, Value> {
+    palette
+        .iter()
+        .map(|(role, rgb)| (role.clone(), json!(rgb)))
+        .collect()
+}
+
+pub const TYPE_TOKEN: &str = "type";
+
+pub const THEME_TOKEN: &str = "theme";
+
+pub fn look_tokens(look: &crate::look::Look, theme: &str) -> BTreeMap<String, Value> {
+    let ty = look.type_of(theme);
+    let mut out = tokens(&look.palette(theme));
+    let bundled = scene::Type::default();
+    let own = |(font, family): &(&String, &&str)| bundled.family(font) != Some(**family);
+    let named = ty.fonts.iter().filter(own);
+    let fonts: Map<String, Value> = named
+        .map(|(font, family)| (font.clone(), json!(family)))
+        .collect();
+    let fallback = &ty.fallback;
+    if !fonts.is_empty() || !fallback.is_empty() {
+        out.insert(
+            TYPE_TOKEN.into(),
+            json!({ "fonts": fonts, "fallback": fallback }),
+        );
+    }
+    if theme == "dark" {
+        out.insert(THEME_TOKEN.into(), json!(theme));
+    }
+    out
+}
+
+pub fn theme_of(tokens: &BTreeMap<String, Value>) -> &str {
+    tokens
+        .get(THEME_TOKEN)
+        .and_then(Value::as_str)
+        .unwrap_or("light")
+}
+
+pub(super) fn type_of(tokens: &BTreeMap<String, Value>) -> scene::Type {
+    let mut ty = scene::Type::default();
+    let fonts = tokens
+        .get(TYPE_TOKEN)
+        .and_then(|t| t.get("fonts"))
+        .and_then(Value::as_object);
+    let face = |f: &Value| {
+        let f = f.as_str()?;
+        deep_text::FACES.iter().find(|face| face.family == f)
+    };
+    for (role, family) in fonts.into_iter().flatten() {
+        if let Some(face) = face(family) {
+            ty.fonts.insert(role.clone(), face.family);
+        }
+    }
+    let fallback = tokens.get(TYPE_TOKEN).and_then(|t| t.get("fallback"));
+    let fallback = elements_in(fallback);
+    ty.fallback = fallback
+        .filter_map(|f| face(f).map(|face| face.family))
+        .collect();
+    ty
+}

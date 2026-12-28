@@ -1,0 +1,174 @@
+Acceptance tests for #307 on the base c2c032b1f ("Merge pull request #3908", origin/main when this suite was written),
+run on 2026-11-30 with Node v24.22.0 on an arm64 Mac (Mac17,10, 18 cores) at a one-minute load of 35 to 66, the suite
+uncommitted, after `npm run build --workspaces` (exit 0) and `cargo build --locked --bin deep-gpu --bin deep-show`
+(debug, CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0; exit 0) at the base. Each file was run once, one at a time, with
+the base's two debug binaries supplied through DEEP_BIN_DIR:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=<the base's binaries> \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/307 <file> --testTimeout=600000 --no-file-parallelism
+
+Type-check: `npx tsc --noEmit -p tests/acceptance/307` exits 0 with no output.
+
+Of 10 tests, 10 fail, each at an assertion of this suite that names what the base lacks: no crash, no timeout, no
+missing fixture, no build failure, none BLOCKED and none INCONCLUSIVE. At the base `view3d` takes a mesh sequence as an
+instancer's prototype and draws every element at the sequence's own frame at t, held at its last frame past its span
+(frame 15 at 2.25 s, whatever the element's phase and rate), reads no `cycle`, and holds no planted program
+cycle_advances_by_frames_drawn (`{"ok":false,"code":"bad_input"}`); `deep_show` refuses `cycle` as `unknown_field`
+("instance@1.0 does not define `cycle`"); `deep_kinds` lists no such field; `benchmarks/budgets.json` holds no task
+for the budget. What the base already does, which the tests read and don't credit alone: 100,000 elements in the
+crowd's `elements`, three draws for three prototypes, the object-ID target naming crowd#24.1 and crowd#25.1 at their
+places, and a standing crowd that encodes, builds, writes and uploads nothing after its first frame.
+
+Trimmed to each test's result, each failure's message and its frames; vitest's own diff of expected and received and
+its code frames are left out. The checkout's path is written <checkout>; no home or temporary path is in it.
+
+====================================================================================================
+ac1-loops.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac1-loops.test.ts (4 tests | 4 failed) 51231ms
+   ❯ #307.e8c0d746 loops: 100,000 slots of walk, run and idle sequences played per element by phase and rate columns from logic arrays (4)
+     × #307.e8c0d746 100,000 slots fed by a logic item are 100,000 elements of walk, run and idle out of step by their phase and rate columns, each sequence in one instanced draw 21690ms
+     × #307.e8c0d746 at t = 2.25 s the element with phase 0.5 and rate 1 draws frame 12 of walk (the fraction 0.75), by pixel hash the walk sequence item shown at that fraction 4329ms
+     × #307.e8c0d746 seeking from 10 s back to 2.25 s draws what playing draws 25162ms
+     × #307.e8c0d746 planted cycle_advances_by_frames_drawn fails after the seek, naming the element 43ms
+
+ FAIL  ac1-loops.test.ts > #307.e8c0d746 loops: 100,000 slots of walk, run and idle sequences played per element by phase and rate columns from logic arrays > #307.e8c0d746 100,000 slots fed by a logic item are 100,000 elements of walk, run and idle out of step by their phase and rate columns, each sequence in one instanced draw
+AssertionError: the crowd holds one element a slot, draws each sequence once, and each element stands at its own frame:
+  crowd#1.1 at 2.25 s (run, phase 0.3125, rate 1) draws frame 15 of its sequence, not frame 9
+  crowd#5.1 at 2.25 s (idle, phase 0.5625, rate 0.5) draws frame 15 of its sequence, not frame 11
+  crowd#6.1 at 2.25 s (walk, phase 0.875, rate 2) draws frame 15 of its sequence, not frame 6
+  crowd#9.1 at 2.25 s (walk, phase 0.8125, rate 8) draws frame 15 of its sequence, not frame 13: expected [ …(4) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac1-loops.test.ts:84:5
+
+ FAIL  ac1-loops.test.ts > #307.e8c0d746 loops: 100,000 slots of walk, run and idle sequences played per element by phase and rate columns from logic arrays > #307.e8c0d746 at t = 2.25 s the element with phase 0.5 and rate 1 draws frame 12 of walk (the fraction 0.75), by pixel hash the walk sequence item shown at that fraction
+AssertionError: crowd#24.1 draws the walk sequence item's frame 12:
+  crowd#24.1 at 2.25 s draws frame 15 of its sequence, not frame 12: expected [ Array(1) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac1-loops.test.ts:94:5
+
+ FAIL  ac1-loops.test.ts > #307.e8c0d746 loops: 100,000 slots of walk, run and idle sequences played per element by phase and rate columns from logic arrays > #307.e8c0d746 seeking from 10 s back to 2.25 s draws what playing draws
+AssertionError: a seek from 10 s back to 2.25 s draws the frame playing to 2.25 s drew:
+  the crowd played from 1.75 s to 2.25 s: frame 1 of the run draws the pixels of the frame before it (e719cd9b36f9): nothing cycles
+  the crowd played from 1.75 s to 2.25 s: frame 2 of the run draws the pixels of the frame before it (e719cd9b36f9): nothing cycles
+  the crowd at 10 s, then sought to 2.25 s: frame 1 of the run draws the pixels of the frame before it (e719cd9b36f9): nothing cycles
+  crowd#24.1 after the seek from 10 s back to 2.25 s draws frame 15 of its sequence, not frame 12: expected [ …(4) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac1-loops.test.ts:111:5
+
+ FAIL  ac1-loops.test.ts > #307.e8c0d746 loops: 100,000 slots of walk, run and idle sequences played per element by phase and rate columns from logic arrays > #307.e8c0d746 planted cycle_advances_by_frames_drawn fails after the seek, naming the element
+AssertionError: #307.e8c0d746 the element after the seek: deep-gpu run --planted cycle_advances_by_frames_drawn: this build holds no planted program cycle_advances_by_frames_drawn: it answers {"ok":false,"code":"bad_input"}
+ ❯ runGpu helpers.ts:161:69
+ ❯ ac1-loops.test.ts:124:34
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  10:04:31
+   Duration  51.52s (tests 100%)
+
+====================================================================================================
+ac1-range.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac1-range.test.ts (2 tests | 2 failed) 26531ms
+   ❯ #307.e8c0d746 a phase of 1.2 written at step 300 hides its element and raises column.out_of_range (2)
+     × #307.e8c0d746 a phase of 1.2 written at step 300 hides that element, and no other 15441ms
+     × #307.e8c0d746 a phase of 1.2 written at step 300 raises column.out_of_range naming the set, the column, the slot and step 300 11086ms
+
+ FAIL  ac1-range.test.ts > #307.e8c0d746 a phase of 1.2 written at step 300 hides its element and raises column.out_of_range > #307.e8c0d746 a phase of 1.2 written at step 300 hides that element, and no other
+AssertionError: step 300 hides crowd#24.1 alone:
+  step 300: crowd#24.1 isn't hidden: its place draws crowd#24.1: expected [ Array(1) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac1-range.test.ts:50:5
+
+ FAIL  ac1-range.test.ts > #307.e8c0d746 a phase of 1.2 written at step 300 hides its element and raises column.out_of_range > #307.e8c0d746 a phase of 1.2 written at step 300 raises column.out_of_range naming the set, the column, the slot and step 300
+AssertionError: the crowd of 100,000 slots with cycle columns over mesh sequences is presented at check: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["crowd"],"path":"items/crowd/params/cycle","actual":{"phase":{"array":"herd.phase","as":"f32"},"rate":{"array":"herd.rate","as":"f32"}},"what":"instance@1.0 does not define `cycle`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented helpers.ts:253:103
+ ❯ ac1-range.test.ts:62:5
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  10:10:43
+   Duration  26.80s (tests 100%)
+
+====================================================================================================
+ac1-kinds.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac1-kinds.test.ts (1 test | 1 failed) 535ms
+   ❯ #307.e8c0d746 deep_kinds lists the cycle fields (1)
+     × #307.e8c0d746 deep_kinds lists instance@1's cycle with its phase and rate, a column or hashed and a column or a range, and their defaults hashed and [1, 1] 533ms
+
+ FAIL  ac1-kinds.test.ts > #307.e8c0d746 deep_kinds lists the cycle fields > #307.e8c0d746 deep_kinds lists instance@1's cycle with its phase and rate, a column or hashed and a column or a range, and their defaults hashed and [1, 1]
+AssertionError: deep_kinds lists instance@1.cycle, not refuses it: {"code":"unknown_field","retryable":false,"remediation":"instance@1 has no field cycle; its fields are of, proto, ids, pos, rot, yaw, scale, attrs, hidden, from, live, gen, seen, parts, pos.array, pos.as, pos.part, pos.range, rot.array, rot.as, rot.part, rot.range, yaw.array, yaw.as, yaw.part, yaw.range, scale.array, scale.as, scale.part, scale.range, proto.array, proto.as, proto.part, proto.range, attrs.<name>.array, attrs.<name>.as, attrs.<name>.part, attrs.<name>.range, hidden.array, live.array, gen.array.","path":"/path","actual":"instance@1.cycle","evidence":[]}: expected { code: 'unknown_field', …(5) } to be undefined
+ ❯ ac1-kinds.test.ts:14:120
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:22:56
+   Duration  674ms (tests 93%, import 4%, transform 2%, worker 1%)
+
+====================================================================================================
+ac2-budget.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac2-budget.test.ts (1 test | 1 failed) 160ms
+   ❯ #307.3fbf67ca 100,000 cycled walkers with impostor bands in the showpiece class's frame GPU at 1080p (1)
+     × #307.3fbf67ca 100,000 cycled walkers with impostor bands stay within the showpiece class's 10 ms of frame GPU at 1080p: a task of the budgets table carries it beside the merge base, one reading is taken with its load, and a quiet reference Mac judges five runs 158ms
+
+ FAIL  ac2-budget.test.ts > #307.3fbf67ca 100,000 cycled walkers with impostor bands in the showpiece class's frame GPU at 1080p > #307.3fbf67ca 100,000 cycled walkers with impostor bands stay within the showpiece class's 10 ms of frame GPU at 1080p: a task of the budgets table carries it beside the merge base, one reading is taken with its load, and a quiet reference Mac judges five runs
+AssertionError: the budget is a task of benchmarks/budgets.json that runs this file, which the perf lane takes against the merge base's:
+  benchmarks/budgets.json has no task whose criteria name #307.3fbf67ca, so no budget window compares this budget with the merge base: expected [ Array(1) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac2-budget.test.ts:24:5
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:23:56
+   Duration  354ms (tests 65%, transform 23%, import 10%, worker 1%)
+
+====================================================================================================
+ac2-still.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac2-still.test.ts (1 test | 1 failed) 1945ms
+   ❯ #307.3fbf67ca a still scene draws nothing (1)
+     × #307.3fbf67ca a still scene draws nothing: a crowd standing on a prototype that is no sequence encodes, builds, writes and uploads nothing after its first frame, while the same crowd on its walk draws a new picture every frame 1943ms
+
+ FAIL  ac2-still.test.ts > #307.3fbf67ca a still scene draws nothing > #307.3fbf67ca a still scene draws nothing: a crowd standing on a prototype that is no sequence encodes, builds, writes and uploads nothing after its first frame, while the same crowd on its walk draws a new picture every frame
+AssertionError: the standing crowd draws once and then nothing, and the walking crowd draws every frame:
+  the crowd walking: frame 1 of the run draws the pixels of the frame before it (773ead7d4077): nothing cycles
+  the crowd walking: frame 2 of the run draws the pixels of the frame before it (773ead7d4077): nothing cycles
+  the crowd walking: frame 3 of the run draws the pixels of the frame before it (773ead7d4077): nothing cycles: expected [ …(3) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ ac2-still.test.ts:27:5
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:25:52
+   Duration  2.09s (tests 98%, import 1%, transform 1%)
+
+====================================================================================================
+ac3-taste.test.ts
+====================================================================================================
+ RUN  v5.0.5 <checkout>/tests/acceptance/307
+ ❯ ac3-taste.test.ts (1 test | 1 failed) 2026ms
+   ❯ #307.8092462c the 100,000 cycled walkers, the element with phase 0.5 at 2.25 s, the recording of the crowd, and the one taste call on them (1)
+     × #307.8092462c the check run takes the two screenshots and the recording from the renderer's own frames, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS 2023ms
+
+ FAIL  ac3-taste.test.ts > #307.8092462c the 100,000 cycled walkers, the element with phase 0.5 at 2.25 s, the recording of the crowd, and the one taste call on them > #307.8092462c the check run takes the two screenshots and the recording from the renderer's own frames, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: an instancer plays its mesh sequences per element by its cycle:
+  this build plays no cycle: 16 elements of walk, run and idle, past their sequences' 1 s: frame 1 of the run draws the pixels of the frame before it (3e9980dc815e): nothing cycles
+  this build plays no cycle: 16 elements of walk, run and idle, past their sequences' 1 s: frame 2 of the run draws the pixels of the frame before it (3e9980dc815e): nothing cycles: expected [ …(2) ] to deeply equal []
+ ❯ none helpers.ts:33:73
+ ❯ playsCycles helpers.ts:222:3
+ ❯ requireCycles helpers.ts:212:11
+ ❯ ac3-taste.test.ts:25:5
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:28:51
+   Duration  2.23s (tests 96%, transform 3%, import 1%)

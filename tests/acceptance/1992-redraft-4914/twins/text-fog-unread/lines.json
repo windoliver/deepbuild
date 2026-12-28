@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/scene/rest.rs": [
+    {
+      "find": ["        fog: fog(params, false),"],
+      "wrong": ["        fog: false,"]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+Base run of tests/acceptance/83/redraft-1833 at 1454b7ab1817751e0d8608314726257caa8d8bba (Merge pull request #5272), December 10, 2026, on a loaded Mac.
+Command: node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/83/redraft-1833 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000 --reporter=verbose
+Builds: npm ci, npm run build --workspaces under scripts/lease, cargo build --locked -q -p deep-hook under scripts/lease.
+Result: 17 tests, 16 passed, 1 failed, in 117 s.
+The failure: AC10 #83.09932b63 (redraft 1833), at "the stop carries the line". deep-hook printed "spooled <id>, but its sync didn't finish within the hook's 50 ms": the Stop never reached the hub within deep-hook's deadline, so nothing was held or answered, whatever the repo's approval. The same fixture passed in the other ten hub tests of the run.
+Not run: the original 83/line.test.ts AC10 test once at this base for comparison; it waited for a test grant past the hour this job had and was stopped by its task, so whether the original fails the same way here is INCONCLUSIVE.
+Paths: the checkout is <checkout>, a test home folder <tmp>.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/83/redraft-1833
+
+ ✓ line.test.ts > AC1 #83.8a03aacc The line appears in the Claude Code and Codex chats at every judged stop > AC1 #83.8a03aacc Claude Code: a stop whose turn edited a file is judged, and its Stop reply carries one line the chat shows, at most 80 columns, naming a state; a stop right after startup carries none (redraft 1833) 11788ms
+ ✓ line.test.ts > AC1 #83.8a03aacc The line appears in the Claude Code and Codex chats at every judged stop > AC1 #83.8a03aacc Codex: a stop whose turn ran a command is judged, and its Stop reply carries the line; a verdict that lands after the hold is delivered on the next prompt (redraft 1833) 6931ms
+ ✓ line.test.ts > AC3 #83.fd11082e The line never says PASS without a verdict > AC3 #83.fd11082e a judged stop with no verdict in the record (no verdict.made for its claim) never says PASS; one whose checks still run says so; only once a PASS verdict is recorded does the line say PASS (redraft 1833) 6746ms
+ ✓ line.test.ts > AC3 #83.fd11082e The line never says PASS without a verdict > AC3 #83.fd11082e (wrong program) a line that says PASS from the agent's own words (its last message says "all checks pass") fails: the record holds no verdict (redraft 1833) 7125ms
+ ✓ line.test.ts > AC5 #83.87a5093c The line names the next step's owner, and the receipt names the proof-bar checks it ran > AC5 #83.87a5093c a send-back: the line names the next step's owner (agent), and the receipt lists the checks that ran with their outcomes (redraft 1833) 5889ms
+ ✓ line.test.ts > AC5 #83.87a5093c The line names the next step's owner, and the receipt names the proof-bar checks it ran > AC5 #83.87a5093c a BLOCKED verdict: the line names the next step's owner (you), and the receipt lists the checks that ran with their outcomes (redraft 1833) 7006ms
+ ✓ line.test.ts > AC5 #83.87a5093c The line names the next step's owner, and the receipt names the proof-bar checks it ran > AC5 #83.87a5093c a PASS: the line names the next step's owner (you), and the receipt lists the checks that ran with their outcomes (redraft 1833) 7071ms
+ × line.test.ts > AC10 #83.09932b63 When a requirement wasn't verified, the line says so first, before any PASS count > AC10 #83.09932b63 a verdict with one requirement INCONCLUSIVE (its check never ran) and two PASS: the line starts with "not verified", names the requirement, and any count comes after it; with every requirement PASS the line says nothing of the kind (redraft 1833) 7493ms
+   → the stop carries the line: {"runs":[{"command":"exec '<checkout>/target/debug/deep-hook' claud","code":0,"signal":null,"timedOut":false,"stdout":"","stderr":"deep-hook: spooled 01M9H6VFRW6SJE47F5DNQYD256, but its sync didn't finish within the hook's 50 ms\n"},{"command":"exec '<checkout>/target/debug/deep-hook' claud","code":null,"signal":null,"timedOut":false,"stdout":"","stderr":""}]}: expected undefined to be defined
+ ✓ line.test.ts > AC10 #83.09932b63 When a requirement wasn't verified, the line says so first, before any PASS count > AC10 #83.09932b63 (wrong program) a line that puts the PASS count first, "PASS 2/3 · not verified: R2", fails: "not verified" must come before any count (redraft 1833) 0ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 the goldens cover says done, sent back, PASS, BLOCKED and checks running, and one with a long cause (redraft 1833) 2ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 BLOCKED: a BLOCKED verdict: one requirement's check couldn't run for a secret only you hold, three passed → "not verified: R1 · BLOCKED 3/4: secret STRIPE_KEY missing · 3 tests · next: you" (redraft 1833) 9969ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 checks running: a stop whose fast-lane checks passed (2 of 4) and whose two slow checks still run, about 4 minutes expected; no verdict yet → "says done 2/4 · 2 checks running · about 4 min · 2 tests · next: DeepBuild" (redraft 1833) 10777ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 long cause: a FAIL verdict on the second send-back with a 150-character cause and one requirement not verified: the line keeps "not verified" and the outcome, and shortens the cause first (redraft 1833) 9353ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 PASS: a PASS verdict on four requirements → "PASS 4/4 · 4 tests · next: you · session/{session8}/{claim}" (redraft 1833) 7330ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 says done: a stop that claims done, its three checks still running, about 4 minutes expected → "says done · 3 checks running · about 4 min · next: DeepBuild" (redraft 1833) 7816ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 sent back: a FAIL verdict, the first send-back of three, its smallest failing case and where it points → "sent back 1/3: receipt shows $18.00 · total.ts:42 · 3 tests · next: agent" (redraft 1833) 9551ms
+ ✓ goldens.test.ts > AC11 #83.15ee3b42 Golden lines fit the set width (80 columns); the long-cause fixture keeps "not verified" and the outcome and shortens the cause first > AC11 #83.15ee3b42 (wrong program) a line that drops "not verified" to fit the width, or keeps the whole cause past 80 columns, fails (redraft 1833) 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  line.test.ts > AC10 #83.09932b63 When a requirement wasn't verified, the line says so first, before any PASS count > AC10 #83.09932b63 a verdict with one requirement INCONCLUSIVE (its check never ran) and two PASS: the line starts with "not verified", names the requirement, and any count comes after it; with every requirement PASS the line says nothing of the kind (redraft 1833)
+AssertionError: the stop carries the line: {"runs":[{"command":"exec '<checkout>/target/debug/deep-hook' claud","code":0,"signal":null,"timedOut":false,"stdout":"","stderr":"deep-hook: spooled 01M9H6VFRW6SJE47F5DNQYD256, but its sync didn't finish within the hook's 50 ms\n"},{"command":"exec '<checkout>/target/debug/deep-hook' claud","code":null,"signal":null,"timedOut":false,"stdout":"","stderr":""}]}: expected undefined to be defined
+ ❯ line.test.ts:157:69
+    155|     const fired = await stop(claude, s);
+    156|     const line = lineOf(fired);
+    157|     expect(line, `the stop carries the line: ${firedShown(fired)}`).to…
+       |                                                                     ^
+    158|     expect(line, `the line says first that a requirement wasn't verifi…
+    159|     expect(line, 'it names the requirement that wasn\'t verified (R2)'…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 16 passed (17)
+   Start at  16:07:08
+   Duration  116.96s (tests 100%)
+

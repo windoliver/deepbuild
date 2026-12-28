@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-logic and #416's assembler into this checkout's target/ with cargo through ../939's helpers and reads them from there, as that folder's files do" }

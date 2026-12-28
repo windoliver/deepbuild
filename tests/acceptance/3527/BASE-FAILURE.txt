@@ -1,0 +1,95 @@
+# The base run: origin/main 16ebe63b5, 2026-12-04, macOS arm64, rustc 1.99.1.
+# cargo test -p deep-canvas-scene3d --no-fail-fast --test acceptance_3527_rig --test acceptance_3527_document --test acceptance_3527_skin --test acceptance_3527_hashes
+# Criteria 1 and 2 pass here: this base's rig already refuses a node reached twice (#2044). The 5,000-name file is
+# taken (criterion 4); the document is refused naming the part, not the prototype's asset (criterion 3); primitives
+# returns body's primitives (criterion 5); hashes.rs passes (its pins were read from this base's first run).
+
+     Running ../../tests/acceptance/3527/document.rs (target/debug/deps/acceptance_3527_document-e06cff49d86694d2)
+running 1 test
+test an_instancer_posing_a_part_of_a_looped_mesh_asset_is_refused_naming_the_prototypes_asset ... FAILED
+failures:
+---- an_instancer_posing_a_part_of_a_looped_mesh_asset_is_refused_naming_the_prototypes_asset stdout ----
+thread 'an_instancer_posing_a_part_of_a_looped_mesh_asset_is_refused_naming_the_prototypes_asset' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/document.rs:61:25:
+#3527.498febc0: evaluate_with(<posed turret on the two-node loop>) was refused as ref_unresolved at items/units/params/parts/turret, not naming the prototype's asset items/tank/params/sha256
+failures:
+    an_instancer_posing_a_part_of_a_looped_mesh_asset_is_refused_naming_the_prototypes_asset
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_document`
+     Running ../../tests/acceptance/3527/hashes.rs (target/debug/deps/acceptance_3527_hashes-03cbd6f49fc9087e)
+running 1 test
+test every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running ../../tests/acceptance/3527/rig.rs (target/debug/deps/acceptance_3527_rig-1ec6096532ec2c1e)
+running 3 tests
+test two_nodes_that_list_each_other_are_refused_by_rig_at_params_sha256 ... ok
+test a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig ... ok
+test five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes ... FAILED
+failures:
+---- five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes stdout ----
+thread 'five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/rig.rs:60:22:
+#3527.ebdf23b5: gltf::rig(<5,000 nodes named part>, 0) took the file: 5,000 nodes read as a rig of 1 name(s)
+failures:
+    five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_rig`
+     Running ../../tests/acceptance/3527/skin.rs (target/debug/deps/acceptance_3527_skin-62a1f912f3249b82)
+running 1 test
+test primitives_of_a_skinned_node_whose_two_joints_list_each_other_are_refused_at_params_sha256 ... FAILED
+failures:
+---- primitives_of_a_skinned_node_whose_two_joints_list_each_other_are_refused_at_params_sha256 stdout ----
+thread 'primitives_of_a_skinned_node_whose_two_joints_list_each_other_are_refused_at_params_sha256' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/skin.rs:23:27:
+#3527.e05e447c: gltf::primitives(<skin whose joints hip and knee loop>, node body) returned node body's 1 primitives, not a refusal
+failures:
+    primitives_of_a_skinned_node_whose_two_joints_list_each_other_are_refused_at_params_sha256
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_skin`
+error: 3 targets failed:
+    `-p deep-canvas-scene3d --test acceptance_3527_document`
+    `-p deep-canvas-scene3d --test acceptance_3527_rig`
+    `-p deep-canvas-scene3d --test acceptance_3527_skin`
+
+# Twin rig-remembers-only-where-it-came-from laid over the base's gltf.rs (built with no warning), then restored:
+# cargo test -p deep-canvas-scene3d --no-fail-fast --test acceptance_3527_rig
+
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+     Running ../../tests/acceptance/3527/rig.rs (target/debug/deps/acceptance_3527_rig-1ec6096532ec2c1e)
+running 3 tests
+test two_nodes_that_list_each_other_are_refused_by_rig_at_params_sha256 ... ok
+test five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes ... FAILED
+test a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig ... FAILED
+failures:
+---- five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes stdout ----
+thread 'five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/rig.rs:60:22:
+#3527.ebdf23b5: gltf::rig(<5,000 nodes named part>, 0) took the file: 5,000 nodes read as a rig of 1 name(s)
+---- a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig stdout ----
+thread 'a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/glb.rs:88:43:
+#3527.3560efcd: gltf::rig(<three-node loop>, 0) didn't return within its 5 s deadline
+failures:
+    a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig
+    five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.02s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_rig`
+error: 1 target failed:
+    `-p deep-canvas-scene3d --test acceptance_3527_rig`
+
+# Twin rig-counts-names laid over the base's gltf.rs (built with no warning), then restored. It is the base's rig,
+# so it fails as the base does:
+# cargo test -p deep-canvas-scene3d --no-fail-fast --test acceptance_3527_rig
+
+     Running ../../tests/acceptance/3527/rig.rs (target/debug/deps/acceptance_3527_rig-1ec6096532ec2c1e)
+running 3 tests
+test two_nodes_that_list_each_other_are_refused_by_rig_at_params_sha256 ... ok
+test a_self_loop_a_three_node_loop_and_a_node_under_two_parents_are_refused_by_rig ... ok
+test five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes ... FAILED
+failures:
+---- five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes stdout ----
+thread 'five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527/rig.rs:60:22:
+#3527.ebdf23b5: gltf::rig(<5,000 nodes named part>, 0) took the file: 5,000 nodes read as a rig of 1 name(s)
+failures:
+    five_thousand_nodes_sharing_one_name_are_refused_as_a_tree_past_4096_nodes
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_rig`
+error: 1 target failed:
+    `-p deep-canvas-scene3d --test acceptance_3527_rig`

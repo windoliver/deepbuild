@@ -1,0 +1,359 @@
+{
+  "$comment": "The whole sealed deep_kinds listing as `deep-show kinds --dump` writes it (#412; technical design: the agent-tools paragraph): canonical JSON named by its module-set digest, every registry with its entries, each entry's fields an ordered array with its type, unit, range, whether it takes a list and its default, and its migration records, which `deep-show kinds --diff` reads renames and retirements from.",
+  "x-since": "R6",
+  "x-stability": "preview",
+  "x-tracking": "#412",
+  "x-preview_since": "R6",
+  "x-decide_by": "R9",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "kinds.dump@1"
+    },
+    "core_version": {
+      "type": "string"
+    },
+    "module_set": {
+      "type": "string"
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "implementation": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "digest",
+          "implementation",
+          "module"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "registries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/registry"
+      }
+    },
+    "field_lists": {
+      "$comment": "#2777: every list of words a document sets that the build seals, by name: a sealed kind's field's, or one a canvas module reads outside its kinds' params, each with its closure: {registry}, {closed, reopens_if, instead} or {open}.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/field_list"
+      }
+    }
+  },
+  "required": [
+    "format",
+    "core_version",
+    "module_set",
+    "modules",
+    "interfaces",
+    "registries"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "field_list": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "closure": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "list",
+        "entry",
+        "field",
+        "words",
+        "closure"
+      ],
+      "additionalProperties": false
+    },
+    "registry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "owner",
+        "since",
+        "digest",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        },
+        "stability": {
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "migrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/migration"
+          }
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        },
+        "module": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "registry",
+        "origin",
+        "since",
+        "stability",
+        "digest",
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "range": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "list": {
+          "type": "boolean"
+        },
+        "default": {
+          "x-opaque": "a field's default, of the field's own type"
+        },
+        "paths": {
+          "$ref": "#/$defs/paths"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "unit",
+        "range",
+        "list"
+      ],
+      "additionalProperties": false
+    },
+    "migration": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "retires": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "renames",
+        "retires"
+      ],
+      "additionalProperties": false
+    },
+    "paths": {
+      "$comment": "What each path does with a sealed 3D entry or a field that carries its own answers (#2776; canvas primitives: Paths: rays, finals and the web player).",
+      "type": "object",
+      "properties": {
+        "rays": {
+          "$ref": "#/$defs/answer"
+        },
+        "final": {
+          "$ref": "#/$defs/answer"
+        },
+        "web": {
+          "$ref": "#/$defs/answer"
+        }
+      },
+      "required": [
+        "rays",
+        "final",
+        "web"
+      ],
+      "additionalProperties": false
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "enum": [
+            "same",
+            "stand_in",
+            "refused",
+            "not_applicable"
+          ],
+          "x-closure": {
+            "closed": "ring",
+            "reopens_if": "a release adds a renderer, or a path needs an answer the four words cannot say",
+            "mark": "exhaustive"
+          }
+        },
+        "held_by": {
+          "type": "string"
+        },
+        "draws": {
+          "type": "string"
+        },
+        "receipt": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "answer"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

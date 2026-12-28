@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  const schemas = facts?.events?.versions?.[version];"
+      ],
+      "wrong": [
+        "  const schemas = facts?.events?.versions?.[version] ?? Object.values(facts?.events?.versions ?? {}).at(-1);"
+      ]
+    }
+  ]
+}

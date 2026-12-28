@@ -1,0 +1,6 @@
+{
+  "registry": {
+    "packages/hub/src/paseo-reading.ts coverage('paseo'": "paseo's own install and doctor read paseo's facts: the check of paseo's program (paseo --version against its facts' versions) decides nothing about a session or a line, and the name says whose facts it reads, as readFacts would (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)",
+    "packages/hub/src/paseo-reading.ts coveredBy('paseo'": "paseo's own install and doctor read paseo's facts: whether the installed paseo's version is covered is read from paseo's facts, for paseo's program alone, never for a session or a line (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)"
+  }
+}

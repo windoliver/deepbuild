@@ -1,0 +1,73 @@
+# #3828's suite on the base f982cff48a, on a Mac17,10 (18 cores, darwin), node v24.22.0, 2026-12-09 UTC.
+# Each file was to run once, alone, under a grant of the machine's throttle, by the README's command:
+#   node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/3828/<file>
+# Home folders read ~, the checkout <checkout>, a test's own temporary folder <tmp>.
+#
+# The machine was shared and loaded (one-minute load 28 to 137 on 18 cores through the session). The build of
+# deep-show and deep-hook waited 30 minutes for a build grant and got none (INCONCLUSIVE no grant), then got one on a
+# second try after about 45 minutes; the test grants took 47, 15 and over 30 minutes. AGENTS.md gives testing an
+# hour, grant waits included, so after ac5 the chain was stopped by its PID and the files below marked NOT RUN were
+# never started.
+#
+#   ac1-table              #3828.19eb72b8  FAIL at its own assertion: docs/evidence/3828 holds no kept output
+#                                          (the base has no sessions-1.json), as expected before the table is read
+#   ac3-one-document       #3828.8efd78d9 #3828.67966057  PASS, 13.0 s: the base plays one call at a time however it
+#                                          is fed, so the 48 patches sent at once get the revisions and hashes the
+#                                          one-at-a-time core gives; all 48 got a revision and a row (no BLOCKED).
+#                                          Its proof is the planted two_calls_on_one_document, which no base holds
+#   ac5-alone              #3828.5c236b6c #3828.67966057  FAIL, both tests, at the suite's own assertion: the base's
+#                                          answers carry no "ran" (the burst: 1.9 s; #3222's 16-session script played
+#                                          side by side: 29.2 s, every call answered before the judge read them)
+#   ac4-sessions-1         #3828.60193840  NOT RUN (the hour was spent on grant waits). Expected PASS at the base,
+#                                          which plays one call at a time; no twin is tagged on it
+#   ac4-sessions-4         #3828.60193840  NOT RUN, as ac4-sessions-1
+#   ac4-sessions-16        #3828.60193840  NOT RUN, as ac4-sessions-1
+#   ac2-slow-render-back   #3828.868d4794  NOT RUN. The issue's Proof: it fails at the base, where each patch waits
+#                                          behind the slow render-back; on this machine's load it would read
+#                                          INCONCLUSIVE (a reading, not a reference Mac at rest), never PASS
+#
+# The twins two_calls_on_one_document and check_beside_patch weren't run: no planted core exists at the base, where a
+# world line naming either is refused bad_input (core.mjs reports that BLOCKED).
+
+## node --test --test-reporter=spec tests/acceptance/3828/ac1-table.test.mjs
+## exit 1; about 47 min with its wait for a grant, 0.13 s of test time
+
+✖ #3828.19eb72b8 the issue holds the table read on main with #3222's harness for 1, 4 and 16 sessions: each kind of call's wait and service at p50 and p95, with the machine and its load, as the kept outputs give them (0.811292ms)
+ℹ tests 1
+ℹ pass 0
+ℹ fail 1
+ℹ duration_ms 132.794916
+
+test at tests/acceptance/3828/ac1-table.test.mjs:59:1
+  AssertionError [ERR_ASSERTION]: docs/evidence/3828 must keep the harness's output for 1 session and its probe's log, sessions-1.json and sessions-1.probe.jsonl; the output isn't there
+      at keptRun (file://<checkout>/tests/acceptance/3828/ac1-table.test.mjs:18:10)
+
+## node --test --test-reporter=spec tests/acceptance/3828/ac3-one-document.test.mjs
+## exit 0; started 21:01:52 UTC at a load of 27.96, ended 21:17:29 at 44.66, 14.1 s of test time
+
+✔ #3828.8efd78d9 #3828.67966057 sixteen writers' interleaved patches to one document, sent at once, each get the revision number and revision hash the same calls get played one at a time (12969.333125ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ duration_ms 14130.005833
+
+## node --test --test-reporter=spec tests/acceptance/3828/ac5-alone.test.mjs
+## exit 1; started 21:17:29 UTC at a load of 44.66, its grant came after about 41 minutes, ended about 21:59 at a
+## load of 26.05; 31.2 s of test time
+
+✖ #3828.5c236b6c #3828.67966057 a burst of render-backs, patches, revisions and checks on six sessions' documents, sent at once: no revision or check runs while another call does, by the core's own record (1912.03425ms)
+✖ #3828.5c236b6c #3828.67966057 #3222's fixtures for 16 sessions, sent side by side: no revision or check runs while another call does, by the core's own record (29178.607875ms)
+ℹ tests 2
+ℹ pass 0
+ℹ fail 2
+ℹ duration_ms 31246.465791
+
+test at tests/acceptance/3828/ac5-alone.test.mjs:9:1
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + 'line 2 (revision of 01JC3200000000000000000001 by 933418f4) was answered with no record of its run, as "ran": [start, end] in whole microseconds: {"ok":true,"reply":{"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"1ae87265839843e644f01562631e111d8947e050f214e18a6cfe4f1c70345af6","w":320,"h":200,"marks":[],"legend":[]}],"changed":[],"unchanged":[],'
+  - null
+
+test at tests/acceptance/3828/ac5-alone.test.mjs:36:1
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + 'line 2 (revision of 01JC3200000000000000000001 by 933418f4) was answered with no record of its run, as "ran": [start, end] in whole microseconds: {"ok":true,"reply":{"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"1ae87265839843e644f01562631e111d8947e050f214e18a6cfe4f1c70345af6","w":320,"h":200,"marks":[],"legend":[]}],"changed":[],"unchanged":[],'
+  - null

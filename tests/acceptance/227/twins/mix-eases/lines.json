@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/view.rs": [
+    {
+      "find": [
+        "            a + (b - a) * at"
+      ],
+      "wrong": [
+        "            a + (b - a) * at * at"
+      ]
+    }
+  ]
+}

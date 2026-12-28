@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/intake.ts": [
+    {
+      "find": [
+        "        sources.push({ at: a.path, text: textOf(kept.bytes), ...(kept.size > CAP ? { cut: cutOf(kept.size) } : {}) });"
+      ],
+      "wrong": [
+        "        sources.push({ at: a.path, text: textOf(kept.bytes), cut: cutOf(kept.size) });"
+      ]
+    }
+  ]
+}

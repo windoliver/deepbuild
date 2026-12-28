@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each file runs checks to a 5 s deadline on a supervisor of its own under /tmp/dh4289-*, times the stop against a 1.5 s bound and reads the run's processes with sample; ac2-spin builds a Rust test with cargo, and ac6-budgets is a timed file", "timed": ["ac6-budgets.test.ts"], "slow": ["ac2-spin.test.ts"] }

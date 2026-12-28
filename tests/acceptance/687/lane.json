@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and Chrome; the pixel-hash and web-player files draw on the Metal device and in headless Chrome, the live file starts a real Claude Code session, and each file builds deep-show with cargo" }

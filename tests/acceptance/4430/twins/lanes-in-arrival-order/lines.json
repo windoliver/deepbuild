@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/canvas.ts": [
+    {
+      "find": [
+        "    const lane = [...this.lanes.keys()].sort((a, b) => (this.served.get(a) ?? 0) - (this.served.get(b) ?? 0))[0]!;"
+      ],
+      "wrong": [
+        "    const lane = [...this.lanes.keys()][0]!;"
+      ]
+    }
+  ]
+}

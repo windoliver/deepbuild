@@ -1,0 +1,88 @@
+{
+ "commit": "b89044eb15844b53b97091368747d53720438a33",
+ "receipt": {
+  "target": "gltf",
+  "format": "glb",
+  "t": 0,
+  "bytes": 19500,
+  "files": {
+   "house.glb": "13ec35475ae33281c176981dda0ce6c4d61a23c000129bdb59bb12e85780fba9"
+  },
+  "meshes": 7,
+  "triangles": [
+   228
+  ],
+  "vertices": 378,
+  "uv_sets": 2,
+  "joints": 0,
+  "materials": 7,
+  "clips": {},
+  "extensions": [],
+  "warnings": [],
+  "validator": {
+   "tool": "gltf-validator@2.0.0-dev.3.10",
+   "errors": 0,
+   "warnings": 0,
+   "report": "7c5e06ee9e92897522cfeae71ad85c0e55bda616e36ee5f8f6c189355f8450bf",
+   "file": "13ec35475ae33281c176981dda0ce6c4d61a23c000129bdb59bb12e85780fba9"
+  },
+  "roundtrip": {
+   "tool": "deep-canvas-scene3d glTF import",
+   "primitives": [
+    {
+     "item": "wa",
+     "node": 1,
+     "mesh": 0,
+     "primitive": 0,
+     "hash": "71c96305b1b5e637bafc0c4b1cf17edc62226a2c27f48cbd587492a469d7ccc2"
+    },
+    {
+     "item": "wb",
+     "node": 2,
+     "mesh": 1,
+     "primitive": 0,
+     "hash": "5fcd8dd41458d7980983e4931b5435d1f70890985494c31556c7029ddaeebe50"
+    },
+    {
+     "item": "door",
+     "node": 3,
+     "mesh": 2,
+     "primitive": 0,
+     "hash": "8da80efde5f3f7bb7c1dea22f3e92f7ab142a9638abed5c6adfdd25587a5a19b"
+    },
+    {
+     "item": "floor",
+     "node": 4,
+     "mesh": 3,
+     "primitive": 0,
+     "hash": "64dd656f76c00c09e771f1c99bee6128b692f27d9306812b0db4b3dc2c1b5342"
+    },
+    {
+     "item": "roof",
+     "node": 5,
+     "mesh": 4,
+     "primitive": 0,
+     "hash": "b38558b4f5e8f13fadda4214ee107cdd5cfda441accdf4396db75e59bdd41cf9"
+    },
+    {
+     "item": "stair",
+     "node": 6,
+     "mesh": 5,
+     "primitive": 0,
+     "hash": "f28a65a329ec1ce30b5f32bda6ce2cc2d0485e060b8dfb8411054cd163c78143"
+    },
+    {
+     "item": "chimney",
+     "node": 7,
+     "mesh": 6,
+     "primitive": 0,
+     "hash": "a9947a4cf2be1df10ae1c2cf74d136bffbc95b9da18a6b05021d1f3352a410f1"
+    }
+   ]
+  },
+  "outputs": {},
+  "degradations": [],
+  "pipelines": [],
+  "runtime_digest": "7371ec3795e2d8bb7a088f67a0ed52b3f2e03162e6244ba5e01cc26585edca40"
+ }
+}

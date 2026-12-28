@@ -1,0 +1,68 @@
+[
+  {
+    "name": "proof-race-mid.png",
+    "bytes": 14849,
+    "sha256": "989213d04ebd1a50b2dcc99e1632cfacbdd4a7a5bc23270b02f5a251545e9f3f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "proof-stage-2008.png",
+    "bytes": 14914,
+    "sha256": "b2bde26018625ebadf9fa00492b11046a2c3003eb5a104c691c3d5683f2854d8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "race-2000-5.png",
+    "bytes": 3066,
+    "sha256": "ef4c8bfca20e4e6d603767c2d55e5f7d3aee3d9691d48b5743b7f3796aef56b3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "race-2000.png",
+    "bytes": 3075,
+    "sha256": "0dea4082673b1b2e02f5a5d7239d3e63e04e622f939f8946ba461fbd9171d13c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "race-2001.png",
+    "bytes": 3075,
+    "sha256": "bd9d45e97c60a1a16076436215e49f29c5d3a68bc31ee80a20d6b182c40bf36e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "race.apng",
+    "bytes": 98402,
+    "sha256": "7764c125393c4e506f1a86b3b4b9948fa22544797d44f5c26214663f63b83b7b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "reveal.apng",
+    "bytes": 873225,
+    "sha256": "2589ae7e26fc9623e3e9b5b8fc1939e63b409337768f8879d5457fbc5b5d370f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "reveal.png",
+    "bytes": 7000,
+    "sha256": "6b9a1fed1cf40441e4341314df9216067f108770d2a6f390080e6a7dbb997707",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ticks-2000-5.png",
+    "bytes": 4918,
+    "sha256": "0791d14ca7afa8fadf8fbcf0aa3e89857058fb9ca67242a11c96f27c50430117",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ticks-2000.png",
+    "bytes": 4709,
+    "sha256": "3d1b38cb677efee2964f4ad4733c0157e8b5ad547380976f7ea5ae906dc289c0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ticks-2001.png",
+    "bytes": 5071,
+    "sha256": "6d6e46454dd3b0d59724423a461305d38690bc5f4fb1ff81a8bc93f34dad4f9a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

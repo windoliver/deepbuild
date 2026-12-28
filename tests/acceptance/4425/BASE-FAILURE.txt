@@ -1,0 +1,118 @@
+Base run of tests/acceptance/4425 at dc2d56347 (origin/main), Mac17,10, 2026-12-02T21:34Z.
+Command: npx vitest run --root tests/acceptance/4425 --no-file-parallelism --silent=false --reporter=verbose
+Expected: AC1 fails (no formal/tla-perf spec), AC2 count fails (5000 commits), the commit-each plant is unknown at the base, AC3 fails (~30 wakeups/s). The FULL-flush test and the throughput reading pass at the base: they guard against regressions the batching could bring.
+
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/4425
+
+stdout | idle.test.ts > AC3 #4425.51ca2d44 an idle hub with 0 active sessions barely wakes > AC3 #4425.51ca2d44 over 30 s an idle hub wakes under 0.5/s and uses under 0.05% CPU on a reference Mac
+AC3 reading: 31.85 wakeups/s, 0.2126% CPU over 30.0 s on Mac17,10, load 56.17 32.61 23.04 on 18 cores
+
+ × idle.test.ts > AC3 #4425.51ca2d44 an idle hub with 0 active sessions barely wakes > AC3 #4425.51ca2d44 over 30 s an idle hub wakes under 0.5/s and uses under 0.05% CPU on a reference Mac 46217ms
+   → AC3 #4425.51ca2d44: 31.85 wakeups/s, 0.2126% CPU over 30.0 s on Mac17,10, load 56.17 32.61 23.04 on 18 cores: expected 31.846504644576193 to be less than 0.5
+stdout | burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 5000 PreToolUse events commit in at most 50 SQLite transactions, every one of them committed
+AC2 reading: 5000 events in 5000 commits (0 full), 11772 events/s, load 52.48 32.23 22.97 on 18 cores
+
+ × burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 5000 PreToolUse events commit in at most 50 SQLite transactions, every one of them committed 3258ms
+   → AC2 #4425.bd84f2d9: the burst's 5000 events took 5000 commits, over 50: expected 5000 to be less than or equal to 50
+ × burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 the planted hub commit-each (commitEach: true) fails the transaction count 100ms
+   → BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: file://<worktree>/packages/hub/dist/plant.js:167
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=commit-each names no planted program
+    at plantOf (file://<worktree>/packages/hub/dist/plant.js:167:15)
+    at Module.runHub (file://<worktree>/packages/hub/dist/server.js:1608:19)
+    at hubCommand (file://<worktree>/packages/hub/dist/hub-command.js:30:102)
+    at async file://<worktree>/packages/cli/dist/main.js:467:24
+
+Node.js v24.22.2
+
+ ✓ burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 verdicts appended during the burst each flush at once in a FULL commit of their own 2511ms
+stdout | burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 the burst's intake exceeds 10000 events/s on the TS hub on a reference Mac
+AC2 reading: 5000 events in 287 ms, 17410 events/s against 10000, load 49.23 31.90 22.90 on 18 cores
+
+ ✓ burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 the burst's intake exceeds 10000 events/s on the TS hub on a reference Mac 3186ms
+ × spec.test.ts > AC1 #4425.22276cb7 HubWalAndTimerCost.tla passes with 0 violations > AC1 #4425.22276cb7 the spec and its config exist and the config checks BatchedWalCommits and ZeroIdlePolling 4ms
+   → AC1 #4425.22276cb7: no spec at formal/tla-perf/HubWalAndTimerCost.tla: expected false to be true // Object.is equality
+ × spec.test.ts > AC1 #4425.22276cb7 HubWalAndTimerCost.tla passes with 0 violations > AC1 #4425.22276cb7 TLC model-checks HubWalAndTimerCost with no error found 1ms
+   → AC1 #4425.22276cb7: nothing to check: formal/tla-perf/HubWalAndTimerCost.{tla,cfg} missing
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 5000 PreToolUse events commit in at most 50 SQLite transactions, every one of them committed
+AssertionError: AC2 #4425.bd84f2d9: the burst's 5000 events took 5000 commits, over 50: expected 5000 to be less than or equal to 50
+ ❯ burst.test.ts:15:129
+     13|     console.log(`AC2 reading: ${BURST} events in ${commits.length} com…
+     14|     expect(missing, `AC2 ${AC2}: ${missing.length} of the burst's even…
+     15|     expect(commits.length, `AC2 ${AC2}: the burst's ${BURST} events to…
+       |                                                                                                                                 ^
+     16|   }, 300_000);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  burst.test.ts > AC2 #4425.bd84f2d9 a burst of 5000 hook events commits in batched WAL transactions > AC2 #4425.bd84f2d9 the planted hub commit-each (commitEach: true) fails the transaction count
+Error: BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: file://<worktree>/packages/hub/dist/plant.js:167
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=commit-each names no planted program
+    at plantOf (file://<worktree>/packages/hub/dist/plant.js:167:15)
+    at Module.runHub (file://<worktree>/packages/hub/dist/server.js:1608:19)
+    at hubCommand (file://<worktree>/packages/hub/dist/hub-command.js:30:102)
+    at async file://<worktree>/packages/cli/dist/main.js:467:24
+
+Node.js v24.22.2
+
+ ❯ startHub ../16/helpers.ts:249:11
+
+ ❯ burstOfHookEvents helpers.ts:42:15
+ ❯ burst.test.ts:19:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  idle.test.ts > AC3 #4425.51ca2d44 an idle hub with 0 active sessions barely wakes > AC3 #4425.51ca2d44 over 30 s an idle hub wakes under 0.5/s and uses under 0.05% CPU on a reference Mac
+AssertionError: AC3 #4425.51ca2d44: 31.85 wakeups/s, 0.2126% CPU over 30.0 s on Mac17,10, load 56.17 32.61 23.04 on 18 cores: expected 31.846504644576193 to be less than 0.5
+ ❯ idle.test.ts:23:54
+     21|     const shown = `${wakeupsPerSecond.toFixed(2)} wakeups/s, ${cpuPerc…
+     22|     console.log(`AC3 reading: ${shown}`);
+     23|     expect(wakeupsPerSecond, `AC3 ${AC3}: ${shown}`).toBeLessThan(MAX_…
+       |                                                      ^
+     24|     const off = notReferenceMac();
+     25|     if (off) ctx.skip(`INCONCLUSIVE ${off}: ${shown}`);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  spec.test.ts > AC1 #4425.22276cb7 HubWalAndTimerCost.tla passes with 0 violations > AC1 #4425.22276cb7 the spec and its config exist and the config checks BatchedWalCommits and ZeroIdlePolling
+AssertionError: AC1 #4425.22276cb7: no spec at formal/tla-perf/HubWalAndTimerCost.tla: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ spec.test.ts:23:95
+     21| describe(`AC1 ${AC1} HubWalAndTimerCost.tla passes with 0 violations`,…
+     22|   it(`AC1 ${AC1} the spec and its config exist and the config checks B…
+     23|     expect(existsSync(SPEC), `AC1 ${AC1}: no spec at formal/tla-perf/H…
+       |                                                                                               ^
+     24|     expect(existsSync(CONFIG), `AC1 ${AC1}: no config at formal/tla-pe…
+     25|     const spec = readFileSync(SPEC, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  spec.test.ts > AC1 #4425.22276cb7 HubWalAndTimerCost.tla passes with 0 violations > AC1 #4425.22276cb7 TLC model-checks HubWalAndTimerCost with no error found
+Error: AC1 #4425.22276cb7: nothing to check: formal/tla-perf/HubWalAndTimerCost.{tla,cfg} missing
+ ❯ spec.test.ts:36:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  5 failed | 2 passed (7)
+   Start at  13:33:42
+   Duration  55.98s (tests 100%)
+

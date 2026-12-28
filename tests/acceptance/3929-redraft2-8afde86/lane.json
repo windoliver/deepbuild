@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's GPU and cores; each file builds deep-show with cargo and starts up to three deep-show kits on the GPU backend, hub-down.test.ts also a deep hub per test, and both read the kernel's lock table under /proc, so they decide on Linux (the Spark) alone and say INCONCLUSIVE elsewhere", "slow": ["flock.test.ts", "hub-down.test.ts"] }

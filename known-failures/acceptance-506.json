@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/506-redraft-ac5/ac5-close.test.ts › AC5 #506.f7b7c9cf the card's close button › AC5 #506.f7b7c9cf the card's close button is reached by Tab and closes the card on Enter",
+      "note": "",
+      "reason": "retired by #506's two blind redrafts: the first draft pins the card's background as lagoon #1aa3c8, the clean look's light accent until #1593 (33c05627d7) made it graphite #1b1d22, so it counts 0 card pixels before any key and fails, on the work and on the merge base alike (#5664). Its Enter step also needed #5681: the toggle's value was never written where it binds. tests/acceptance/506-redraft-ac5b/ (1 of 1) and tests/acceptance/506-redraft-ac5c/ (1 of 1), written blind from the issue and the design at fe2f7046, close the card from the keyboard with a document-class and a view-class toggle bound to its visible; both fail on the merge base, where Enter leaves the card drawn, and pass on the work",
+      "approval": "#5681, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask. The owner asked on 2026-12-13 to close the gaps PR #5648 found (\"show me video and vldiate for me and close whtarver gaps\")",
+      "redraft": "tests/acceptance/506-redraft-ac5b/",
+      "retired": true
+    }
+  ]
+}

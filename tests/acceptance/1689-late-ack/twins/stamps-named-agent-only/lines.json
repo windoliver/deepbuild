@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": [
+        "  if (event === 'PreToolUse' && own) meta.stamp = { tool: own, digest: sha256Hex(canonicalize((payload.tool_input ?? null) as JsonValue)) };"
+      ],
+      "wrong": [
+        "  if (event === 'PreToolUse' && own && request.agent === 'claude-code') meta.stamp = { tool: own, digest: sha256Hex(canonicalize((payload.tool_input ?? null) as JsonValue)) };"
+      ]
+    }
+  ]
+}

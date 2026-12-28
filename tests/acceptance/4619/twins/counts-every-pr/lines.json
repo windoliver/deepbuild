@@ -1,0 +1,13 @@
+{
+  "packages/readings/src/lifecycle.ts": [
+    {
+      "find": [
+        "  if (reviewed.length) out.push({ reading: `reading:${key}firstpass`, value: reviewed.filter((p) => !p.reviews.some((r) => r.state === 'CHANGES_REQUESTED')).length / reviewed.length, unit: 'share', n: reviewed.length });",
+        "  if (prs.length) out.push({ reading: `reading:${key}notreviewed`, value: prs.length - reviewed.length, unit: 'count', n: prs.length });"
+      ],
+      "wrong": [
+        "  if (prs.length) out.push({ reading: `reading:${key}firstpass`, value: prs.filter((p) => !p.reviews.some((r) => r.state === 'CHANGES_REQUESTED')).length / prs.length, unit: 'share', n: prs.length });"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/file-watch.ts": [
+    {
+      "find": [
+        "    for (const program of run) inFolder(nearest(program));"
+      ],
+      "wrong": [
+        "    for (const program of run) void program;"
+      ]
+    }
+  ]
+}

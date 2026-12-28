@@ -1,0 +1,36 @@
+Issue #923 acceptance suite at the base 5e6b5d89b, 2026-12-07, Mac17,10 (18 cores), vitest 5.0.5.
+
+Command, from the worktree root, after `scripts/lease npm ci` and `scripts/lease npm run build --workspaces`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/923 --testTimeout=600000 --no-file-parallelism
+
+One run, the whole suite, granted about 18:36 PST after about 54 minutes in the throttle's queue, load average about 60
+at its end: 6 files failed (6), 14 tests failed (14), 276.6 s, exit 1. ac6's 253 s includes the first builds of
+deep-logic and deep-drive with env-plants.
+
+Each file's result and why:
+
+ac1-three-laps: 2 failed.
+  "the read track.kart.pos takes 24 bytes: expected 4 to be greater than or equal to 24" - deep-logic's check takes a
+  world read only as #182's character reading, an i32; it reads no vehicle body's pos, yaw or speed, so no piece of
+  this suite can be laid out, and the replica steps no physics world beside the logic.
+ac2-own-frame: 2 failed.
+  the same layout probe failure; "no planted replica driver-world-steer".
+ac3-bend-speed: 3 failed.
+  the same layout probe failure (both levels); "no planted replica driver-ignores-curvature".
+ac4-shortcut: 2 failed.
+  the same layout probe failure (both pieces).
+ac5-lap-bands: 2 failed.
+  the same layout probe failure; "no planted replica driver-ignores-grip-use".
+ac6-replay-refusals: 3 failed.
+  replay: the same layout probe failure.
+  refusals at check: "the driver on a grid interface's refusal names /grid (form|interface)/ or /driver/: refused
+  before any run: the goal's region undefined is a space interface's, and this play interface declares no space form"
+  - the extension knows no gate goal and no driver, so it refuses the goal's shape and names neither the form nor the
+  bot.
+  body and line: the same layout probe failure.
+
+Every failure is the missing vehicle form, vehicle reads, driver, gate goal or plant. Since the layout probe stops each
+replica test first, the base run never assembles the race programs (programs.ts); the probe program assembled and
+deep-logic checked it. The suite type-checks (`tsc --noEmit -p tests/acceptance/923/tsconfig.json`).

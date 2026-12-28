@@ -1,0 +1,18 @@
+{
+  "issue": 904,
+  "criterion": "#904.7dc33026",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's standing delegation of taste calls; the owner can overrule it on the PR",
+  "when": "2026-12-02T08:11:17Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
+  "screenshots": {
+    "share-still.png": "50c0960999e6b531c488c75289893d215ca66f2d1ab63012ae68fb1dfd09a75d",
+    "share-card.png": "f888611ee14ea29f5fff925ca63fb255c8f8cd09756856f1a4a18239f8678ca8"
+  },
+  "note": "Taken by docs/evidence/904/shoot.test.ts. share-still.png is the lamp's share.png as the web export wrote it, 1200 x 630 at 0 s: the block and the band whole, nothing cropped. share-card.png is a chat-style card drawn in Chrome from the og: tags the suite's 16 KB crawler read off the served index page and the image it fetched from og:image; the frame is a stand-in for a site's unfurl, not any site's own."
+}

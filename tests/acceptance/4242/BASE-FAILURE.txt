@@ -1,0 +1,31 @@
+Base run of the #4242 acceptance suite, at 9df3de1ee4 (origin/main), on this Mac (Mac17,10), 2026-12-16, load about 17.
+
+Command:
+  node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4242/
+
+Result: 8 tests, 4 criterion tests fail, 4 planted tests pass, in 140 ms after the grant.
+
+Each criterion test fails BLOCKED, for the expected reason: the spike isn't recorded at the base.
+
+  ✖ AC1 #4242.d9c21a5f  BLOCKED: AC1 #4242.d9c21a5f: no spike record at docs/spikes/4242/record.json: the spike hasn't been recorded
+  ✖ AC2 #4242.78aab400  BLOCKED: AC2 #4242.78aab400: no spike record at docs/spikes/4242/record.json: the spike hasn't been recorded
+  ✖ AC3 #4242.7125a23b  BLOCKED: AC3 #4242.7125a23b: no spike record at docs/spikes/4242/record.json: the spike hasn't been recorded
+  ✖ AC4 #4242.842971e1  BLOCKED: AC4 #4242.842971e1: no spike record at docs/spikes/4242/record.json: the spike hasn't been recorded
+
+Each planted test passes: the well-formed example spike reads clean through the criterion's check, and every planted
+twin of it fails, in the state and with the words named:
+
+  ✔ planted for AC1: the coupling run at 20:1 missing; the rope 2:1 row claiming the answer 3.270 where its samples fit
+    3.172; the rope 5:1 row's greatest stretch shown as 0.00 where its samples give 6 mm; g 9.8, so the 2:1 answer is
+    3.2667, not 3.270; a world at 60 Hz; a probe lock pinning rapier3d 0.35.0
+  ✔ planted for AC2: the coupling seek, whose hashes differ, called equal; a seek to step 60; the rope way's step time
+    missing; step times read on a Mac15,7 (BLOCKED, naming it)
+  ✔ planted for AC3: the force way's worked answer shown as 20.000 where ratio 2, 1 N·m, 0.02 and 0.05 kg·m² give 9.091;
+    the rope way's row missing, with neither a run nor a line; a pair joined 3:1; a motor of 2 N·m
+  ✔ planted for AC4: a recommended way that confirms the kinematic-only line; a draft with no box to tick; a draft
+    without its caps() sentence; a caps() sentence caps.rs already declares; a design line the design doesn't hold; no
+    way recommended and no why
+
+The real read was also probed once outside node --test, by a script in target/ (not kept): the example written to disk
+under a scratch folder with main set to 9df3de1ee4's full hash read clean through all four checks, the design line and
+caps.rs read by git show at that commit, and an unknown main read BLOCKED.

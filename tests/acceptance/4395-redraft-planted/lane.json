@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the disk and a hub's sockets: each test seeds its own 100,000-event record (about 30 s) in a temp HOME under /tmp and starts deep hub run on it, which runs deep-hook from this checkout's target/", "timed": [], "slow": ["query-plans.test.mjs"] }

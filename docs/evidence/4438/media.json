@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-ac2-800x600-opened.png",
+    "bytes": 458833,
+    "sha256": "88100352989651329d88bc6e6171f28553c5688b705ba8da030ada6dfdab3a80",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-ac2-800x600-scrolled.png",
+    "bytes": 610467,
+    "sha256": "2f7cdc158a8b41e7db30d028d845773c4f86ee4ea3b920fce3644d06507d95b3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "after-ac4-receipt.png",
+    "bytes": 208102,
+    "sha256": "e1c0e6462e30643e9ce742d6c5646b021fcd7e37ba9a58314a72a3b37ac1857b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-ac2-800x600-opened.png",
+    "bytes": 1428536,
+    "sha256": "d18c4ec072fbc4568d25d9394385f62f66ccc037ac660173394f8a4d1ae2ed1b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-ac2-800x600-scrolled.png",
+    "bytes": 1428536,
+    "sha256": "d18c4ec072fbc4568d25d9394385f62f66ccc037ac660173394f8a4d1ae2ed1b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-ac4-receipt.png",
+    "bytes": 187450,
+    "sha256": "656faf826ad05d227950472b471d9307245a8663619beda87818ef5ebee938a8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

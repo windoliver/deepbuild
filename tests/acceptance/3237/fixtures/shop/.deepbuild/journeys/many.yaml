@@ -1,0 +1,18 @@
+journey: many
+feature: checkout
+depth: journey
+masks: []
+steps:
+  - id: open
+    deadline: 10000
+    goto: /many
+  - id: gift-card
+    deadline: 5000
+    click: { role: button, name: Gift card }
+    expect: { role: status, name: Gift card, visible: true }
+    timeout: 3000
+end_state:
+  - id: carded
+    oracle: code
+    locator: { role: status, name: Gift card }
+    visible: true

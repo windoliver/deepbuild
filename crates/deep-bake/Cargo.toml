@@ -1,0 +1,11 @@
+[package]
+name = "deep-bake"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-canvas-effects = { path = "../deep-canvas-effects" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

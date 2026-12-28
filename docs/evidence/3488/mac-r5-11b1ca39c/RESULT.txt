@@ -1,0 +1,29 @@
+RESULT #3488 r5 Mac screen reading (Mac18,1, macOS 27.2.1, AC power), 2026-11-30 13:42:01-13:44:13 PST
+git rev-parse origin/main: 91f756592ce521baf526015ce5dd0047ba37b5bd; git merge-base HEAD origin/main: 2367d3036c810f57f67869adda111e08b2c65b9a
+head 11b1ca39c54b105558472770062e4410a474d359 (fresh GitHub clone; deep-live built through throttle.mjs build, DEEP_SHARDS=1)
+rule: RULE.txt, fixed before the run; script run-3488-r5-screen.sh sha256 3fb86e6cede25a07b38a387c006646255027541ac7294b39400318ccf8603f9d, unchanged before and after
+
+RESULT step validity: VALID. 18 lock/front samples: unlocked, front [Finder], no Claude window. HID idle 128 samples 13:42:02-13:44:13, 144214 ms rising to 275053 ms, no drop. Idle at the step's start was 143181 ms, so the last input was about 13:39:38, before the step (the rule samples from step start to end).
+RESULT hide-show: INCONCLUSIVE, no try counted in 3 (RULE 3: a deep-live window was on screen in the hidden period of every try)
+RESULT kept-hidden: INCONCLUSIVE, no try counted in 3 (RULE 3, same reason)
+RESULT overall: 0 PASS, 0 FAIL, 2 INCONCLUSIVE. No try was added and none rerun. r4's plain PASS at 858be136d stands as it was.
+
+Per try (times in s from launch; window samples about every 15 ms, largest gap 0.028 s):
+hide-show-1: hide first succeeded 0.285; 716 samples; on screen [0.399-0.465] and [10.621-10.793]; shown 10.501; exit 0; settle frame 9; file not seen by a sample before exit, present after; .focus "card-option:yes"; NOT COUNTED
+hide-show-2: hide 0.127; 715 samples; on screen [0.172-0.311] and [10.683-10.795]; shown 10.510; exit 0; settle frame 9; file first seen 10.795 with a window on screen; .focus "card-option:yes"; NOT COUNTED
+hide-show-3: hide 0.129; 712 samples; on screen [0.188-0.347] and [10.684-10.805]; shown 10.535; exit 0; settle frame 9; file first seen 10.805 with a window on screen; .focus "card-option:yes"; NOT COUNTED
+kept-hidden-1: hide 0.188; 2436 samples; on screen [0.244-0.395] and [36.705]; exit 0; settle frame 9; file written; NOT COUNTED
+kept-hidden-2: hide 0.126; 2971 samples; on screen [0.168-0.312] and [44.797-44.809]; exit 0; settle frame 9; file first seen 44.809 with a window on screen; NOT COUNTED
+kept-hidden-3: hide 0.130; 1157 samples; on screen [0.192-0.344] and [17.516-17.530]; exit 0; settle frame 9; file written; NOT COUNTED
+
+Limit: a window on screen for less than the sample gap (10 ms by design, about 15 ms measured, 28 ms at worst) can be missed, and so can a file written between two samples.
+
+Observations, no verdict (the rule is not changed after the results):
+- The first hide lands 0.13-0.29 s after launch, but the window is still drawn for 0.07-0.16 s right after it, so the pre-hide cannot give a hidden period with no window on screen. That is why no try counts.
+- After that flash the window stayed off screen in every try until the show (hide-show) or until 17.5-44.8 s (kept-hidden).
+- No sample in any try shows the file while no deep-live window was on screen (0 of 8707 samples). In all 6 tries the capture was at settle frame 9, not 8. In the 3 tries where a sample caught the file, a window was on screen in that sample; in the other 3 the file appeared after the last sample, and the last sample has a window on screen.
+- kept-hidden never reached the 120 s watch: with the hider still asking every 0.05 s, a deep-live window came back on screen at 36.7, 44.8 and 17.5 s and it captured then (exit 0). The script does not show what brought it back; deep-live's own re-activation every 60 frames is the likely cause (not measured).
+- vis-err.txt: one System Events error (-1719, no deep-live process) from a hide asked before the process existed.
+
+Earlier line in exits.txt: "NOT RUN (precheck): Claude window on screen" at 13:02:20 is the first window's refusal; no deep-live window opened and no try was spent then.
+Clone removed 13:44:19. Paths redacted in this copy: home as ~, temp as $TMPDIR, user name as user.

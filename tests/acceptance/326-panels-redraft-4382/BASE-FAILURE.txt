@@ -1,0 +1,85 @@
+Fails to build at the base, 66ea6817 (origin/main), as expected: deep_shell is not a crate there, so every deep_shell::ui name is unresolved. Run 2026-12-06 with acceptance_326_panels and acceptance_326_panels_redraft repointed at this folder in crates/deep-replica/Cargo.toml for the run only, then restored; output trimmed to the errors, their locations and the exit (dependency warnings dropped).
+
+$ node scripts/throttle.mjs test --wait 30 -- scripts/lease cargo test --locked -p deep-replica --test acceptance_326_panels
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/common.rs:13:5
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/common.rs:14:5
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:27:9
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:26:9
+error[E0432]: unresolved import `deep_shell::ui::test::TestWindowExt`
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:26:9
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:33:32
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:33:60
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:46:31
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:46:59
+error[E0405]: cannot find trait `Render` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:165:10
+error[E0425]: cannot find type `Window` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:166:38
+error[E0425]: cannot find type `Context` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:166:54
+error[E0405]: cannot find trait `IntoElement` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:166:77
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:172:13
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:173:17
+error[E0425]: cannot find type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:174:15
+error[E0425]: cannot find type `Pixels` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:174:22
+error[E0425]: cannot find type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:177:24
+error[E0425]: cannot find type `Pixels` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:177:31
+error[E0425]: cannot find type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:185:41
+error[E0425]: cannot find type `Pixels` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:185:48
+error[E0422]: cannot find struct, variant or union type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:204:21
+error[E0425]: cannot find function `div` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:167:13
+error[E0425]: cannot find function `point` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:205:21
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:205:27
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:205:46
+error[E0425]: cannot find function `size` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:206:19
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:206:24
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels.rs:206:43
+error: could not compile `deep-replica` (test "acceptance_326_panels") due to 29 previous errors
+exit 101
+
+$ node scripts/throttle.mjs test --wait 30 -- scripts/lease cargo test --locked -p deep-replica --test acceptance_326_panels_redraft
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/common.rs:13:5
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/common.rs:14:5
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:27:9
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:26:9
+error[E0432]: unresolved import `deep_shell::ui::test::TestWindowExt`
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:26:9
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:45:23
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:45:51
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:75:31
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+  --> crates/deep-replica/../../tests/acceptance/326-panels-redraft-4382/panels_redraft.rs:75:59
+error: could not compile `deep-replica` (test "acceptance_326_panels_redraft") due to 9 previous errors
+exit 101

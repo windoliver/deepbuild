@@ -1,0 +1,60 @@
+# #668's second blind redraft of criterion #668.3ee80c65 (tests/acceptance/668-redraft2-3ee80c65/), on its base: main 152ff3a5e
+# with this folder added (branch head 2ffc7da82), then each of its four twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts --reporter=verbose
+#
+# Run on 2026-12-03 on the Mac (Node v24.22.0) in a fresh GitHub clone, run l668 (03:51-04:18Z; the tests 04:13-04:18Z,
+# on mains, beside two other runs, load 8-27): npm ci, the workspace build and cargo build --locked -p deep-hook (each
+# exit 0), tsc of the folder exit 0. A twin was laid by its lines.json (each find matched at exactly one place by whole
+# lines), then the workspace build, then the suite; packages/ was checked out clean between twins. Stack traces and the
+# doctor's quoted output are left out (cut at …); home folders are written as ~.
+#
+# At the head: 3 of 3 pass. In the same run the first redraft, tests/acceptance/668-redraft-1713/doctor.test.ts: 2 of 2 pass.
+# Each twin fails at least one test.
+
+## At the head (2ffc7da82)
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 after deep setup and a scripted Claude Code session in checkout-web, deep doctor lists its items with none failed and exits 0 or 3 2745ms
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 with DeepBuild's PreToolUse hook entry removed by hand from the Claude Code user settings, deep doctor names that entry missing with a deep command as its fix and exits non-zero 368ms
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 the fix deep doctor names for DeepBuild's removed PreToolUse entry is exact: once it is run, the entry is back in the user settings and deep doctor again fails no item and exits 0 or 3 647ms
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+
+## The first redraft at the same tree (tests/acceptance/668-redraft-1713/doctor.test.ts)
+ ✓ tests/acceptance/668-redraft-1713/doctor.test.ts > AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix > AC4 #668.3ee80c65 after setup and the session, deep doctor shows no failed item and exits 0 or 3 as the exit-code table sets it; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits 1, and that fix puts the entry back 5062ms
+ ✓ tests/acceptance/668-redraft-1713/doctor.test.ts > AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix > AC4 #668.3ee80c65 (planted doctors) a doctor that exits 0 with an item not checked, one that exits 3 over a failed item, and one that trusts setup's record of its hooks each fail the same check, naming the criterion 0ms
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+
+## Twin doctor-trusts-setup-record
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 after deep setup and a scripted Claude Code session in checkout-web, deep doctor lists its items with none failed and exits 0 or 3 2340ms
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 with DeepBuild's PreToolUse hook entry removed by hand from the Claude Code user settings, deep doctor names that entry missing with a deep command as its fix and exits non-zero 348ms
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 the fix deep doctor names for DeepBuild's removed PreToolUse entry is exact: once it is run, the entry is back in the user settings and deep doctor again fails no item and exits 0 or 3 0ms
+AssertionError: #668.3ee80c65 with DeepBuild's PreToolUse entry removed by hand, an item of deep doctor --json must name the missing PreToolUse entry: ["canvas.packs skip (not_checked): the canvas core hasn't checked deepbuild/art@1.0.0 (packs/art-1.0.0), deepbuild/blender@1.0.0 (packs/blender-1.0.0), deepbuild/chrome-fx@1.0.0 (packs/chrome-fx-1.0.0), deepbuild/circuit@1.0.0 (packs/circuit-1.0.0), deepbuild/circuit@2.0.0 (packs/circuit-2.0.0), deepbuild/composites@1.0.0 (packs/composites-1.0.0), deepbuild/explain@1.0.0 (packs/explain-1.0.0), deepbuild/familiar@1.0.0 (packs/familiar-1.0.0), deepbuild/familiar@1.1.0 (packs/familiar-1.1.0), deepbuild/flow
+Error: #668.3ee80c65 deep doctor named no deep command as the fix for DeepBuild's missing PreToolUse entry: []; doctor exit 3, stdout "DeepBuild hub.socket: OK …
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+
+## Twin failed-item-exits-0
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 after deep setup and a scripted Claude Code session in checkout-web, deep doctor lists its items with none failed and exits 0 or 3 2102ms
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 with DeepBuild's PreToolUse hook entry removed by hand from the Claude Code user settings, deep doctor names that entry missing with a deep command as its fix and exits non-zero 398ms
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 the fix deep doctor names for DeepBuild's removed PreToolUse entry is exact: once it is run, the entry is back in the user settings and deep doctor again fails no item and exits 0 or 3 700ms
+AssertionError: #668.3ee80c65 with DeepBuild's PreToolUse entry removed by hand, deep doctor must exit non-zero: exit 0, stdout "DeepBuild hub.socket: OK …
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+
+## Twin fix-puts-nothing-back
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 after deep setup and a scripted Claude Code session in checkout-web, deep doctor lists its items with none failed and exits 0 or 3 2713ms
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 with DeepBuild's PreToolUse hook entry removed by hand from the Claude Code user settings, deep doctor names that entry missing with a deep command as its fix and exits non-zero 686ms
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 the fix deep doctor names for DeepBuild's removed PreToolUse entry is exact: once it is run, the entry is back in the user settings and deep doctor again fails no item and exits 0 or 3 904ms
+AssertionError: #668.3ee80c65 running the named fix must put DeepBuild's PreToolUse entry back in the user settings; ran deep doctor: exit 1, stdout "DeepBuild hub.socket: OK …
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+
+## Twin canvas-unbuilt-fails
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 after deep setup and a scripted Claude Code session in checkout-web, deep doctor lists its items with none failed and exits 0 or 3 3551ms
+ ✓ tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 with DeepBuild's PreToolUse hook entry removed by hand from the Claude Code user settings, deep doctor names that entry missing with a deep command as its fix and exits non-zero 969ms
+ × tests/acceptance/668-redraft2-3ee80c65/doctor.test.ts > #668.3ee80c65 #668's AC4 as #3596 words its redraft: after setup and the session no item of deep doctor is failed and it exits 0 or 3, and DeepBuild's hook entry removed by hand is named with its exact fix and deep doctor exits non-zero > #668.3ee80c65 the fix deep doctor names for DeepBuild's removed PreToolUse entry is exact: once it is run, the entry is back in the user settings and deep doctor again fails no item and exits 0 or 3 1102ms
+AssertionError: #668.3ee80c65 after setup and the session no item of deep doctor may be failed: exit 1, stdout "DeepBuild hub.socket: OK …
+AssertionError: #668.3ee80c65 once the named fix ran, no item of deep doctor may be failed; ran deep setup: exit 0, stdout "Its hooks and status line forwarder are in /private/tmp/d668r2-FqcN8s/h/.claude/settings.json, beside yours; its MCP server in /private/tmp/d668r2-FqcN8s/h/.claude.json; its skill at /private/tmp/d668r2-FqcN8s/h/.claude/skills/deepbuild; its guard entries at /private/tmp/d668r2-FqcN8s/h/.deepbuild/rules.json. …
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)

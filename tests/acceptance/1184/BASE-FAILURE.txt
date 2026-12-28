@@ -1,0 +1,125 @@
+How the #1184 acceptance suite fails at the base, 91f756592 (main, "Merge pull request #4049 …").
+
+Run against the base's own binaries, on 2026-11-30, a Mac17,10 on mains power at a one-minute load of 41 to 49 on
+18 cores: target/debug/deep-gpu and target/debug/deep-show (--no-default-features --features full), built by the
+caller in <checkout>/target before this run. Each file's own cargo build found both fresh and compiled nothing.
+Each file ran once, through the machine's throttle:
+
+  $ export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  $ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/1184 --no-file-parallelism --testTimeout=3600000 <file>
+  $ node node_modules/typescript/bin/tsc -p tests/acceptance/1184/tsconfig.json
+  (no output, exit 0)
+
+16 tests in 8 files: 16 fail, each at an assertion of its own; none passes, none fails at load or in a helper. In
+every test the fixture's own numbers (fixtureHolds) and the judges' planted rows (judgesFailPlanted) passed first,
+and where a picture is read the drawn book passed the fixture's picture guard (pageIsDrawnFailures): the page lies
+where the camera and its pose put it, the margin rule where the layout puts it, ink on each of the 8 rows and none
+under them. The eight files took 6 to 12 s each, 66 s together.
+
+What the base answers, from probes of the two binaries (scripts kept outside the checkout):
+
+- deep_show presents the book: two display@1 halves lying face up, an inset@1 on each screen, the page's text@1 an
+  entry of the right inset's content. It draws in the panel's view, in render_back, in export and in the app's
+  window where this suite's pinhole puts it. A first draft of the fixture named the page's face by an item anchor;
+  deep-show's document check refuses item-level `anchors` (unknown_field), so the book's halves are displays.
+- The check doesn't read an inset's content entries: `reading: "lens"`, `reading: "none"` and `lens` on the text are
+  presented with no issue and change nothing.
+- `view` answers {snapshot, core, set_digest}: no `lens`. Tab, Shift-Tab (`mods: ["shift"]` is parsed and ignored)
+  and Escape leave `state.focus` null: the document has no Tab stop. The pointer over the page reads `state.hover`
+  "desk".
+- A driver whose expr holds text_at(page) is refused: ref_unresolved at drivers/spot/expr. The same document with
+  hover_at in its place is presented, and eval reads its probe at 160, hover_at's −1.
+- A logic read of drivers/spot or of text_at(page) is refused already, logic_refused naming brain ("names no control
+  or logic item of this piece"). The tests don't credit it: each first asks that the same piece reading nothing is
+  presented.
+- eval's picture of a 3D document holds its 2D items alone (white here); render_back of the revision is the 3D
+  frame, byte for byte the panel's first view. export writes 4 PNGs for 2 s at 2 frames a second.
+- The film audit of the page, with or without `reading`, is PASS with no issue (`not_run: ["claims"]`): it reads no
+  text in an inset. So at the base the page doesn't fail the readable rule at all.
+- view3d's `viewer: [{frame, pointer}]` changes no pixel; each frame reports pixel_hash, gpu_ms and cpu_ms.
+- benchmarks/budgets.json has no task canvas-reading-lens.
+
+Where each test fails:
+
+ac1-readable.test.ts (3 failed, 12 s)
+  AC1 #1184.826d7a19 the page of 6 blocks … fails the readable rule without a lens, naming the item and its size
+    the film audit of the page without a lens is PASS, not FAIL: the item page draws under the look's minimum 11 px
+    on every frame: PASS []
+    the film audit of the page without a lens: no film.audit error names the item page in its ids: []
+  AC1 #1184.826d7a19 with reading: lens, pointing at each block's center opens that block's card, and every card …
+    before the pointer comes: the view's reply holds no `lens` member (its members: snapshot, core, set_digest)
+    the pointer at the middle of page#line:1, the heading, (841.84, 403.03) px: the view's reply holds no `lens`
+    member …, and the same for page#line:2 to page#line:6
+  AC1 #1184.826d7a19 the film audit records the item as read through its lens, each of its 6 cards passing …
+    the film audit of the page with its lens: the row holds no `lens` list, so nothing records the item page as read
+    through its lens (its members: id, kind, machines, determinism, issues, not_run, result)
+    the film audit of the same page under readable.min_size 16 px, which its 11 px cards don't reach is PASS, not
+    FAIL: PASS []
+    …: no film.audit error names the item page or a block of it: []
+    the film audit of the page with lens.card_size 20 px under readable.min_size 16 px: the row holds no `lens` list …
+
+ac2-source-bytes.test.ts (1 failed, 7 s)
+  AC2 #1184.44f94b34 each card's text equals its block's source bytes, so a card that shows the page's first block …
+    the pointer at the middle of page#line:1, the heading, (841.84, 403.03) px: the view's reply holds no `lens`
+    member (its members: snapshot, core, set_digest), and the same for page#line:2 to page#line:6
+
+ac3-keyboard.test.ts (2 failed, 6 s)
+  AC3 #1184.2a77c9d1 Tab from the page reaches all 6 blocks in reading order and Shift-Tab returns through them …
+    Tab from the page reaches its first block, page#line:1, within 2 presses (the page's own stop, where it has one,
+    then the block): the item page has no keyboard path; the focus after each press: [null,null]: expected 0 to be
+    greater than 0
+  Scope: Esc closes it
+    the same assertion: no key opens a card that Esc could close.
+
+ac4-edges.test.ts (1 failed, 10 s)
+  AC4 #1184.f3dda741 moving the pointer across a block's edge opens the next block's card on the first frame …
+    before the pointer comes: the view's reply holds no `lens` member (its members: snapshot, core, set_digest)
+    sample 1 of 20, the pointer at (802.23, 399.16) px, (71.3, 61.0) texels on the page, 3 texels above the line
+    boxes' edge at v = 64: the view's reply holds no `lens` member …, and the same for samples 2 to 20
+
+ac5-viewer-class.test.ts (4 failed, 10 s)
+  AC5 #1184.ca0139f9 a logic item whose read names a driver over text_at is refused at check, naming the item
+    the page with a driver over text_at(page) and a logic item that reads nothing is presented: [{"check":
+    "document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"drivers/spot/expr", …}]:
+    expected 'refused' to be 'presented'
+  AC5 #1184.ca0139f9 the piece's golden and export show no lens and no card
+    the page with its lens and a driver over text_at is presented: […"ref_unresolved"…"drivers/spot/expr"…]:
+    expected 'refused' to be 'presented'
+  Scope: text_at(id) returns the block under the pointer, or none. It is viewer class: drivers read it, and …
+    the same assertion.
+  Fields: It can never let logic read which block is open
+    the page with a driver over text_at(page) and a logic item that reads nothing is presented: […]: expected
+    'refused' to be 'presented'
+
+ac6-budget.test.ts (2 failed, 9 s)
+  AC6 #1184.87533a37 budgets.json holds the task canvas-reading-lens with the issue's 0.3 ms GPU and 0.2 ms CPU …
+    benchmarks/budgets.json has the task canvas-reading-lens: expected undefined to be defined
+  AC6 #1184.87533a37 on the reference Mac the lens and its card add under 0.3 ms GPU and 0.2 ms CPU a frame …
+    the side that is timed draws a lens: inside its disc at (953.41, 414.59) px, pixels that differ from the frame
+    with no pointer: expected 0 to be greater than or equal to 40
+    It stops there, so no frame is timed at the base. A probe drew the budget's document for 90 frames a side with
+    `timings: true`: every frame reports gpu_ms and cpu_ms above 0, and the pencil gives each frame its own
+    pixel_hash.
+
+ac7-taste.test.ts (1 failed, 6 s)
+  AC7 #1184.f85491e7 the check run takes the four screenshots and the recording from the app at the reference window …
+    what the three pointed screenshots show, by the views' rows: the pointer over the lesson in the reference
+    window: the view's reply holds no `lens` member (its members: snapshot, core, set_digest)
+    It stops there, so `deep-show screen` isn't called at the base. A probe drew the book in the reference window
+    through `deep-show screen`: the page lies where the pinhole of the 1504 × 846 panel puts it.
+
+fields.test.ts (2 failed, 8 s)
+  Scope: while a block is under the pointer, a lens draws over the pointer and magnifies the frame under it by zoom …
+    the pointer at (799.94, 414.59) px, at the start of the middle row of page#line:2: the view's reply holds no
+    `lens` member (its members: snapshot, core, set_digest)
+  Fields: reading: none | lens = none; lens {zoom: f32 = 2, radius: px = 72, card_size: px = look minimum}
+    the page with reading: lens and no lens field, the pointer at the middle of page#line:2: the view's reply holds
+    no `lens` member …; the same for the page with lens {"zoom":3,"radius":48,"card_size":16}, with reading: none
+    and with no reading field
+
+Not exercised at the base, since the tests stop before them: AC6's timed frames and its release build (not built;
+the judge reads a timing only on a reference Mac at rest, and this Mac's load was above its cores), AC7's
+`deep-show screen` runs and its reading of TASTE.json, and every assertion past a card's row (a card's bytes, its
+place, its pixels; the lens's magnified pixels; the golden's and the export's pixels beside the page without a
+lens). Their judges were shown to pass and to fail on planted rows and pictures.

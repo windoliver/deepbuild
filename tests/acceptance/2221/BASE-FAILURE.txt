@@ -1,0 +1,104 @@
+Base commit: 11ddce335 ("ADR 0029: kind rules over evaluated values (Part of #2221)"), whose code is 4743e9592's
+(origin/main; 11ddce335 adds only docs/adr/0029-kind-rules-over-evaluated-values.md).
+Run: 2026-11-29, darwin-arm64, in a fresh GitHub clone of 4743e9592 outside the main checkout's folder, with this
+suite copied in (a worktree under the main checkout reads its stale parent .cargo/config.toml, whose rquickjs patch
+makes `cargo build --locked` refuse the base's Cargo.lock; see README, Run them). deep-show r1 built cold in 26m 56s
+at a 1-minute load of about 170; the suite then ran in 34 s.
+Command: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node node_modules/vitest/vitest.mjs run --root tests/acceptance/2221 --no-file-parallelism
+tsc -p tests/acceptance/2221/tsconfig.json: exit 0 (in the worktree).
+Result: 4 tests, 4 failed, each at its assertion:
+
+derived.test.ts
+  × #2221.d49b2a04  at "acme/rack@1.0.0 installs": refused, out_of_range at kinds/rack.posts@1/rules/0/expr
+                    ("rule `rack.round` reads `posts.radius`, which is no input of the recipe") and rules/1/expr
+                    (`span`): the base reads no derived field and no output
+moving.test.ts
+  × #2221.f78fe332 (the criterion)  at "lift.tilt on a1 is read, never left unread": not_run on a1, the moving
+                    param's rule at times is never read at the base
+  × #2221.f78fe332 (planted)        at "deep-show run refused the scenario": {"ok":false,"code":"bad_input"}, no
+                    planted kind_rules_reads_authored at the base
+soft.test.ts
+  × #2221.170a6ca2  at "k2 at 90 ... raises one soft_range and nothing more": [] (soft_min/soft_max ignored); k1 at
+                    50 raised nothing, as asserted before it
+
+Output (vitest, failures):
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  derived.test.ts > #2221.d49b2a04 a pack kind's rules read a derived item's evaluated field (posts.radius) and the recipe's output (span): a clean instance raises nothing, one whose expansion breaks posts.radius names the derived item, one whose output breaks names the instance
+AssertionError: acme/rack@1.0.0 installs: [{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"kinds/rack.posts@1/rules/0/expr","actual":"posts.radius <= 6","what":"rule `rack.round` reads `posts.radius`, which is no input of the recipe","fix":"Give the field a value of its type inside its range."},{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"kinds/rack.posts@1/rules/1/expr","actual":"span <= 400","what":"rule `rack.reach` reads `span`, which is no input of the recipe","fix":"Give the field a value of its type inside its range."}]: expected 'refused' to be 'installed' // Object.is equality
+Expected: "installed"
+Received: "refused"
+ ❯ installed helpers.ts:156:85
+    154| export function installed(reply: JsonObject, p: PackFixture): void {
+    155|   const row = packRow(reply, p);
+    156|   expect(row.state, `${packAt(p)} installs: ${show(row.issues.map((i) …
+       |                                                                                     ^
+    157| }
+    158|
+ ❯ derived.test.ts:20:3
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+ FAIL  moving.test.ts > #2221.f78fe332 lift.tilt at 0s..4s reads each moving angle at each time and names the first failing time: a1 rising 10 to 90 fails at 3s, a2 peaking at 80 at 2s fails at 2s, a3 staying under 60 passes, a4 at rest at 70 fails at 0s
+AssertionError: lift.tilt on a1 is read, never left unread: [{"check":"document.validate","code":"not_run","severity":"warning","ids":["a1"],"path":"items/a1/params","actual":{"rule":"lift.tilt","pack":"acme/lift@1.0.0"},"what":"rule `lift.tilt` reads a value this check can't evaluate or bound, so it is never passed","fix":"See the issue."}]: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   {
++     "actual": {
++       "pack": "acme/lift@1.0.0",
++       "rule": "lift.tilt",
++     },
++     "check": "document.validate",
++     "code": "not_run",
++     "fix": "See the issue.",
++     "ids": [
++       "a1",
++     ],
++     "path": "items/a1/params",
++     "severity": "warning",
++     "what": "rule `lift.tilt` reads a value this check can't evaluate or bound, so it is never passed",
++   },
++ ]
+ ❯ moving.test.ts:40:85
+     38|     const all = byArm[id]!;
+     39|     const listed = show(all.map((i) => i.raw), 4000);
+     40|     expect(unread(all), `lift.tilt on ${id} is read, never left unread…
+       |                                                                                     ^
+     41|     const found = tilt(all, id);
+     42|     if (t === null) {
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  moving.test.ts > #2221.f78fe332 the planted kind_rules_reads_authored, reading each param's authored value at every time, passes the moving a1 and a2 that the right check fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ run helpers.ts:82:76
+     80|   expect(lines.length, `${SHOW_NAME} run: one output line per input li…
+     81|   const out = obj(JSON.parse(lines[0]!) as JsonValue, `${SHOW_NAME} ru…
+     82|   expect(out['ok'], `${SHOW_NAME} run refused the scenario: ${show(out…
+       |                                                                            ^
+     83|   const replies = arr(out['replies'], 'run: replies').map((v, i) => ob…
+     84|   expect(replies.length, 'run: one reply per call').toBe(arr(sc['calls…
+ ❯ shownWith moving.test.ts:26:29
+ ❯ moving.test.ts:53:17
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  soft.test.ts > #2221.170a6ca2 dial.knob@1's turn (hard 0..100, soft 10..80) raises one soft_range warning naming the param at 90 and at 5, nothing at 50, and out_of_range alone at 120
+AssertionError: k2 at 90, inside its hard range and outside its soft one, raises one soft_range and nothing more: []: expected [] to deeply equal [ 'soft_range' ]
+- Expected
++ Received
+- [
+-   "soft_range",
+- ]
++ []
+ ❯ soft.test.ts:29:157
+     27|   for (const [id, value] of [['k2', 90], ['k3', 5]] as const) {
+     28|     const mine = naming(all, id);
+     29|     expect(mine.map((i) => i.code), `${id} at ${value}, inside its har…
+       |                                                                                                                                                             ^
+     30|     expect(mine[0]!.severity, 'soft_range is a warning').toBe('warning…
+     31|     expect(mine[0]!.path, 'soft_range names the param').toBe(`items/${…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  3 failed (3)
+      Tests  4 failed (4)
+   Start at  22:44:17
+   Duration  34.40s (tests 99%)

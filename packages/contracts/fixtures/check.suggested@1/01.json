@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6Z",
+  "kind": "check.suggested",
+  "subject": "session:01K74G1Z3X5V7T9R1P3N5M7K9J#msg2",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451125,
+  "data": {
+    "task_ref": "session:01K74G1Z3X5V7T9R1P3N5M7K9J#msg2",
+    "record": "fix:01K74FKZVK8Q2X5R7M3N9P4T6Y",
+    "repo": "shop",
+    "check": ".deepbuild/checks/expired-token.sh",
+    "mechanism": "Commit 1111111 failed R1 and commit 2222222 passed it",
+    "condition": "Holds while this task's definition requires what R1 of the source task did: an expired token is rejected with 401",
+    "keywords": ["expired", "middleware"]
+  }
+}

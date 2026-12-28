@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the private runner on this Mac; each file builds deep-show with cargo into the checkout's target folder, and the AC17 and AC18 tests start a real hub that installs asset-tools and the private runner's plug-in and start the private runner on 127.0.0.1", "timed": [], "slow": ["ac17-print.test.ts", "ac18-obj-ply.test.ts", "ac19-draco.test.ts"] }

@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "        .map(|n| match reached.insert(n) {",
+        "            true => Ok(n as usize),"
+      ],
+      "wrong": [
+        "        .map(|n| match reached.insert(n) || n < u64::MAX {",
+        "            true => Ok(n as usize),"
+      ]
+    }
+  ]
+}

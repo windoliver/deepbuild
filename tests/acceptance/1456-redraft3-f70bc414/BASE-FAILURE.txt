@@ -1,0 +1,57 @@
+# #1456's blind redraft of criterion #1456.f70bc414 (tests/acceptance/1456-redraft3-f70bc414/), on its base: main 5a45d96cc
+# with this folder added (branch head 2e791a673), then each of its five twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/1456-redraft3-f70bc414/replay.test.ts --reporter=verbose
+#
+# Run on 2026-12-03 on the Mac (Node v24.22.0) in a fresh GitHub clone, run l1456t (01:24-01:27Z): npm ci and the
+# workspace build (each exit 0); no cargo. A twin was laid by its lines.json (each find matched at exactly one place
+# by whole lines), then the suite, with no rebuild since the test imports the sources; the tree was checked out clean
+# between twins. Stack traces are left out; home folders are written as ~.
+#
+# At the head: 1 of 1 passes. Each twin: 1 of 1 fails, at its named assertion.
+
+## At the head (2e791a673)
+ ✓ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 114ms
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+
+## Twin cant-run-read-as-watch-only
+ × tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 58ms
+AssertionError: sessions whose state moved on replay:
+hooks-cant-run (1456f70b-0001-4000-8000-000000000001): the merge base gives stuck, the replay gives working: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts:93:79
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin run-again-read-as-other
+ × tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 63ms
+AssertionError: sessions whose state moved on replay:
+hooks-run-again (1456f70b-0002-4000-8000-000000000002): the merge base gives finished, the replay gives stuck: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts:93:79
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin monitor-waiting-read-as-other
+ × tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 60ms
+AssertionError: sessions whose state moved on replay:
+monitor-waiting (1456f70b-0003-4000-8000-000000000003): the merge base gives working, the replay gives finished: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts:93:79
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin monitor-ended-read-as-other
+ × tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 74ms
+AssertionError: sessions whose state moved on replay:
+monitor-ended (1456f70b-0004-4000-8000-000000000004): the merge base gives finished, the replay gives working: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts:93:79
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin earlier-words-unread
+ × tests/acceptance/1456-redraft3-f70bc414/replay.test.ts > #1456.f70bc414 a record written before reading codes, replayed, gives every session the state the merge base gave it 70ms
+AssertionError: sessions whose state moved on replay:
+hooks-cant-run (1456f70b-0001-4000-8000-000000000001): the merge base gives stuck, the replay gives working
+monitor-waiting (1456f70b-0003-4000-8000-000000000003): the merge base gives working, the replay gives finished: expected [ …(2) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft3-f70bc414/replay.test.ts:93:79
+ Test Files  1 failed (1)
+      Tests  1 failed (1)

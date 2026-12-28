@@ -1,0 +1,11 @@
+{
+  "#132.e0b608d9": [
+    "box_still_sliding",
+    "motor_adds_energy",
+    "launch_to_nan",
+    "box_pressed_into_floor"
+  ],
+  "#132.24f2f8a6": [
+    "bond_load_carried"
+  ]
+}

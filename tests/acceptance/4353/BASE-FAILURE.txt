@@ -1,0 +1,53 @@
+The #4353 suite run once at base commit 8d10937f7d6f15f519e9014a5f61a39f418c4226 (no implementation of #4353), on
+December 2, 2026, on macOS 27.2 arm64 (shared; 1-minute load about 20 while it ran), Node 24.22.2, vitest 5.0.5,
+cargo and rustc 1.99.1. The debug deep-physics was built first through scripts/lease (exit 0).
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4353 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 5 failed (5); Tests 9 failed | 1 passed (10); 6.69 s. Every failing test fails at its own
+assertion. None fails at an import, in a build or at a timeout, and none is BLOCKED or INCONCLUSIVE.
+
+- The five right-program tests fail for the issue's reasons. The shapeless 3D body, with or without inertia, reads
+  mass 0 kg and stays at y = 10 m. The 2D one stays at y = 10 m too. The imported chain's shapeless link `gimbal` and
+  the link `tool` that it carries leave the path the same chain takes with a collision shape on `gimbal`, by 0.36 m and
+  0.64 m. A shapeless body with no mass is not refused, in 3D or in 2D.
+- Criterion 5's merge-base half ("every world whose dynamic bodies all have shapes ... equal to the merge base's")
+  passes at the base, as it must. Its readings were taken from this base build, twice, and were equal both times.
+- The four planted tests fail because the base doesn't know the planted name: `--planted shapeless_mass_ignored`
+  exits 2 with {"ok":false,"code":"bad_input"}. Run without the flag, the base binary already behaves as that twin,
+  and its readings match what the planted tests expect. Both shapeless 3D bodies and the 2D body stay at y = 10 m and
+  read mass 0 kg, and the imported chain leaves the shaped chain's path, which is the failure recorded for ac3 above.
+
+What couldn't be run at the base: the passing paths of the planted tests, which need the planted name, and the passing
+paths of the right-program tests, which need the fix. Read at the base and not a pass: with inertia [0.5, 0.5, 0.5]
+written, the shapeless body on the X hinge already turns at 114.595 deg/s at 1 s under the 1 N·m motor (2.0 rad/s
+within 1%), so ac1's torque half passes there. ac1 fails on its mass and fall halves. An earlier draft of ac3's
+planted test also asked the twin's link to stay still. That draft was run once and changed before this run. No test,
+helper or fixture changed after this run.
+
+Each failing test and its first lines:
+   FAIL  ac5-refusal-and-unchanged.test.ts > #4353.271ae46f a dynamic body with shapes [] and no mass is refused at check with physics.missing_field at bodies/faller/mass, in 3D and in 2D
+  AssertionError: 3D: the check raises no physics.missing_field at bodies/faller/mass; its issues are []
+  2D: the check raises no physics.missing_field at bodies/faller/mass; its issues are []: expected [ …(2) ] to deeply equal []
+   FAIL  ac1-shapeless-with-inertia.test.ts > #4353.ec2c570f at 120 Hz and 4 substeps under gravity -9.81 it reads mass 2.0 kg, falls from y = 10 m to 5.095 m within 1% at 1 s, and under a 1 N·m torque about X turns at 2.0 rad/s within 1% at 1 s
+  AssertionError: faller: its mass output reads 0 kg at sample 0, not 2 kg
+  faller: at 1 s it is at y = 10 m, not 5.095 m within 1%: expected [ …(2) ] to deeply equal []
+   FAIL  ac1-shapeless-with-inertia.test.ts > #4353.ec2c570f (planted: shapeless_mass_ignored) a backend that builds a shapeless body at 0 kg leaves it at y = 10 m and fails, naming faller
+  AssertionError: expected 'deep-physics --planted shapeless_mass…' to be '' // Object.is equality
+   FAIL  ac2-point-mass.test.ts > #4353.c9deee20 it reads mass 2.0 kg, falls from y = 10 m to 5.095 m within 1% at 1 s, and under a 1 N·m torque stays finite with zero angular velocity
+  AssertionError: faller: its mass output reads 0 kg at sample 0, not 2 kg
+  faller: at 1 s it is at y = 10 m, not 5.095 m within 1%: expected [ …(2) ] to deeply equal []
+   FAIL  ac2-point-mass.test.ts > #4353.c9deee20 (planted: shapeless_mass_ignored) a backend that builds a shapeless point mass at 0 kg leaves it at y = 10 m and fails, naming faller
+  AssertionError: expected 'deep-physics --planted shapeless_mass…' to be '' // Object.is equality
+   FAIL  ac3-imported-link.test.ts > #4353.0616d56e the chain's link gimbal, with <inertial> and only a <visual>, falls under gravity on its parent hinge and moves within 10 mm of the same chain whose link carries a collision shape, over 1 s
+  AssertionError: gimbal: at step 69 it is 0.3567 m from where the same chain with the link's collision shape puts it, more than 0.01 m
+  tool: at step 78 it is 0.6362 m from where the same chain with the link's collision shape puts it, more than 0.01 m: expected [ …(2) ] to deeply equal []
+   FAIL  ac3-imported-link.test.ts > #4353.0616d56e (planted: shapeless_mass_ignored) a backend that builds the shapeless link at 0 kg swings the chain off the shaped chain's path and fails, naming gimbal
+  AssertionError: expected 'deep-physics --planted shapeless_mass…' to be '' // Object.is equality
+   FAIL  ac4-shapeless-2d.test.ts > #4353.b8a2ad17 at 120 Hz it falls from y = 10 m to 5.095 m within 1% at 1 s
+  AssertionError: faller: at 1 s it is at y = 10 m, not 5.095 m within 1%: expected [ Array(1) ] to deeply equal []
+   FAIL  ac4-shapeless-2d.test.ts > #4353.b8a2ad17 (planted: shapeless_mass_ignored) a backend that builds a shapeless 2D body at 0 kg leaves it at y = 10 m and fails, naming faller
+  AssertionError: expected 'deep-physics --planted shapeless_mass…' to be '' // Object.is equality
+
+  Test Files  5 failed (5)
+       Tests  9 failed | 1 passed (10)

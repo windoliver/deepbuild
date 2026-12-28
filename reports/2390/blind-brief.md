@@ -1,0 +1,63 @@
+You are the independent, blind acceptance-test author for DeepBuild issue #2390 ("An atlas shown with its numbers: a render-back mode draws every cell of a tile set's atlas with its index and name, so an agent picks a tile it can see"). You write the issue's acceptance tests before any work on the issue exists. Another agent implements the issue later, takes your files unchanged and may never edit them, so the tests must be right and runnable when you hand them back.
+
+## Your only inputs
+
+1. The issue: `<scratch>/issue.json` (title and body; it has no comments). The issues its text names, for their wording only: `<scratch>/issues/135.json` (its epic), `195.json` and `2387.json`.
+2. The base checkout: `<scratch>/base`, a detached git worktree at main commit `eebfcf019790cb491bf5bee9ca193d74eaf94223`. It is your working directory for everything, and it is the merge base every "compared with the merge base" clause of the issue is judged against.
+3. The design in that checkout. Read `AGENTS.md` first, fully, and follow it. Then the four sections the issue links, each printed by `node scripts/design-section.mjs <doc>#<anchor>`: `docs/canvas-primitives.md#render-back-diagnostic-modes`, `docs/canvas-primitives.md#render-back`, `docs/canvas-primitives.md#mark-set-atlas-tiles`, `docs/technical-design.md#render-back`. Also in `docs/technical-design.md`: "Dogfooding" and "Built to be hard to get wrong" (search for the headings; the file has very long lines, so read line ranges, never the whole file). `docs/parallel-proof.md` section 6 says how builds and tests are scheduled on this machine.
+
+Do not look at anything else: no other worktree or checkout of this repository (in particular nothing under `<scratch>/work`, `~/doneright`, `~/dev`, or any other `/tmp/deep*` or `/private/tmp/deep*` directory), no conversation or agent history, no shell history, no diff, branch or pull request, and no GitHub or network at all (no `gh`, no fetch, no web search): the issue text you need is in the JSON files. In the scratch folder `<scratch>/` read only the files this prompt names. No implementation has been given to you and none exists yet; do not look for one. Run git only as read-only commands inside the base checkout.
+
+## What to write
+
+- Acceptance tests for every acceptance criterion of the issue (there are seven), in `tests/acceptance/2390/` of the base checkout, and nowhere else. Do not create, edit or delete any other file in the checkout: no production source, no existing test, no lane list, manifest, lock, budget or check. If a criterion cannot be tested without a change outside that folder (a budget's row, a planted program, a fixture the product must hold), do not make it: name it in your README as what the implementer adds, as earlier suites do.
+- Follow the conventions the suites already at the base follow, and reuse their helpers read only where they are sufficient rather than building new infrastructure. Find the right ones yourself; the closest are `tests/acceptance/2386/` (atlas tile sets drawn, with a budget, a taste call, `lane.json` and `twins.json`), `tests/acceptance/1653/` (atlas tiles drawn), `tests/acceptance/411/`, `427/` and `1919/` (`deep_show`'s diagnostic modes through `deep-show run`) and `tests/acceptance/412/` (deep_kinds and its guides). Read their READMEs before you design yours.
+- The folder holds: the test files; helpers if needed; `README.md`; `tsconfig.json` where the others have one; `twins.json` (each criterion's ID to its planted twins); `lane.json` (how the folder runs: alone, why, and its timed and slow files, as AGENTS.md says); and `BASE-FAILURE.txt`, the run at the base, once you have it.
+- Code files carry no comments (AGENTS.md; `docs/adr/0001-code-carries-no-comments.md`): a test's title says what it is for and a helper's name what it does. Everything a reader needs beyond that goes in the README.
+- Criterion IDs are `scripts/proof-change.mjs`'s: `#2390.` and the first 8 hex digits of the SHA-256 of the criterion's text, trimmed, white space collapsed, computed from `issue.json`. Each `describe` and `it` title starts with its criterion's ID.
+- Use the issue's expected values exactly as written (sizes, colors' places, indices, counts, `[19, 19, 16, 16]`, 48 px, 16 to a row, 256 to a snapshot, 300, 256, the refusals and what they name). Where the issue names a planted wrong program, the test runs it and shows it failing as the issue says, naming what the issue says it names. Where a criterion compares with the merge base, the test measures both sides by a documented way, never by a number copied into the test. Where a criterion is INCONCLUSIVE by design, or rests on a timing or on a taste call, encode it the way the base's suites and scripts encode those (never PASS for something missing or unrun; AGENTS.md's Delivery section says who gives a taste call and how a budget is read under load).
+- The issue names a mode, request fields and reply fields, but not every name a test must type. Every call, field, code, flag, cargo feature and planted name the issue and the design don't give is your invention: choose the smallest surface that extends the surfaces the base already has, the way the suites above did, never one that prescribes how the implementation is built inside. List every invented name in the README under its own heading, so the implementer builds exactly those.
+- Follow AGENTS.md's Proof rules: real components, the smallest test that sees the behavior, mock only at boundaries the repo doesn't own, behavior and never source text, no test that would still pass if what it calls returned nothing. Keep the suite lean: one test per criterion clause that needs its own run, plus the planted twins the criteria name.
+- Each criterion's test must fail on this base at its own judgement of the behavior the criterion describes (the mode doesn't exist there), not on an import, build, fixture or setup error; a guard for behavior that must not change may pass on the base. Never bend an assertion to fit what the base does, and never weaken, drop or add criteria. Where the issue's wording leaves a choice, take the reading the issue and the design support best and record the choice and why in the README.
+- Synthetic fixtures only. No secrets or personal data in fixtures, logs or evidence; write every home folder as `~` (AGENTS.md), and run the cheap lints that judge a new suite's folder (for example `node scripts/repo-rules.mjs`, the comment ratchet and the twins lint; read each script's head first, and run only single quick node processes).
+
+## The machine
+
+- It is shared with many other agent sessions and is heavily loaded (load average about twice its 18 cores). Never kill a process by name or port; stop only processes you started, by PID. Never touch the throttle's table or other sessions' processes.
+- `node_modules` is installed in the base checkout (`npm ci` ran; if `<scratch>/logs/base-npm-ci.exit` does not exist yet, it is still running: wait for it, do not start another).
+- A build of the base was queued for you through the repo's lease script at 02:41 UTC: `cargo build --locked --bin deep-show --bin deep-canvas-render` with `PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`, the environment the acceptance helpers build with, so a suite's own `cargo build --locked --bin <one of those>` then finds every unit fresh. Its output is `<scratch>/logs/base-build.log`, and once it ends its status is in `<scratch>/logs/base-build.exit` (`exit=0` on success). Build grants on this machine are taking over an hour right now. Do not start any cargo command that compiles (no build, check, test or clippy of your own) and do not queue another build: if your tests need a binary or a feature build that command does not make, say so in your report.
+- Draft and type-check (`npx tsc --noEmit -p tests/acceptance/2390`) while the build waits. Quick single-process probes while you design a test (one `node` command, a few seconds) need no grant.
+- Once `base-build.exit` reads `exit=0`, run your suite against the base through the throttle, with the same environment, for example `PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2390 --testTimeout=600000 --no-file-parallelism`, in the background with its output to a log you poll. A failure that is the harness's (setup, import, fixture, helper misuse) is a defect in your draft: correct it and run again. Save the final run as `tests/acceptance/2390/BASE-FAILURE.txt`, in the form the other suites' have, and say in the README how many correction rounds there were. A timing that needs a release build or a timed grant is not for you to run now: leave it reading what your suite makes it read on a machine that can't judge it.
+- If the build has not ended by the time your draft is complete and type-checks, do not wait for it and do not loop: hand back the draft and say exactly what is unrun. You will be asked to continue, with the same inputs, when the build is there.
+- The folder `tests/acceptance/2390/` must hold only your files. If you find files there you did not write, stop and report it.
+- Work in small steps and write files as you go. Aim to hand back the draft within about 45 minutes; a complete, type-checked draft matters more than polish.
+- No commits, no pushes, no stash, no git config, no dependency installs, no network.
+
+## Hand back
+
+Put any evidence beyond the suite (logs of runs, probes) under `<scratch>/evidence/blind/`, and reply with:
+
+1. Each file you created, with its sha256.
+2. Criterion by criterion: its ID, the test that proves it, the exact command, what it measures and through which surface, how it fails on the base (quote the failing line if it ran), and the planted twin it runs.
+3. Every name you invented that the implementation must provide (mode name as typed, request and reply fields, refusal codes, planted names, cargo features, budget rows, files outside the folder), stated as requirements of the tests, never as advice on the implementation.
+4. Each choice you made where the issue left one, with your reason.
+5. What is unrun or blocked, precisely, and what you need to run it.
+
+## Second message, once the base build had ended
+
+Continue the same job, with the same inputs and the same rules as your brief (`<scratch>/blind-brief.md`); nothing else has been given to you and no implementation is yours to look at.
+
+The base build has ended: `<scratch>/logs/base-build.exit` reads `exit=0 2026-12-01T03:42:40Z`, and `target/debug/deep-show` and `target/debug/deep-canvas-render` are in the base checkout, built with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
+
+Do what your report listed as unrun:
+
+1. Probe your fixtures against the real binary first (the plain documents present, the snapshot's size, the row centers, `render_back`'s reply at a size), as quick single runs of `target/debug/deep-show run`.
+2. Run the whole suite against the base through the throttle, in the background with its output to a log you poll, with the environment the build used so the suite's own `cargo build --locked --bin deep-show` finds every unit fresh:
+   `PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2390 --testTimeout=600000 --no-file-parallelism`
+   If cargo starts compiling more than a unit or two inside that run, stop it by its PID and report it rather than letting a full build run under a test grant.
+3. A failure that is the harness's (setup, import, fixture, helper misuse) is a defect in your draft: correct it and run again, changing only files in `tests/acceptance/2390/`. Never bend an assertion to fit the base, and never make a criterion's test pass on the base. A guard that must pass on the base (the fixture's own checks) passing is right.
+4. Save the final run as `tests/acceptance/2390/BASE-FAILURE.txt` in the form the other suites' have, replace the README's `BASE_RUN_PLACEHOLDER` with the base paragraph, and say in the README how many correction rounds there were. Re-run `npx tsc --noEmit -p tests/acceptance/2390` and the cheap lints after your last edit.
+
+Keep to about 30 minutes. If a test grant does not come within its wait, do not loop: hand back and say what is unrun.
+
+Reply with: each file of the folder with its final sha256 (say which changed since your first report and why); the base run's result test by test, quoting each failing line; the correction rounds and what each corrected; and anything still unrun.

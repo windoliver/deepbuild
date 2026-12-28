@@ -1,0 +1,10 @@
+{
+ "fixture": "art.gold_leaf.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "08693f11029a9151da69a03fb714093f46341cd9b04125a136f006b2e6188100"
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-logic and deep-show with cargo in this checkout's target/ when no DEEP_BIN_DIR is given" }

@@ -1,0 +1,14 @@
+{
+  "vendor/parry3d/src/mass_properties/mass_properties_cuboid.rs": [
+    {
+      "find": [
+        "        Self::new(Vector::ZERO, mass, unit_i * mass)"
+      ],
+      "wrong": [
+        "        let mut principal_inertia = unit_i * mass;",
+        "        principal_inertia.x = principal_inertia.x.next_up();",
+        "        Self::new(Vector::ZERO, mass, principal_inertia)"
+      ]
+    }
+  ]
+}

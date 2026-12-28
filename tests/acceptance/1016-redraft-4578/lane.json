@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: starts a hub and two leased stand-in builds, kills one by its process group and times the job pool's pipe and each build's pipe every 200 to 250 ms against a 2 s refill bound" }

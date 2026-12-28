@@ -1,0 +1,33 @@
+{
+  "title": "model@1",
+  "description": "A model the runner can use (#1944): a served model registered by its name and its endpoint, here or on one of your hosts. answer(job) gives a value that matches the job's schema within its deadline, naming the model that answered and its usage, each with its basis, or the failure, never text in a failure's place and never a verdict.",
+  "x-since": "R3",
+  "x-stability": "preview",
+  "x-tracking": "#1944",
+  "x-preview_since": "R3",
+  "x-decide_by": "R6",
+  "type": "object",
+  "properties": {
+    "slot": {
+      "const": "model@1",
+      "description": "The hub slot the fill declares itself for."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "The kit revision the fill was built against."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The name the model is registered under, one per name."
+    }
+  },
+  "required": [
+    "slot",
+    "revision",
+    "name"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-marks/src/pathops.rs": [
+    {
+      "find": [
+        "    pub fn length(&self) -> f64 {",
+        "        if let Seg::Line(a, b) = self {",
+        "            return norm(vsub(*b, *a));",
+        "        }"
+      ],
+      "wrong": [
+        "    pub fn length(&self) -> f64 {",
+        "        if true {",
+        "            return norm(vsub(self.end(), self.start()));",
+        "        }"
+      ]
+    }
+  ]
+}

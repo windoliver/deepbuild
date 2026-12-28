@@ -1,0 +1,141 @@
+The suite's output on the base (commit 9cfbd1cd7), each file run once through the throttle on the base's own
+deep-show (the full set) and deep-physics, built into <checkout>/target/debug. 50 tests: 43 fail, each at an assertion of the suite, and 7 pass (README: What the base already does).
+Per file: each test, the first line of each assertion that failed, vitest's count and its exit status.
+
+## ac01-fire-press.test.ts
+     × #164.89937301 a press at 2.004 s derives one launch at step 241, the first at or after its flick, at (10 cos 45°, 10 sin 45°, 0) m/s, the ball first touches the floor at 10.19 m within 0.1 m, and the session's frames draw that flight
+     ✓ #164.89937301 moving the angle slider to 30° after the press leaves that flight's step hashes unchanged
+     ✓ #164.89937301 a tour replaying the same control entries gives identical step hashes
+     ✓ #164.89937301 a wind slider moved to 8 m/s derives exactly one set input, on the first step at or after the change
+     × #164.89937301 a planted derivation that reads the sliders as they stand at the end of the track (derive_reads_controls_latest) changes the flight when the angle moves, and fails naming the step
+  AssertionError: the session the press was made in draws the ball where the bake on its track has it:
+  AssertionError: deep-show run (planted derive_reads_controls_latest) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  2 failed | 3 passed (5)
+exit 1
+
+## ac02-muzzle.test.ts
+     × #164.cb619a8d the press's launch places the resting ball at the muzzle at the start of step 241: one step later it is one step of flight from the muzzle, and it lands 10.19 m from it
+     × #164.cb619a8d no frame between that step and the one before draws the ball anywhere but its old or its new place
+     × #164.cb619a8d a planted output that blends the ball across the jump (launch_from_blends_frames) fails, naming the frame
+  AssertionError: the launcher lab, whose launch takes from: launcher#muzzle is presented:
+  AssertionError: deep-show run (planted launch_from_blends_frames) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  3 failed (3)
+exit 1
+
+## ac03-grab-plane.test.ts
+     × #164.1aa8da94 under plane: ground each drag target is on the pointer's ray and keeps the grab point's height within 1 mm
+     × #164.1aa8da94 under the default view each drag target is on the pointer's ray and keeps the grab point's distance along the camera's axis within 1 mm
+     × #164.1aa8da94 a planted grab that drags on the view plane whatever its plane says (grab_drags_on_view_plane) fails under ground, naming the move and its height
+  AssertionError: six moves across 360 px of the view, the ball grabbed at its centre:
+  AssertionError: deep-show run (planted grab_drags_on_view_plane) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  3 failed (3)
+exit 1
+
+## ac04-landings.test.ts
+     × #164.204915f5 launches at 30°, 45° and 60° and 10 m/s make the readout show 8.83, 10.19 and 8.83 m within 0.1 m, each from its landing's flick on
+     × #164.204915f5 the point chart fed by the landings list gains exactly one row per landing at its flick, with those values
+     × #164.204915f5 seeking to any time gives the same readout and rows as playing
+     × #164.204915f5 a planted chart that keeps its rows when sought back (chart_keeps_rows_on_seek) fails, naming the time
+  AssertionError: the launcher lab with its landings readout and point chart is presented:
+  AssertionError: deep-show run (planted chart_keeps_rows_on_seek) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  4 failed (4)
+exit 1
+
+## ac05-series.test.ts
+     × #164.a4eae435 with sample: 4 the series gains one row every 4 steps of the 120 Hz world, 30 a second, each the ball's height after its step
+     × #164.a4eae435 with keep: 2 s the series holds the last 60 rows
+     × #164.a4eae435 the series holds the same rows when seeking as when playing
+     × #164.a4eae435 a planted series that takes a row at each frame it draws (series_samples_at_frames) fails, naming the rows it holds
+  AssertionError: the lab with a series fed by the ball's height output is presented:
+  AssertionError: deep-show run (planted series_samples_at_frames) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  4 failed (4)
+exit 1
+
+## ac06-honest.test.ts
+     × #164.1560bc51 a readout bound to last(landings).point.x shows the landing, 10.19 m within 0.1 m, and passes honest numbers as computed
+     × #164.1560bc51 the same value typed in as a literal fails honest numbers, naming the item
+  AssertionError: after the tour's launch lands the readout shows 0 m, the landing's x: a number read from the bake, not its fallback: expected false to be true // Object.is equality
+  AssertionError: honest numbers on the typed readout fails: {"id":"req:01JB0164Q00000000000000002","kind":"honest_numbers","issues":[],"machines":"any","determinism":"exact","numbers":[],"result":"PASS"}: expected 'PASS' to be 'FAIL' // Object.is equality
+Tests  2 failed (2)
+exit 1
+
+## ac07-08-replay.test.ts
+     × #164.5367fc5d a 45° launch pressed at 2.00 s lands at 3.44 s, the lab shows child time 1.44 s + (t − 3.44 s) ÷ 4 from then until 10 s later and parent time after, the pose 4 s after the landing is the pose 1 s before it, and the check accepts the preset beside a world that takes inputs
+     × #164.5367fc5d a press during the replay ends it at that press's flick
+     × #164.5367fc5d a planted replay that no entry ends (replay_ignores_entries) fails, naming the time
+     × #164.a8ac429e a run with replays and the same run without them give the same step count and step hashes
+     × #164.a8ac429e a planted replay that holds the world while it shows (replay_stalls_world) fails, naming the step
+  AssertionError: fourteen frames from before the landing to after the replay, each against the lab without a replay at child time:
+  AssertionError: the replay the press ends:
+  AssertionError: deep-show run (planted replay_ignores_entries) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  AssertionError: a replay runs: 4 s after the landing the two labs show the ball in different places: expected 0 to be greater than 1
+  AssertionError: deep-show run (planted replay_stalls_world) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  5 failed (5)
+exit 1
+
+## ac09-logic-order.test.ts
+     × #164.ee499ec7 each press launches the ball at the physics step that shares the time of the logic step that read it
+     × #164.ee499ec7 the count rises at the first logic step after each landing's physics step
+     × #164.ee499ec7 the counts are the same whichever of the two canvas modules registered first
+     × #164.ee499ec7 a planted scheduler that runs a shared time's steps in registration order (logic_steps_in_registration_order) fails with physics registered first, naming the logic step
+  AssertionError: the lab whose logic item fires the world's launch inputs and reads its occurrence list is presented:
+  AssertionError: deep-show run --register-first logic exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  AssertionError: deep-show run --register-first physics (planted logic_steps_in_registration_order) exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+Tests  4 failed (4)
+exit 1
+
+## ac10-relaunch.test.ts
+     × #164.1402cec2 one press makes exactly three launches at 45° and 10 m/s and three landings 10.19 m from the launcher within 0.1 m, each relaunch at the first physics step at or after its logic step
+     × #164.1402cec2 rounds reads 1, 2 and 3 from the logic step after each landing, and done turns true at the third
+     × #164.1402cec2 seeking to any time equals playing by full-state hashes at each checkpoint, plus continuation probes, for the world and the logic
+     × #164.1402cec2 a planted logic module that writes each fire one step late (fire_one_step_late) fails, naming the physics step
+  AssertionError: the launcher lab with a logic item that relaunches the ball is presented:
+Tests  4 failed (4)
+exit 1
+
+## ac11-budgets.test.ts
+     × #164.cd0ad6e1 the readings are taken from deep-show, the budget record names the criterion, and on a reference Mac at rest each reading is under 1 ms; anywhere else the run is INCONCLUSIVE with the load
+  AssertionError: physics_bake's derive_ms, the time deriving the world's inputs took: ["ok","key","steps","step_hashes","inputs","core","set_digest"] is a finite number, got undefined: expected false to be true // Object.is equality
+Tests  1 failed (1)
+exit 1
+
+## ac12-foley-contacts.test.ts
+     × #164.a92cdba9 eight contacts, four of paper and four of metal: each starts one voice of its tag's hit on the sample of its occurrence's flick
+     × #164.a92cdba9 seeking to any time plays the same voices
+     × #164.a92cdba9 a planted spawn that takes the first bound collection's material for every contact (foley_first_collection_material) plays paper on metal and fails, naming the contact
+  AssertionError: the film, played then sought into: media_mix answers a mix, not a refusal: {"code":"foley.unbound","job":"foley.hit","what":"spawn knock plays foley.hit, an action alone, but no collection holding its occurrences' item has a material in foley_materials","core":"core@0.0.0","set_digest":"<sha256>"}: expected 'fole
+Tests  3 failed (3)
+exit 1
+
+## ac13-heard-in-3d.test.ts
+     ✓ #164.30d41db3 by default a hit 4 m to the camera's right puts at least 99% of its energy in the right channel at the gain its spawn sets
+     ✓ #164.30d41db3 with distance {model: inverse, ref: 1 m} the hit plays 12.04 dB quieter
+     ✓ #164.30d41db3 seeking to 0.1 s after the hit renders the same samples as playing
+     × #164.30d41db3 in a 0.25× replay each hit's voice starts on the sample of its occurrence's parent flick
+     × #164.30d41db3 a planted spawn that starts a voice where the replay shows its hit (replay_voices_at_shown_flick) fails, naming the hit
+  AssertionError: the 3D lab, played then sought into: media_mix answers a mix, not a refusal: {"code":"bad_media","what":"remap over lab: map.keys","core":"core@0.0.0","set_digest":"<sha256>"}: expected 'bad_media' to be undefined
+  AssertionError: deep-show run (media_mix, planted replay_voices_at_shown_flick) accepted the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+Tests  2 failed | 3 passed (5)
+exit 1
+
+## ac14-spring-balance.test.ts
+     × #164.aea80ecb a 1 kg mass on an undamped 400 N/m spring released 0.1 m from rest, at 120 Hz with 4 substeps, holds kinetic plus spring energy at 2.0 J within 1% at every step for 10 s
+     × #164.aea80ecb the same world planted at 15 Hz with 1 substep drifts past 1% and fails lab.balance, naming the balance, the first step past it and both values
+     × #164.aea80ecb a balance that declares within of 50% in a lab whose brief allows no more than the default is refused at check, naming the balance
+  AssertionError: the spring lab with its energy balance is presented:
+Tests  3 failed (3)
+exit 1
+
+## ac15-momentum-balance.test.ts
+     × #164.6320b07b two 1 kg balls meeting head-on at 2 m/s and −2 m/s with restitution 1 keep their summed momentum at 0 within 1e-6 kg·m/s across the contact occurrence
+     ✓ #164.6320b07b seeking to any time gives the same balance results as playing
+     × #164.6320b07b a planted world whose second ball is a kinematic body breaks the balance at the contact step and fails lab.balance, naming that step
+  AssertionError: the duel with its momentum balance is presented:
+Tests  2 failed | 1 passed (3)
+exit 1
+
+## ac16-taste.test.ts
+     × #164.ce790cc1 the check run takes four stills and a recording from the canvas's own frames, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+  AssertionError: the launch lab with its sliders, fire button, readout, chart and replay is presented:
+Tests  1 failed (1)
+exit 1

@@ -1,0 +1,15 @@
+Base commit 14e7fcca3c7d1ea872df36117485e616da5a9923, deep-show built first with
+`scripts/lease cargo build -p deep-show --bin deep-show` (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0).
+
+$ node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/674-redraft-3151/
+✔ render-back draws a board of images without sampling at 160 × 96 px byte for byte as the base commit does (3336.726416ms)
+✔ render-back draws a board of images without sampling at 400 × 240 px byte for byte as the base commit does (177.276459ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4589.849958
+exit 0

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu or deep-show with cargo and draws on the GPU, as the suites of #429, #431 and #161 do, so a sibling build rewriting the binary mid-run would break it", "timed": ["ac09-timed.test.ts"], "slow": [] }

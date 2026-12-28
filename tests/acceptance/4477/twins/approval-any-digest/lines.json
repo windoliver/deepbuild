@@ -1,0 +1,20 @@
+{
+  "packages/extension-host/src/approval.ts": [
+    {
+      "find": [
+        "  const confirmed = from.approval?.digest ?? from.digest;"
+      ],
+      "wrong": [
+        "  const confirmed = from.digest;"
+      ]
+    },
+    {
+      "find": [
+        "    if (!isDeepStrictEqual(from.approval, approvalOf(copied, digest))) throw Error(`${id}@${version} isn't what you approved, so it isn't installed`);"
+      ],
+      "wrong": [
+        "    if (from.approval.id !== id) throw Error(`${id}@${version} isn't what you approved, so it isn't installed`);"
+      ]
+    }
+  ]
+}

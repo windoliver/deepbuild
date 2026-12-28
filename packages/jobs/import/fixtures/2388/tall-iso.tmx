@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" orientation="isometric" renderorder="right-down" width="4" height="4" tilewidth="64" tileheight="32" infinite="0" nextlayerid="2" nextobjectid="1">
+ <tileset firstgid="1" name="wall" tilewidth="64" tileheight="64" tilecount="2" columns="2">
+  <image source="wall.png" width="128" height="64"/>
+ </tileset>
+ <layer id="1" name="walls" width="4" height="4">
+  <data encoding="csv">
+0,2,0,2,
+1,0,1,0,
+0,2,0,2,
+1,0,1,0
+</data>
+ </layer>
+</map>

@@ -1,0 +1,20 @@
+{
+  "#2006.c6e73d55": [
+    "counts-every-line"
+  ],
+  "#2006.aaae1bfe": [
+    "keeps-cache-hits-in-input",
+    "resumed-total-from-zero"
+  ],
+  "#2006.70f62a1e": [
+    "missing-turn-as-zero",
+    "plan-price-as-charge"
+  ],
+  "#2006.2b215b0b": [
+    "ignores-route"
+  ],
+  "#2006.1818c569": [
+    "plan-price-as-charge",
+    "one-dollar-footer"
+  ]
+}

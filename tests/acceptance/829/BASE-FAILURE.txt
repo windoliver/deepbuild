@@ -1,0 +1,135 @@
+The #829 suite at base commit c2c032b1f304c4c6b205d09b1b90c52ec31691f4 (no implementation of #829).
+
+What ran, from <checkout>, the whole folder, three times while it was written and the last time after its last
+change (the run below), on the base's debug deep-show in
+<checkout>/target/ (459,084,080 bytes, built by this job at the base with `cargo build --locked --bin deep-show
+--no-default-features --features full` under a test grant, 17 min 28 s; each file's own build then found it fresh and
+compiled nothing):
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 8 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/829 --no-file-parallelism --testTimeout=3600000
+
+All 15 tests fail at the base, each at an assertion of its own and for the missing feature: the base has no popup
+module, so the working agent's show of a document that requires it is `refused` with `module_missing` at
+requires/modules/popup and an `unknown_kind` notice for every spread@1 and card@1 item, and the registry lists no
+popup module. Each test's own arithmetic on its fixture, and each judge's run on planted numbers, passed before that
+assertion. No test passes at the base. The six files took 5.9 to 8.4 s each, 44.8 s in all.
+
+Not reached at the base, since each test fails before it: the poses `geometry` answers, the fold check's rows, every
+export and its sheets, the release build and the timings of ac11-budgets, and the pictures of ac12-taste.
+
+Probed once on the same binary, outside the suite, to learn what the base answers past that first assertion: after
+the refused show, `geometry` answers `{"code": "no_revision"}`, `play` and `export` answer `outcome: "refused"` with
+`no_revision`, and a verdict on a claim whose deliverable is that document reads `INVALID` with its row `INVALID`. A
+`dieline` export of a scene the base does show is `outcome: "blocked"` with `no_encode_tool`, naming the codec.
+`registries` lists `export.target@1` with lottie, pptx, video and png, and `constraint@1` with no `glued`. A
+`geometry.audit` whose `sweeps` names an item of a document with no control passes it unswept.
+
+ac1-ac2-ac5-glued.test.ts: 4 failed of 4, 8.43s
+  AC1 #829.e539d6e4 at 0°, 30°, 90°, 150° and 180° the card's evaluated corners are within 0.01 mm of the
+    parallelogram on its glue lines, and at 0° and 180° it lies flat
+    AssertionError: the spread with one parallel-fold card: this build knows the popup module and its kinds: expected
+      [ …(3) ] to deeply equal []
+      received: 2 × notice unknown_kind, one for each spread@1 and card@1 item (book, tent)
+      received: "error module_missing [] requires/modules/popup"
+  AC2 #829.7334ad66 a V-fold whose fold lines meet the gutter at 60° has its evaluated corners within 0.01 mm of the
+    closed form at 0°, 30°, 90°, 150° and 180°, and lies flat at 0° and 180°
+    AssertionError: the spread with one V-fold card: this build knows the popup module and its kinds: expected [ …(3)
+      ] to deeply equal []
+      received: 2 × notice unknown_kind, one for each spread@1 and card@1 item (book, vee)
+      received: "error module_missing [] requires/modules/popup"
+  AC5 #829.3c3a2419 a card glued along three lines that are neither parallel nor meet at one point is refused at check
+    naming the card, its spread doesn't play and its claim reads INVALID, while the same card on two of the lines
+    plays
+    AssertionError: the card glued along two parallel lines: this build knows the popup module and its kinds: expected
+      [ …(3) ] to deeply equal []
+      received: 2 × notice unknown_kind, one for each spread@1 and card@1 item (book, tent)
+      received: "error module_missing [] requires/modules/popup"
+  the build lists the popup module, its two kinds, its glued constraint and its dieline target, whose reader is not
+    its writer, beside lottie
+    AssertionError: the build holds the popup module: expected [ 'building', 'cells', 'data', …(18) ] to include
+      'popup'
+
+ac10-file.test.ts: 3 failed of 3, 7.05s
+  AC10 #829.d0f7a980 exporting the same revision twice gives byte-identical files, in one process and in another, as
+    PDF by default and as SVG
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"
+  AC10 #829.d0f7a980 an export that stops at its last card leaves no file, as PDF and as SVG
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"
+  a spread whose two cards pass through each other is refused by the dieline export, which leaves no file, and exports
+    once one card is moved
+    AssertionError: the spread whose cards miss each other: this build knows the popup module and its kinds: expected
+      [ …(4) ] to deeply equal []
+      received: 3 × notice unknown_kind, one for each spread@1 and card@1 item (book, dart, ridge)
+      received: "error module_missing [] requires/modules/popup"
+
+ac11-budgets.test.ts: 1 failed of 1, 6.68s
+  AC11 #829.bc21281b the fold check on a spread with ten cards runs in under 2 s and a six-spread book with 40 cards
+    exports in under 10 s, recorded against the merge base and judged on the reference Mac
+    AssertionError: the spread with ten cards: this build knows the popup module and its kinds: expected [ …(12) ] to
+      deeply equal []
+      received: 11 × notice unknown_kind, one for each spread@1 and card@1 item (ten, ten-c1, ten-c10, ten-c2, ten-c3,
+        ten-c4, ten-c5, ten-c6, ten-c7, ten-c8, ten-c9)
+      received: "error module_missing [] requires/modules/popup"
+
+ac12-taste.test.ts: 1 failed of 1, 5.93s
+  AC12 #829.73046235 the run draws the spread at 0°, 90° and 180° with a glued card from the canvas's own frames,
+    takes the dieline sheets from the exported file, records the spread opening and the card folding flat, and the
+    call recorded on exactly those pictures says they look right
+    AssertionError: the spread with a glued card: this build knows the popup module and its kinds: expected [ …(3) ]
+      to deeply equal []
+      received: 2 × notice unknown_kind, one for each spread@1 and card@1 item (book, tent)
+      received: "error module_missing [] requires/modules/popup"
+
+ac3-ac4-fold-check.test.ts: 2 failed of 2, 7.17s
+  AC3 #829.fd21a57d two cards that pass through each other only between 81° and 84° fail with samples every 10°,
+    naming both cards and a range within 80° to 85°, and pass with one card moved 4 mm along the gutter
+    AssertionError: the spread whose cards pass through each other: this build knows the popup module and its kinds:
+      expected [ …(4) ] to deeply equal []
+      received: 3 × notice unknown_kind, one for each spread@1 and card@1 item (book, dart, ridge)
+      received: "error module_missing [] requires/modules/popup"
+  AC4 #829.bd582dd8 a card that sticks out past the page's edge when closed fails at 0° naming the card and how far,
+    and a spread whose stacked calipers exceed its spine gap fails naming the gap and the sum
+    AssertionError: A card that sticks out of the closed book: this build knows the popup module and its kinds:
+      expected [ …(3) ] to deeply equal []
+      received: 2 × notice unknown_kind, one for each spread@1 and card@1 item (book, wide)
+      received: "error module_missing [] requires/modules/popup"
+
+ac6-ac9-sheets.test.ts: 4 failed of 4, 8.41s
+  AC6 #829.982d5a96 a three-spread book exports to sheets where each card appears once, each cut outline within 0.1 mm
+    of its card's at 1:1, cut, valley, mountain and glue marks told apart, no two pieces overlapping and every piece
+    inside the margins
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"
+  AC7 #829.aad43c12 the reader rebuilds each piece, glues the pieces by label and refolds the book from the sheets
+    alone, within 0.5 mm of the document's evaluated poses at 0°, 45°, 90°, 135° and 180°
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"
+  AC8 #829.6bef862c each piece's art is printed at 300 dpi or more at its physical size and reaches past the cut line
+    by the bleed, and a card whose art falls below that fails the export, naming the card and its dpi
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"
+  AC9 #829.777e653f the order page and the receipt list every card once, each after anything it is glued to
+    AssertionError: the three-spread book: this build knows the popup module and its kinds: expected [ …(9) ] to
+      deeply equal []
+      received: 8 × notice unknown_kind, one for each spread@1 and card@1 item (arch, s1, s2, s3, step, tent, vee,
+        wall)
+      received: "error module_missing [] requires/modules/popup"

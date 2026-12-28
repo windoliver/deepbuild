@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu with cargo through scripts/lease into this checkout's target/, copies it out and draws with it on the Metal device under the machine's GPU lease, as #485's and #428's folders draw", "timed": [], "slow": [] }

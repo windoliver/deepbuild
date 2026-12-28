@@ -1,0 +1,41 @@
+#2888 AC3, the bias half: what was read and run
+
+Base: 01ae3ae58 (9ed09eace, origin/main, plus the first draft)
+Machine: Mac17,10 (a reference Mac), Metal
+
+This folder holds no test file, so nothing of its own runs at the base.
+
+1. A local map's depth step against its texel at every light #2033's sweep names (arithmetic from the base's code:
+   auto range sqrt(power / (4 pi 0.05)) scaled by follow_exposure at the look's exposure 0, i.e. 57.1 x r where r is
+   the light's distance from the subject's centre; power 4 pi 3 r^2; LOCAL_NEAR 0.01 m; a texel 2 tan(45 deg) D / 512;
+   D the distance from the light: d at the subject's surface, r at its centre)
+
+   d     subject  D (m)   range (m)  texel (mm)  distance/far 16-bit step      perspective 16-bit step     base bias at 16 bits
+                                                 (mm)     (texels)            (mm)      (texels)          (steps)
+   1 m   sphere   1.00    114.2      3.91        1.742    0.446               1.53      0.39              1.28
+   1 m   sphere   2.00    114.2      7.81        1.742    0.223               6.10      0.78              0.64
+   1 m   wall     1.00     78.6      3.91        1.199    0.307               1.53      0.39              1.28
+   1 m   wall     1.38     78.6      5.38        1.199    0.223               2.89      0.54              0.93
+   4 m   sphere   4.00    285.5     15.63        4.356    0.279              24.41      1.56              0.32
+   4 m   sphere   5.00    285.5     19.53        4.356    0.223              38.15      1.95              0.256
+   4 m   wall     4.00    249.8     15.63        3.812    0.244              24.41      1.56              0.32
+   4 m   wall     4.38    249.8     17.09        3.812    0.223              29.22      1.71              0.292
+   16 m  sphere  16.00    970.6     62.50       14.81     0.237             390.63      6.25              0.08
+   16 m  sphere  17.00    970.6     66.41       14.81     0.223             440.98      6.64              0.075
+   16 m  wall    16.00    935.0     62.50       14.266    0.228             390.63      6.25              0.08
+   16 m  wall    16.38    935.0     63.97       14.266    0.223             409.21      6.40              0.078
+
+   Over a map holding distance / far, a step is at most 0.45 of a texel, so local_lit's offset toward the light (at
+   least one texel) is at least 2.2 steps at every light the sweep names.
+
+   The wall rows are the wall's exit along the light's line, 0.376 m from its centre; the box reads like them.
+
+2. Stand-ins on the Metal device: NOT RUN
+   S1 (shadow.rs FORMAT = Depth16Unorm) was laid and its build asked for with
+     node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-gpu
+   The throttle held the request 26 minutes with no grant (every build slot held by other sessions, load near 7), so
+   the request was stopped by its own PID and shadow.rs restored; nothing was built or drawn. S2 (S1 plus the first
+   draft's local-bias-under-a-step lines) was not laid. Neither is the change; see README.md, What was run.
+
+3. The first draft's twin over the base, from ../2888/BASE-FAILURE.txt (not rerun here): local-bias-under-a-step
+   passes the sweep at the base's 32-bit maps (383 s).

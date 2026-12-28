@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: vitest workers; one-person.test.ts runs #62's quote test in a nested vitest of its own, which takes its own workers and would compete with a parallel lane" }

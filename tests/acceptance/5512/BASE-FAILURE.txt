@@ -1,0 +1,432 @@
+#5512 acceptance suite at the base b12478e071 (b12478e0716177978d47cd61ad38e3f58934d3b7)
+
+Command, from the worktree root, on the base tree plus this folder only:
+  node scripts/throttle.mjs test --wait 600 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5512 --no-file-parallelism --testTimeout=3600000
+
+Result: 12 of 12 tests fail, each for the expected reason: neither the next version packs/optics-1.1.0 nor the
+previous version under #5539's name packs/optics-1.0.0 exists at the base. deep-show built with
+`cargo build --locked --bin deep-show --no-default-features --features full` under scripts/lease beforehand.
+
+=== Run 1: the base as it is ===
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5512-a2dfa0/agent-aa7a53bc32abb9e18/tests/acceptance/5512
+
+ ❯ rectangle.test.ts (5 tests | 5 failed) 5376ms
+   ❯ AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused (5)
+     × the four corners of a facing rectangle, both shifts nonzero, land within 0.5 px of the reference in both orientations and every fit, and each upright keeps one x 6ms
+     × a 10° roll with a nonzero shift is refused at the pose input, and the same roll with no shift keeps the previous version's camera, landmarks and frame 1ms
+     × a conversion that scales the vertical shift by the image height misses the reference and fails 1ms
+     × a conversion that reverses the shift sign misses the reference in every case and fails 0ms
+     × a next version that draws a rolled camera with a nonzero shift fails the refusal, naming the pose input 1ms
+ ❯ axis.test.ts (5 tests | 5 failed) 1024ms
+   ❯ AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width (3)
+     × a vertical shift of +0.1 and −0.1 puts the point on the optical axis at (960, 732) and (960, 348) px within 0.5 px 9ms
+     × a conversion that scales the vertical shift by the image height moves the landscape point 108 px, not 192 px, and fails 3ms
+     × a conversion that reverses the shift sign fails both signed cases 2ms
+   ❯ AC3 #5512.b0063cf7: vertical fit on a 1080 × 1920 frame moves the point by the shift times the fitted height, and AUTO fits the wider side (2)
+     × a horizontal shift of +0.1 and −0.1 puts the point at (348, 960) and (732, 960) px under vertical fit and AUTO, and AUTO on 1920 × 1080 matches horizontal fit 1ms
+     × a conversion that reverses the shift sign fails every signed case 1ms
+ ❯ unchanged.test.ts (2 tests | 2 failed) 3256ms
+   ❯ AC1 #5512.067d36f4: leaving the shift out or writing zeros keeps every reference camera, and documents pinned to the previous version keep their results (2)
+     × each reference camera through the next version, shift unwritten and shift (0, 0), projects its landmarks and hashes its frame as the previous version does, and the pinned document expands as recorded at the base 7ms
+     × a next version that writes the field of view across the fitted side instead of the wider side moves the portrait and landscape reference cameras and fails 2ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a vertical shift of +0.1 and −0.1 puts the point on the optical axis at (960, 732) and (960, 348) px within 0.5 px
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ axisRun axis.test.ts:36:3
+ ❯ axis.test.ts:56:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a conversion that scales the vertical shift by the image height moves the landscape point 108 px, not 192 px, and fails
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ axisRun axis.test.ts:36:3
+ ❯ axis.test.ts:61:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a conversion that reverses the shift sign fails both signed cases
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ axisRun axis.test.ts:36:3
+ ❯ axis.test.ts:69:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  axis.test.ts > AC3 #5512.b0063cf7: vertical fit on a 1080 × 1920 frame moves the point by the shift times the fitted height, and AUTO fits the wider side > a horizontal shift of +0.1 and −0.1 puts the point at (348, 960) and (732, 960) px under vertical fit and AUTO, and AUTO on 1920 × 1080 matches horizontal fit
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ axisRun axis.test.ts:36:3
+ ❯ axis.test.ts:76:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  axis.test.ts > AC3 #5512.b0063cf7: vertical fit on a 1080 × 1920 frame moves the point by the shift times the fitted height, and AUTO fits the wider side > a conversion that reverses the shift sign fails every signed case
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ axisRun axis.test.ts:36:3
+ ❯ axis.test.ts:81:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > the four corners of a facing rectangle, both shifts nonzero, land within 0.5 px of the reference in both orientations and every fit, and each upright keeps one x
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ rectangleRun rectangle.test.ts:35:3
+ ❯ rectangle.test.ts:90:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a 10° roll with a nonzero shift is refused at the pose input, and the same roll with no shift keeps the previous version's camera, landmarks and frame
+AssertionError: the previous and the next version of the lens recipe are installed from their folders:
+  deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json",
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ rollRun rectangle.test.ts:64:3
+ ❯ rectangle.test.ts:94:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+ FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a conversion that scales the vertical shift by the image height misses the reference and fails
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ rectangleRun rectangle.test.ts:35:3
+ ❯ rectangle.test.ts:98:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/12]⎯
+
+ FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a conversion that reverses the shift sign misses the reference in every case and fails
+AssertionError: the next version of the lens recipe is installed from its folder:
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ rectangleRun rectangle.test.ts:35:3
+ ❯ rectangle.test.ts:102:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/12]⎯
+
+ FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a next version that draws a rolled camera with a nonzero shift fails the refusal, naming the pose input
+AssertionError: the previous and the next version of the lens recipe are installed from their folders:
+  deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json",
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ rollRun rectangle.test.ts:64:3
+ ❯ rectangle.test.ts:106:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/12]⎯
+
+ FAIL  unchanged.test.ts > AC1 #5512.067d36f4: leaving the shift out or writing zeros keeps every reference camera, and documents pinned to the previous version keep their results > each reference camera through the next version, shift unwritten and shift (0, 0), projects its landmarks and hashes its frame as the previous version does, and the pinned document expands as recorded at the base
+AssertionError: the previous and the next version of the lens recipe are installed from their folders:
+  deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json",
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ unchangedRun unchanged.test.ts:28:3
+ ❯ unchanged.test.ts:58:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/12]⎯
+
+ FAIL  unchanged.test.ts > AC1 #5512.067d36f4: leaving the shift out or writing zeros keeps every reference camera, and documents pinned to the previous version keep their results > a next version that writes the field of view across the fitted side instead of the wider side moves the portrait and landscape reference cameras and fails
+AssertionError: the previous and the next version of the lens recipe are installed from their folders:
+  deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json
+  deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deepbuild/optics@1.0.0 has no packs/optics-1.0.0/pack.json",
++   "deepbuild/optics@1.1.0 has no packs/optics-1.1.0/pack.json",
++ ]
+
+ ❯ none helpers.ts:53:60
+     51| }
+     52| export function none(failures: readonly string[], what: string): void {
+     53|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     54| }
+     55| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ unchangedRun unchanged.test.ts:28:3
+ ❯ unchanged.test.ts:62:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/12]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  12 failed (12)
+   Start at  01:49:53
+   Duration  10.61s (tests 96%, import 3%, transform 1%)
+
+EXIT 1
+
+=== Run 2, supplementary: the base recipe under #5539's names ===
+
+The same command, with two temporary folders written beside packs/blender-1.0.0 and deleted after the run:
+packs/optics-1.0.0 and packs/optics-1.1.0, each a copy of packs/blender-1.0.0 with the pack named "optics",
+the recipe ids "blender.*" renamed "optics.*", and pack.json's version set to 1.0.0 and 1.1.0. So the next
+version here is the previous recipe unchanged: it has no shift_x or shift_y input, and deep-show knows none of
+the planted values. This shows each test fails at its own check on a program without the change, and that the
+reading surfaces and the recorded reference cameras hold: every unwritten-shift frame through 1.1.0 matched the
+pinned 1.0.0 frame (camera within 1e-9, landmarks within 1e-6 px, same frame hash), and every pinned frame matched
+fixtures/reference-cameras.json, so no failure entry below names them.
+
+Per test:
+ ❯ rectangle.test.ts (5 tests | 5 failed) 14672ms
+     × the four corners of a facing rectangle, both shifts nonzero, land within 0.5 px of the reference in both orientations and every fit, and each upright keeps one x 7464ms
+     × a 10° roll with a nonzero shift is refused at the pose input, and the same roll with no shift keeps the previous version's camera, landmarks and frame 896ms
+     × a conversion that scales the vertical shift by the image height misses the reference and fails 1120ms
+     × a conversion that reverses the shift sign misses the reference in every case and fails 1214ms
+     × a next version that draws a rolled camera with a nonzero shift fails the refusal, naming the pose input 167ms
+ ❯ unchanged.test.ts (2 tests | 2 failed) 8424ms
+     × each reference camera through the next version, shift unwritten and shift (0, 0), projects its landmarks and hashes its frame as the previous version does, and the pinned document expands as recorded at the base 4602ms
+     × a next version that writes the field of view across the fitted side instead of the wider side moves the portrait and landscape reference cameras and fails 241ms
+ ❯ axis.test.ts (5 tests | 5 failed) 5830ms
+     × a vertical shift of +0.1 and −0.1 puts the point on the optical axis at (960, 732) and (960, 348) px within 0.5 px 2455ms
+     × a conversion that scales the vertical shift by the image height moves the landscape point 108 px, not 192 px, and fails 186ms
+     × a conversion that reverses the shift sign fails both signed cases 220ms
+     × a horizontal shift of +0.1 and −0.1 puts the point at (348, 960) and (732, 960) px under vertical fit and AUTO, and AUTO on 1920 × 1080 matches horizontal fit 215ms
+     × a conversion that reverses the shift sign fails every signed case 192ms
+ Test Files  3 failed (3)
+      Tests  12 failed (12)
+
+Why each fails (entries cut at 330 characters):
+- The real tests: every frame that writes shift_x and shift_y is refused with unknown_field at
+  items/shot/params/shift_x and items/shot/params/shift_y ("not an input of optics.camera"), and the rolled
+  camera with a shift has no entry at items/shot/params/rotation_euler.
+- The twins: deep-show refuses the scenario ({"ok":false,"code":"bad_input"}) because no planted value
+  named in twins.json exists at the base.
+
+FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a vertical shift of +0.1 and −0.1 puts the point on the optical axis at (960, 732) and (960, 348) px within 0.5 px
+AssertionError: the point on the optical axis under a vertical shift, horizontal fit:
+  landscape_horizontal_up (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove th…
+  landscape_horizontal_down (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, -0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove…
+
+FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a conversion that scales the vertical shift by the image height moves the landscape point 108 px, not 192 px, and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  axis.test.ts > AC2 #5512.abc5c043: horizontal fit on a 1920 × 1080 frame moves the point on the optical axis by the shift times the fitted width > a conversion that reverses the shift sign fails both signed cases
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  axis.test.ts > AC3 #5512.b0063cf7: vertical fit on a 1080 × 1920 frame moves the point by the shift times the fitted height, and AUTO fits the wider side > a horizontal shift of +0.1 and −0.1 puts the point at (348, 960) and (732, 960) px under vertical fit and AUTO, and AUTO on 1920 × 1080 matches horizontal fit
+AssertionError: the point on the optical axis under a horizontal shift, vertical fit and AUTO:
+  portrait_vertical_right (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0.1, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.1,"what":"not an input of optics.camera","fix":"Remove …
+  portrait_vertical_left (deepbuild/optics@1.1.0, (shift_x, shift_y) = (-0.1, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":-0.1,"what":"not an input of optics.camera","fix":"Remove…
+  portrait_auto_right (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0.1, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.1,"what":"not an input of optics.camera","fix":"Remove the …
+  portrait_auto_left (deepbuild/optics@1.1.0, (shift_x, shift_y) = (-0.1, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":-0.1,"what":"not an input of optics.camera","fix":"Remove the…
+  landscape_auto_up (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the fiel…
+  landscape_auto_down (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, -0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the f…
+
+FAIL  axis.test.ts > AC3 #5512.b0063cf7: vertical fit on a 1080 × 1920 frame moves the point by the shift times the fitted height, and AUTO fits the wider side > a conversion that reverses the shift sign fails every signed case
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > the four corners of a facing rectangle, both shifts nonzero, land within 0.5 px of the reference in both orientations and every fit, and each upright keeps one x
+AssertionError: the shifted rectangle against the reference:
+  landscape_auto (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0.06, 0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.06,"what":"not an input of optics.camera","fix":"Remove the f…
+  landscape_horizontal (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0.06, 0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.06,"what":"not an input of optics.camera","fix":"Remove…
+  landscape_vertical (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0.06, 0.1)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.06,"what":"not an input of optics.camera","fix":"Remove t…
+  portrait_auto (deepbuild/optics@1.1.0, (shift_x, shift_y) = (-0.05, 0.08)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":-0.05,"what":"not an input of optics.camera","fix":"Remove the…
+  portrait_horizontal (deepbuild/optics@1.1.0, (shift_x, shift_y) = (-0.05, 0.08)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":-0.05,"what":"not an input of optics.camera","fix":"Remo…
+  portrait_vertical (deepbuild/optics@1.1.0, (shift_x, shift_y) = (-0.05, 0.08)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":-0.05,"what":"not an input of optics.camera","fix":"Remove…
+
+FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a 10° roll with a nonzero shift is refused at the pose input, and the same roll with no shift keeps the previous version's camera, landmarks and frame
+AssertionError: the rolled camera:
+  shot: no issue or notice at items/shot/params/rotation_euler refuses the roll with a nonzero shift; the revision's issues and notices were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0.06,"what":"not an input of optics.camera","fix":"Remove …
+  rolled_zeros (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the field, or r…
+
+FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a conversion that scales the vertical shift by the image height misses the reference and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a conversion that reverses the shift sign misses the reference in every case and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  rectangle.test.ts > AC4 #5512.d921b2c0: a level camera's shift keeps a facing rectangle where the independent reference puts it, uprights parallel, and a rolled camera with a shift is refused > a next version that draws a rolled camera with a nonzero shift fails the refusal, naming the pose input
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+FAIL  unchanged.test.ts > AC1 #5512.067d36f4: leaving the shift out or writing zeros keeps every reference camera, and documents pinned to the previous version keep their results > each reference camera through the next version, shift unwritten and shift (0, 0), projects its landmarks and hashes its frame as the previous version does, and the pinned document expands as recorded at the base
+AssertionError: the reference cameras with no shift:
+  default_view (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the field, or r…
+  portrait_horizontal (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the fiel…
+  landscape_vertical (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the field…
+  rolled (deepbuild/optics@1.1.0, (shift_x, shift_y) = (0, 0)): the revision is refused, not presented (); its issues were [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["shot"],"path":"items/shot/params/shift_x","actual":0,"what":"not an input of optics.camera","fix":"Remove the field, or require…
+
+FAIL  unchanged.test.ts > AC1 #5512.067d36f4: leaving the shift out or writing zeros keeps every reference camera, and documents pinned to the previous version keep their results > a next version that writes the field of view across the fitted side instead of the wider side moves the portrait and landscape reference cameras and fails
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times a release deep-logic's check of a 1 MB program, a metered flock step, checkpoints and saves of a 4 MiB memory and frames of a piece without logic, five runs each, judged on each run's idle cores", "timed": ["budgets.test.mjs"] }

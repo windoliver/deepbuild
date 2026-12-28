@@ -1,0 +1,26 @@
+[
+  {
+    "name": "checker-nearest-after.png",
+    "bytes": 7301,
+    "sha256": "cfd353ea89cad97ed053bce52b9e2629f4a7f07e0df8e85c074c3dff0a5c1f9d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "checker-nearest-before.png",
+    "bytes": 83193,
+    "sha256": "5e0884cbf3814ce9756e01464f912df1fd31a2c4f25ffe3694a8dc91541a40dc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "list-strip-fan-after.png",
+    "bytes": 8693,
+    "sha256": "3f4f4be1235fc56672fb6c73efa59cabb4faff9abdc0e50e035f378d7f21de23",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "list-strip-fan-before.png",
+    "bytes": 5653,
+    "sha256": "ddfae7d5228f535dce732ce5dafe55c9f323fc5fa85f86e55436900299c55014",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

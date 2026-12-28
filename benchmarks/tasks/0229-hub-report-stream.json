@@ -1,0 +1,16 @@
+{
+  "id": "hub-report-stream",
+  "command": [
+    "node",
+    "benchmarks/hub.mjs",
+    "report-stream"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "report.streamInstructionsPerSecond": 1000000
+  },
+  "initialReason": "Issue #2676 first measurement (#2676.21908497): the merge base has no such task. hub.mjs report-stream installs one sandboxed package that does nothing, so the hub keeps its sandbox-report stream, then reads that stream for 20 s quiet and 20 s while logger writes 2,000 system log messages a second, and checks the stream ends within 5 s of its hub. On this Mac (macOS 27.2) the subsystem filter shows no canary report, so the stream keeps the kernel filter, and its cost follows the kernel's own message rate, about 120 k instructions a message, not the flood. First reading at load 41 to 48, with 360 to 965 kernel messages a second, about 90% of them sandbox provenance notices for other sessions' node processes: 52.3 M instructions a second quiet, 44.5 M under the flood, 0 wakeups, and no stream after the hub. That is over the 1 M limit; the issue's own table reads 48 to 65 M on the kernel filter. The hub starts the stream only while a sandboxed run lives, so an idle hub with no sandboxed run keeps none. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2676.21908497"
+  ]
+}

@@ -1,0 +1,62 @@
+The #4363 suite run at base commit 5378202810090d7cad0b2704ba32940c335c26f3 (origin/main, no implementation of #4363),
+on December 4, 2026, on macOS 27.2 arm64 (8 cores reported by available_parallelism, shared), rustc and cargo 1.99.1,
+no thermal warning (pmset -g therm), the suite as committed in the commit that adds it. base-readings.json was
+written from the first debug run (every test then read "base None"); the runs below are the second debug run and the
+release run, with it in place. Compiling lines are dropped, and so are the panics' thread IDs.
+
+1. Debug, criterion 1 and the INCONCLUSIVE of criterion 2 (one-minute load about 175):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<scratchpad>/target-4363 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    cargo test -p deep-physics-rapier --test acceptance_4363
+
+running 4 tests
+test acceptance_4363::ac1_every_shape_kind_hits_at_step_0_bit_for_bit_as_the_merge_base ... ok
+test acceptance_4363::ac1_every_shape_kind_hits_after_90_steps_bit_for_bit_as_the_merge_base ... ok
+test acceptance_4363::ac2_the_planted_triple_cast_wrapper_fails_the_same_judge ... FAILED
+test acceptance_4363::ac2_hits_on_a_64_by_64_terrain_mesh_runs_2_times_faster_than_the_planted_triple_cast_wrapper ... FAILED
+
+  ray_hits.rs:471  INCONCLUSIVE: AC2 #4363.258565c2: the planted triple-cast wrapper: a debug build; the criterion's ratio is read in release: cargo test --release; this is not a pass
+  ray_hits.rs:458  INCONCLUSIVE: AC2 #4363.258565c2: hits(): a debug build; the criterion's ratio is read in release: cargo test --release; this is not a pass
+
+test result: FAILED. 2 passed; 2 failed
+
+2. Release, the criterion 2 reading (one-minute load 75.40 on 8 cores, 72.37 a minute later; load not waited out,
+AGENTS.md and the user's rule of 2026-11-14):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<scratchpad>/target-4363 CARGO_INCREMENTAL=0 \
+    cargo test --release -p deep-physics-rapier --test acceptance_4363
+
+test acceptance_4363::ac1_every_shape_kind_hits_at_step_0_bit_for_bit_as_the_merge_base ... ok
+test acceptance_4363::ac1_every_shape_kind_hits_after_90_steps_bit_for_bit_as_the_merge_base ... ok
+test acceptance_4363::ac2_the_planted_triple_cast_wrapper_fails_the_same_judge ... FAILED
+test acceptance_4363::ac2_hits_on_a_64_by_64_terrain_mesh_runs_2_times_faster_than_the_planted_triple_cast_wrapper ... FAILED
+
+  ray_hits.rs:458  INCONCLUSIVE: AC2 #4363.258565c2: hits(): read at or above the cores: median of 9 alternated runs of 2000 rays: 3.435 ms, the planted triple-cast wrapper's 3.437 ms, 1.00x faster, one-minute load 75.40 on 8 cores; this is not a pass
+  ray_hits.rs:471  INCONCLUSIVE: AC2 #4363.258565c2: the planted triple-cast wrapper: read at or above the cores: median of 9 alternated runs of 2000 rays: 3.029 ms, the planted triple-cast wrapper's 3.257 ms, 1.08x faster, one-minute load 75.40 on 8 cores; this is not a pass
+
+test result: FAILED. 2 passed; 2 failed
+
+The base's hits() is the triple cast, so the ratio reads 1.00 against a 2.0 criterion: below a load of 8 the same
+test fails with "not at least 2x faster", not INCONCLUSIVE. The criterion 2 tests read INCONCLUSIVE on this machine
+at this load, which is a fail of the lane, not a pass; the criterion's distances check (hits() and the wrapper agree
+on every distance of all 2,000 rays, every ray meets the terrain) ran first and passed in both builds.
+The twin test (the wrapper through the same judge) reads 1.08x and fails the judge as it must.
+
+3. Criterion 1's planted twins, each applied to crates/deep-physics-rapier/src/lib.rs at the base by its lines.json
+(one find matched at one place), the debug run of the criterion 1 tests, then lib.rs restored (cmp against the saved
+copy; git diff empty):
+
+  distance-one-ulp-off  (distance: f64::from(distance) -> f64::from(f32::from_bits(distance.to_bits() + 1)))
+    ac1_every_shape_kind_hits_at_step_0_bit_for_bit_as_the_merge_base ... FAILED
+    ac1_every_shape_kind_hits_after_90_steps_bit_for_bit_as_the_merge_base ... FAILED
+    ray_hits.rs:218  AC1 #4363.c6a756d6: ray hits at step 0 differ from the merge base's, bit for bit, for 11 of 11 shape kinds: step0/box: base Some("9adef9bf..."), now 4be0e631...; ...
+    (and the same after 90 steps)
+
+  normal-x-negated  (normal: f(normal) -> f(Vector::new(-normal.x, normal.y, normal.z)))
+    ac1_every_shape_kind_hits_at_step_0_bit_for_bit_as_the_merge_base ... FAILED
+    ac1_every_shape_kind_hits_after_90_steps_bit_for_bit_as_the_merge_base ... FAILED
+    ray_hits.rs:218  AC1 #4363.c6a756d6: ray hits at step 0 differ from the merge base's, bit for bit, for 11 of 11 shape kinds: step0/box: base Some("9adef9bf..."), now dfd33dd8...; ...
+    (and the same after 90 steps)
+
+Criterion 1 passes at the base by construction (the merge base is its own reference) and is proved by these twins.
+Criterion 3 has no test here.

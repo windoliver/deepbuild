@@ -1,0 +1,38 @@
+Base run of tests/acceptance/1635-redraft-ac9 at 974eb6fc0 ("Merge pull request #4941") plus the first blind suite
+(de98bdbdb), Mac17,10 (Apple M5 Max, Metal), run once under a test grant.
+
+Command:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1635-redraft-ac9 --testTimeout=7200000
+
+deep-show full was built first under scripts/throttle.mjs build into target/acceptance/1635/show-target (buildShow).
+
+Result: FAIL, 3 of 3, each for the expected reason: the base has no exr target.
+
+ ❯ exr-export.test.ts (3 tests | 3 failed) 6986ms
+     × AC9 #1635.b61db971 an emissive patch of radiance 16 before a backdrop reads back color within half rounding and 16 at the patch, depth bit for bit, normal and ID as the GPU read them 6900ms
+     × AC9 #1635.b61db971 planted exr_writes_tone_mapped fails, naming the layer color 40ms
+     × AC9 #1635.b61db971 planted exr_depth_half fails, naming the layer depth 44ms
+
+1. The scene is presented (the `presented` check passes), then the export is refused:
+
+   AssertionError: the exr still is exported: {"outcome":"blocked","state":"BLOCKED","code":"no_encode_tool","codec":"exr","frames_drawn":0,"frames_hashed":0,"issues":[{"code":"no_encode_tool","severity":"error","codec":"exr","what":"no qualified encode tool on this machine registers the codec exr"}],"core":"core@0.0.0","set_digest":"e894cd7dffb35ce0abcfed61667251e303fd48a94cd6ea966c13a8cf8e1d2eac"}:
+   Expected: "exported"
+   Received: "blocked"
+
+2. and 3. The base does not know the planted names, so deep-show run exits 2 before any call and the error names no layer:
+
+   AssertionError: expected [Function] to throw error matching /layer color/ but got 'deep-show run --planted exr_writes_to…'
+   + Received: "deep-show run --planted exr_writes_tone_mapped exits 0: : expected 2 to be +0 // Object.is equality"
+
+   AssertionError: expected [Function] to throw error matching /layer depth/ but got 'deep-show run --planted exr_depth_hal…'
+   + Received: "deep-show run --planted exr_depth_half exits 0: : expected 2 to be +0 // Object.is equality"
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Duration  7.36s
+exit 1
+
+The scene itself is one the base accepts: a probe (not committed) presented it and exported it as a png_seq still on
+the Metal adapter, the patch white and the backdrop black.

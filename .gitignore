@@ -12,6 +12,19 @@ test-results/
 .lean/
 .lake/
 
-# gpui-shell writes these into a panel directory each time it loads one.
-crates/deep-app/panels/*/gpui-kit.d.ts
-crates/deep-app/panels/*/jsconfig.json
+# Before #4375 DeepBuild wrote @deepbuild/panel under a panel's folder each time it loaded one (#1425); a copy left there is never read.
+**/@deepbuild/
+
+# Pictures and recordings live on refs/evidence/<n>, listed in docs/evidence/<n>/media.json (#4075), so one a test
+# writes here is never part of the tree; the files docs/evidence/media-keep.json keeps are tracked all the same.
+docs/evidence/**/*.png
+docs/evidence/**/*.apng
+docs/evidence/**/*.mp4
+docs/evidence/**/*.mov
+docs/evidence/**/*.gif
+docs/evidence/**/*.jpg
+docs/evidence/**/*.jpeg
+docs/evidence/**/*.webp
+docs/evidence/**/*.webm
+# #3336's blind suite plants this picture in a scratch copy of the checkout with git add -A, so its copy must track it.
+!docs/evidence/3336-planted/scene-before.png

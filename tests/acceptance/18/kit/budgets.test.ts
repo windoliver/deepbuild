@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { JsonObject } from '../../../../packages/adapters/src/index.ts';
 import { AC18, childEnv, cleanup, environmentProblem, judge, lastJson, NODE, REPO } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup);
 
@@ -68,9 +69,9 @@ function backfillReading(): number {
 describe(`${AC18} budgets on the reference Mac, compared with the merge base: mapping a hook payload adds under 1 ms at p95 in the hub; backfilling 30 days of transcripts for 100 sessions takes under 2 minutes`, () => {
   it(`${AC18} the perf lane has the tasks ${TASKS.map((t) => t.id).join(' and ')}, #18 first measurements, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const want of TASKS) {
       const task = current.tasks.find((t) => t.id === want.id);
       expect(task, `benchmarks/budgets.json has a task ${want.id}`).toBeDefined();

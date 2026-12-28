@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "id": "table-2061",
+  "profile": "board",
+  "title": "A table named outside the store",
+  "description": "A table named outside the store: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "layers": {
+    "main": {
+      "writer": "agent-a",
+      "title": "Main",
+      "order": "a0"
+    }
+  },
+  "assets": {
+    "counts": {
+      "sha256": "..outside-table-2061-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.csv",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Test fixture."
+      }
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      },
+      "layer": "main"
+    },
+    "bars": {
+      "id": "bars",
+      "kind": "marks@1",
+      "name": "Bars",
+      "role": "data",
+      "order": "a3",
+      "params": {
+        "mark": "bar",
+        "n": 4,
+        "key": "key",
+        "columns": {
+          "key": {
+            "from": "counts",
+            "column": "key"
+          },
+          "x": {
+            "dtype": "f32",
+            "len": 4,
+            "data": "AACgQQAAcEIAAMhCAAAMQw=="
+          },
+          "x2": {
+            "dtype": "f32",
+            "len": 4,
+            "data": "AABIQgAAtEIAAAJDAAAqQw=="
+          },
+          "y": {
+            "from": "counts",
+            "column": "value"
+          },
+          "y2": {
+            "const": 0
+          }
+        },
+        "encode": {
+          "x": {
+            "column": "x"
+          },
+          "x2": {
+            "column": "x2"
+          },
+          "y": {
+            "column": "y"
+          },
+          "y2": {
+            "column": "y2"
+          },
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          140,
+          0
+        ]
+      },
+      "layer": "main"
+    }
+  }
+}

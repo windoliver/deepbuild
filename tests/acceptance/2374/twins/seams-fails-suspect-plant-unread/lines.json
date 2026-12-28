@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/check/seams.mjs": [
+    {
+      "find": [
+        "    const failing = SEAMS_PLANT === 'seams_fails_suspect' ? ratio > 1 : ratio > 2;"
+      ],
+      "wrong": [
+        "    const failing = ratio > 2;"
+      ]
+    }
+  ]
+}

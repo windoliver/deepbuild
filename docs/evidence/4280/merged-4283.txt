@@ -1,0 +1,18 @@
+ 8:42  up 4 days,  9:38, 12 users, load averages: 84.49 80.83 68.41
+✔ #4283.a79f38e6 for a run with no lingering file, affected.mjs --results reads as on the merge base, and the run passes as it does there (19817.659375ms)
+✔ #4283.2bed889c a file whose suite's before hook writes nothing for longer than the grace, after an earlier test of the file passed, is not ended and passes (40435.436166ms)
+✔ #4283.a0f296e6 a file whose top-level before hook outlasts the grace before its first test is not ended and passes (30165.03675ms)
+✔ #4283.a0f296e6 a file whose after hook takes 5 s under a grace of 10 s passes (13790.536834ms)
+✔ #4283.381a8e93 #4283.7616b553 a node job of two files whose first passes its two tests and leaves a timer re-arming every 25 ms ends by itself: the first file reads FAIL naming that its tests ended and its process did not, its tests and the second file pass, and the run reaches its last line (27976.615708ms)
+✔ #4283.d61fe5e9 #4283.7616b553 a file that leaves a child process running reads FAIL the same way, its job goes on, and the PID its fixture wrote names no process once the file is ended (17031.545375ms)
+✔ #4283.e3d7f4de the stop signals only the lingering file's process: the job's runner and a second affected.mjs job running beside it get no signal (30135.112042ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 85346.25825
+EXIT 0
+ 8:44  up 4 days,  9:39, 12 users, load averages: 74.25 82.42 70.46

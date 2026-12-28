@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive with deep-app/test-confirm into the shared target folder, then the plain one again" }

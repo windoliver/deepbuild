@@ -1,0 +1,12 @@
+{
+  "packages/checks/playtest/judge.ts": [
+    {
+      "find": [
+        "    const ceiling = play.ceilings[item] ?? Infinity;"
+      ],
+      "wrong": [
+        "    const ceiling = 10_000_000;"
+      ]
+    }
+  ]
+}

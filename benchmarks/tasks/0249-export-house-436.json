@@ -1,0 +1,17 @@
+{
+  "id": "export-house-436",
+  "command": [
+    "node",
+    "benchmarks/export-436.mjs",
+    "house"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "elapsedMs": 2000,
+    "peakBytes": 314572800
+  },
+  "initialReason": "Issue #436 first measurement (#436.8637c528): the merge base has no such task. node benchmarks/export-436.mjs house runs one debug deep-show run that presents #434's house (two walls, a door, a slab with a stair hole, a gable roof, a stair and a brick chimney) and exports it once through profile gltf, checks the receipt names the output and prints one JSON line; the whole command is held under the issue's 2 s and 300 MB. The perf lane judges the limits on five runs after a warm-up on a reference Mac; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#436.8637c528"
+  ]
+}

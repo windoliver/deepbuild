@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: each test starts its own hubs and Claude Code session processes and fires hooks through deep-hook with 50 ms deadlines, as tests/acceptance/23/permissions/ does; beside other files its hooks read late"}

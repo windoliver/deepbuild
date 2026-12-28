@@ -1,0 +1,75 @@
+Base run of tests/acceptance/3965 at 63fc6484723e (origin/main, "Merge pull request #5122 …", no implementation of #3965),
+in a detached checkout of that commit, deep-motion built from the base by each file's beforeAll
+(cargo build --locked --bin deep-motion):
+NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test -- npx vitest run --root tests/acceptance/3965 --no-file-parallelism --reporter=verbose
+
+All 6 tests fail, each on an AssertionError raised by an expect in this suite's own files (the test line shown under each
+FAIL, ❯); none fails on loading, a build or a type error. On the base, deep-motion eval accepts the documents and passes
+each anim.layer@1 item through untouched (the core check would raise unknown_kind for it), so no layer writes a bone: the
+bones stay at their bind pose and every comparison with the issue's reference blend fails. The type-check,
+node node_modules/typescript/bin/tsc -p tests/acceptance/3965/tsconfig.json, exits 0.
+
+Abridged below: the verbose list, then each failure's first lines (vitest also prints each failure list's full array
+diff, left out here), then the totals.
+
+ RUN  v5.0.5 <repo>/tests/acceptance/3965
+
+ × strips.test.ts > #3965.fa47abef two adjacent strips on one layer meet at the boundary flick > #3965.fa47abef at the exact boundary flick only the second strip writes: no double blend, no gap 146ms
+   → at the boundary flick arm_r's x is the second strip's first key, 100: {"quat":[0,0,0,1],"pos":[20,150,0]}: expected 20 to be 100 // Object.is equality
+ × strips.test.ts > #3965.fa47abef two adjacent strips on one layer meet at the boundary flick > #3965.fa47abef every frame of the two strips reads exactly one strip, the boundary frame included 19ms
+   → each frame against the one active strip:
+ × seek-play.test.ts > #3965.218aa7e5 a 3-layer stack seeks as it plays and matches the f64 reference blend > #3965.218aa7e5 direct seek to t = 1.75 s and play from 0 give the same bone transforms, within 1e-5 of the reference 154ms
+   → the seek against the reference blend:
+ × seek-play.test.ts > #3965.218aa7e5 a 3-layer stack seeks as it plays and matches the f64 reference blend > #3965.218aa7e5 the wave's mask keeps its leg keys off the leg bones, which carry the walk alone 8ms
+   → the leg bones against the walk alone:
+ × mute-solo.test.ts > #3965.df75e4f9 a muted layer changes no byte, and solo evaluates its layer alone > #3965.df75e4f9 removing the muted third layer gives byte-identical bone transforms across 120 sampled frames 248ms
+   → the stack against the reference blend:
+ × mute-solo.test.ts > #3965.df75e4f9 a muted layer changes no byte, and solo evaluates its layer alone > #3965.df75e4f9 solo: true on layer 2 evaluates layer 2 alone 101ms
+   → the solo against layer 2 alone over the bind pose:
+
+
+ FAIL  mute-solo.test.ts > #3965.df75e4f9 a muted layer changes no byte, and solo evaluates its layer alone > #3965.df75e4f9 removing the muted third layer gives byte-identical bone transforms across 120 sampled frames
+AssertionError: the stack against the reference blend:
+  with the muted layer: at 0 flicks spine reads quat [0,0,0,1] pos [0,130,0], the reference quat [0,0.043619387365336,0,0.9990482215818578] pos [0,130,0] (quat off 0.043619387365336, pos off 0)
+  with the muted layer: at 0 flicks arm_l reads quat [0,0,0,1] pos [-20,150,0], the reference quat [-0.13052619222005157,0,0,0.9914448613738104] pos [-20,150,0] (quat off 0.13052619222005157, pos off 0)
+  with the muted layer: at 0 flicks arm_r reads quat [0,0,0,1] pos [20,150,0], the reference quat [0.10452846326765346,0,0,0.9945218953682733] pos [20,150,0] (quat off 0.10452846326765346, pos off 0)
+ ❯ mute-solo.test.ts:22:5
+
+ FAIL  mute-solo.test.ts > #3965.df75e4f9 a muted layer changes no byte, and solo evaluates its layer alone > #3965.df75e4f9 solo: true on layer 2 evaluates layer 2 alone
+AssertionError: the solo against layer 2 alone over the bind pose:
+  layer 2 solo: at 23520000 flicks spine reads quat [0,0,0,1] pos [0,130,0], the reference quat [0,0,0.0013089965651739634,0.9999991432636293] pos [0,130.075,0] (quat off 0.0013089965651739634, pos off 0.07499999999998863)
+  layer 2 solo: at 23520000 flicks arm_l reads quat [0,0,0,1] pos [-20,150,0], the reference quat [0,0,-0.004363309284746571,0.9999904807207345] pos [-20,150,0] (quat off 0.004363309284746571, pos off 0)
+  layer 2 solo: at 23520000 flicks arm_r reads quat [0,0,0,1] pos [20,150,0], the reference quat [0,0,0.030538513209822656,0.9995335908367129] pos [20,150,0] (quat off 0.030538513209822656, pos off 0)
+ ❯ mute-solo.test.ts:32:5
+
+ FAIL  seek-play.test.ts > #3965.218aa7e5 a 3-layer stack seeks as it plays and matches the f64 reference blend > #3965.218aa7e5 direct seek to t = 1.75 s and play from 0 give the same bone transforms, within 1e-5 of the reference
+AssertionError: the seek against the reference blend:
+  the seek to 1.75 s: at 1234800000 flicks hips reads quat [0,0,0,1] pos [0,100,0], the reference quat [0,0,0,1] pos [0,98,0] (quat off 0, pos off 2)
+  the seek to 1.75 s: at 1234800000 flicks spine reads quat [0,0,0,1] pos [0,130,0], the reference quat [-0.000085671185694509,0.00872611495754681,-0.009816945523711205,0.9999137338584666] pos [0,129.4375,0] (quat off 0.009816945523711205, pos off 0.5625)
+  the seek to 1.75 s: at 1234800000 flicks arm_l reads quat [0,0,0,1] pos [-20,150,0], the reference quat [-0.021741919464622776,-0.001782735837126819,-0.08170162673102366,0.996418062351558] pos [-20,150,0] (quat off 0.08170162673102366, pos off 0)
+ ❯ seek-play.test.ts:17:5
+
+ FAIL  seek-play.test.ts > #3965.218aa7e5 a 3-layer stack seeks as it plays and matches the f64 reference blend > #3965.218aa7e5 the wave's mask keeps its leg keys off the leg bones, which carry the walk alone
+AssertionError: the leg bones against the walk alone:
+  the leg under the masked wave: at 1234800000 flicks leg_l reads quat [0,0,0,1] pos [-10,90,0], the reference quat [0.04361938736533601,0,0,0.9990482215818577] pos [-10,90,0] (quat off 0.04361938736533601, pos off 0)
+  the leg under the masked wave: at 1234800000 flicks leg_r reads quat [0,0,0,1] pos [10,90,0], the reference quat [0.04361938736533598,0,0,0.9990482215818577] pos [10,90,0] (quat off 0.04361938736533598, pos off 0): expected [ …(2) ] to deeply equal []
+- Expected
+ ❯ seek-play.test.ts:26:5
+
+ FAIL  strips.test.ts > #3965.fa47abef two adjacent strips on one layer meet at the boundary flick > #3965.fa47abef at the exact boundary flick only the second strip writes: no double blend, no gap
+AssertionError: at the boundary flick arm_r's x is the second strip's first key, 100: {"quat":[0,0,0,1],"pos":[20,150,0]}: expected 20 to be 100 // Object.is equality
+- Expected
++ Received
+- 100
+ ❯ strips.test.ts:38:118
+
+ FAIL  strips.test.ts > #3965.fa47abef two adjacent strips on one layer meet at the boundary flick > #3965.fa47abef every frame of the two strips reads exactly one strip, the boundary frame included
+AssertionError: each frame against the one active strip:
+  at 0 flicks arm_r reads x 20 quat [0,0,0,1]; the one active strip gives x 50 quat [0,0,0.08715574274765817,0.9961946980917455]
+  at 29400000 flicks arm_r reads x 20 quat [0,0,0,1]; the one active strip gives x 50.416666666666664 quat [0,0,0.10163507818280187,0.994821748296033]
+  at 58800000 flicks arm_r reads x 20 quat [0,0,0,1]; the one active strip gives x 50.833333333333336 quat [0,0,0.11609291412523022,0.993238357741943]
+ ❯ strips.test.ts:47:5
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Duration  5.15s (tests 97%, transform 2%, import 1%)

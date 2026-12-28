@@ -1,0 +1,43 @@
+#1578.1873d0ea at the base 4989395ea, this folder added and nothing else, on macOS (Mac, display 1512 x 982 at 2x),
+Node 24.22.0, Rust 1.99.1, from an agent session's Bash tool. probe access gave {"ax":true,"screen":true}. These are
+untimed readings on a shared machine (load average 4.7 / 5.2 / 5.7 just after the run), not a reading on the reference Mac.
+
+deep-app was built with --features test-confirm --features test-secrets (both exist at the base). deep-hook, deep-show
+and deep-replica were built in the checkout, whose target/debug links to the job's CARGO_TARGET_DIR. Command, run on
+the coordinator's slot (~/mac-runs/i1578u-turn):
+
+  node scripts/throttle.mjs test --wait 60 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run \
+    tests/acceptance/1578-redraft-card-2/card.test.ts --testTimeout=3600000 --no-file-parallelism
+
+RESULT on the base (final draft, 200,000 events, 5 cards, 71 s): FAILS at the test's own assertion, naming each step,
+for the paint reason:
+
+  AssertionError: expected [ …(2) ] to deeply equal []
+  + "presenting a card: the window painted in 1143 ms at the 95th percentile, over 100 ms (readings 1143, 927, 855, 854, 886 ms)",
+  + "pressing an option: the window painted in 316 ms at the 95th percentile, over 100 ms (readings 124, 125, 298, 316, 127 ms)",
+
+Where the time went (stage lines, UTC): gate 07:05:36; seeded 200,000 events 07:06:13 (batched transactions, about
+35 s); hub up 07:06:17; app launched 07:06:35; then each card's row, presentation and press within 2 to 4 s; done 07:06:48.
+
+Every step was seen working on the base at size: launch; the Needs you row for each of the 5 asks; the press on the
+row; the card's option as an AXButton, shown 853 to 1140 ms after the press; the press on the option; the
+ask.answered for each ask reaching the hub. No read from position 0 fell in any step's span, so no read failure was
+reported. At 2,000 events the same steps take 14 to 40 ms to present a card and 3 to 10 ms to press an option
+(an earlier small run of a scratch copy with 3 cards, since deleted, that PASSED).
+
+NOT what the criterion says the base does: "the merge base reads the record from 0 on each" does not hold at
+4989395ea. In the small run, the hub's read log (DEEP_HUB_TEST_READS) showed the app's events.read from position 0
+only at startup: pages at after 0, 1000, 2000, twice. events.read shows in that log as raw SQL
+`... FROM events WHERE log_pos > ? ...` with bound values `-- [0,1000,1048576]`, and readsFromZero matches that form:
+checked offline against the saved log, it found 8 reads, all at startup. Read from the code:
+crates/deep-app/src/record.rs keeps the history it read (`kept`) and appends each stream event to it. So at this base
+`record::history()` reads from the hub once per connection. On a present or a press it clones the 200,000 kept events
+on the window's thread. That clone is what this run shows as about 0.9 s to present a card and 0.1 to 0.3 s to press an
+option.
+
+Earlier runs of this draft, all on the base:
+- 200,000 events and 20 cards, first version: timed out at 3,600 s with no stage lines. Seeding then had no batching.
+- 200,000 events and 20 cards, with stage lines and batched seeding: 171 s. Presenting read 986, 847, 1002, 878 and
+  1008 ms; pressing read 124, 121, 130, 162 and 157 ms. Then "Needs you shows no row for "Which header colour for page 6
+  of the shop?"": after five asks were answered, the window showed no sixth ask within 60 s. So the draft now raises 5
+  asks. With 5 readings the 95th percentile (nearest rank) is the largest reading.

@@ -1,0 +1,135 @@
+The #1051 suite at base 3fe8384d2, each file run once through the throttle:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1051 --no-file-parallelism --testTimeout=600000 <file>.test.ts
+The base's deep-show does not build with --features full (main's own break: crates/deep-show/src/physics.rs:347 calls
+deep_play::logic::inline_logic with 4 arguments; it takes 5). For this run only, that one call was given the fifth,
+`Default::default()`, in this worktree, uncommitted; nothing else outside tests/acceptance/1051 changed. deep-show was
+built at the base with that fix beforehand, so each file's cargo build found it built.
+Result: 3 files, 5 tests, all 5 fail at this suite's first assertion, flow3dDeclared: packs/flow-1.0.0/pack.json
+declares only flow.sankey@1, not flow.flow3d@1. None fails at a load, a build or a type error; tsc exits 0.
+
+===== ribbon.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1051
+
+ ❯ ribbon.test.ts (3 tests | 3 failed) 1531ms
+   ❯ #1051.db4f8d81 a flow3d ribbon from a kettle's anchor to a jar's anchor, its value read from a logic array (3)
+     × #1051.db4f8d81 at 20 sampled times the ribbon is value × 1e-5 m wide within 1e-9 m, both ends sit on their anchors within 1e-6 m as the kettle moves, and the dash moves only from from to to 7ms
+     × #1051.db4f8d81 under reduced motion the dash holds still and the width still follows the value 1ms
+     × #1051.db4f8d81 a planted ribbon whose width is typed in metres instead of read from its value fails with flow.ribbon_width, and a negative value fails with flow.forward, each naming the ribbon 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ribbon.test.ts > #1051.db4f8d81 a flow3d ribbon from a kettle's anchor to a jar's anchor, its value read from a logic array > #1051.db4f8d81 at 20 sampled times the ribbon is value × 1e-5 m wide within 1e-9 m, both ends sit on their anchors within 1e-6 m as the kettle moves, and the dash moves only from from to to
+AssertionError: packs/flow-1.0.0/pack.json declares the kind flow.flow3d@1 (README: The kind): expected [ 'flow.sankey@1' ] to include 'flow.flow3d@1'
+ ❯ flow3dDeclared helpers.ts:46:105
+     44| export function flow3dDeclared(): JsonObject {
+     45|   const kinds = obj(flowManifest()['kinds'], 'pack.json: kinds');
+     46|   expect(Object.keys(kinds), `packs/flow-1.0.0/pack.json declares the …
+       |                                                                                                         ^
+     47|   return obj(kinds[KIND], `pack.json: kinds.${KIND}`);
+     48| }
+ ❯ flowRun helpers.ts:51:3
+ ❯ sampled ribbon.test.ts:16:30
+ ❯ ribbon.test.ts:30:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ribbon.test.ts > #1051.db4f8d81 a flow3d ribbon from a kettle's anchor to a jar's anchor, its value read from a logic array > #1051.db4f8d81 under reduced motion the dash holds still and the width still follows the value
+AssertionError: packs/flow-1.0.0/pack.json declares the kind flow.flow3d@1 (README: The kind): expected [ 'flow.sankey@1' ] to include 'flow.flow3d@1'
+ ❯ flow3dDeclared helpers.ts:46:105
+     44| export function flow3dDeclared(): JsonObject {
+     45|   const kinds = obj(flowManifest()['kinds'], 'pack.json: kinds');
+     46|   expect(Object.keys(kinds), `packs/flow-1.0.0/pack.json declares the …
+       |                                                                                                         ^
+     47|   return obj(kinds[KIND], `pack.json: kinds.${KIND}`);
+     48| }
+ ❯ flowRun helpers.ts:51:3
+ ❯ sampled ribbon.test.ts:16:30
+ ❯ ribbon.test.ts:43:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ribbon.test.ts > #1051.db4f8d81 a flow3d ribbon from a kettle's anchor to a jar's anchor, its value read from a logic array > #1051.db4f8d81 a planted ribbon whose width is typed in metres instead of read from its value fails with flow.ribbon_width, and a negative value fails with flow.forward, each naming the ribbon
+AssertionError: packs/flow-1.0.0/pack.json declares the kind flow.flow3d@1 (README: The kind): expected [ 'flow.sankey@1' ] to include 'flow.flow3d@1'
+ ❯ flow3dDeclared helpers.ts:46:105
+     44| export function flow3dDeclared(): JsonObject {
+     45|   const kinds = obj(flowManifest()['kinds'], 'pack.json: kinds');
+     46|   expect(Object.keys(kinds), `packs/flow-1.0.0/pack.json declares the …
+       |                                                                                                         ^
+     47|   return obj(kinds[KIND], `pack.json: kinds.${KIND}`);
+     48| }
+ ❯ flowRun helpers.ts:51:3
+ ❯ ribbon.test.ts:52:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  15:19:49
+   Duration  1.89s (tests 87%, transform 10%, import 2%)
+
+
+===== kit.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1051
+
+ ❯ kit.test.ts (1 test | 1 failed) 1559ms
+   ❯ #1051.cdf2523c flow.flow3d@1's kind kit (1)
+     × #1051.cdf2523c the kind kit passes for flow3d: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  kit.test.ts > #1051.cdf2523c flow.flow3d@1's kind kit > #1051.cdf2523c the kind kit passes for flow3d: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code
+AssertionError: packs/flow-1.0.0/pack.json declares the kind flow.flow3d@1 (README: The kind): expected [ 'flow.sankey@1' ] to include 'flow.flow3d@1'
+ ❯ flow3dDeclared helpers.ts:46:105
+     44| export function flow3dDeclared(): JsonObject {
+     45|   const kinds = obj(flowManifest()['kinds'], 'pack.json: kinds');
+     46|   expect(Object.keys(kinds), `packs/flow-1.0.0/pack.json declares the …
+       |                                                                                                         ^
+     47|   return obj(kinds[KIND], `pack.json: kinds.${KIND}`);
+     48| }
+ ❯ flowRun helpers.ts:51:3
+ ❯ listed kit.test.ts:16:21
+ ❯ kit.test.ts:53:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:19:52
+   Duration  1.77s (tests 93%, transform 5%, import 2%)
+
+
+===== taste.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1051
+
+ ❯ taste.test.ts (1 test | 1 failed) 1714ms
+   ❯ #1051.5d64e78e the pictures of the flat and round ribbons and the one taste call on them (1)
+     × #1051.5d64e78e the check run takes screenshots of a flat and a round ribbon between two 3D anchors at two bound values and a recording of the dashes marching, from the renderer's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  taste.test.ts > #1051.5d64e78e the pictures of the flat and round ribbons and the one taste call on them > #1051.5d64e78e the check run takes screenshots of a flat and a round ribbon between two 3D anchors at two bound values and a recording of the dashes marching, from the renderer's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS
+AssertionError: packs/flow-1.0.0/pack.json declares the kind flow.flow3d@1 (README: The kind): expected [ 'flow.sankey@1' ] to include 'flow.flow3d@1'
+ ❯ flow3dDeclared helpers.ts:46:105
+     44| export function flow3dDeclared(): JsonObject {
+     45|   const kinds = obj(flowManifest()['kinds'], 'pack.json: kinds');
+     46|   expect(Object.keys(kinds), `packs/flow-1.0.0/pack.json declares the …
+       |                                                                                                         ^
+     47|   return obj(kinds[KIND], `pack.json: kinds.${KIND}`);
+     48| }
+ ❯ flowRun helpers.ts:51:3
+ ❯ taste.test.ts:35:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:19:54
+   Duration  1.91s (tests 96%, transform 2%, import 2%)
+
