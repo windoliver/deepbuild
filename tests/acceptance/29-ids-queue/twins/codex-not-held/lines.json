@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-reply.ts": [
+    {
+      "find": [
+        "      if (lane && !lane.sendBack && !sized && judged?.claim && noWake(meta.agent) && lane.slow.length && !questionHeld) {"
+      ],
+      "wrong": [
+        "      if (lane && !lane.sendBack && !sized && judged?.claim && !noWake(meta.agent) && lane.slow.length && !questionHeld) {"
+      ]
+    }
+  ]
+}

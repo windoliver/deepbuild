@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);"
+      ],
+      "wrong": [
+        "    const changed = r.checks.length > 0;"
+      ]
+    }
+  ]
+}

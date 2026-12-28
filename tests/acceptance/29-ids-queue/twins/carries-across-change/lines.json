@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    const carries = new Map(r.checks.map((c) => { const e = changed ? undefined : carriedFrom(older, tree, c); return [c.check, e && { ...e, runs: [...e.runs] }] as const; }));"
+      ],
+      "wrong": [
+        "    const carries = new Map(r.checks.map((c) => { const e = carriedFrom(older, older.at(-1)?.tree, c); return [c.check, e && { ...e, runs: [...e.runs] }] as const; }));"
+      ]
+    }
+  ]
+}

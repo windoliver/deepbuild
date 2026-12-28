@@ -1,0 +1,12 @@
+{
+ "packages/hub/src/gate-runner.ts": [
+  {
+   "find": [
+    "    const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;"
+   ],
+   "wrong": [
+    "    const starter = loop.starter === 'claim' ? null : loop.starter;"
+   ]
+  }
+ ]
+}

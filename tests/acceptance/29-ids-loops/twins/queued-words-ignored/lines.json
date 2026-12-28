@@ -1,0 +1,12 @@
+{
+ "packages/hub/src/core.ts": [
+  {
+   "find": [
+    "        if (draft.queued && data.from === 'person' && verified && this.options.plant !== 'words-only-at-turn-start') live.words = 'words';"
+   ],
+   "wrong": [
+    "        if (draft.queued && data.from === 'person' && verified && this.options.plant === 'words-only-at-turn-start') live.words = 'words';"
+   ]
+  }
+ ]
+}

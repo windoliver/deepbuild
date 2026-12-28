@@ -1,0 +1,12 @@
+{
+ "packages/hub/src/gate-runner.ts": [
+  {
+   "find": [
+    "const UNFORESEEN = new Set(['continuation', 'session', 'unknown']);"
+   ],
+   "wrong": [
+    "const UNFORESEEN = new Set(['continuation', 'unknown']);"
+   ]
+  }
+ ]
+}

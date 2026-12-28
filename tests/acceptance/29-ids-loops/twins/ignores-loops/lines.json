@@ -1,0 +1,12 @@
+{
+ "packages/hub/src/gate-runner.ts": [
+  {
+   "find": [
+    "    const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';"
+   ],
+   "wrong": [
+    "    const looping = AUTOMATIC.has('') && plant !== 'starts-on-every-green-stop';"
+   ]
+  }
+ ]
+}

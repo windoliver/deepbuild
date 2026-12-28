@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    const split = { question, slow: 0, fast: Math.max(0, r.replyAt - question - ready), snapshot_start: Math.max(0, ready - r.stopAt), queue_wait: 0 };"
+      ],
+      "wrong": [
+        "    const split = { question: Math.min(question, 0), slow: 0, fast: Math.min(ready, 0), snapshot_start: 0, queue_wait: 0 };"
+      ]
+    }
+  ]
+}
