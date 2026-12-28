@@ -136,7 +136,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
     });
   }, 120_000); // deadline: two hub starts, a replayed spool and two hooks; turns a hang into a failure
 
-  it('stays on for a session whose spool replays a drift, a SessionStart and a clean call, through its next live clean hook', async () => {
+  it('writes no payload watch for a session whose drift, SessionStart and call are replayed from the spool, and its live hooks after them are held', async () => {
     await withHub(async (root, home, hub) => {
       const socket = join(root, 'hub.sock');
       const id = 'p47-off-spool-start';
