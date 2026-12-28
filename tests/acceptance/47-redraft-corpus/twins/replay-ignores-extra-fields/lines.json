@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "  const keys = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];"
+      ],
+      "wrong": [
+        "  const keys = Object.keys(expected);"
+      ]
+    }
+  ]
+}

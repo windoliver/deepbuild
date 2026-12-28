@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "          const result = !Array.isArray(recorded.expect) ? 'no-expected' : !got.verified ? 'unverified' : diffs.length ? 'mismatch' : 'match';"
+      ],
+      "wrong": [
+        "          const result = !Array.isArray(recorded.expect) || !recorded.expect.length ? 'no-expected' : !got.verified ? 'unverified' : diffs.length ? 'mismatch' : 'match';"
+      ]
+    }
+  ]
+}
