@@ -748,7 +748,7 @@ export class AskTasks {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (!(await this.changedSince(task_ref, files))) {
           const newest = touching(task_ref).pop();
-          if (!newest || ownClaim(newest, task_ref)) continue;
+          if (!newest || touching(task_ref).some((stop) => ownClaim(stop, task_ref))) continue;
         }
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
@@ -789,7 +789,7 @@ export class AskTasks {
     const last = this.lastClaimed.get(task_ref);
     const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
     if (!last || last.claim !== `claim:${newest?.id}`) return true;
-    return [...files].some(([file, digest]) => last.files.get(file) !== digest);
+    return [...files].some(([file, digest]) => digest === undefined || last.files.get(file) !== digest);
   }
   /**
    * A change's claim on its merge with the default branch's head (#1331): the issue's task, opened once from its
