@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -34,16 +34,18 @@ after(() => started.forEach(stop));
 const scripts = join(scratch, 'scripts');
 mkdirSync(scripts);
 for (const name of ['proof.mjs', 'perf.mjs']) copyFileSync(join(here, 'waits.mjs'), join(scripts, name));
+const notNode = join(scratch, 'not-node');
+symlinkSync(process.execPath, notNode);
 
 let units = 0;
-async function neighbour({ script = 'scripts/proof.mjs', aside = false } = {}) {
+async function neighbour({ program = process.execPath, script = 'scripts/proof.mjs', aside = false } = {}) {
   const unit = `kitv5-${process.pid}-${++units}.service`;
-  const made = said('systemd-run', '--user', '--collect', '--quiet', `--unit=${unit}`, `--working-directory=${scratch}`, '-p', 'Type=exec', '-p', 'RuntimeMaxSec=300', '-p', 'MemoryMax=512M', '-p', 'Delegate=yes', process.execPath, script, ...aside ? ['aside'] : []);
+  const made = said('systemd-run', '--user', '--collect', '--quiet', `--unit=${unit}`, `--working-directory=${scratch}`, '-p', 'Type=exec', '-p', 'RuntimeMaxSec=300', '-p', 'MemoryMax=512M', '-p', 'Delegate=yes', program, script, ...aside ? ['aside'] : []);
   assert.equal(made.status, 0, `the neighbour's unit started: ${made.stderr}`);
   const pid = Number(said('systemctl', '--user', 'show', '-p', 'MainPID', '--value', unit).stdout);
   const holder = { pid, start: startOf(pid), unit };
   started.push(holder);
-  if (aside) await until('the move out of its unit', () => cgroupOf(pid).endsWith('/aside'));
+  if (aside) await until('the move out of its unit', () => cgroupOf(pid).endsWith('/kitv5-aside.service'));
   return holder;
 }
 async function gone() {
@@ -63,6 +65,21 @@ function bays(records, table) {
   for (const [path, text] of Object.entries(records)) writeFileSync(join(root, path), text);
   if (table !== undefined) writeFileSync(file, typeof table === 'string' ? table : JSON.stringify({ grants: table, requests: [], seq: 1 }));
   return [root, file];
+}
+function during(changed, act) {
+  const before = Object.fromEntries(Object.keys(changed).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, changed);
+  try {
+    return act();
+  } finally {
+    for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+}
+function withPs(lines, act) {
+  const folder = join(scratch, `ps-${++count}`);
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'ps'), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
+  return during({ PATH: `${folder}:${process.env.PATH}` }, act);
 }
 const runNamed = (name) => new Run(name, { session: 'a test', issue: 1, steps: [] }, '0', '0');
 const refused = (records, table, name = 'beside') => runNamed(name).bayRecords(...bays(records, table));
@@ -102,6 +119,63 @@ test('a holder that has ended and is not yet reaped', async () => {
   assert.deepEqual(refused({ [COMMAND]: command }, [grant(holder, 2)]), ['bay 2 command.json'], 'a zombie holds nothing');
 });
 
+test('a state of zombie beside a command line that still reads', async () => {
+  const live = await neighbour(), places = bays({ [COMMAND]: command }, [grant(live, 2)]);
+  assert.deepEqual(withPs(['/usr/bin/ps "$@" | sed "s/^ *[^ ]*/Z/"'], () => runNamed('beside').bayRecords(...places)), ['bay 2 command.json'], 'the state alone decides');
+});
+
+test('a number taken while its holder was being read', async () => {
+  const live = await neighbour(), places = bays({ [COMMAND]: command }, [grant(live, 2)]);
+  const twice = ['if [ -e "$0.seen" ]; then echo "Ssl Thu Jan  1 00:00:00 2026"; else : > "$0.seen"; exec /usr/bin/ps "$@"; fi'];
+  assert.deepEqual(withPs(twice, () => runNamed('beside').bayRecords(...places)), ['bay 2 command.json'], 'its start is read again at the end');
+});
+
+test('a machine or a shell in another time zone', async () => {
+  const live = await neighbour(), places = bays({ [COMMAND]: command }, [grant(live, 2)]);
+  for (const TZ of ['Asia/Tokyo', 'America/Los_Angeles']) assert.deepEqual(during({ TZ }, () => runNamed('beside').bayRecords(...places)), [], `the start is read as the table writes it, in ${TZ}`);
+});
+
+test('a grant that the throttle itself gave', async () => {
+  const folder = join(scratch, 'throttle'), told = join(folder, 'told');
+  mkdirSync(folder);
+  const { DEEP_THROTTLE, ...rest } = env;
+  const holder = spawn(process.execPath, ['scripts/proof.mjs', 'acquire', join(kit, 'throttle.mjs'), told], { cwd: scratch, env: { ...rest, DEEP_THROTTLE_TABLE: folder }, stdio: 'ignore' });
+  started.push({ pid: holder.pid, start: startOf(holder.pid) });
+  await until('the grant', () => existsSync(told) && readFileSync(told, 'utf8') !== '');
+  const [root] = bays({ '1/command.json': command, '2/command.json': command });
+  assert.equal(readFileSync(told, 'utf8'), '1');
+  assert.deepEqual(runNamed('beside').bayRecords(root, join(folder, 'table.json')), ['bay 2 command.json'], 'bay 1 is held, bay 2 is not');
+});
+
+test('a bay folder whose name is not the number of a grant', async () => {
+  const live = await neighbour(), places = bays({}, [grant(live, 2)]);
+  for (const bay of ['02', '002']) {
+    mkdirSync(join(places[0], bay));
+    writeFileSync(join(places[0], bay, 'command.json'), command);
+  }
+  assert.deepEqual(runNamed('beside').bayRecords(...places), ['bay 002 command.json', 'bay 02 command.json'], 'no grant answers for a padded number');
+});
+
+test('a bay that cannot be listed', async () => {
+  const live = await neighbour();
+  for (const [closed, says] of [
+    ['2', ['bay 2 command.json, unreadable', 'bay 2 base build records, unreadable', 'bay 2 change build records, unreadable']],
+    ['2/change/target/.deep-proof-builds', ['bay 2 change build records, unreadable']],
+    ['', ['the bays folder, unreadable']],
+  ]) for (const table of [[grant(live, 2)], []]) {
+    const places = bays({}, table), folder = join(places[0], closed);
+    chmodSync(folder, 0);
+    try {
+      assert.deepEqual(runNamed('beside').bayRecords(...places), says, `a closed ${closed || 'root'} is reported`);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
+  }
+  const [root, table] = bays({}, []);
+  for (const bay of ['1', '2']) rmSync(join(root, bay, 'base/target'), { recursive: true });
+  assert.deepEqual(runNamed('beside').bayRecords(root, table), [], 'a bay with no target holds no record');
+});
+
 test('a number that another process has taken', async () => {
   const live = await neighbour();
   const earlier = live.start.replace(/:(\d\d) /, (_, seconds) => `:${String((Number(seconds) + 59) % 60).padStart(2, '0')} `);
@@ -110,8 +184,9 @@ test('a number that another process has taken', async () => {
 });
 
 test('a live process that is no proof of another run', async () => {
-  const other = await neighbour({ script: 'scripts/perf.mjs' }), outside = await neighbour({ aside: true }), own = await neighbour();
+  const program = await neighbour({ program: notNode }), other = await neighbour({ script: 'scripts/perf.mjs' }), outside = await neighbour({ aside: true }), own = await neighbour();
   assert.deepEqual(refused({ [COMMAND]: command }, [grant(other, 2)]), ['bay 2 command.json'], 'another script is no proof');
+  assert.deepEqual(refused({ [COMMAND]: command }, [grant(program, 2)]), ['bay 2 command.json'], 'another program is no proof');
   assert.deepEqual(refused({ [COMMAND]: command }, [grant(outside, 2)]), ['bay 2 command.json'], 'a cgroup that is no active unit is no run');
   assert.deepEqual(refused({ [COMMAND]: command }, [grant(own, 2)], own.unit.replace('.service', '')), ['bay 2 command.json'], 'the unit of this run is no neighbour');
 });
@@ -146,6 +221,18 @@ test('a proof step starts beside a live proof and not beside what a dead one lef
   await assert.rejects(read({ [COMMAND]: command }, [grant(live, 2)]), { message: 'the proof was started' });
   const { state, says } = await read({ [COMMAND]: command }, [grant(dead, 2)]);
   assert.deepEqual([state, says], ['INCONCLUSIVE', 'not run: the shared bays hold records that no live proof answers for (bay 2 command.json)']);
+});
+
+test('a proof step beside a bay that cannot be listed', async () => {
+  const run = runNamed('beside'), [root, table] = bays({}, []), folder = join(root, '3/base/target/.deep-proof-builds');
+  Object.assign(run, { env: {}, out: scratch, folderAt: () => scratch, bayRecords: () => Run.prototype.bayRecords.call(run, root, table), command: () => Promise.reject(Error('the proof was started')) });
+  chmodSync(folder, 0);
+  try {
+    const { state, says } = await run.read({ name: 'proof', kind: 'lane', bound: 60, run: ['node', 'scripts/proof.mjs', 'before'] }, 'head').catch(({ message }) => ({ state: 'threw', says: message }));
+    assert.deepEqual([state, says], ['INCONCLUSIVE', 'not run: the shared bays hold records that no live proof answers for (bay 3 base build records, unreadable)']);
+  } finally {
+    chmodSync(folder, 0o755);
+  }
 });
 
 test('the sweep after a step stops what its own unit left and nothing of a neighbour', async () => {
