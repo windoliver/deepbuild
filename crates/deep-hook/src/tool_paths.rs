@@ -39,7 +39,10 @@ fn file_url_path(url: &str) -> String {
         .map(|c| if c == '\\' { '/' } else { c })
         .collect();
     let path = clean.split(['?', '#']).next().unwrap_or("");
-    let path = path.find('/').map_or(path, |slash| &path[slash..]);
+    let path = match path.get(..9) {
+        Some(host) if host.eq_ignore_ascii_case("localhost") => &path[9..],
+        _ => path,
+    };
     let bytes = path.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
