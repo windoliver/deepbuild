@@ -137,7 +137,7 @@ function binary(agent, given) {
 // What keeps a run from starting: the binary, a version its facts cover, the sign-in.
 function blockedBy(agent, bin, facts, env) {
   if (!bin) return `${agent} is not runnable at the given path or on PATH`;
-  const version = spawnSync(bin, ['--version'], { encoding: 'utf8', env, timeout: 30_000 }).stdout?.match(/\d+\.\d+\.\d+/)?.[0];
+  const version = spawnSync(bin, ['--version'], { encoding: 'utf8', env, timeout: 30_000 }).stdout?.match(/\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/)?.[0];
   if (!facts.versions.includes(version)) return `${agent} ${version ?? '(no version)'} is outside the versions its facts cover (${facts.versions.join(', ')})`;
   const signIn = spawnSync(bin, facts.signIn.args, { encoding: 'utf8', env, timeout: 30_000 });
   let signedIn = signIn.status === 0;
@@ -735,7 +735,7 @@ async function all(options) {
 // on one of them, with its memory, cores and chip, on mains power, Low Power Mode off, with no thermal or
 // performance warning.
 function machine() {
-  if (process.platform !== 'darwin') return { model: process.platform, reference: false, why: 'not a Mac' };
+  if (process.platform !== 'darwin') return { model: fingerprint().model, reference: false, why: 'not a Mac' };
   const sysctl = (key) => spawnSync('sysctl', ['-n', key], { encoding: 'utf8' }).stdout.trim();
   const model = sysctl('hw.model');
   const mac = references.find((reference) => reference.model === model);
@@ -755,7 +755,7 @@ function machine() {
 // The preflight's lane: on a change that touches the harness, run every session, hold each to the
 // session budget and all of them to the whole budget, and compare with the merge base's harness.
 async function budgets(options) {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const lane = { lane: 'harness budgets', status: 'BLOCKED', reason: '' };
   const done = (fields) => { Object.assign(lane, fields); console.log(JSON.stringify(lane)); return ['PASS', 'INITIAL', 'UNTOUCHED'].includes(lane.status) ? 0 : 1; };
   try {
@@ -781,7 +781,9 @@ async function budgets(options) {
   if (spawnSync('git', ['cat-file', '-e', `${lane.baseCommit}:scripts/agent-harness.mjs`], { cwd: root }).status === 0) {
     const copy = mkdtempSync(join(tmpdir(), 'deep-harness-base-'));
     try {
-      execFileSync('tar', ['-xf', '-', '-C', copy], { input: execFileSync('git', ['archive', lane.baseCommit], { cwd: root, encoding: null, maxBuffer: 128 * 1024 * 1024 }) });
+      execFileSync('git', ['archive', '-o', join(copy, '.base.tar'), lane.baseCommit], { cwd: root });
+      execFileSync('tar', ['-xf', join(copy, '.base.tar'), '-C', copy]);
+      rmSync(join(copy, '.base.tar'));
       const binaries = ['claude', 'codex'].flatMap((agent) => { const path = binary(agent, options[agent]); return path ? [`--${agent}`, path] : []; });
       const started = performance.now();
       const result = spawnSync(process.execPath, ['scripts/agent-harness.mjs', 'all', ...binaries, '--out', join(options.out, 'base')], { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });

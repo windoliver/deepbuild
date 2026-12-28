@@ -215,6 +215,7 @@ deep_gpu::named! {
         MatteSrgbCurve = "matte_srgb_curve",
         ManifestByDocumentOrder = "manifest_by_document_order",
         ManifestLacksValue = "manifest_lacks_value",
+        HdrSkyUploadsSrgb8 = "hdr_sky_uploads_srgb8",
         /// A wrong encoder, muxer or reader in the helper processes, by its name there.
         Codec(&'static str),
         Gltf(&'static str),

@@ -9,7 +9,7 @@ import { parseLine } from '../src/hookmap.js';
 import { hookLine, recorded, rows, send, session, withHub } from './hub.js';
 
 /** The hub process's threads, as ps counts them: the main thread, libuv's and V8's, and each worker. */
-const threads = (pid: number): number => execFileSync('ps', ['-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
+const threads = (pid: number): number => execFileSync('ps', [process.platform === 'linux' ? '-L' : '-M', '-p', String(pid)], { encoding: 'utf8' }).trim().split('\n').length - 1;
 /** The pid of the hub serving `root`, from its lock's record of itself. */
 const hubPid = (root: string): number => Number(execFileSync('lsof', ['-t', join(root, 'hub-lock.sqlite')], { encoding: 'utf8' }).trim().split('\n')[0]);
 const scrubHelpers = (parent: number): number => execFileSync('ps', ['-axo', 'ppid=,command='], { encoding: 'utf8' }).split('\n')

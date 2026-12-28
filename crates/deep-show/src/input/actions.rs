@@ -248,7 +248,12 @@ impl Hub<'_> {
         act: impl FnOnce(&mut Players, &Value, i64) -> Vec<Wrote>,
     ) -> Vec<Wrote> {
         let now = self.now;
-        let planted = self.scenario.module_planted.clone();
+        let router =
+            crate::hub::Planted::InputRead(crate::query::input_read::Twin::RouterLogsEveryKey);
+        let planted = match self.scenario.planted == Some(router) {
+            true => Some(deep_canvas_input::actions::PLANTED[8].to_owned()),
+            false => self.scenario.module_planted.clone(),
+        };
         let form = self.forms.get(doc).cloned();
         let (Some(form), Some(scope)) = (form, self.scope_of_mut(doc)) else {
             return Vec::new();
