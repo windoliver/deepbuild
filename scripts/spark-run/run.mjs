@@ -230,6 +230,7 @@ export class Run {
   keep(step, at) {
     const changed = this.dirty(at), sha = this.trees[at], git = (...args) => this.git(args, this.folderAt(at));
     if (!changed.length && git('rev-parse', 'HEAD').text === sha) return null;
+    if (changed.length) return 'it left the tree changed';
     const ref = `refs/kept/${this.name}/${step.name}`;
     const committed = !changed.length || (git('add', '-A').ok && git('commit', '-q', '--no-verify', '-m', `${this.name}: what step ${step.name} wrote`).ok);
     if (!committed || !git('update-ref', ref, 'HEAD').ok) {
@@ -255,7 +256,7 @@ export class Run {
   async sweep(step) {
     await sleep(1000);
     const spared = (pid) => pid === process.pid || /(^|\/)sccache$/.test(commandOf(pid)) || PROOF_LEFTOVER.test(commandOf(pid));
-    const left = [];
+    const left = this.running().filter((pid) => !spared(pid)).map((pid) => ({ pid, start: processStart(pid) })).filter(({ start }) => start);
     const alive = () => left.filter(({ pid, start }) => processStart(pid) === start);
     for (const { pid } of left) appendFileSync(join(this.out, '_left-running.log'), `${now()} after ${step.name}: ${pid} ${commandOf(pid)}\n`);
     for (const { pid } of alive()) orElse(() => process.kill(pid, 'SIGTERM'));
