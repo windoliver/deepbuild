@@ -286,7 +286,10 @@ mod tests {
             crate::scene::counted::READINGS.get() - before
         };
         let (short, long) = (readings(10), readings(100));
-        assert!(long < 100, "{long} readings for 100 frames, {short} for 10");
+        assert!(
+            short > 0 && long < 100,
+            "{long} readings for 100 frames, {short} for 10"
+        );
     }
 
     #[test]
