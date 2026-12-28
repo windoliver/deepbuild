@@ -1,0 +1,14 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": [
+        "            \"match\": { \"turnOrigin\": \"scheduled\" },",
+        "            \"from\": \"scheduled\""
+      ],
+      "wrong": [
+        "            \"match\": { \"turnOrigin\": \"scheduled\" },",
+        "            \"from\": \"person\""
+      ]
+    }
+  ]
+}

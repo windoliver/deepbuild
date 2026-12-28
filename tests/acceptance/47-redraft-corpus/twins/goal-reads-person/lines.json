@@ -1,0 +1,12 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "    \"values\": { \"<codex_internal_context source=\\\"goal\\\">\": \"continuation\" },"
+      ],
+      "wrong": [
+        "    \"values\": { \"<codex_internal_context source=\\\"goal\\\">\": \"person\" },"
+      ]
+    }
+  ]
+}
