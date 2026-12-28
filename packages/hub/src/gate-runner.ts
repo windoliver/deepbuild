@@ -830,7 +830,7 @@ export class GateRunner {
       await this.o.judged?.(r.claim);
       await e.readings;
     });
-    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check) });
+    for (const c of slow) claim.entries.set(c.check, { check: c, claim: r.claim, commit: c.commit ?? snapshot, lane: 'slow', runs: [], base: null, outcome: null, running: false, stale: superseded.has(c.check), expected_ms: timed.find((t) => t.c === c)?.ms });
     claim.ready = true;
     // Either side of the handoff may arrive first: the reply or the fast lane's last result. Never await the runs
     // in the reply, and never lose the reply when the hold ends before they do (#2075).
@@ -1106,9 +1106,9 @@ export class GateRunner {
     return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && !e.running && !e.waiting && !e.group && !e.runs.length).map((e) => e.check.check) : [];
   }
   /** A claim's slow checks the pump has taken whose first run is still to start (#3562): the record holds no run of them yet. */
-  slowStarting(claim: string): string[] {
+  slowStarting(claim: string): { check: string; about_s: number | null }[] {
     const c = this.claimOf(claim);
-    return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && e.running && !e.runs.length && !e.group).map((e) => e.check.check) : [];
+    return c ? [...c.entries.values()].filter((e) => e.lane === 'slow' && !e.stale && e.running && !e.runs.length && !e.group).map((e) => ({ check: e.check.check, about_s: e.expected_ms ? e.expected_ms / 1000 : null })) : [];
   }
   /** A claim's slow checks held in their places, for its session's loop or its background work (#965, #907): no stop is held for them. */
   slowHeld(claim: string): string[] {
@@ -1302,7 +1302,7 @@ export class GateRunner {
         this.pump();
         return;
       }
-      const expected = await this.expectedOf(e.check);
+      const expected = e.expected_ms || await this.expectedOf(e.check);
       e.ends = this.o.now() + (expected ?? 0);
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
