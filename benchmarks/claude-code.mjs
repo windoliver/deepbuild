@@ -44,12 +44,13 @@ async function start(home) {
   }
 }
 /** The events from log position `after` to the log's end, counted through events.read. */
-async function count(app, after) {
+async function count(app, after, each = () => {}) {
   let n = 0;
   for (;;) {
     const { events, log_pos } = await app.call('events.read', { after, limit: 10_000 });
     if (!events.length) return { n, end: after };
     n += events.length;
+    events.forEach(each);
     after = log_pos;
   }
 }
@@ -95,7 +96,7 @@ const modes = {
       const transcript = join(folder, `${session}.jsonl`);
       writeFileSync(transcript, `${out.join('\n')}\n`);
       lines += out.length;
-      sessions.push({ session, transcript });
+      sessions.push({ session, transcript, at });
     }
     const { hub, app } = await start(home);
     try {
@@ -103,7 +104,14 @@ const modes = {
       const t0 = performance.now();
       for (const { session, transcript } of sessions) await app.call('test.load', { backfill: { session, agent: 'claude-code', transcript } });
       const elapsedMs = performance.now() - t0;
-      return { elapsedMs, sessions: sessions.length, days: days.size, lines, events: (await count(app, end)).n };
+      const byKind = {};
+      const latest = new Map();
+      const { n } = await count(app, end, ({ kind, ts, session }) => {
+        byKind[kind] = (byKind[kind] ?? 0) + 1;
+        latest.set(session, Math.max(latest.get(session) ?? -1, ts));
+      });
+      const reached = sessions.map(({ session, at }) => (latest.has(session) ? (latest.get(session) - at) / 1000 : -1));
+      return { elapsedMs, sessions: sessions.length, days: days.size, lines, events: n, byKind, lastLine: { min: Math.min(...reached), max: Math.max(...reached) } };
     } finally {
       app.close();
       const exited = new Promise((resolve) => hub.on('exit', resolve));
