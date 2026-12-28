@@ -5,13 +5,13 @@
 //! `test.part@1`; `test.gpustep`, which registers a GPU step; `test.rules`, a kit of three rules;
 //! and `test.load`, ten registries of 100 entries.
 
-use deep_canvas::kinds::{Param, ParamType};
+use deep_canvas::kinds::Param;
 use deep_canvas::registry::lists::RegistryDef;
 use deep_canvas::registry::{Module, Raised, Registrar};
 use deep_canvas::schedule::Val;
 use serde_json::{json, Value};
 
-use super::{box_param, kind, manifest};
+use super::{box_param, kind, test_module};
 
 /// The release the test registries open in.
 const SINCE: &str = "R2";
@@ -71,16 +71,11 @@ fn fits(_doc: &Value, input: &Value) -> Vec<(String, Raised)> {
     }
     vec![(
         String::new(),
-        Raised {
-            actual: None,
-            code: "test_mark_unfit",
-            severity: "error",
-            path: "entry".into(),
-            what: format!(
-                "`{entry}` doesn't resolve to an entry of test.mark@1 that passes its kit"
-            ),
-            fix_ops: None,
-        },
+        Raised::error(
+            "test_mark_unfit",
+            "entry",
+            format!("`{entry}` doesn't resolve to an entry of test.mark@1 that passes its kit"),
+        ),
     )]
 }
 
@@ -97,10 +92,7 @@ fn mark_shapes(r: &mut Registrar, def: RegistryDef, dot: Value) {
 }
 
 fn mark_module(register: fn(&mut Registrar)) -> Module {
-    Module {
-        manifest: manifest("test.mark", &[]),
-        register,
-    }
+    test_module("test.mark", &[], register)
 }
 
 /// `test-mark`: `test.mark@1` with its entry `dot {size: 8}`.
@@ -170,17 +162,14 @@ pub fn mark_v2() -> Module {
 /// `test.mark.other`, which `test-mark-dot-twice` adds: it fills a second entry `dot` into
 /// `test.mark@1`, which `test.mark` declares.
 pub fn mark_other() -> Module {
-    Module {
-        manifest: manifest("test.mark.other", &[]),
-        register: |r| {
-            r.entry(
-                "test.mark@1",
-                "dot",
-                json!({"name": "dot", "size": 4}),
-                SINCE,
-            );
-        },
-    }
+    test_module("test.mark.other", &[], |r| {
+        r.entry(
+            "test.mark@1",
+            "dot",
+            json!({"name": "dot", "size": 4}),
+            SINCE,
+        );
+    })
 }
 
 // ---- test.mode: a closed list a | b, and its opening as test.mode@1.
@@ -191,17 +180,7 @@ const MODES: [(&str, f64); 2] = [("a", 0.0), ("b", 1.0)];
 const RENUMBERED: [(&str, f64); 2] = [("a", 1.0), ("b", 0.0)];
 
 fn mode_param() -> Param {
-    Param {
-        name: "mode",
-        ty: ParamType::Str,
-        unit: "",
-        default: json!("a"),
-        min: None,
-        max: None,
-        minor: 0,
-        module: "",
-        operator: "",
-    }
+    super::str_param("mode", "a")
 }
 
 fn ordinal(modes: &[(&str, f64); 2], params: &Value) -> f64 {
@@ -217,14 +196,11 @@ fn mode_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     if MODES.iter().any(|(m, _)| *m == mode) {
         return Vec::new();
     }
-    vec![Raised {
-        actual: None,
-        code: "test_mode_unknown",
-        severity: "error",
-        path: format!("items/{id}/params/mode"),
-        what: format!("mode `{mode}` is not one of a | b"),
-        fix_ops: None,
-    }]
+    vec![Raised::error(
+        "test_mode_unknown",
+        format!("items/{id}/params/mode"),
+        format!("mode `{mode}` is not one of a | b"),
+    )]
 }
 
 fn swatches() -> Value {
@@ -300,51 +276,42 @@ fn write_code(
 
 /// `test-mode-closed`: the list a | b closed.
 pub fn mode_closed() -> Module {
-    Module {
-        manifest: manifest("test.mode", &[]),
-        register: |r| {
-            mode_shapes(
-                r,
-                &MODES,
-                false,
-                |p| swatch_draw(&MODES, p),
-                |v| write_code(v, &MODES),
-            )
-        },
-    }
+    test_module("test.mode", &[], |r| {
+        mode_shapes(
+            r,
+            &MODES,
+            false,
+            |p| swatch_draw(&MODES, p),
+            |v| write_code(v, &MODES),
+        )
+    })
 }
 
 /// `test-mode-registry`: the list opened as `test.mode@1`, whose first entries keep the list's
 /// order.
 pub fn mode_registry() -> Module {
-    Module {
-        manifest: manifest("test.mode", &[]),
-        register: |r| {
-            mode_shapes(
-                r,
-                &MODES,
-                true,
-                |p| swatch_draw(&MODES, p),
-                |v| write_code(v, &MODES),
-            )
-        },
-    }
+    test_module("test.mode", &[], |r| {
+        mode_shapes(
+            r,
+            &MODES,
+            true,
+            |p| swatch_draw(&MODES, p),
+            |v| write_code(v, &MODES),
+        )
+    })
 }
 
 /// `test-mode-renumbered`: the planted opening that renumbers the entries.
 pub fn mode_renumbered() -> Module {
-    Module {
-        manifest: manifest("test.mode", &[]),
-        register: |r| {
-            mode_shapes(
-                r,
-                &RENUMBERED,
-                true,
-                |p| swatch_draw(&RENUMBERED, p),
-                |v| write_code(v, &RENUMBERED),
-            )
-        },
-    }
+    test_module("test.mode", &[], |r| {
+        mode_shapes(
+            r,
+            &RENUMBERED,
+            true,
+            |p| swatch_draw(&RENUMBERED, p),
+            |v| write_code(v, &RENUMBERED),
+        )
+    })
 }
 
 // ---- test.fill: entries in the core's test.shape@1, and test.fill.c's own test.part@1.
@@ -365,49 +332,37 @@ pub fn shape_def() -> RegistryDef {
 
 /// `test.fill.a`: fills `square` into `test.shape@1`.
 pub fn fill_a() -> Module {
-    Module {
-        manifest: manifest("test.fill.a", &[]),
-        register: |r| {
-            r.entry("test.shape@1", "square", json!({"sides": 4}), SINCE);
-        },
-    }
+    test_module("test.fill.a", &[], |r| {
+        r.entry("test.shape@1", "square", json!({"sides": 4}), SINCE);
+    })
 }
 
 /// `test.fill.b`: fills `circle` into `test.shape@1`.
 pub fn fill_b() -> Module {
-    Module {
-        manifest: manifest("test.fill.b", &[]),
-        register: |r| {
-            r.entry("test.shape@1", "circle", json!({"sides": 0}), SINCE);
-        },
-    }
+    test_module("test.fill.b", &[], |r| {
+        r.entry("test.shape@1", "circle", json!({"sides": 0}), SINCE);
+    })
 }
 
 /// `test.fill.b` as `test-fill-b-part` has it: also an entry `wheel` in `test.part@1`, which
 /// `test.fill.c` declares.
 pub fn fill_b_part() -> Module {
-    Module {
-        manifest: manifest("test.fill.b", &[]),
-        register: |r| {
-            r.entry("test.shape@1", "circle", json!({"sides": 0}), SINCE);
-            r.entry("test.part@1", "wheel", json!({"sides": 0}), SINCE);
-        },
-    }
+    test_module("test.fill.b", &[], |r| {
+        r.entry("test.shape@1", "circle", json!({"sides": 0}), SINCE);
+        r.entry("test.part@1", "wheel", json!({"sides": 0}), SINCE);
+    })
 }
 
 /// `test.fill.c`: declares `test.part@1`.
 pub fn fill_c() -> Module {
-    Module {
-        manifest: manifest("test.fill.c", &[]),
-        register: |r| {
-            r.registry(
-                RegistryDef::new("test.part@1", json!({"type": "object", "properties": {"sides": {"type": "integer"}}, "required": ["sides"]}), &["module"], SINCE)
-                    .rule("sides_up_to_64", "a part of more than 64 sides", small)
-                    .planted("many", json!({"sides": 65})),
-            );
-            r.entry("test.part@1", "axle", json!({"sides": 2}), SINCE);
-        },
-    }
+    test_module("test.fill.c", &[], |r| {
+        r.registry(
+            RegistryDef::new("test.part@1", json!({"type": "object", "properties": {"sides": {"type": "integer"}}, "required": ["sides"]}), &["module"], SINCE)
+                .rule("sides_up_to_64", "a part of more than 64 sides", small)
+                .planted("many", json!({"sides": 65})),
+        );
+        r.entry("test.part@1", "axle", json!({"sides": 2}), SINCE);
+    })
 }
 
 // ---- test.gpustep: a GPU step a canvas module registers.
@@ -424,10 +379,7 @@ fn mix_step() -> Value {
 }
 
 fn gpustep_module(register: fn(&mut Registrar)) -> Module {
-    Module {
-        manifest: manifest("test.gpustep", &[]),
-        register,
-    }
+    test_module("test.gpustep", &[], register)
 }
 
 /// `test-gpustep`: `test.gpustep.mix@1` in `gpu.step@1`, with its exactness fixture and twin.
@@ -470,27 +422,21 @@ fn rules_def() -> RegistryDef {
 
 /// `test-rules-shared`: one planted entry, breaking two rules at once.
 pub fn rules_shared() -> Module {
-    Module {
-        manifest: manifest("test.rules", &[]),
-        register: |r| {
-            r.registry(rules_def().planted("odd", json!({"name": "odd", "size": 65})));
-        },
-    }
+    test_module("test.rules", &[], |r| {
+        r.registry(rules_def().planted("odd", json!({"name": "odd", "size": 65})));
+    })
 }
 
 /// `test-rules-isolated`: one planted entry per rule.
 pub fn rules_isolated() -> Module {
-    Module {
-        manifest: manifest("test.rules", &[]),
-        register: |r| {
-            r.registry(
-                rules_def()
-                    .planted("big", json!({"name": "big", "size": 66}))
-                    .planted("odd", json!({"name": "odd", "size": 7}))
-                    .planted("Upper", json!({"name": "Upper", "size": 8})),
-            );
-        },
-    }
+    test_module("test.rules", &[], |r| {
+        r.registry(
+            rules_def()
+                .planted("big", json!({"name": "big", "size": 66}))
+                .planted("odd", json!({"name": "odd", "size": 7}))
+                .planted("Upper", json!({"name": "Upper", "size": 8})),
+        );
+    })
 }
 
 // ---- test.load: ten registries of 100 entries, for the seal's budget.
@@ -498,83 +444,71 @@ pub fn rules_isolated() -> Module {
 /// `test-registries-load`: `test.load.r0@1` to `test.load.r9@1`, each with its kit, a planted
 /// entry and 100 entries.
 pub fn load() -> Module {
-    Module {
-        manifest: manifest("test.load", &[]),
-        register: |r| {
-            for k in 0..10 {
-                let name = format!("test.load.r{k}@1");
-                r.registry(
-                    RegistryDef::new(&name, mark_schema(), &["module", "pack"], SINCE)
-                        .rule("size_at_most_64", OVER_64, size_at_most_64)
-                        .rule("size_even", "an entry whose size is odd", size_even)
-                        .planted("big", json!({"name": "big", "size": 66}))
-                        .planted("odd", json!({"name": "odd", "size": 7})),
+    test_module("test.load", &[], |r| {
+        for k in 0..10 {
+            let name = format!("test.load.r{k}@1");
+            r.registry(
+                RegistryDef::new(&name, mark_schema(), &["module", "pack"], SINCE)
+                    .rule("size_at_most_64", OVER_64, size_at_most_64)
+                    .rule("size_even", "an entry whose size is odd", size_even)
+                    .planted("big", json!({"name": "big", "size": 66}))
+                    .planted("odd", json!({"name": "odd", "size": 7})),
+            );
+            for i in 0..100 {
+                let entry = format!("e{i:03}");
+                r.entry(
+                    &name,
+                    &entry,
+                    json!({"name": entry, "size": (i % 32) * 2}),
+                    SINCE,
                 );
-                for i in 0..100 {
-                    let entry = format!("e{i:03}");
-                    r.entry(
-                        &name,
-                        &entry,
-                        json!({"name": entry, "size": (i % 32) * 2}),
-                        SINCE,
-                    );
-                }
             }
-        },
-    }
+        }
+    })
 }
 
 /// `test-column-source` (#397's acceptance README: The column view): `test.columns`, which fills
 /// the core's `column.source@1` with `test.column@1` (`test.column.<name>`, i32) and one source,
 /// `test.column.big`: 5 in every row but row 3, which holds 70,000, the same at every t.
 pub fn columns() -> Module {
-    Module {
-        manifest: manifest("test.columns", &[]),
-        register: |r| {
-            let rows = json!([5, 5, 5, 70_000, 5, 5]);
-            r.entry(
-                deep_canvas::columns::REGISTRY,
-                "test.column@1",
-                json!({"form": "test.column.<name>", "types": ["i32"],
+    test_module("test.columns", &[], |r| {
+        let rows = json!([5, 5, 5, 70_000, 5, 5]);
+        r.entry(
+            deep_canvas::columns::REGISTRY,
+            "test.column@1",
+            json!({"form": "test.column.<name>", "types": ["i32"],
                        "sources": {"big": {"dtype": "i32", "rows": rows}},
                        "fixture": {"frames": [rows, rows], "changed": [[], []],
                                    "seeks": [{"from": 1, "to": 0, "rows": rows}]}}),
-                SINCE,
-            );
-        },
-    }
+            SINCE,
+        );
+    })
 }
 
 /// `test-export-target` (#501): `test.export`, which fills the core's `export.target@1` with
 /// `raw`, read back by something other than its writer, in a build without media.
 pub fn export_raw() -> Module {
-    Module {
-        manifest: manifest("test.export", &[]),
-        register: |r| {
-            r.entry(
-                "export.target@1",
-                "test.raw",
-                json!({"writer": "test.export", "fidelity": ["export.fidelity"],
+    test_module("test.export", &[], |r| {
+        r.entry(
+            "export.target@1",
+            "test.raw",
+            json!({"writer": "test.export", "fidelity": ["export.fidelity"],
                        "reader": "test.reader", "hidden": "listed"}),
-                "R6",
-            );
-        },
-    }
+            "R6",
+        );
+    })
 }
 
 /// `test-export-target-self-read` (#501): the planted target `self_read`, whose reader is its
 /// own writer.
 pub fn export_self_read() -> Module {
-    Module {
-        manifest: manifest("test.export.selfread", &[]),
-        register: |r| {
-            r.entry(
-                "export.target@1",
-                "self_read",
-                json!({"writer": "test.export.selfread", "fidelity": ["export.fidelity"],
+    test_module("test.export.selfread", &[], |r| {
+        r.entry(
+            "export.target@1",
+            "self_read",
+            json!({"writer": "test.export.selfread", "fidelity": ["export.fidelity"],
                        "reader": "test.export.selfread", "hidden": "listed"}),
-                "R6",
-            );
-        },
-    }
+            "R6",
+        );
+    })
 }

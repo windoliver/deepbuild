@@ -105,6 +105,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
         Measure::Angle { from, .. } | Measure::Held { from, .. } => *from = down(*from),
         Measure::Kept { asleep, .. } => *asleep = k(*asleep),
         Measure::Tyres(m) => m.rescale(&k),
+        Measure::Bikes(m) => m.rescale(&k),
         Measure::Cell { enter, exit, .. } => {
             let first = |n: f64| ((n - 1.0) * s).floor() + 1.0;
             let at = |n: f64| {
@@ -142,12 +143,7 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
 
 fn moved(e: &Value, s: f64) -> Vec<Value> {
     let step = e["step"].as_u64().unwrap_or(0) as f64;
-    if e["kind"] != "poke" {
-        let mut e = e.clone();
-        e["step"] = json!((step * s).floor() as u64);
-        return vec![e];
-    }
-    if s < 1.0 {
+    if e["kind"] != "poke" || s < 1.0 {
         let mut e = e.clone();
         e["step"] = json!((step * s).floor() as u64);
         return vec![e];
@@ -249,6 +245,9 @@ fn tags(doc: &Value) -> BTreeSet<String> {
         if wheels.is_some_and(|w| w.values().any(|w| w.get("tyre").is_some())) {
             out.insert("tyre".into());
         }
+        if b["vehicle"].get("balance").is_some() {
+            out.insert("balance".into());
+        }
         let spin = &b["velocity"]["angular"];
         if spin
             .as_array()
@@ -337,6 +336,17 @@ mod tests {
         let warned = |wheel| named(&car(wheel)).contains(&"tyre_four_wheel_lock".to_string());
         assert!(warned(json!({"tyre": {}})));
         assert!(!warned(json!({"grip": 1})));
+    }
+
+    #[test]
+    fn a_60_hz_vehicle_reads_the_wheel_lift_warning_only_with_balance() {
+        let warned = |vehicle| {
+            let doc = json!({"step_rate": 60, "bodies": {"floor": {"kind": "static"},
+                             "bike": {"kind": "vehicle", "vehicle": vehicle}}});
+            named(&doc).contains(&"balance_stoppie".to_string())
+        };
+        assert!(warned(json!({"wheels": {}, "balance": {}})));
+        assert!(!warned(json!({"wheels": {}})));
     }
 
     #[test]

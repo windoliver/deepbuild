@@ -538,7 +538,13 @@ pub fn notification_text(table: &Table, session: &str, now: u64) -> String {
 /// Whether a notification Notification Center still holds carries this ask's question, as the notification shows it:
 /// marked (#1510).
 pub fn carries(text: &str, question: &str) -> bool {
-    !question.is_empty() && text.contains(&crate::question::visible(question))
+    !question.is_empty() && text.contains(&first_line(question))
+}
+
+pub(crate) fn first_line(question: &str) -> String {
+    let (first, rest) = question.split_once('\n').unwrap_or((question, ""));
+    let more = if rest.trim().is_empty() { "" } else { "…" };
+    format!("{}{more}", crate::question::visible(first.trim_end()))
 }
 
 /// The run's end notice (#1348), with each state's sentence before its word (#3495), such as
@@ -612,7 +618,7 @@ fn ask_text(table: &Table, ask: &Value, now: u64) -> String {
         .unwrap_or(default);
     // The ask's words as the card draws them, its controls and direction marks shown (#1510).
     let (question, label) = (
-        crate::question::visible(data["question"].as_str().unwrap_or_default()),
+        first_line(data["question"].as_str().unwrap_or_default()),
         crate::question::visible(label),
     );
     // The undo of its default gives it a new deadline.
@@ -669,6 +675,20 @@ mod tests {
             .map(|n| n.session.as_str())
             .collect();
         assert_eq!(left, ["s2"]);
+    }
+
+    #[test]
+    fn a_question_of_several_lines_shows_its_first_and_its_notification_still_carries_it() {
+        let question = "Go ahead with the trip to Lisbon?\n\n**What it books**\nFlights";
+        let ask = json!({"kind": "ask.created", "id": "a1", "session": "s1", "data": {
+            "question": question, "default": "no", "deadline": 1_000,
+            "options": [{"id": "no", "label": "No"}]}});
+        let text = notification_text(&view(&[ask]).table(), "s1", 500);
+        assert!(
+            text.contains("Go ahead with the trip to Lisbon?…") && !text.contains("books"),
+            "{text}"
+        );
+        assert!(carries(&text, question));
     }
 
     #[test]

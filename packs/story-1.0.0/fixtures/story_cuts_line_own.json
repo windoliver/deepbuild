@@ -1,0 +1,122 @@
+{
+  "name": "story_cuts_line_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "ccba684df50aa0da42265692071d91dc53ffb84ebe2fdc4fd8c502e2a063a140",
+      "writes": {
+        "node": {
+          "type": "i32",
+          "count": 1
+        },
+        "speaker": {
+          "type": "i32",
+          "count": 1
+        },
+        "line": {
+          "type": "i32",
+          "count": 1
+        },
+        "choices": {
+          "type": "i32",
+          "count": 8
+        },
+        "saying": {
+          "type": "i32",
+          "count": 3
+        },
+        "said": {
+          "type": "i32",
+          "count": 3
+        },
+        "values": {
+          "type": "i32",
+          "count": 1
+        },
+        "objectives": {
+          "type": "i32",
+          "count": 4
+        },
+        "journal": {
+          "type": "i32",
+          "count": 4
+        },
+        "dropped": {
+          "type": "i32",
+          "count": 1
+        },
+        "ended": {
+          "type": "i32",
+          "count": 1
+        },
+        "moved": {
+          "type": "i32"
+        },
+        "repeats": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "19df72ab00931766f8b00ebe06dd960dbe4a3a1407384b46fbfb7deee81c3e9b",
+        "a88245a562f6f33b73ad0266228c9fa90c69ba248b56472f25708b3237b02140"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "story_cuts_line@1.0.0",
+          "asset": "de4ff1708072b5569cfd83d1eb3a8c3201f3b1c98bb83f36e564d0291caa9309"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 241,
+  "expect": {
+    "arrays": {
+      "0": {
+        "node": [
+          0
+        ],
+        "line": [
+          100
+        ],
+        "saying": [
+          100,
+          -1,
+          -1
+        ]
+      },
+      "239": {
+        "saying": [
+          100,
+          -1,
+          -1
+        ]
+      },
+      "240": {
+        "node": [
+          -1
+        ],
+        "line": [
+          -1
+        ],
+        "saying": [
+          -1,
+          -1,
+          -1
+        ],
+        "said": [
+          240,
+          -1,
+          -1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "story_cuts_line by its own name: a talk opened at step 0 says its 4.0 s line until step 240, and closes when it is advanced there."
+}

@@ -179,10 +179,7 @@ impl Player {
     /// Each processor's ID and the SHA-256 of its output read since the last call.
     pub fn take_taps(&mut self) -> Vec<(String, String)> {
         use sha2::Digest;
-        let hex = |t: &mut sha2::Sha256| {
-            let d = std::mem::take(t).finalize();
-            d.iter().map(|b| format!("{b:02x}")).collect::<String>()
-        };
+        let hex = |t: &mut sha2::Sha256| deep_canvas::canon::hex(&std::mem::take(t).finalize());
         let ids = self.units.iter().map(|u| u.1.clone());
         let mut out: Vec<(String, String)> = ids.zip(self.taps.iter_mut().map(hex)).collect();
         for (id, t) in self.synth_taps.iter_mut().flatten() {

@@ -9,12 +9,12 @@ import type { Layout } from './fixtures.ts';
 export { CHECK, brief, readUnwrapped, stored, withWorld, type JobRun, type Unwrapped, type World } from '../1911-redraft-4615/helpers.ts';
 export * from './fixtures.ts';
 
-export const XATLAS = 'xatlas@1.0.0';
+export const XATLAS = 'xatlas@1.1.0';
 const HERE = fileURLToPath(new URL('./', import.meta.url));
 const REDRAFT = fileURLToPath(new URL('../1911-redraft-4615/', import.meta.url));
 
 export const AC = {
-  1: 'AC1 #5942.9d0aaabf `xatlas@1.0.0` on a crate with a uv0 seam across each side passes `unwrap.charts` with six charts at 1,024 px. The merge base\'s check fails it, naming two charts 0.00 px apart.',
+  1: 'AC1 #5942.9d0aaabf `xatlas@1.1.0` on a crate with a uv0 seam across each side passes `unwrap.charts` with six charts at 1,024 px. The merge base\'s check fails it, naming two charts 0.00 px apart.',
   2: 'AC2 #5942.91ca9379 A planted output that lays two charts edge to edge where the faces don\'t meet on the mesh still fails the padding rule, naming both.',
   3: 'AC3 #5942.0ca7e2ed A planted output that lays two faces that do meet on the mesh edge to edge with their uv1 1 px apart along that edge still fails the padding rule, naming both.',
 } as const;

@@ -16,8 +16,11 @@ use std::sync::Arc;
 use std::thread::ThreadId;
 
 use deep_canvas::camera::Offsets;
+use deep_canvas_marks::boil::Boil;
 use deep_canvas_marks::drawn;
-use deep_canvas_marks::scene::{self, Drawn, Fill, Mark, Palette, Record, Type};
+use deep_canvas_marks::hand;
+use deep_canvas_marks::places::View;
+use deep_canvas_marks::scene::{self, Drawn, Fill, Grouped, Mark, Palette, Record, Type};
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State};
 use deep_canvas_scene3d::look::Look3;
@@ -26,6 +29,7 @@ use deep_gpu::surface::FORMAT;
 use deep_groups_render::frame2;
 use deep_marks_render::gpu::{Options, Vello2d};
 use deep_scene3d_render::surface::{self, Low, Surface, Upscale, SHARPEN_PASS, UPSCALE_PASS};
+use deep_scene3d_render::{PassSet, Renderer};
 use serde_json::{json, Map, Value};
 
 use crate::drawn::Page;
@@ -37,7 +41,7 @@ mod ahead;
 mod maps;
 
 use ahead::Ahead;
-use maps::{Laid, Maps, Order, Reach, Simplified};
+use maps::{Arrived, Laid, Laying, Maps, Order, Reach, Ready};
 
 /// The pass a 2D view's frame is timed as.
 pub const FLAT_PASS: &str = "flat";
@@ -65,8 +69,44 @@ static OWN: Offsets = Offsets {
     turn: deep_canvas::camera::NO_TURN,
 };
 
-/// A frame's marks, and where each writer layer's marks end.
-type Marks = (Vec<Drawn>, Vec<usize>);
+#[derive(Clone)]
+struct Clustered {
+    layer: usize,
+    before: usize,
+    first: Drawn,
+    set: Grouped,
+}
+
+#[derive(Clone, Default)]
+struct Marks {
+    drawn: Vec<Drawn>,
+    ends: Vec<usize>,
+    clustered: Vec<Clustered>,
+    binned: Vec<Grouped>,
+}
+
+impl Marks {
+    fn groups(&self) -> impl Iterator<Item = &Grouped> {
+        self.clustered.iter().map(|c| &c.set).chain(&self.binned)
+    }
+
+    fn placed(&self, view: &View) -> (Vec<Drawn>, Vec<usize>) {
+        let (mut out, mut ends) = (Vec::with_capacity(self.drawn.len()), Vec::new());
+        let mut sets = self.clustered.iter().peekable();
+        let mut from = 0;
+        for (layer, &end) in self.ends.iter().enumerate() {
+            while let Some(c) = sets.next_if(|c| c.layer == layer) {
+                out.extend_from_slice(&self.drawn[from..c.before]);
+                out.extend(c.set.marks(view).unwrap_or_default());
+                from = c.before;
+            }
+            out.extend_from_slice(&self.drawn[from..end]);
+            ends.push(out.len());
+            from = end;
+        }
+        (out, ends)
+    }
+}
 
 type Pose = [f64; 3];
 
@@ -76,6 +116,7 @@ struct Place {
     at: [i64; 2],
     exact: [f64; 2],
     size: [u32; 2],
+    view: View,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -103,6 +144,12 @@ impl Counts {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Paper {
+    drawing: Option<u32>,
+    view: Option<drawn::View>,
+}
+
 fn margin_of(size: [u32; 2]) -> u32 {
     size[0].max(size[1]).div_ceil(2)
 }
@@ -116,16 +163,37 @@ fn meets(b: [f64; 4], r: [f64; 4]) -> bool {
 }
 
 fn kept<'a>(
-    marks: &'a [Drawn],
+    marks: &'a Marks,
     reaches: &[Reach],
-    (z, at): (f64, [f64; 2]),
+    (place, at): (Place, [f64; 2]),
     view: [f64; 4],
 ) -> Vec<Cow<'a, Drawn>> {
+    let z = place.zoom;
     let seen = |[x, y, w, h]: [f64; 4]| meets([x * z + at[0], y * z + at[1], w * z, h * z], view);
-    (marks.iter().zip(reaches))
-        .filter(|(_, reach)| seen(reach.extent))
-        .map(|(d, reach)| reach.seen(d, seen))
-        .collect()
+    let held =
+        |(drawn, reach): (&'a Drawn, &Reach)| seen(reach.extent).then(|| reach.seen(drawn, seen));
+    if marks.clustered.is_empty() {
+        return marks.drawn.iter().zip(reaches).filter_map(held).collect();
+    }
+    let within = [
+        (view[0] - at[0]) / z,
+        (view[1] - at[1]) / z,
+        view[2] / z,
+        view[3] / z,
+    ];
+    let looks = View {
+        within: Some(within),
+        ..place.view
+    };
+    let (mut out, mut from) = (Vec::new(), 0);
+    for c in &marks.clustered {
+        let run = from..c.before;
+        out.extend((marks.drawn[run.clone()].iter().zip(&reaches[run])).filter_map(held));
+        out.extend((c.set.marks(&looks).unwrap_or_default().into_iter()).map(Cow::Owned));
+        from = c.before;
+    }
+    out.extend((marks.drawn[from..].iter().zip(&reaches[from..])).filter_map(held));
+    out
 }
 
 /// A 2D document's frames, from its evaluated items at t.
@@ -140,6 +208,8 @@ pub struct Flat {
     ty: Type,
     /// #1561: the look's paper as the last frame's camera and lamps saw it.
     page: Option<Page>,
+    boil: Option<Boil>,
+    paper: Paper,
     vello: Option<Vello2d>,
     groups: Option<Groups>,
     /// The last frame's evaluated items and marks, and where each writer layer's marks end.
@@ -174,6 +244,8 @@ pub struct CallLook {
     look: Look3,
     def: Value,
     assets: Map<String, Value>,
+    pub recorded: PassSet,
+    pub traces: bool,
 }
 
 impl CallLook {
@@ -183,6 +255,8 @@ impl CallLook {
             look,
             def: call["look"].clone(),
             assets: call["assets"].as_object().cloned().unwrap_or_default(),
+            recorded: Renderer::RECORDED_WITH_GEOMETRY,
+            traces: true,
         }
     }
 }
@@ -271,28 +345,39 @@ fn moved(
     Some(out)
 }
 
-pub(crate) fn simplified(doc: &Value) -> Vec<Simplified> {
+pub(crate) fn simplified(doc: &Value) -> Ready {
     let items = doc.get("items").and_then(Value::as_object);
-    items.map_or(Vec::new(), |items| maps::simplified(items, 0))
+    items.map_or_else(Ready::default, |items| Ready {
+        simplified: maps::simplified(items, 0),
+        clustered: maps::clustered_first(items),
+    })
 }
 
 fn laid_out(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
     look: (&Palette, &Type),
-    on_ground: bool,
-    (t, bucket): (i64, i32),
+    (on_ground, camera): (bool, Option<&drawn::View>),
+    (t, view): (i64, View),
 ) -> Result<Marks, (&'static str, String)> {
     let record = Record {
         pinned: t,
         ..Record::default()
     };
-    let zoom = deep_canvas::ops::powi(2.0, bucket);
-    let frame = scene::frame_planted(doc, items, look, &record, zoom, scene::Planted::None)
+    let mut frame = scene::frame_planted(doc, items, look, &record, view, scene::Planted::None)
         .map_err(|r| (r.code, r.path))?;
-    let (mut out, mut ends) = (Vec::new(), Vec::new());
+    let hand = (look.1.drawn.as_deref(), look.0);
+    hand::live(&mut frame, hand, (doc, items), camera, (t, false)).map_err(|r| (r.code, r.path))?;
+    let mut out = Marks::default();
+    let (clusters, binned): (Vec<_>, Vec<_>) =
+        (frame.grouped.into_iter()).partition(|set| set.held.is_clusters());
+    let mut clusters: BTreeMap<String, Grouped> = (clusters.into_iter())
+        .map(|set| (set.id.clone(), set))
+        .collect();
+    let own: BTreeSet<String> = clusters.keys().cloned().collect();
+    out.binned = binned;
     if on_ground {
-        out.push(Drawn {
+        out.drawn.push(Drawn {
             mark: Mark::Rect {
                 item: String::new(),
                 bounds: [0.0, 0.0, frame.size[0], frame.size[1]],
@@ -302,13 +387,25 @@ fn laid_out(
             clip: None,
             scopes: Vec::new(),
         });
-        ends.push(1);
+        out.ends.push(1);
     }
     for l in &frame.layers {
-        out.extend(l.marks.iter().map(|m| Drawn::clone(m)));
-        ends.push(out.len());
+        for m in &l.marks {
+            let id = m.mark.item().split('#').next().unwrap_or_default();
+            if !own.contains(id) {
+                out.drawn.push(Drawn::clone(m));
+            } else if let Some(set) = clusters.remove(id) {
+                out.clustered.push(Clustered {
+                    layer: out.ends.len(),
+                    before: out.drawn.len(),
+                    first: Drawn::clone(m),
+                    set,
+                });
+            }
+        }
+        out.ends.push(out.drawn.len());
     }
-    Ok((out, ends))
+    Ok(out)
 }
 
 impl Flat {
@@ -339,6 +436,8 @@ impl Flat {
             Some(d) => Some(frame2::page_of(d, &doc, &roles, &look.assets)?),
             None => None,
         };
+        let seed = deep_canvas::document::seed(&doc);
+        let boil = drawn.as_ref().and_then(|look| hand::boil_of(look, seed));
         let empty = Map::new();
         let mut flat = Flat {
             maps: Maps::of(
@@ -357,6 +456,8 @@ impl Flat {
                 ..Type::default()
             },
             page,
+            boil,
+            paper: Paper::default(),
             vello: None,
             groups: None,
             last: None,
@@ -389,8 +490,10 @@ impl Flat {
     /// them; a look's paper is the ground in the ground mark's place.
     fn frame(&mut self, t: i64) -> Result<(), (&'static str, String)> {
         let rebuilds = self.wrong == Some(REBUILDS_MARKS_EACH_FRAME);
+        let drawing = self.boil.map(|boil| boil.drawing(t, false));
         let valid = self.evaluated_at.is_some_and(|at| at <= t)
-            && self.state.valid_until.is_none_or(|v| t < v);
+            && self.state.valid_until.is_none_or(|v| t < v)
+            && self.paper.drawing == drawing;
         if valid && self.last.is_some() && !rebuilds {
             return Ok(());
         }
@@ -399,51 +502,75 @@ impl Flat {
         self.evaluated_at = Some(t);
         let mut items = eval::items(&self.doc, &self.program, &self.state);
         self.evaluated += items.len();
+        let paper = Paper {
+            drawing,
+            view: drawn::camera_of(&self.doc, &items),
+        };
+        let ruled = self
+            .ty
+            .drawn
+            .as_ref()
+            .is_some_and(|look| look.ruled.is_some());
+        let redrawn = paper.drawing != self.paper.drawing || ruled && paper.view != self.paper.view;
+        self.paper = paper;
         let look = (&self.palette, &self.ty);
         let page = frame2::placed(&self.doc, &mut items, look, self.page.as_ref())
             .map_err(|r| (r.code, r.path))?;
         let page_changed = page != self.page;
         self.page = page;
-        let reused = (self.last.as_ref().filter(|_| !rebuilds)).and_then(|(before, held)| {
-            let (marks, ends) = &**held;
-            let moves = moved(before, &items)?;
-            let marks = marks
-                .iter()
-                .map(|d| {
-                    let id = d.mark.item().split('#').next().unwrap_or_default();
-                    match moves.get(id) {
-                        Some(by) => d.translated(*by),
-                        None => Some(d.clone()),
-                    }
-                })
-                .collect::<Option<Vec<Drawn>>>()?;
-            Some((marks, ends.clone(), !moves.is_empty()))
-        });
-        let (marks, ends) = match reused {
+        let reused =
+            (self.last.as_ref().filter(|_| !rebuilds && !redrawn)).and_then(|(before, held)| {
+                let moves = moved(before, &items)?;
+                if held.groups().any(|set| moves.contains_key(&set.id)) {
+                    return None;
+                }
+                let drawn = (held.drawn.iter())
+                    .map(|d| {
+                        let id = d.mark.item().split('#').next().unwrap_or_default();
+                        match moves.get(id) {
+                            Some(by) => d.translated(*by),
+                            None => Some(d.clone()),
+                        }
+                    })
+                    .collect::<Option<Vec<Drawn>>>()?;
+                let marks = Marks {
+                    drawn,
+                    ends: held.ends.clone(),
+                    clustered: held.clustered.clone(),
+                    binned: held.binned.clone(),
+                };
+                Some((marks, !moves.is_empty()))
+            });
+        let marks = match reused {
             // The same items again are the same frame, reused or laid out as it was.
-            Some((marks, ends, moved)) => {
+            Some((marks, moved)) => {
                 self.reused |= moved;
-                (marks, ends)
+                marks
             }
             None => {
                 self.reused = false;
-                let bucket = self.maps.as_mut().map_or(0, |maps| {
+                let view = self.maps.as_mut().map_or(View::from(1.0), |maps| {
                     maps.simplify(&items);
-                    maps.bucket
+                    maps.view()
                 });
                 let look = (&self.palette, &self.ty);
-                laid_out(&self.doc, &items, look, self.on_ground(), (t, bucket))?
+                let under = (self.on_ground(), self.paper.view.as_ref());
+                laid_out(&self.doc, &items, look, under, (t, view))?
             }
         };
-        let same = !page_changed && (self.last.as_ref()).is_some_and(|(_, held)| held.0 == marks);
+        let same = !page_changed
+            && (self.last.as_ref()).is_some_and(|(before, held)| {
+                held.drawn == marks.drawn && (marks.clustered.is_empty() || *before == items)
+            });
         if !same || rebuilds {
             self.version += 1;
             self.content = self.version;
-            let heavy = self.maps.is_some() && ahead::heavy(&marks);
+            let heavy = self.maps.is_some() && ahead::heavy(&marks.drawn);
             self.ahead = (self.ahead.take().or_else(|| Some(Ahead::default()))).filter(|_| heavy);
-            self.composited = groups::composited(marks.iter());
+            let firsts = marks.clustered.iter().map(|c| &c.first);
+            self.composited = groups::composited(marks.drawn.iter().chain(firsts));
         }
-        self.last = Some((items, Arc::new((marks, ends))));
+        self.last = Some((items, Arc::new(marks)));
         Ok(())
     }
 
@@ -487,6 +614,10 @@ impl Flat {
             at: exact.map(|v| v.round() as i64),
             exact,
             size,
+            view: View {
+                level: self.maps.as_ref().map(|maps| maps.level),
+                ..View::seen(z)
+            },
         }
     }
 
@@ -528,8 +659,8 @@ impl Flat {
         self.frame(t)?;
         let offsets = self.seen(offsets);
         let pose = pose_of(offsets);
+        self.follow(t, self.place(size, zoom, offsets), settles)?;
         let place = self.place(size, zoom, offsets);
-        self.follow(t, place.zoom, settles)?;
         let moving = self.shown.is_some_and(|(_, p)| p != pose);
         self.shown = Some((self.version, pose));
         vello.set_moving(match moving {
@@ -671,42 +802,66 @@ impl Flat {
     fn reaches(&mut self) -> Option<Arc<Vec<Reach>>> {
         let (_, marks) = self.last.as_ref()?;
         let held = self.reaches.take().filter(|(v, _)| *v == self.version);
-        let held = held.unwrap_or_else(|| (self.version, Arc::new(maps::reaches(&marks.0))));
+        let held = held.unwrap_or_else(|| (self.version, Arc::new(maps::reaches(&marks.drawn))));
         Some(self.reaches.insert(held).1.clone())
     }
 
-    fn follow(&mut self, t: i64, zoom: f64, settles: bool) -> Result<(), (&'static str, String)> {
+    fn follow(
+        &mut self,
+        t: i64,
+        place: Place,
+        settles: bool,
+    ) -> Result<(), (&'static str, String)> {
         self.sharpen(t)?;
-        let bucket = deep_canvas_marks::path::bucket(zoom);
+        let (bucket, zoom) = (deep_canvas_marks::path::bucket(place.zoom), place.view.zoom);
         let (version, on_ground) = (self.version, self.on_ground());
-        let (Some(maps), Some((items, _))) = (&mut self.maps, &self.last) else {
+        let (Some(maps), Some((items, marks))) = (&mut self.maps, &self.last) else {
             return Ok(());
         };
-        if maps.bucket == bucket || maps.waits() && !settles {
+        let anew =
+            |set: &Grouped| set.bucket(&View::from(maps.level)) != set.bucket(&View::from(zoom));
+        let lays = maps.mapped && maps.bucket != bucket || marks.binned.iter().any(anew);
+        let sets: Vec<Grouped> = marks.clustered.iter().map(|c| c.set.clone()).collect();
+        if !lays && !sets.iter().any(anew) || maps.waits() && !settles {
             return Ok(());
         }
         if settles {
-            maps.bucket = bucket;
-            self.last = None;
-            return self.frame(t);
+            (maps.bucket, maps.level) = (bucket, zoom);
+            maps.cluster(&sets, zoom);
+            self.version += 1;
+            if lays {
+                self.last = None;
+                return self.frame(t);
+            }
+            return Ok(());
         }
-        let order = Order {
+        let laying = lays.then(|| Laying {
             doc: self.doc.clone(),
             items: items.clone(),
             palette: self.palette.clone(),
             ty: self.ty.clone(),
             on_ground,
+            camera: self.paper.view,
             t,
             version,
-        };
-        maps.ask(bucket, order);
+        });
+        maps.ask(Order {
+            bucket,
+            level: zoom,
+            sets,
+            laying,
+        });
         Ok(())
     }
 
     fn sharpen(&mut self, t: i64) -> Result<(), (&'static str, String)> {
         match self.maps.as_mut().and_then(Maps::arrived) {
             None => Ok(()),
-            Some(Some(Laid {
+            Some(Arrived::Clustered) => {
+                self.version += 1;
+                Ok(())
+            }
+            Some(Arrived::Laid(Laid {
                 version,
                 items,
                 marks,
@@ -724,14 +879,23 @@ impl Flat {
         }
     }
 
-    pub(crate) fn simplified_before(&mut self, rows: Vec<Simplified>) {
+    pub(crate) fn simplified_before(&mut self, ready: Ready) {
         if let Some(maps) = &mut self.maps {
-            maps.told(rows);
+            maps.told(ready);
         }
     }
 
     pub fn simplified(&self, ui: ThreadId) -> Option<Value> {
-        self.maps.as_ref().map(|maps| maps.report(ui))
+        self.maps
+            .as_ref()
+            .filter(|maps| maps.mapped)
+            .map(|maps| maps.report(ui))
+    }
+
+    pub fn clustered(&self, ui: ThreadId) -> Option<Value> {
+        let (_, marks) = self.last.as_ref()?;
+        let maps = self.maps.as_ref().filter(|_| !marks.clustered.is_empty())?;
+        Some(maps.clustered(ui))
     }
 
     fn moved_raster(&mut self, place: Place) -> Option<[i64; 2]> {
@@ -769,7 +933,7 @@ impl Flat {
             Some(CULLS_NOTHING) => [f64::MIN / 4.0, f64::MIN / 4.0, f64::MAX, f64::MAX],
             _ => view,
         };
-        let kept = kept(&marks.0, &reaches, (z, at), view);
+        let kept = kept(marks, &reaches, (place, at), view);
         self.counts.encoded = kept.len();
         self.counts.margin = margin;
         self.cut = Some(Cut {
@@ -807,10 +971,10 @@ impl Flat {
         let Some((_, held)) = &self.last else {
             return Ok(());
         };
-        let (marks, ends) = &**held;
+        let (marks, ends) = held.placed(&place.view);
         let mut layers: Vec<Vec<Arc<Drawn>>> = Vec::with_capacity(ends.len());
         let mut from = 0;
-        for &end in ends {
+        for &end in &ends {
             layers.push(marks[from..end].iter().cloned().map(Arc::new).collect());
             from = end;
         }

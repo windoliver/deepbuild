@@ -1,0 +1,32 @@
+[
+  {
+    "name": "6323-below-scale.png",
+    "bytes": 107106,
+    "sha256": "5887bfac24b227664792d3d40e08fdd9b22e411fc94cac170363466724f72805",
+    "commit": "c5c60235ab92fdbe9e1ed11d6a2afad7ab958245"
+  },
+  {
+    "name": "6323-counts.png",
+    "bytes": 113727,
+    "sha256": "798747d2a43dd625d3826673bf0dbbe385f2b16e667a0880fb678e240ef65646",
+    "commit": "8b8a61517eb56b4810de009a67ebac19f287663e"
+  },
+  {
+    "name": "6323-operators-frame.png",
+    "bytes": 73300,
+    "sha256": "5811fe55e12fd4e16e7d07111dbf49379bd715815d2e28bf1595029dd562519f",
+    "commit": "1171deb6752d38771457dc890182e8376ad5302c"
+  },
+  {
+    "name": "6323-operators.png",
+    "bytes": 124548,
+    "sha256": "80502bcffbd349a7f5b71a7455c63d8d7de1d1fbb6cbfdd3d4242e5c8da79599",
+    "commit": "1171deb6752d38771457dc890182e8376ad5302c"
+  },
+  {
+    "name": "6323-pair.png",
+    "bytes": 50397,
+    "sha256": "fa8fc66260f3837a073974afa6c86d4f1026090deb521d96be81bd783abadce3",
+    "commit": "8b8a61517eb56b4810de009a67ebac19f287663e"
+  }
+]

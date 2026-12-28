@@ -10,7 +10,7 @@ import { detect, missingEnd, type MediaType } from './intake.js';
 import { Records } from './records.js';
 import type { Evidence, LayerKey, License, Origin, Redaction, ShareVia, Step, Stored } from './stored.js';
 import { scrubList, scrubPrefix, scrubReach, type Run } from './scrub.js';
-export { scrubText, patternMatches, scrubValues, scrubPrefix } from './scrubbing.js';
+export { scrubText, patternMatches, scrubValues, scrubPrefix, startScrubber } from './scrubbing.js';
 export { helperBuilt, UNSCRUBBED } from './helper.js';
 // The digest and its worker load with the first joined copy that needs a resumable hash, not with every store.
 import type { DigestState } from './digest.js';
@@ -104,6 +104,7 @@ export interface EvidenceStore {
   chunks(sha256: string): AsyncIterable<Uint8Array>;
   /** A cached binary's bytes still match its hash, streamed without loading a large asset into memory. */
   verify(sha256: string): Promise<boolean>;
+  wholeFile(sha256: string): Promise<string>;
   /** Resolves only for a whole file, so a truncated one never becomes a baseline. */
   admitBaseline(sha256: string): Promise<void>;
   expiring(): string[];
@@ -512,6 +513,15 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
         for await (const chunk of createReadStream(fileOf(sha))) hash.update(chunk);
         return hash.digest('hex') === sha;
       } catch { return false; }
+    },
+
+    async wholeFile(sha) {
+      unsealedOnly(sha);
+      if (!HASH.test(sha) || !index.has(sha) || !await exists(fileOf(sha))) throw new EvidenceError('missing', `the evidence store holds no whole file ${sha}`, sha);
+      const hash = createHash('sha256');
+      for await (const chunk of createReadStream(fileOf(sha))) hash.update(chunk);
+      if (hash.digest('hex') !== sha) throw new EvidenceError('corrupt', `evidence ${sha} is corrupt: its bytes no longer match its hash`, sha);
+      return fileOf(sha);
     },
 
     async admitBaseline(sha) {

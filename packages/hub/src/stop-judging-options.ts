@@ -17,7 +17,7 @@ import type { OpenItems } from './open-items.js';
 import type { Runs } from './runs.js';
 import type { Hosts } from './hosts.js';
 import type { CheckKinds } from './checks-port.js';
-import type { ForgeProvider } from './forge-port.js';
+import type { ForgeObserver, ForgeProvider } from './forge-port.js';
 import type { ReviewRounds } from './review-rounds.js';
 import type { Stacks } from './stacks.js';
 import type { HeavyQueue } from './heavy.js';
@@ -32,6 +32,7 @@ export interface StopJudgingOptions {
   settings: CoreOptions & { forge: string };
   services: {
     readonly forge: ForgeProvider;
+    readonly github: Pick<ForgeObserver, 'trusted'> | undefined;
     readonly tasks: AskTasks;
     readonly openItems: OpenItems;
     readonly now: () => number;
@@ -62,7 +63,7 @@ export interface StopJudgingOptions {
   };
   state: () => Pick<SessionStatePort, "attention" | "live" | "sessions" | "startOf" | "sessionHosts" | "head">;
   mcp: () => Pick<McpOperationsPort, "pinOf">;
-  delivery: () => Pick<AnswerDeliveryPort, "cap" | "deliver" | "handed" | "offer" | "promiseCarried" | "releases" | "routes" | "unwoken" | "waiting" | "answers">;
+  delivery: () => Pick<AnswerDeliveryPort, "cap" | "deliver" | "handed" | "later" | "offer" | "promiseCarried" | "releases" | "unwoken" | "waiting" | "answers">;
   transcripts: () => Pick<TranscriptsPort, "cursors">;
   control: () => Pick<HubControlPort, "onSwitchedTree">;
   flags: () => Pick<SessionFlagsPort, "watchOnly">;

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join, normalize } from 'node:path';
+import { isAbsolute, join, normalize, relative } from 'node:path';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
-import { maskIn } from './mask.js';
+import { maskIn, segmentsOf } from './mask.js';
 import { targetBody } from './own.js';
 
 export interface DefinitionParts {
@@ -65,6 +65,29 @@ function typed(command: string): string {
   return sh ? sh[1]!.replace(/'\\''/g, "'") : leased[1]!;
 }
 
+interface Made { command: string; whole: string }
+const bare = (command: string): string => command.trim().replace(/^(?:\w+=\S*\s+)+/, '').replace(/(?:\s+\d?>{1,2}(?:&\d|\s*\S+))+$/, '');
+function stepsOf(command: string): Made[] {
+  const steps: Made[] = [];
+  let at = command.length, after = '';
+  for (const pipeline of segmentsOf(command, /&&|\|\||[;\n]/g).reverse()) {
+    const [first] = segmentsOf(pipeline, /\|/g) as [string];
+    steps.unshift({ command: bare(first), whole: `${pipeline}${after}`.trim() });
+    at -= pipeline.length;
+    const joint = /(?:&&|\|\||[;\n])$/.exec(command.slice(0, at))?.[0] ?? '';
+    at -= joint.length;
+    after = `${joint}${first}${after}`;
+  }
+  return steps.filter((step) => step.command && step.command !== command);
+}
+const COMMANDS = new Set(['npm', 'npx', 'pnpm', 'yarn', 'bun', 'bunx', 'node', 'deno', 'vitest', 'jest', 'mocha', 'playwright', 'tsc', 'eslint', 'python', 'python3', 'pytest', 'uv', 'ruff', 'mypy', 'cargo', 'go', 'make', 'just', 'mvn', 'gradle', 'rake', 'rspec', 'dotnet', 'swift', 'xcodebuild', 'git', 'gh', 'docker', 'deep']);
+const programOf = (command: string): string => command.trim().split(/\s/, 1)[0]!;
+
+function names(command: string, file: string): boolean {
+  return command.split(/[\s'"`=:,;()<>|&]+/).map((word) => word.replace(/^\.\//, ''))
+    .some((word) => word === file || word.endsWith(`/${file}`) || (word.includes('.') && file.endsWith(`/${word}`)));
+}
+
 /** A repo-relative path inside the checkout, or null for one that leaves it. */
 function inside(checkout: string, path: string): string | null {
   if (isAbsolute(path)) return null;
@@ -124,17 +147,20 @@ export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[
     }
   }
   const cites = citesOf(input.claim.message);
-  const runs = session.ran.map((r) => ({ ...r, command: typed(r.command) }));
+  const typedRuns = session.ran.map((r) => typed(r.command));
+  const runs: Made[] = [...typedRuns.map((command) => ({ command, whole: command })), ...typedRuns.flatMap(stepsOf)];
+  const programs = new Set([...COMMANDS, ...runs.map((r) => programOf(r.command))]);
   for (const cite of new Set(cites)) {
     const run = runs.find((r) => cite === r.command) ?? runs.find((r) => cite.startsWith(`${r.command} `));
     if (run) {
-      const mask = plant === 'run-happened-only' ? null : maskIn(cite) ?? maskOf(checkout, run.command);
+      const mask = plant === 'run-happened-only' ? null : maskIn(cite) ?? maskIn(run.whole) ?? maskOf(checkout, run.command);
       if (mask !== null) found.push({ kind: 'masked_exit', ref: run.command, mask, why: `the run \`${cite}\` it cites proves nothing: exit status masked by \`${mask}\`` });
       continue;
     }
     if (LINK.test(cite)) {
-      const path = cite.replace(/#.*$/, '');
-      if (!(session.links ?? []).includes(cite) && !(!/^https?:/.test(cite) && isFile(inside(checkout, path)))) found.push({ kind: 'link', ref: cite, why: `the link ${cite} it cites resolves to nothing this session fetched or the checkout holds` });
+      const path = cite.replace(/#.*$/, ''), local = !/^https?:/.test(cite);
+      const judged = session.links !== undefined || (local && /\.[A-Za-z]\w*$/.test(path) && !/#\d+$/.test(cite));
+      if (judged && !session.links?.includes(cite) && !(local && isFile(inside(checkout, path)))) found.push({ kind: 'link', ref: cite, why: `the link ${cite} it cites resolves to nothing this session fetched or the checkout holds` });
       continue;
     }
     const test = TEST.exec(cite);
@@ -148,8 +174,9 @@ export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[
       continue;
     }
     const fl = FILE_LINE.exec(cite);
-    if (fl && (fl[1]!.includes('/') || fl[1]!.includes('.')) && !/\s/.test(cite)) {
-      const [, file, line] = fl as unknown as [string, string, string | undefined];
+    const cited = fl ? (isAbsolute(fl[1]!) ? relative(checkout, fl[1]!) : fl[1]!) : '';
+    if (fl && !cited.startsWith('..') && !/(?:^|\/)\.env(?:\.|$)/.test(cited) && (isFile(inside(checkout, cited)) || /\/[^/]*\.[A-Za-z]\w*$/.test(cited))) {
+      const file = cited, line = fl[2];
       const path = inside(checkout, file);
       const kind = line === undefined ? 'file' : 'line';
       if (!isFile(path)) { found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites doesn't exist in the claim's checkout` }); continue; }
@@ -157,10 +184,10 @@ export function validityGate(input: ValidityInput, plant?: FloorPlant): Finding[
         found.push({ kind, ref: cite, why: `the line ${cite} it cites is past the end of ${file}` });
         continue;
       }
-      if (plant !== 'no-read-check' && !read.has(normalize(file))) found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites was never read in this session` });
+      if (plant !== 'no-read-check' && !read.has(normalize(file)) && !typedRuns.some((command) => names(command, normalize(file)))) found.push({ kind, ref: cite, why: `the ${kind} ${cite} it cites was never read in this session` });
       continue;
     }
-    if (/\s/.test(cite) && /^[\w./-]+(\s|$)/.test(cite)) found.push({ kind: 'run', ref: cite, why: `the run \`${cite}\` it cites was never made in this session` });
+    if (/\s/.test(cite) && /^[\w./-]+\s/.test(cite) && (programs.has(programOf(cite)) || programOf(cite).includes('/'))) found.push({ kind: 'run', ref: cite, why: `the run \`${cite}\` it cites was never made in this session` });
   }
   return found;
 }

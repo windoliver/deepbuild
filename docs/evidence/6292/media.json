@@ -1,0 +1,20 @@
+[
+  {
+    "name": "ground-before-after.png",
+    "bytes": 83173,
+    "sha256": "6827f40d7b05e1089b26d868bcd4e2bc96df513f2324e96a05cdf350bc7a8ded",
+    "commit": "50c6baf01bd91fb4b3f3b2e0c3bad717bc065d0d"
+  },
+  {
+    "name": "sky-before-after.png",
+    "bytes": 467149,
+    "sha256": "14c02733f5c6a46c6a16b4f211b470bd4b98de3de6a2f7f6738e1d154d91da71",
+    "commit": "50c6baf01bd91fb4b3f3b2e0c3bad717bc065d0d"
+  },
+  {
+    "name": "video-before-after.png",
+    "bytes": 241001,
+    "sha256": "1c0726c8bb79064d0e28993c8b6c5f19fdecf06a5c35b7ab6eecd379326d61ab",
+    "commit": "50c6baf01bd91fb4b3f3b2e0c3bad717bc065d0d"
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      const kept = new Set([...cited, ...archived]);"
+      ],
+      "wrong": [
+        "      const kept = new Set([...cited]);",
+        "      void archived;"
+      ]
+    }
+  ]
+}

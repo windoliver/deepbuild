@@ -7,9 +7,12 @@
 //! frames into the slot (#173, `history`). What the view allocates is counted at the sizes the
 //! device reports. Once warm, a frame allocates nothing on the core's side.
 
+mod every_pass;
 mod history;
+mod times;
 
 pub use history::Live;
+use times::LiveTimes;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,9 +22,9 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::history::Plan;
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
+use deep_canvas_scene3d::module::{LENS_RESAMPLE_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
-use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
+use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row};
 use deep_effects_render::runner::Frame;
 use deep_gpu::alloc::outside;
 use deep_gpu::counted::CountedView as _;
@@ -222,6 +225,7 @@ pub struct Mark {
     /// CPU encode time, in ns from the frame's start.
     pub cpu: [u64; 2],
     pub ticks: [u64; 2],
+    pub idle: bool,
 }
 
 impl Mark {
@@ -234,7 +238,7 @@ impl Mark {
 /// frame; with no timestamps, each pass's CPU encode time.
 pub struct Timer {
     query: Option<(Stamps, f64)>,
-    pub marks: [Mark; MAX_PASSES],
+    pub marks: Vec<Mark>,
     pub n: usize,
     origin: Instant,
     resolved_in_frame: bool,
@@ -248,7 +252,7 @@ impl Timer {
         });
         Timer {
             query,
-            marks: std::array::from_fn(|_| Mark::default()),
+            marks: vec![Mark::default(); MAX_PASSES],
             n: 0,
             origin: Instant::now(),
             resolved_in_frame: false,
@@ -291,6 +295,7 @@ impl Timer {
             session,
             cpu: [self.since(), 0],
             ticks: [0, 0],
+            idle: false,
         };
         self.n += 1;
         Some(i)
@@ -358,6 +363,14 @@ impl Timer {
         for (mark, &[begin, end]) in self.marks.iter_mut().zip(ticks.as_chunks::<2>().0) {
             mark.ticks = [begin, end];
         }
+        let mut ran = 0;
+        for i in 0..self.n {
+            if !self.marks[i].idle {
+                self.marks.swap(ran, i);
+                ran += 1;
+            }
+        }
+        self.n = ran;
         true
     }
 }
@@ -389,15 +402,6 @@ pub fn surface_of(v: Option<&Value>) -> Result<Surface, String> {
             .ok_or("surface.sharpen is 0 to 1")?;
     }
     Ok(s)
-}
-
-/// The frame's internal size at `scale`.
-#[cfg(feature = "test-meter")]
-pub fn scaled(size: [u32; 2], scale: f64) -> [u32; 2] {
-    [
-        (f64::from(size[0]) * scale).round().max(1.0) as u32,
-        (f64::from(size[1]) * scale).round().max(1.0) as u32,
-    ]
 }
 
 /// What a frame draws a view with beyond its document: its rung, the view's turn, its
@@ -440,6 +444,8 @@ impl Content {
     }
 }
 
+type DrawnAt = ([u32; 2], u32, usize);
+
 pub struct View {
     pub size: [u32; 2],
     slots: Vec<Box<dyn Handoff>>,
@@ -462,8 +468,10 @@ pub struct View {
     pub drew: (f64, &'static str),
     /// Frame history (#173), when its look keeps it.
     pub history: Option<Live>,
-    /// What the view allocated beyond `low` and `history`, as the device reports it.
-    base_bytes: Option<u64>,
+    traced: crate::probes::Traces,
+    slot_bytes: Option<u64>,
+    planted: Planted3,
+    scene_bytes: Option<(DrawnAt, Option<u64>)>,
     /// How the last frame drawn on its own drew, its rung and internal scale: a still scene drawn
     /// so records nothing more (#421; frame history drops at rest, #173).
     still: Option<(Rung, f64)>,
@@ -540,33 +548,6 @@ fn refusal(v: &Value) -> Refused {
     }
 }
 
-/// The live meter's timer as the operators' [`Times`], each pass charged to `session`.
-struct LiveTimes<'a> {
-    timer: &'a mut Timer,
-    session: usize,
-}
-
-impl Times for LiveTimes<'_> {
-    fn start(&mut self, mark: &Arc<str>, _: &mut wgpu::CommandEncoder) -> Option<usize> {
-        self.timer.start(mark.clone(), self.session)
-    }
-    fn render(&self, i: Option<usize>) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
-        self.timer.writes(i)
-    }
-    fn compute(&self, i: Option<usize>) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
-        self.timer
-            .writes(i)
-            .map(|w| wgpu::ComputePassTimestampWrites {
-                query_set: w.query_set,
-                beginning_of_pass_write_index: w.beginning_of_pass_write_index,
-                end_of_pass_write_index: w.end_of_pass_write_index,
-            })
-    }
-    fn end(&mut self, i: Option<usize>, _: &mut wgpu::CommandEncoder) {
-        self.timer.end(i);
-    }
-}
-
 impl View {
     /// A view of `size` with `slots` slots, drawing `frames`, its fit's scale and window.
     #[allow(clippy::too_many_arguments)]
@@ -583,29 +564,33 @@ impl View {
         planted: Planted3,
         warm_shadows: bool,
     ) -> Result<View, String> {
-        let ((slots, renderer, frames, prepared), base_bytes) = memory::across(device, || {
-            let slots: Result<Vec<_>, String> =
-                (0..slots).map(|_| allocate(device, path, size)).collect();
-            let mut renderer = Renderer::new(device, planted);
-            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
-            renderer.warm_shadows = warm_shadows;
-            // The view opens at check: what its first scene compiles is the warm-up's (#432).
-            renderer.log.warming = true;
-            let mut frames = frames;
-            let prepared = match &mut frames {
-                Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {
-                    Ok(scene) => {
-                        renderer.prepare(device, scene, look);
-                        true
-                    }
-                    Err(_) => false,
-                },
-                Content::Flat(_) => false,
-            };
-            renderer.log.warming = false;
-            settle();
-            (slots, renderer, frames, prepared)
+        let (slots, slot_bytes) = memory::across(device, || {
+            (0..slots)
+                .map(|_| allocate(device, path, size))
+                .collect::<Result<Vec<_>, String>>()
         });
+        let mut renderer = Renderer::new(device, planted);
+        renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
+        renderer.warm_shadows = warm_shadows;
+        renderer.surface.scale = scale.min(1.0);
+        renderer.history = scale < 1.0;
+        // The view opens at check: what its first scene compiles is the warm-up's (#432).
+        renderer.log.warming = true;
+        let mut frames = frames;
+        let prepared = match &mut frames {
+            Content::Scene(frames) => match frames.at(0, size, &Offsets::default(), labels) {
+                Ok(scene) => {
+                    renderer.prepare(device, scene, look);
+                    true
+                }
+                Err(_) => false,
+            },
+            Content::Flat(_) => false,
+        };
+        renderer.log.warming = false;
+        settle();
+        renderer.compile_whole(device);
+        settle();
         Ok(View {
             size,
             slots: slots?,
@@ -620,7 +605,10 @@ impl View {
             hdr: None,
             drew: (1.0, "none"),
             history: None,
-            base_bytes,
+            traced: Default::default(),
+            slot_bytes,
+            planted,
+            scene_bytes: None,
             still: None,
             ops: DocOps::empty(),
             pool: Pool::default(),
@@ -650,12 +638,12 @@ impl View {
         independent: bool,
     ) -> Result<(), Value> {
         self.regions = None;
-        let Some(timeline) = crate::regions::Timeline::of(doc, |n| named.get(n).map(|x| &x.json))?
+        let Some(timeline) = crate::regions::timeline_of(doc, |n| named.get(n).map(|x| &x.json))?
         else {
             return Ok(());
         };
         let refused = |r: Refused| crate::refused(r.code, r.path);
-        timeline.check(|t| {
+        crate::regions::check(&timeline, |t| {
             let mut scene =
                 deep_canvas_scene3d::scene::evaluate(doc, t, look, labels).map_err(refused)?;
             let volumes = std::mem::take(&mut scene.volumes);
@@ -666,7 +654,8 @@ impl View {
             let frames = Frames::new(doc, &n.look, labels).map_err(refused)?;
             // #3016: a look draws the view's scene from what the view's renderer lends it.
             let mut renderer = Renderer::new(device, planted);
-            renderer.recorded = Renderer::RECORDED_WITH_GEOMETRY;
+            renderer.recorded = self.renderer.recorded;
+            renderer.profiler = self.renderer.profiler.clone();
             renderer.lent = true;
             looks.insert(
                 name.clone(),
@@ -699,6 +688,7 @@ impl View {
         scenes: &[deep_canvas_scene3d::scene::Scene],
     ) {
         self.renderer.log.warming = true;
+        self.renderer.rays.step = look.history.on().then_some(0);
         for scene in scenes {
             self.renderer.prepare(device, scene, look);
         }
@@ -764,7 +754,15 @@ impl View {
 
     /// What the view itself holds on the device, as the device reports it; the core's velocity
     /// and emission targets, made after it opened and only while read, as the meter counts them.
-    pub fn own_bytes(&self) -> Option<u64> {
+    pub fn own_bytes(&mut self, device: &Device, look: &Look3) -> Option<u64> {
+        let internal = self.renderer.internal_size(self.size);
+        let maps = self.renderer.sun_maps();
+        let drawn = (internal, self.renderer.shadow_scale, maps);
+        let scene = match self.scene_bytes {
+            Some((at, bytes)) if at == drawn => bytes,
+            _ => self.measure_scene(device, look),
+        };
+        self.scene_bytes = Some((drawn, scene));
         let low = Some(self.renderer.low_bytes());
         let core: u64 = self.renderer.core.held().iter().map(|(_, _, b)| b).sum();
         let history = Some(self.history.as_ref().map_or(0, Live::bytes));
@@ -772,7 +770,30 @@ impl View {
         let test = self.test.bytes();
         #[cfg(not(feature = "test-meter"))]
         let test = Some(0);
-        Some(self.base_bytes? + low? + history? + test? + core)
+        let ops = self.ops.bytes(device);
+        Some(self.slot_bytes? + scene? + low? + history? + test? + core + ops?)
+    }
+
+    fn measure_scene(&self, device: &Device, look: &Look3) -> Option<u64> {
+        let (copy, bytes) = memory::across(device, || {
+            let mut copy = Renderer::new(device, self.planted);
+            copy.recorded = self.renderer.recorded;
+            copy.warm_shadows = self.renderer.warm_shadows;
+            copy.surface = self.renderer.surface;
+            copy.upscale = self.renderer.upscale.clone();
+            copy.history = self.renderer.history;
+            copy.shadow_scale = self.renderer.shadow_scale;
+            copy.log.warming = true;
+            if let Content::Scene(frames) = &self.frames {
+                copy.prepare(device, frames.scene(), look);
+                copy.hold_air(device);
+            }
+            settle();
+            copy
+        });
+        drop(copy);
+        memory::drain(device);
+        bytes
     }
 
     /// The pixels its effect pass shades, while it has one.
@@ -830,10 +851,19 @@ impl View {
         }
     }
 
-    pub fn simplified(&self) -> Option<serde_json::Value> {
-        match &self.frames {
-            Content::Flat(flat) => flat.simplified(std::thread::current().id()),
-            Content::Scene(_) => None,
+    pub(crate) fn told_of_maps(&self, row: &mut serde_json::Value) {
+        let Content::Flat(flat) = &self.frames else {
+            return;
+        };
+        let ui = std::thread::current().id();
+        let told = [
+            ("simplified", flat.simplified(ui)),
+            ("clustered", flat.clustered(ui)),
+        ];
+        for (name, rows) in told {
+            if let Some(rows) = rows {
+                row[name] = rows;
+            }
         }
     }
 
@@ -879,10 +909,14 @@ impl View {
                     &resolve,
                 );
             }
-            Some(Plan::Plain) | None => {}
+            Some(Plan::Plain) => {
+                if let Some(live) = &mut self.history {
+                    live.window = None;
+                }
+            }
+            None => {}
         }
-        self.renderer.history = false;
-        self.renderer.jitter = [0.0; 2];
+        self.draw_apart_from_history();
         self.renderer
             .set_volumes(drawing.canonical || drawing.rung.effects());
         let evaluated = match &mut self.frames {
@@ -1033,6 +1067,7 @@ impl View {
         let (Some(r), Content::Scene(frames)) = (&self.regions, &self.frames) else {
             return Ok(None);
         };
+        let t = r.timeline.position(t);
         let sides = r.timeline.sides(t);
         let scene = frames.scene();
         let seen = crate::regions::Seen::Camera(scene.camera.clone());
@@ -1156,9 +1191,12 @@ impl View {
         target: &wgpu::TextureView,
     ) -> bool {
         if !self.record_frame(
-            device, kit, look, t, drawing, internal, encoder, timer, session,
+            device, kit, look, t, drawing, internal, encoder, timer, session, target,
         ) {
             return false;
+        }
+        if self.records_every_pass() {
+            return true;
         }
         let i = timer.start(OUTPUT_PASS, session);
         match self.renderer.low_view(device) {
@@ -1217,9 +1255,12 @@ impl View {
         encoder: &mut wgpu::CommandEncoder,
         timer: &mut Timer,
         session: usize,
+        target: &wgpu::TextureView,
     ) -> bool {
         #[cfg(not(feature = "test-meter"))]
         let _ = kit;
+        let every_pass = self.records_every_pass();
+        self.trace_grids(device);
         let Content::Scene(frames) = &self.frames else {
             return false;
         };
@@ -1227,7 +1268,7 @@ impl View {
         let clip = scene.camera.clip(Depth::Reversed);
         // The instances outputs the frame's instancers draw from (#484).
         self.renderer.feed(self.ops.sources());
-        let solids = || scene.layers.iter().flat_map(|l| &l.solids);
+        let solids = || scene.every_solid();
         let computed = [
             (
                 solids().any(|s| s.skin.is_some()),
@@ -1241,13 +1282,16 @@ impl View {
         .map(|(on, name)| on.then(|| timer.start(name, session)).flatten());
         self.renderer
             .stamp_compute(computed.map(|i| timer.stamp(i)));
-        match frames.moved().filter(|_| self.prepared) {
+        match frames.moved().filter(|_| self.prepared && !every_pass) {
             Some(moved) => self.renderer.prepare_moved(device, scene, look, moved),
             None => self.renderer.prepare(device, scene, look),
         }
-        self.renderer.end_stamps(device);
-        for i in computed {
+        let idle = self.renderer.end_stamps();
+        for (i, idle) in computed.into_iter().zip(idle) {
             timer.end(i);
+            if let Some(i) = i.filter(|_| idle) {
+                timer.marks[i].idle = true;
+            }
         }
         self.prepared = true;
         let Some((_, linear)) = self.renderer.linear() else {
@@ -1259,12 +1303,14 @@ impl View {
         let planned = (!self.ops.ops.is_empty()).then(|| {
             // Column-major, as the operators' frame holds it.
             let flat: [f64; 16] = std::array::from_fn(|i| clip[i % 4][i / 4]);
+            let lens = [scene.camera.mapping as u8 as f32, scene.camera.scale as f32];
             let frame = Frame {
                 clip: flat.map(|x| x as f32),
                 inverse_clip: deep_effects_render::reference::inverse(&flat).map(|x| x as f32),
                 eye: [0.0; 4],
                 t: (t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64) as f32,
                 seed: 0,
+                lens: deep_effects_render::runner::lens_of(lens, scene.size),
                 window: None,
             };
             let roles: BTreeMap<String, [f64; 3]> = look
@@ -1299,19 +1345,36 @@ impl View {
                 outside(|| r.record(encoder, &mut times));
             }
         }
-        let i = timer.start(GEOMETRY_PASS, session);
-        self.renderer
-            .record_geometry(device, encoder, timer.writes(i));
-        timer.end(i);
-        if self.renderer.subsurface_on() {
-            let spread = deep_scene3d_render::sss::SPREAD_PASS;
-            let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
-            let b = timer.start(spread, session);
+        let after_operators = if every_pass {
+            if let Some(hdr) = self.hdr.take() {
+                self.renderer.hdr = Some(hdr);
+            }
+            let [before, after] =
+                (self.renderer).jobs_around_operators(device, scene, look, target);
+            for job in before {
+                outside(|| job(encoder));
+            }
+            after
+        } else {
             self.renderer
-                .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
-            timer.end(a);
-            timer.end(b);
-        }
+                .record_geometry(device, encoder, Some(&mut LiveTimes { timer, session }));
+            if self.renderer.subsurface_on() {
+                let spread = deep_scene3d_render::sss::SPREAD_PASS;
+                let a = timer.start(deep_scene3d_render::sss::SHARE_PASS, session);
+                let b = timer.start(spread, session);
+                self.renderer
+                    .record_subsurface(encoder, [timer.writes(a), timer.writes(b)]);
+                timer.end(a);
+                timer.end(b);
+            }
+            (self.renderer).record_air_and_held(device, encoder, &mut LiveTimes { timer, session });
+            if self.renderer.bends() {
+                let i = timer.start(LENS_RESAMPLE_PASS, session);
+                self.renderer.record_lens(encoder, timer.writes(i));
+                timer.end(i);
+            }
+            Vec::new()
+        };
         #[cfg(feature = "test-meter")]
         self.test.record(
             device,
@@ -1344,7 +1407,21 @@ impl View {
             }
             self.op_rows = rows;
         }
+        for job in after_operators {
+            outside(|| job(encoder));
+        }
         true
+    }
+
+    fn trace_grids(&mut self, device: &Device) {
+        let Content::Scene(frames) = &mut self.frames else {
+            return;
+        };
+        let rays = &frames.scene().shadowing.rays;
+        if rays.asked() && rays.gi && deep_scene3d_render::rays::allowed(device) {
+            let grids = self.traced.of(frames.scene());
+            frames.light_by(grids);
+        }
     }
 
     fn after(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {

@@ -13,7 +13,7 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod screens {
-    use std::{path::Path, sync::Arc};
+    use std::path::Path;
 
     use deep_app::Spike;
     use deep_shell::ui::test::TestWindowExt;
@@ -23,11 +23,7 @@ mod screens {
     };
 
     fn context() -> HeadlessAppContext {
-        let mut cx = HeadlessAppContext::with_platform(
-            deep_shell::ui::platform::current_platform(true).text_system(),
-            Arc::new(()),
-            deep_shell::ui::platform::current_headless_renderer,
-        );
+        let mut cx = deep_shell::ui::headless_context();
         cx.update(|cx| {
             deep_app::init(cx);
         });

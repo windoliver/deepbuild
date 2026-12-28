@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::scene::{Camera, Line, Scene, Solid};
-use deep_canvas::ops;
+use deep_canvas::camera::{cross, dot, sub, unit};
 
 type V3 = [f64; 3];
 
@@ -82,37 +82,12 @@ pub fn one_color(s: &Solid) -> Result<[u8; 3], &'static str> {
     Ok([encode(m.base[0]), encode(m.base[1]), encode(m.base[2])])
 }
 
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
 fn mix(a: V3, b: V3, t: f64) -> V3 {
     [
         a[0] + t * (b[0] - a[0]),
         a[1] + t * (b[1] - a[1]),
         a[2] + t * (b[2] - a[2]),
     ]
-}
-
-fn unit(a: V3) -> V3 {
-    let n = ops::sqrt(dot(a, a));
-    if n > 0.0 {
-        [a[0] / n, a[1] / n, a[2] / n]
-    } else {
-        a
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -413,6 +388,8 @@ fn plain(line: &Line) -> bool {
 }
 
 pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
+    let dented = crate::dent::drawn(scene);
+    let scene = dented.as_ref().unwrap_or(scene);
     let cam = &scene.camera;
     let eye = if cam.perspective {
         Eye::At(cam.eye)
@@ -432,7 +409,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
     let mut polys = Vec::new();
     let mut segs = Vec::new();
     for layer in &scene.layers {
-        for s in layer.solids.iter().filter(|s| !s.cast_only) {
+        for s in (layer.solids.iter()).filter(|s| !s.cast_only && cam.draws(&s.id)) {
             let color = match one_color(s) {
                 Err("lit") if wrong == Some(Wrong::LitAsVectors) => Ok(s.color),
                 color => color,
@@ -456,7 +433,7 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
                 }
             }
         }
-        for line in &layer.lines {
+        for line in layer.lines.iter().filter(|l| cam.draws(&l.id)) {
             if !plain(line) {
                 pictured
                     .entry(line.id.clone())
@@ -479,22 +456,25 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
             .chain(layer.labels.iter().map(|l| (&l.id, "label")))
             .chain(layer.images.iter().map(|i| (&i.id, "image")))
             .chain(layer.puffs.iter().map(|p| (&p.id, "cloud")));
-        for (id, what) in others {
+        for (id, what) in others.filter(|(id, _)| cam.draws(id)) {
             pictured.entry(id.clone()).or_insert_with(|| what.into());
             boxes.insert(id.clone(), None);
         }
     }
-    if polys.len() > MOST_FACES {
-        for (id, _) in &items {
-            pictured.insert(id.clone(), format!("more than {MOST_FACES} faces"));
-        }
-        return Vectors {
-            drawn: Vec::new(),
-            pictured: pictured.into_iter().collect(),
-            around: boxes,
-        };
+    for id in scene.held.iter().flat_map(|h| h.layer.ids()) {
+        pictured.insert(id.clone(), "held".into());
+        boxes.insert(id.clone(), None);
     }
-    if wrong == Some(Wrong::SortsWithoutSplit) {
+    let why = match cam.mapping.bends() {
+        true => Some(format!("a {} lens bends its edges", cam.mapping.name())),
+        false => (polys.len() > MOST_FACES).then(|| format!("more than {MOST_FACES} faces")),
+    };
+    let drawn = if let Some(why) = why {
+        for (id, _) in &items {
+            pictured.insert(id.clone(), why.clone());
+        }
+        Vec::new()
+    } else if wrong == Some(Wrong::SortsWithoutSplit) {
         let far = |p: &Poly| {
             let sum: f64 = p
                 .points
@@ -504,26 +484,21 @@ pub fn vectors(scene: &Scene, wrong: Option<Wrong>) -> Vectors {
             sum / p.points.len() as f64
         };
         polys.sort_by(|a, b| far(b).total_cmp(&far(a)));
-        let drawn = polys
+        polys
             .iter()
             .filter_map(|p| drawn_of(Out::Poly(p), cam, &items))
-            .collect();
-        return Vectors {
-            drawn,
-            pictured: pictured.into_iter().collect(),
-            around: boxes,
-        };
-    }
-    let mut tree = build(polys);
-    for seg in segs {
-        place(&mut tree, seg);
-    }
-    let mut out = Vec::new();
-    walk(&tree, &eye, &mut out);
-    let drawn = out
-        .into_iter()
-        .filter_map(|o| drawn_of(o, cam, &items))
-        .collect();
+            .collect()
+    } else {
+        let mut tree = build(polys);
+        for seg in segs {
+            place(&mut tree, seg);
+        }
+        let mut out = Vec::new();
+        walk(&tree, &eye, &mut out);
+        out.into_iter()
+            .filter_map(|o| drawn_of(o, cam, &items))
+            .collect()
+    };
     Vectors {
         drawn,
         pictured: pictured.into_iter().collect(),

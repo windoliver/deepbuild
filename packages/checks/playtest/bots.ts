@@ -8,21 +8,22 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
-export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver', 'pilot'] as const;
-const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver', 'pilot'] as const;
+export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver', 'pilot', 'playmaker'] as const;
+const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver', 'pilot', 'playmaker'] as const;
 const NOT_GATED = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
 
-const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play.vehicle ? 'the vehicle form' : play.craft ? 'the craft form' : play['field'] ? 'the field form' : 'no board form');
+const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play.vehicle ? 'the vehicle form' : play.craft ? 'the craft form' : play.team ? 'the team form' : play['field'] ? 'the field form' : 'no board form');
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
+  if ('local' in bot) return `local players ${bot.local.map(kindOf).join(' and ')}`;
   return FIRST_PARTY.find((k) => k in bot) ?? ('policy' in bot ? 'policy' : 'model' in bot ? 'model' : 'logic');
 }
 
 /** The bot as a replica runs it: without the input's bands, expectations and authorship. */
 export function lower(bot: Bot): Lowered {
   const { by: _by, share: _share, expect: _expect, laps: _laps, ...run } = bot;
-  return run as Lowered;
+  return 'local' in run ? { local: run.local.map((b) => lower(b) as Bot) } : (run as Lowered);
 }
 
 /**
@@ -30,12 +31,19 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
-  if ((['grid', 'space', 'vehicle', 'craft'] as const).filter((k) => play?.[k]).length > 1) return undefined;
-  const gated = play?.vehicle ? 'vehicle' : play?.craft ? 'craft' : undefined;
+  if ('local' in bot) {
+    if (!Array.isArray(bot.local) || bot.local.length === 0) return 'local names the bots that play as local players, one each, and lists none';
+    const alone = bot.local.find((b) => 'model' in b || 'local' in b || ('logic' in b && 'program' in b.logic));
+    if (alone) return `the ${kindOf(alone)} bot takes no local seat; it plays a piece alone`;
+    return bot.local.map((b) => refusal(b, play)).find((why) => why !== undefined);
+  }
+  if ((['grid', 'space', 'vehicle', 'craft', 'team'] as const).filter((k) => play?.[k]).length > 1) return undefined;
+  const gated = play?.vehicle ? 'vehicle' : play?.craft ? 'craft' : play?.team ? 'team' : undefined;
   const onGated = gated && NOT_GATED.find((k) => k in bot);
   if (onGated) return `the ${onGated} bot plays another form of the play interface, and this one declares the ${gated} form`;
   if ('driver' in bot && play && !play.vehicle) return `the driver bot plays the vehicle form of the play interface, and this one declares ${formOf(play)}`;
   if ('pilot' in bot && play && !play.craft) return `the pilot bot plays the craft form of the play interface, and this one declares ${formOf(play)}`;
+  if ('playmaker' in bot && play && !play.team) return `the playmaker bot plays the team form of the play interface, and this one declares ${formOf(play)}`;
   const walks = play?.side && OTHER_FORMS.find((k) => k in bot);
   if (walks) return `the ${walks} bot plays another form of the play interface, not the side form`;
   if ('jumper' in bot && play && !play.side) return `the jumper bot plays the side form of the play interface, and this one declares ${play['space'] ? 'the space form' : 'no side form'}`;
@@ -64,9 +72,10 @@ export function refusal(bot: Bot, play: PlayIface | undefined): string | undefin
   if ((FIRST_PARTY.some((k) => k in bot) || 'model' in bot) && !play) return `the ${kind} plays a play interface, and the input gives none`;
   // #1048: a model bot picks among listed rows, at most once every 15 steps.
   if ('model' in bot) {
-    if (!play?.legal) return 'the model picks one of the rows the piece lists, and the interface declares no legal list';
+    if (!play?.legal) return `the model picks one of the rows the piece lists, and the interface declares no legal list (it declares ${formOf(play!)})`;
     if (!(typeof bot.model.provider === 'string' && /^[^@\s]+@[^@\s]+$/.test(bot.model.provider))) return 'a model bot names its provider as name@version';
     if ((bot.model.every ?? 15) < 15) return `a model bot asks at most once every 15 steps, not every ${bot.model.every}`;
+    if (!['values', 'frame'].includes(bot.model.sees ?? 'values')) return `a model bot sees values or frame, not ${JSON.stringify(bot.model.sees)}`;
   }
   // A policy's string names an action on its control, or (#1048) on a text control is a commit: the replica, which
   // reads the control's kind, refuses an action the interface doesn't declare there before any run.

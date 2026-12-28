@@ -4,10 +4,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PermissionRequestOutput } from './codex-hooks.generated.js';
-import type { AdapterParts, DoctorItem, JsonObject, TurnUsage } from './types.js';
-import type { JsonValue } from '@deepbuild/contracts';
+import type { AdapterParts, DoctorItem, TurnUsage } from './types.js';
+import { isObject, type JsonValue } from '@deepbuild/contracts/json';
 
-const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A token count the transcript captured; anything else is absent, never zero. */
 const whole = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
 
@@ -154,7 +153,7 @@ export const paseoParts: AdapterParts = {
   permissionReply: (answer) => ({
     decision: answer.decision,
     ...(answer.option ? { because: answer.option } : {}),
-    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by your saved decision ${answer.option}` : ''}.` } : {}),
+    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by the person's saved decision ${answer.option}` : ''}.` } : {}),
   }),
 };
 

@@ -1,10 +1,9 @@
 // #3178: a recommended choice that a saved decision already answers comes back with that answer, not provisional.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
-import { ulid } from '../src/wire.js';
-import { deep, hookLine, mcp, reply, session, withHub } from './hub.js';
+import { deep, mcp, reply, rows, session, withHub } from './hub.js';
+import { lineOf } from './typed-session.js';
 
 it('answers a repeated recommended choice from your saved decision, and the first one goes on provisional', async () => {
   const id = '7c4d5e60-3178-4222-8333-444455559999';
@@ -13,8 +12,8 @@ it('answers a repeated recommended choice from your saved decision, and the firs
     writeFileSync(join(home, 'confirm'), 'confirmed\n');
     const env = { DEEP_HUB_TEST_CONFIRM: join(home, 'confirm') };
     await hub.restart(env);
-    const { work, transcript } = session(home, id);
-    await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'SessionStart', { session_id: id, transcript_path: transcript, cwd: work, hook_event_name: 'SessionStart', source: 'startup' }, { ppid: process.pid }));
+    const { work } = session(home, id);
+    await reply(join(root, 'hub.sock'), lineOf(home, id, 'SessionStart', { source: 'startup' }));
     const ask = { kind: 'choice', question: 'Which header colour for checkout?', options: [{ id: 'blue', label: 'Blue' }, { id: 'green', label: 'Green' }], recommended: 'blue', subject: { point: 'req:header3178' } };
     const asking = async () => {
       const tools = mcp(home, work, false);
@@ -32,12 +31,10 @@ it('answers a repeated recommended choice from your saved decision, and the firs
     const answered = await deep(home, work, ['inbox', 'answer', String(first.value.ask), 'green']);
     expect(answered.code, answered.stderr).toBe(0);
 
-    await reply(join(root, 'hub.sock'), hookLine(ulid(Date.now()), 'SessionStart', { session_id: id, transcript_path: transcript, cwd: work, hook_event_name: 'SessionStart', source: 'resume' }, { ppid: process.pid }));
+    await reply(join(root, 'hub.sock'), lineOf(home, id, 'SessionStart', { source: 'resume' }));
     const again = await asking();
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    const applied = db.prepare(`SELECT count(*) AS n FROM events WHERE kind = 'decision.applied' AND subject = ?`).get(String(again.value.ask)) as { n: number };
-    db.close();
-    expect(applied.n, `your saved decision answered the repeat: ${JSON.stringify(again.value)}`).toBe(1);
+    const applied = rows(root, "SELECT id FROM events WHERE kind = 'decision.applied' AND subject = ?", String(again.value.ask));
+    expect(applied.length, `your saved decision answered the repeat: ${JSON.stringify(again.value)}`).toBe(1);
     expect([again.isError, again.value.status, again.value.answer], `the repeat is told your answer, not the recommendation: ${JSON.stringify(again.value)}`).toEqual([false, 'decided', 'green']);
   });
 }, 120_000);

@@ -2,11 +2,10 @@
 // whether the version lies between two listed ones or above them all. Nothing says "past".
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { deep, withHub } from './hub.js';
+import { deep, rows, withHub } from './hub.js';
 
 const LISTED = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../adapters/claude-code.facts.json', import.meta.url)), 'utf8')) as { versions: string[] }).versions;
 
@@ -29,9 +28,7 @@ it('refuses a start on a version between two listed and one above them all, nami
     const approved = await deep(home, home, ['start', 'approve', '--repo', repo, '--issues', '1', '--agents', 'claude-code', '--home', `claude-code=${join(home, '.claude')}`, '--at-once', '1', '--plan-share', '100', '--json']);
     expect(approved.code, approved.stderr).toBe(0);
     const ask = (JSON.parse(approved.stdout) as { ask: string }).ask;
-    const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-    const created = db.prepare("SELECT data FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1").get() as { data: string };
-    db.close();
+    const created = rows<{ data: string }>(root, "SELECT data FROM events WHERE kind = 'ask.created' ORDER BY log_pos DESC LIMIT 1")[0]!;
     const yes = (JSON.parse(created.data) as { options: { id: string; decision?: string }[] }).options.find((o) => o.decision === 'allow')!;
     const answered = await deep(home, home, ['inbox', 'answer', ask, yes.id]);
     expect(answered.code, answered.stderr).toBe(0);

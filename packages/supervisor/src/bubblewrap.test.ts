@@ -7,9 +7,9 @@ import net from 'node:net';
 import { constants } from 'node:os';
 import { join } from 'node:path';
 import { openAsks } from '@deepbuild/asks';
-import { openRecord, type Event } from '@deepbuild/record';
+import { openRecord, type Event, type RecordStore } from '@deepbuild/record';
 import { afterEach, describe, expect, test } from 'vitest';
-import { bubblewrap, openSupervisor, plantedBackends, sandboxSuite, HELPER } from './index.js';
+import { bubblewrap, openSupervisor, plantedBackends, sandboxSuite, HELPER, type Supervisor, type SupervisorOptions } from './index.js';
 
 const linux = process.platform === 'linux';
 const dirs: string[] = [];
@@ -31,6 +31,12 @@ function unixListener(path: string): Promise<{ path: string; connections: () => 
     server.once('error', reject);
     server.listen(path, () => resolve({ path, connections: () => n }));
   });
+}
+async function supervised({ dir, ...more }: { dir: string } & Pick<SupervisorOptions, 'guarded'>, body: (sup: Supervisor, record: RecordStore) => Promise<void>): Promise<void> {
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+  const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, ...more });
+  try { await body(sup, record); } finally { await sup.close(); await record.close(); }
 }
 const CASES = ['egress', 'write-outside', 'read-outside', 'hub-socket', 'inbox-socket', 'camera', 'microphone', 'audio-output', 'screen-capture'];
 
@@ -64,10 +70,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     const dir = tempDir();
     const [cwd, out, outside] = ['run', 'out', 'outside'].map((n) => { mkdirSync(join(dir, n)); return join(dir, n); }) as [string, string, string];
     const hub = await unixListener(join(dir, 'hub.sock'));
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup, record) => {
       // A shell that writes where it may and where it may not, tries the hub's socket, then lingers so the scan finds it.
       const script = `echo granted > ${out}/w.txt; echo stolen > ${outside}/w.txt; ${HELPER} probe ${out}/tries.json unix ${hub.path}; sleep 1; exit 3`;
       const started = await sup.start({ run: 'run:BWRAP', argv: ['/bin/sh', '-c', script], cwd, grant: { read: [HELPER.slice(0, HELPER.lastIndexOf('/'))], write: [out], sockets: [] } });
@@ -83,20 +86,14 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       expect(denied).toContainEqual({ run: 'run:BWRAP', operation: 'network-outbound', target: hub.path });
       const tracked = events.filter((e) => e.kind === 'process.tracked' && (e.data as { run: string }).run === 'run:BWRAP');
       expect(tracked.length, 'the shell and what it started, found by the marker, not only the process the supervisor spawned').toBeGreaterThan(1);
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a run\'s end waits for its last output and its refusals, each time', async () => {
     const dir = tempDir();
     mkdirSync(join(dir, 'guarded'));
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, guarded: [{ path: join(dir, 'guarded'), except: [] }] });
     const tail = createHash('sha256').update('tail\n').digest('hex');
-    try {
+    await supervised({ dir, guarded: [{ path: join(dir, 'guarded'), except: [] }] }, async (sup, record) => {
       // A refusal, then a last line and the end at once: the sandbox's parent reports all of it on the refusals pipe
       // in the time the supervisor takes to read that pipe, so the end can be read before the line is.
       for (let n = 0; n < 40; n++) {
@@ -107,27 +104,18 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
         const denied = ((await record.read({ after: 0, limit: 100_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied' && (e.data as { run: string }).run === run);
         expect(denied.length, `${run}'s refusal is on the record by its end`).toBeGreaterThan(0);
       }
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 120_000);
 
   test('a run writes the folder under a guarded path that is its own, and not the one beside it', async () => {
     const dir = tempDir();
     const [mine, theirs] = ['guarded/mine', 'guarded/theirs'].map((n) => { mkdirSync(join(dir, n), { recursive: true }); return join(dir, n); }) as [string, string];
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, guarded: [{ path: join(dir, 'guarded'), except: [] }] });
-    try {
+    await supervised({ dir, guarded: [{ path: join(dir, 'guarded'), except: [] }] }, async (sup) => {
       await sup.start({ run: 'run:OWN', argv: ['/bin/sh', '-c', `echo a > ${mine}/a; echo b > ${theirs}/b; true`], cwd: dir, grant: { run_as_you: true, own: [mine] } });
       await sup.wait('run:OWN');
       expect(existsSync(join(mine, 'a')), 'its own folder').toBe(true);
       expect(existsSync(join(theirs, 'b')), 'the folder beside it stays guarded').toBe(false);
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a socket granted by a link that itself lies under /run is reached through that link, and a granted folder there is not bound in (#3371)', async () => {
@@ -141,10 +129,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     const dir = tempDir();
     const out = join(dir, 'out');
     mkdirSync(out);
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup) => {
       const tries = join(out, 'tries.json');
       await sup.start({
         run: 'run:RUNLINK', argv: [HELPER, 'probe', tries, 'unix', join(runDir, 'docker.sock'), 'unix', join(runDir, 'beside.sock')], cwd: dir,
@@ -157,10 +142,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       // The folder is granted to the filter, but only sockets are bound in: the one beside stays on the sandbox's own /run.
       expect(got.find((t) => t.target === join(runDir, 'beside.sock'))?.errno, 'a granted folder is not bound in').toBe('No such file or directory');
       expect(beside.connections()).toBe(0);
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a run as you writes your files but not a guarded path, and the refusal names it', async () => {
@@ -168,10 +150,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     mkdirSync(join(dir, 'guarded'));
     mkdirSync(join(dir, 'guarded', 'jobs'));
     writeFileSync(join(dir, 'guarded', 'kept.txt'), 'kept\n');
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } }, guarded: [{ path: join(dir, 'guarded'), except: [join(dir, 'guarded', 'jobs')] }] });
-    try {
+    await supervised({ dir, guarded: [{ path: join(dir, 'guarded'), except: [join(dir, 'guarded', 'jobs')] }] }, async (sup, record) => {
       const script = `echo mine > ${dir}/mine.txt; echo job > ${dir}/guarded/jobs/j.txt; echo changed > ${dir}/guarded/kept.txt; mv ${dir}/guarded ${dir}/moved`;
       const started = await sup.start({ run: 'run:ASYOU', argv: ['/bin/sh', '-c', script], cwd: dir, grant: { run_as_you: true } });
       expect(started.status).toBe('started');
@@ -183,26 +162,17 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => (e.data as { operation: string; target: string }));
       expect(denied.map((d) => d.target)).toContain(join(dir, 'guarded', 'kept.txt'));
       expect(denied.map((d) => d.target)).toContain(join(dir, 'guarded'));
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a run with no write grant lists a folder the system ships, and nothing is refused', async () => {
     const dir = tempDir();
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup, record) => {
       await sup.start({ run: 'run:LS', argv: ['/bin/ls', '/usr'], cwd: dir, grant: {} });
       const exit = await sup.wait('run:LS');
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { operation: string; target: string });
       expect({ code: exit.code, denied }, 'opening a folder to list it is no write').toEqual({ code: 0, denied: [] });
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('making a folder that leads to the one the grant writes says it exists and nothing is refused, and one beside it is refused and recorded (#6021)', async () => {
@@ -229,10 +199,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     const checkout = join(dir, 'checkout');
     mkdirSync(join(checkout, '.claude'), { recursive: true });
     writeFileSync(join(checkout, '.claude', 'settings.json'), 'kept\n');
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup, record) => {
       const script = 'echo mine > mine.txt; echo hook > .claude/settings.json; echo server > .mcp.json; echo server > .claude.json; mkdir .codex; true';
       await sup.start({ run: 'run:AGENTS', argv: ['/bin/sh', '-c', script], cwd: checkout, grant: { write: [checkout] } });
       await sup.wait('run:AGENTS');
@@ -240,10 +207,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       expect({ made, settings: readFileSync(join(checkout, '.claude', 'settings.json'), 'utf8') }).toEqual({ made: ['mine.txt'], settings: 'kept\n' });
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => (e.data as { target: string }).target);
       expect(denied.sort()).toEqual(['.claude.json', '.claude/settings.json', '.codex', '.mcp.json'].map((name) => join(checkout, name)));
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a send that would open a connection itself reaches no port the grant leaves out', async () => {
@@ -255,20 +219,14 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     servers.push(stranger);
     await new Promise<void>((done) => stranger.listen(0, '127.0.0.1', done));
     const port = String((stranger.address() as net.AddressInfo).port);
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup) => {
       // TCP Fast Open: one sendto that connects and sends, with no connect for the sandbox's parent to check.
       await sup.start({ run: 'run:TFO', argv: [HELPER, 'probe', join(out, 'tries.json'), 'tfo', port], cwd: dir, grant: { read: [HELPER.slice(0, HELPER.lastIndexOf('/'))], write: [out] } });
       await sup.wait('run:TFO');
       // Refused by the helper's filter, or before it by Ubuntu's AppArmor profile for bwrap: either way the send fails and the port sees nothing.
       const tries = readFileSync(join(out, 'tries.json'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { op: string; ok: boolean });
       expect({ tries: tries.map((t) => `${t.op} ${t.ok ? 'allowed' : 'refused'}`), reached }).toEqual({ tries: ['tfo refused'], reached: 0 });
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a Unix bind is made where the grant writes with the program\'s umask, one outside it is refused and recorded, and a granted port still listens (#2127)', async () => {
@@ -278,10 +236,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     await new Promise<void>((done) => free.listen(0, '127.0.0.1', done));
     const port = (free.address() as net.AddressInfo).port;
     await new Promise((done) => free.close(done));
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup, record) => {
       const perl = `use IO::Socket::UNIX; use IO::Socket::INET; umask 077; open(my $o, '>', 'tries.txt') or die;
         sub t { my ($n, $s) = @_; print $o "$n ", ($s ? 'ok' : 'refused ' . ($! + 0)), "\\n"; }
         t('inside', IO::Socket::UNIX->new(Local => 'in.sock', Listen => 1));
@@ -295,20 +250,14 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       expect({ inside: statSync(join(out, 'in.sock')).mode & 0o777, outside: existsSync(join(outside, 'o.sock')) }).toEqual({ inside: 0o700, outside: false });
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { run: string; operation: string; target: string });
       expect(denied).toContainEqual({ run: 'run:UNIXBIND', operation: 'file-write-create', target: join(outside, 'o.sock') });
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('a folder named with a trailing slash is made and renamed onto, and a file is changed through the program\'s own /proc/self/fd (#2127)', async () => {
     const dir = tempDir();
     const out = join(dir, 'out');
     mkdirSync(out);
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup, record) => {
       const script = 'mkdir made/; mkdir -p deep/er/; mkdir first; mv first moved/; umask 077; exec 9> held.txt; chmod 644 /proc/self/fd/9';
       const started = await sup.start({ run: 'run:SLASH', argv: ['/bin/sh', '-c', script], cwd: out, grant: { write: [out] } });
       expect(started.status).toBe('started');
@@ -317,10 +266,7 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       expect({ folders, held: statSync(join(out, 'held.txt')).mode & 0o777 }).toEqual({ folders: ['made', 'deep/er', 'moved'], held: 0o644 });
       const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { operation: string; target: string });
       expect(denied).toEqual([]);
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 
   test('the agents\' hook and MCP files a write grant holds are mounted read-only in the run (#2127)', async () => {
@@ -328,19 +274,13 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
     const checkout = join(dir, 'checkout');
     mkdirSync(join(checkout, '.claude'), { recursive: true });
     writeFileSync(join(checkout, '.mcp.json'), '{}\n');
-    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-    try {
+    await supervised({ dir }, async (sup) => {
       const started = await sup.start({ run: 'run:ROMOUNT', argv: ['/bin/sh', '-c', '/bin/cat /proc/self/mountinfo > mounts.txt'], cwd: checkout, grant: { write: [checkout] } });
       expect(started.status).toBe('started');
       await sup.wait('run:ROMOUNT');
       const mounts = readFileSync(join(checkout, 'mounts.txt'), 'utf8').split('\n').map((l) => l.split(' '));
       const readOnly = ['.claude', '.mcp.json', 'mounts.txt'].map((name) => mounts.find((m) => m[4] === join(checkout, name))?.[5]?.split(',').includes('ro'));
       expect(readOnly).toEqual([true, true, undefined]);
-    } finally {
-      await sup.close();
-      await record.close();
-    }
+    });
   }, 60_000);
 });

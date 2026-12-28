@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use deep_canvas::document::elements_in;
 use deep_canvas_marks::modules::Drawing;
 use deep_cpu_time::process_ns as process_cpu_ns;
 use serde_json::{json, Map, Value};
@@ -89,10 +90,7 @@ impl Hub<'_> {
             let patched = process_cpu_ns();
             // The session takes the revision: only the items the patch touched, when that is all
             // it changed, else the whole document; the planted session always the whole.
-            let ids: Vec<&str> = patch["ops"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let ids: Vec<&str> = elements_in(patch.get("ops"))
                 .filter_map(|op| op["id"].as_str())
                 .collect();
             let session = self.sessions.get_mut(&s.doc).expect("made above");
@@ -180,7 +178,7 @@ impl Hub<'_> {
         };
         let empty = Map::new();
         let items = doc["items"].as_object().unwrap_or(&empty);
-        let result = match &q.page {
+        let mut result = match &q.page {
             None => summary(&q.doc, doc, items),
             Some((limit, cursor)) => {
                 let from = match cursor {
@@ -202,7 +200,6 @@ impl Hub<'_> {
             }
         };
         // #192: the provider and the content key behind each output the document takes.
-        let mut result = result;
         if let Some(rows) = self.sandbox.provided.get(&q.doc).filter(|r| !r.is_empty()) {
             result["provided"] = rows
                 .iter()
@@ -899,11 +896,8 @@ fn reached<'a>(
     before: Option<&'a Map<String, Value>>,
     doc: &'a Value,
 ) -> Vec<&'a str> {
-    let written = patch["ops"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|op| op["path"].as_str()?.split('/').next());
+    let written =
+        elements_in(patch.get("ops")).filter_map(|op| op["path"].as_str()?.split('/').next());
     let whole = before
         .into_iter()
         .flat_map(|fields| {
@@ -918,7 +912,7 @@ fn reached<'a>(
 
 #[cfg(test)]
 mod tests {
-    use deep_canvas::registry::{BuildSet, Registry};
+    use deep_canvas::registry::BuildSet;
     use deep_canvas::schedule::{default_view, Options, Planted, Scheduler, Session};
     use deep_canvas_marks::modules::{tokens, Drawing};
     use serde_json::{json, Value};
@@ -968,11 +962,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_redrawn_rect_leaves_the_pixels_a_whole_draw_leaves() {
-        let mut registry = Registry::new(BuildSet::R1);
-        for m in crate::modules(BuildSet::R1) {
-            registry = registry.with(m);
-        }
-        let sealed = registry.seal().expect("seals");
+        let sealed = crate::tests::sealed(BuildSet::R1);
         let look = tokens(&crate::hub::shipped_look().light);
         let mut s = Scheduler::new(&sealed, Options::default());
         let mut doc = board(120);
@@ -1004,11 +994,7 @@ mod tests {
     /// mark and names where it sits; the planted frame rebuilds every mark (#896).
     #[test]
     fn a_replaced_draw_list_is_the_list_a_whole_build_gives() {
-        let mut registry = Registry::new(BuildSet::R1);
-        for m in crate::modules(BuildSet::R1) {
-            registry = registry.with(m);
-        }
-        let sealed = registry.seal().expect("seals");
+        let sealed = crate::tests::sealed(BuildSet::R1);
         let look = tokens(&crate::hub::shipped_look().light);
         for forgets in [false, true] {
             let options = Options {

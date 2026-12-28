@@ -1,19 +1,40 @@
 // Internal host primitives shared by the loading, source and job seams.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import type { SlotFill, SlotKit } from '@deepbuild/conformance';
 import type { Connection } from '@deepbuild/record';
 import { after } from '@deepbuild/supervisor';
+import type { Manifest } from './host-types.js';
 
 export const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 export const CALL_MS = 10_000;
 export const message = (e: unknown): string => String((e as Error)?.message ?? e);
-export const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-export const texts = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+export { isRecord as isPlain } from '@deepbuild/contracts/json';
+export const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+export const counted = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+export const whole = (n: unknown): n is number => counted(n) && n > 0;
+export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+export const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 export function trustedPath(connection: Connection, what: string): void {
   if ((connection.writer !== 'app' && connection.writer !== 'cli') || connection.session !== undefined) {
     throw Error(`${what} only on your trusted path, the app or the CLI, not by ${connection.writer}${connection.session ? ` in session ${connection.session}` : ''}`);
   }
+}
+
+export async function onLoopback(server: Server): Promise<{ via: string; close(): Promise<void> }> {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  return {
+    via: `127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }),
+  };
 }
 
 export async function heldToKit<F extends SlotFill>(slot: string, what: string, fill: (revision: number) => F): Promise<string[]> {

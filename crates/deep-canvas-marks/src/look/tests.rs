@@ -1,8 +1,11 @@
 use super::*;
 
+fn bundled() -> Vec<&'static str> {
+    deep_text::FACES.iter().map(|f| f.file).collect()
+}
+
 fn resolve(def: &Value) -> Result<Look, Refusal> {
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    super::resolve(def, &bundled)
+    super::resolve(def, &bundled())
 }
 
 #[test]
@@ -110,6 +113,10 @@ fn every_shipped_look_gives_each_token_class_and_diff_mark_a_role_the_guard_hold
         listed.sort_unstable();
         assert_eq!(classes, listed, "{id}");
         assert_eq!(look.dark_type.code, look.light_type.code, "{id}");
+        let unguarded = unguarded(&def, &bundled()).unwrap();
+        let ty = light_type(&def, &bundled()).unwrap();
+        assert_eq!([&ty, &unguarded.light_type], [&look.light_type; 2], "{id}");
+        assert_eq!(unguarded.dark_type, look.dark_type, "{id}");
         for mark in DIFF_MARKS {
             let role = def["diff"][mark].as_str().unwrap_or_default();
             assert!(look.light.contains_key(role), "{id}: diff/{mark} in light");
@@ -264,8 +271,7 @@ fn a_role_at_an_alpha_of_another_color_resolves_only_where_status_does_not_show(
     def["palette"]["cream_card"] = json!("#f1e6cf");
     def["roles"]["bar"] = json!("frost");
     def["roles"]["card"] = json!("cream_card");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let alone = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    let alone = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
     assert_eq!(
         alone.light_alpha.get("bar"),
         Some(&[0xf4, 0xf3, 0xee, 0xdd])
@@ -282,10 +288,21 @@ fn a_role_at_an_alpha_reaches_the_frame_s_tokens_over_the_ground() {
     let mut def = shipped("notebook_pencil").unwrap();
     def["palette"]["frost"] = json!("#00000080");
     def["roles"]["bar"] = json!("frost");
-    let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-    let look = resolve_in(&def, &bundled, Distance::WhereStatusShows).unwrap();
+    let look = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
     let expected = over([0, 0, 0, 0x80], look.light["ground"]);
     assert_ne!(expected, look.light["ground"]);
     let tokens = crate::modules::look_tokens(&look, "light");
     assert_eq!(tokens.get("bar"), Some(&json!(expected)));
+}
+
+#[test]
+fn a_font_the_look_gives_no_role_reaches_the_frame_s_tokens_too() {
+    let mut def = shipped("clean").unwrap();
+    def["fonts"]["serif"] = def["fonts"]["mono"].clone();
+    let look = resolve_in(&def, &bundled(), Distance::WhereStatusShows).unwrap();
+    for theme in ["light", "dark"] {
+        let fonts = &crate::modules::look_tokens(&look, theme)["type"]["fonts"];
+        assert_eq!(fonts["serif"], "JetBrains Mono");
+        assert_eq!(fonts["cjk"], "Noto Sans SC");
+    }
 }

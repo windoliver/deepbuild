@@ -83,6 +83,7 @@ impl DocOps {
             eye: [0.0; 4],
             t: t as f32,
             seed: 0,
+            lens: [0.0; 3],
             window: None,
         };
         let params = self.channel_values(t);

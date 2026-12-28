@@ -1,0 +1,59 @@
+#1391 acceptance suite at the base 658b8cd641, run once on the reference Mac under one test grant, node v26.14.0.
+The lines below are the run's own, cut to 420 characters; stacks and code frames are left out.
+
+(started from a wrapper script that also drew the fixed finals below)
+$ node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/1391 --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+ ❯ ac6-sun.test.ts (2 tests | 1 failed) 117411ms
+     × AC6 #1391.ad9e862c planted sky_pdf_ignores_solid_angle fails the mean with the sun in a polar row 22368ms
+flat variance, fixed then stopped, against 0.000015379: bottle 0.000081706 0.000081706, stage 0.0001238 0.0001238, cube 0.000044964 0.000044964, can 0.00010944 0.00010944
+ ❯ ac1-paths.test.ts (1 test | 1 failed) 54891ms
+     × AC1 #1391.f93abba1 with a 1,024 ceiling the stopped product final traces at least 30% fewer paths, and render.noise's measure passes on it and on the fixed 1,024 final at one display step squared 36140ms
+ ❯ ac7-estimate.test.ts (2 tests | 2 failed) 103129ms
+     × AC7 #1391.8c774889 on a tile straddling a sharp shadow edge at 256 samples the estimate is within 2× of the error against a 65,536-sample reference 53918ms
+     × AC7 #1391.8c774889 planted halves_by_parity falls outside 2× and fails 33101ms
+ ❯ ac3-furnace-cornell.test.ts (2 tests | 2 failed) 56084ms
+     × AC3 #1391.9c2a442a every pixel of the diffuse white furnace is 1 within 1% after tiles stop early 21542ms
+     × AC3 #1391.9c2a442a the mean of every 16 × 16 block of the Cornell box is within 1% of the f64 CPU path tracer after tiles stop early 19726ms
+ ❯ ac5-lamps.test.ts (2 tests | 1 failed) 53503ms
+     × AC5 #1391.ff817495 a frame lit by 512 lamps costs at most 1.5× a frame lit by 8 at the same 1,024 samples, and holds all their light 41697ms
+ ❯ ac2-slit.test.ts (2 tests | 2 failed) 31186ms
+     × AC2 #1391.05a95111 every 16 × 16 tile of the stopped final is within 1% of the 4,096-sample reference 18839ms
+     × AC2 #1391.05a95111 planted stop_on_tile_mean stops early, misses the light and fails, naming the tile 9343ms
+ ❯ ac4-replay.test.ts (2 tests | 2 failed) 35756ms
+     × AC4 #1391.62b46b5c frame 15 rendered alone equals frame 15 of frames 12 to 17 14042ms
+     × AC4 #1391.62b46b5c batches of 16 and of 64 samples give one hash 16590ms
+AssertionError: the fixed final under render.noise:
+  the fixed 1,024 final: bottle's flat pixels vary 0.000081706 between two frames, past 0.000015379
+  the fixed 1,024 final: stage's flat pixels vary 0.0001238 between two frames, past 0.000015379
+  the fixed 1,024 final: cube's flat pixels vary 0.000044964 between two frames, past 0.000015379
+  the fixed 1,024 final: can's flat pixels vary 0.00010944 between two frames, past 0.000015379: expected [ …(4) ] to deeply equal []
+AssertionError: the stopped slit final: receipt.final.samples under path.stop is an object: 4096: expected false to be true // Object.is equality
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1391-9LIjq4/verdicts.json --planted stop_on_tile_mean exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+AssertionError: the stopped furnace: receipt.final.samples under path.stop is an object: 2048: expected false to be true // Object.is equality
+AssertionError: the stopped Cornell box: receipt.final.samples under path.stop is an object: 4096: expected false to be true // Object.is equality
+AssertionError: frame 15 of the sequence: receipt.final.samples under path.stop is an object: 512: expected false to be true // Object.is equality
+AssertionError: frame 15 of batches of 16: receipt.final.samples under path.stop is an object: 512: expected false to be true // Object.is equality
+AssertionError: the final under 8 lamps: timing.trace is a finite number: undefined: expected false to be true // Object.is equality
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1391-1Mkw8F/verdicts.json --planted sky_pdf_ignores_solid_angle exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+AssertionError: the shadow edge at 256 samples: receipt.final.samples under path.stop is an object: 256: expected false to be true // Object.is equality
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-1391-tYy6nr/verdicts.json --planted halves_by_parity exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ Test Files  7 failed (7)
+      Tests  11 failed | 2 passed (13)
+
+Every failure but AC1's is the missing surface: `path.stop` is ignored, so `receipt.final.samples` stays a number;
+`timing.trace` is absent; the three planted programs are unknown, so the run answers bad_input.
+
+After this run the same grant drew fixed finals of the fixtures, and three numbers changed from what it measured; the
+suite was not run again:
+- AC1's threshold went from (1 / 255)^2 to 2.5e-4, since the fixed 1,024 final itself read up to 1.24e-4, and its
+  `noise` from 0.01 to 0.015. At the base AC1 should now pass that step and fail on `receipt.final.samples` as the
+  others do; that is read from the numbers above, not run.
+- AC3's furnace `noise` went from 0.001 to 0.0005. Its base failure comes before any reading of it.
+
+What the fixed finals of the base read, with no stopping:
+- The slit: at 192 samples a pixel 10 of 16 tiles are over 1% off the 4,096-sample reference (worst 2.32%); at 2,048 the
+  worst is 0.46%.
+- The shadow edge: tile (1, 1) holds 116 lit and 92 shadowed pixels. Two 128-sample finals differ by 0.01124 in mean log
+  luminance; their mean is 0.00552 from the 65,536-sample reference.
+- The lamps: the mean luminance is 14.7064 against 14.7073 worked out for 8 lamps, 264.566 against 264.568 for 512.

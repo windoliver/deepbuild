@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use deep_canvas_drawn::spec::{Kind, Look};
 use deep_canvas_marks::drawn::{self, View};
+use deep_canvas_marks::hand;
 use deep_canvas_marks::scene::{self, Drawn, Palette, Record, Refused, Rgb, Type};
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
@@ -298,14 +299,17 @@ fn marked(
     t: i64,
 ) -> Result<(scene::Frame, Option<Page>), (&'static str, String)> {
     let refuse = |r: Refused| (r.code, r.path);
+    let view = drawn::camera_of(doc, &items);
     let page = placed(doc, &mut items, (palette, ty), page).map_err(refuse)?;
     let record = Record {
         pinned: t,
         ..Record::default()
     };
     let none = scene::Planted::None;
-    let frame =
+    let mut frame =
         scene::frame_planted(doc, &items, (palette, ty), &record, 1.0, none).map_err(refuse)?;
+    let look = (ty.drawn.as_deref(), palette);
+    hand::live(&mut frame, look, (doc, &items), view.as_ref(), (t, false)).map_err(refuse)?;
     Ok((frame, page))
 }
 

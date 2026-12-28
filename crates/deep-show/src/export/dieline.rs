@@ -45,6 +45,7 @@ fn folds_flat(doc: &Value, read: &Book) -> Result<(), Value> {
         overlaps_only: false,
         assemblies_at_rest: false,
         support: None,
+        planted: None,
     });
     if run.issues.is_empty() && run.refused.is_empty() && run.not_run.is_empty() {
         return Ok(());
@@ -88,20 +89,13 @@ fn art_of(evidence: &Path, read: &Book, options: &Options) -> Result<BTreeMap<St
                 rgb.extend_from_slice(&given.get_pixel(from_x, from_y).0);
             }
         }
+        let color = image::ExtendedColorType::Rgb8;
+        let unwritable = |why| json!({"code": "art_unwritable", "card": id, "why": why});
         let (png, packed) = if options.svg {
-            let mut png = Vec::new();
-            image::ImageEncoder::write_image(
-                image::codecs::png::PngEncoder::new(&mut png),
-                &rgb,
-                pixels[0],
-                pixels[1],
-                image::ExtendedColorType::Rgb8,
-            )
-            .map_err(|e| json!({"code": "art_unwritable", "card": id, "why": e.to_string()}))?;
+            let png = super::png(&rgb, pixels, color).map_err(unwritable)?;
             (png, Vec::new())
         } else {
-            let packed = super::pdf::idat(&rgb, pixels)
-                .map_err(|why| json!({"code": "art_unwritable", "card": id, "why": why}))?;
+            let packed = super::pdf::idat(&rgb, pixels, color).map_err(unwritable)?;
             (Vec::new(), packed)
         };
         let past = [

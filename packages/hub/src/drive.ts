@@ -25,7 +25,8 @@ const END_MS = 2000;
 
 /** The replica's binary: the checkout's debug build of `deep-drive`. */
 function driveBinary(): string {
-  const bin = join(fileURLToPath(new URL('../../../', import.meta.url)), 'target', 'debug', 'deep-drive');
+  const root = fileURLToPath(new URL('../../../', import.meta.url)), bin = join(root, 'target', 'debug', 'deep-drive');
+  if (!existsSync(join(root, 'crates', 'deep-replica'))) throw refuse('unavailable', '', "This DeepBuild ships no replica of the app, so deep_drive can't run here; go on without it.", 'deep-drive');
   if (!existsSync(bin)) throw refuse('unavailable', '', `No replica is built at ${bin}; run cargo build -p deep-replica --bin deep-drive first.`, 'deep-drive', true);
   return bin;
 }
@@ -161,7 +162,7 @@ export class Replicas {
     const table = this.o.leases();
     const oneHolder = this.o.plant === 'lease-grants-one-session-every-replica' || this.o.plant === 'replica-lease-grants-one-session-every-replica';
     const holder = typeof rest.session === 'string' ? `mcp:${rest.session}` : 'core';
-    const gpu = typeof taken !== 'string' && Array.isArray(play.frames) && play.frames.length > 0 && (await table.kinds()).some((k) => k.name === 'gpu')
+    const gpu = typeof taken !== 'string' && [play.frames, play.sees].some((steps) => Array.isArray(steps) && steps.length > 0) && (await table.kinds()).some((k) => k.name === 'gpu')
       ? await leaseInTurn(table, { holder }, { host: 'local', kind: 'gpu', key: 'gpu' }, 'shared') : undefined;
     let lease: string | undefined;
     try {

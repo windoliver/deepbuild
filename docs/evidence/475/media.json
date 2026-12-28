@@ -1,0 +1,26 @@
+[
+  {
+    "name": "arm-raise-a.apng",
+    "bytes": 294023,
+    "sha256": "7e9682bca643d73045cbe7c8926d52bd2cfeef15b57d928619d8b53e8445e05b",
+    "commit": "bb4dbfbce08b93b03cbe2549df966bfc0900a080"
+  },
+  {
+    "name": "arm-raise-b.apng",
+    "bytes": 407302,
+    "sha256": "724523ce7cc7308188a7920ef4703928c28dcf1956e6d90be043db496e441c74",
+    "commit": "bb4dbfbce08b93b03cbe2549df966bfc0900a080"
+  },
+  {
+    "name": "arm-shadow-a.png",
+    "bytes": 72222,
+    "sha256": "75893b335ab9d21a69a6654c6a8b06b14683ffbe18401021b8804fe7a2bc7928",
+    "commit": "bb4dbfbce08b93b03cbe2549df966bfc0900a080"
+  },
+  {
+    "name": "arm-shadow-b.png",
+    "bytes": 103268,
+    "sha256": "d025d8b969734921a33407e052ab5c8be6e8fb7b88bde9e084f682ade9bd4051",
+    "commit": "bb4dbfbce08b93b03cbe2549df966bfc0900a080"
+  }
+]

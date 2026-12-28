@@ -7,20 +7,6 @@
       "approval": "#1115, section 10a answer 1(a)"
     },
     {
-      "id": "tests/acceptance/380/lines.test.ts › #380.3893743e DeepBuild's lines are drawn only with the canvas's primitives and effects, with no view-specific GPU code › #380.3893743e the app's views hold no GPU code of their own: deep-app reaches the GPU only through the GPU layer, and no file of it holds shader text or a GPU API call; the check fails a planted GPU crate and a planted shader module, naming each",
-      "note": "",
-      "reason": "retired by #5692: it wants no GPU crate among deep-app's direct dependencies, and deep-app has named wgpu since the color seam (#140) tags every Metal layer the app presents through, and since the extended-range surface (#177), with wgpu-profiler optional behind hdr-fixture; neither holds a shader or a pipeline, which is what the criterion rules out. tests/acceptance/380-redraft-a/ and tests/acceptance/380-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (380-redraft-a and 380-redraft-b, each 2 of 2 in lines.test.ts on 2026-12-14 at 124d0de377, whose crates/deep-app is main's at 7ad09163a6)",
-      "redraft": "tests/acceptance/380-redraft-a/lines.test.ts"
-    },
-    {
-      "id": "tests/acceptance/380/lines.test.ts › #380.3893743e DeepBuild's lines are drawn only with the canvas's primitives and effects, with no view-specific GPU code › #380.3893743e DeepBuild's line is drawn with the canvas's primitives: no app view paints a path, quad or sprite of its own; the check fails a planted view that paints its own line, naming the file and the call",
-      "note": "",
-      "reason": "retired by #5692: it wants no view of the app to paint a quad, and the app's tables, terminal cells, selections, find outlines and tab hovers fill and outline boxes with the shell's quads, which are no DeepBuild line; the lines themselves still reach the window through deep_canvas_marks::path. tests/acceptance/380-redraft-a/ and tests/acceptance/380-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (380-redraft-a and 380-redraft-b, each 2 of 2 in lines.test.ts on 2026-12-14 at 124d0de377, whose crates/deep-app is main's at 7ad09163a6)",
-      "redraft": "tests/acceptance/380-redraft-a/lines.test.ts"
-    },
-    {
       "id": "tests/acceptance/380/plugin-scene.test.ts › #380.32634ba0 a test plug-in draws a 3D scene of a box on the ground grid with glow and a shadow by describing it, matching its golden blessed by your decision through the perceptual oracle; clipped at the panel's edge; its GPU-device call refused, naming it; a planted unclipped host fails, naming the panel › #380.32634ba0 the panel's drawing is the scene the plug-in described: the GPU layer's frame of its document, showing the lamp box, the ground grid's lines, the glow's halo and the box's shadow",
       "note": "",
       "reason": "retired by #5692: it compares the panel's drawing with the document drawn by view3d without a window, whose empty pixels are black, and since #424 a view over a window's page shows the page wherever the scene draws nothing. Drawn by view3d over the same page and under the ID the plug-in's document gets, the two pictures are the same, byte for byte. tests/acceptance/380-redraft-plugin-a/ and tests/acceptance/380-redraft-plugin-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",

@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use deep_canvas::schedule::{Scheduler, Session as DocSession};
 use deep_canvas::timecode;
 use deep_codecs::ENCODE_TOOL;
 use serde_json::{json, Value};
@@ -29,14 +28,12 @@ impl Hub<'_> {
     /// frame stops the export, naming the frame.
     pub(super) fn export_frames(
         &mut self,
-        doc: &Value,
+        doc: &Arc<Value>,
         shard: &Shard,
         run: &mut Run,
         sink: &mut Sink,
     ) -> Result<(), Value> {
-        let mut sched = Scheduler::new(&self.startup.sealed, self.options());
-        let mut session: DocSession = self.new_session(doc);
-        session.load(&mut sched, doc);
+        let (mut sched, mut session) = self.loaded_held(doc);
         // #231: a look's exposure of several drawn frames is drawn whole, never held.
         let exposes = self.exposes(&sched, &session, doc);
         let mut held: Option<reuse::Shown> = None;
@@ -92,13 +89,13 @@ impl Hub<'_> {
             let (size, opaque) = (shard.size, shard.opaque);
             let (mut at, mut prepared) = (Instant::now(), self.preparing());
             let drawn = if exposes {
-                self.exposed_frame(&mut sched, &mut session, doc, t, size, opaque)
+                self.export_frame(&mut sched, &mut session, doc, t, size, opaque)
             } else {
                 // Planted: the frame is first read with the record as the last drawn frame read
                 // it, so no reading or status binding that changed since tells it apart.
                 self.media.readings_until = drawn_at.filter(|_| across);
                 let mut painted = self
-                    .export_evaluated(&mut sched, &mut session, doc, t)
+                    .export_evaluated(&mut sched, &mut session, doc, (t, false))
                     .map_err(unfit)?;
                 // #231: a frame that shows what the frame before it showed, through the same
                 // view and before that frame's `valid_until`, is that frame again.
@@ -107,7 +104,7 @@ impl Hub<'_> {
                 let mut again = holds(&shown);
                 if !again && self.media.readings_until.take().is_some() {
                     painted = self
-                        .export_evaluated(&mut sched, &mut session, doc, t)
+                        .export_evaluated(&mut sched, &mut session, doc, (t, false))
                         .map_err(unfit)?;
                     shown = self.frame_shown(&sched, &session, doc, t, &painted, opaque);
                     again = holds(&shown);

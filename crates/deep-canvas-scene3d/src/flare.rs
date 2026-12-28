@@ -4,13 +4,13 @@
 //! pixels at or above that level.
 //! Everything is a pure function of the scene at t, so seeking equals playing.
 
-use deep_canvas::camera::Vec3;
+use deep_canvas::camera::{dot, Vec3};
 use deep_canvas::ops;
 use serde_json::Value;
 
 use crate::light::LightKind;
 use crate::look::Look3;
-use crate::scene::{Refused, Scene};
+use crate::scene::{bad, ranged, Camera, Refused, Scene};
 
 /// The most sources one flare draws, the brightest first.
 pub const MAX_SOURCES: usize = 16;
@@ -49,10 +49,6 @@ pub struct Source {
     pub inside: f64,
 }
 
-fn bad(code: &'static str, path: String) -> Refused {
-    Refused { code, path }
-}
-
 /// Reads an `effect@1`'s params; `None` for another effect kind than flare.
 pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
     let path = |k: &str| format!("items/{id}/params/{k}");
@@ -67,14 +63,8 @@ pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
         .filter(|f| f.is_object())
         .ok_or_else(|| bad("bad_input", path("flare")))?;
     let at = |k: &str| format!("items/{id}/params/flare/{k}");
-    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| -> Result<f64, Refused> {
-        match v {
-            None | Some(Value::Null) => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .filter(|x| x.is_finite() && *x >= range[0] && *x <= range[1])
-                .ok_or_else(|| bad("out_of_range", at(k))),
-        }
+    let num = |v: Option<&Value>, k: &str, default: f64, range: [f64; 2]| {
+        ranged(v, default, range, || at(k))
     };
     let emissive = match f.get("from") {
         None | Some(Value::Null) => None,
@@ -144,10 +134,6 @@ pub fn parse(id: &str, params: &Value, look: &Look3) -> Result<Flare, Refused> {
     })
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 /// The share of a disc of `r` px at `c` inside a `w` × `h` frame, on a 64 × 64 grid over its
 /// bounding square (exact 0 and 1 when it lies wholly out or in).
 pub fn inside(c: [f64; 2], r: f64, size: [f64; 2]) -> f64 {
@@ -186,9 +172,8 @@ pub const GAIN: f64 = 0.015;
 
 /// The flare's sources in `scene` at its size: every light (or emissive part) whose fade disc
 /// reaches the frame, the brightest [`MAX_SOURCES`].
-pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
-    let cam = &scene.camera;
-    let size = [f64::from(scene.size[0]), f64::from(scene.size[1])];
+pub fn sources(scene: &Scene, cam: &Camera, flare: &Flare, look: &Look3) -> Vec<Source> {
+    let size = cam.size;
     let halo = flare.halo * size[0];
     let mut out: Vec<(f64, Source)> = Vec::new();
     let mut push = |at: [f64; 2], radius: f64, point: Option<Vec3>, radiance: Vec3| {
@@ -226,7 +211,7 @@ pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
                 let toward = l.dir.map(|v| -v);
                 let far = std::array::from_fn(|c| cam.eye[c] + toward[c] * 1e6);
                 let Some(p) = cam.project(far) else { continue };
-                let r = cam.px_per_m(p[2]) * 1e6 * ops::tan(half);
+                let r = cam.shown_px_per_m(p) * 1e6 * ops::tan(half);
                 push(
                     [p[0], p[1]],
                     r,
@@ -270,7 +255,7 @@ pub fn sources(scene: &Scene, flare: &Flare, look: &Look3) -> Vec<Source> {
         let Some(p) = cam.project(point) else {
             continue;
         };
-        let r = cam.px_per_m(p[2]) * radius_m;
+        let r = cam.shown_px_per_m(p) * radius_m;
         push([p[0], p[1]], r, Some(point), radiance);
     }
     out.sort_by(|a, b| b.0.total_cmp(&a.0));

@@ -10,14 +10,16 @@
 //! The rebuild here is the CPU's; the GPU layer's shader computes the same sums in the same f32
 //! order, so the two agree within one 8-bit level.
 
-use deep_canvas::columns::{excursions_by, mapped, source, Mapped, Read};
-use deep_canvas::document::Issue;
+use deep_canvas::columns::{begun_at, excursions_by, mapped, source, Mapped, Read};
+use deep_canvas::document::{entries_in, Issue};
 use deep_canvas::registry::lists::SealedEntry;
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Map, Value};
 use sha2::Digest;
+
+use crate::places::heat::{Cells, Heat};
 
 /// Most roles a grid image lists.
 pub const MAX_ROLES: usize = 16;
@@ -155,11 +157,7 @@ pub fn is_grid_image(item: &Value) -> bool {
 }
 
 fn grid_images(form: &Value) -> impl Iterator<Item = (&String, &Value)> {
-    form.get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter(|(_, i)| is_grid_image(i))
+    entries_in(form.get("items")).filter(|(_, i)| is_grid_image(i))
 }
 
 fn path(id: &str, f: &str) -> String {
@@ -248,10 +246,9 @@ pub fn raised_at(form: &Value, t: i64) -> Vec<Issue> {
         let Some(a) = form["arrays"].get(s.array) else {
             continue;
         };
-        let k = t.div_euclid(a["every"].as_i64().unwrap_or(1).max(1));
         let blank = |e: &[f64]| (s.class(e[0]) == OUT).then_some(e[0]);
-        let begun = excursions_by(a, blank).into_iter();
-        out.extend(begun.filter(|e| e.0 == k).map(|e| out_of_range(id, &s, e)));
+        let begun = begun_at(a, t, blank).into_iter();
+        out.extend(begun.map(|e| out_of_range(id, &s, e)));
     }
     out
 }
@@ -310,7 +307,7 @@ pub(crate) fn register(r: &mut Registrar) {
 fn op(v: &mut View<'_>) -> Result<(), OpError> {
     let t = v.t()?;
     let item = v.item()?;
-    let last = v.last("data.grid_mapped");
+    let last = v.last_of_same_arrays("data.grid_mapped");
     let last = last.as_ref().and_then(|l| l.as_typed::<Mapped>());
     let planted = v.planted();
     let doc = v.document()?;
@@ -322,11 +319,7 @@ fn op(v: &mut View<'_>) -> Result<(), OpError> {
     let (fields, m) = at(&s, array, t, last.as_deref(), planted);
     let edits = fields
         .into_iter()
-        .map(|(k, value)| Edit {
-            add: false,
-            path: vec!["params".into(), k.into()],
-            value,
-        })
+        .map(|(k, value)| Edit::set(vec!["params".into(), k.into()], value))
         .collect();
     v.write("data.grid", Val::typed(Edits(edits)))?;
     v.write("data.grid_mapped", Val::typed(m.unwrap_or_default()))
@@ -398,11 +391,34 @@ pub struct Drawn {
     pub planted: Planted,
     /// The step the grid is.
     pub step: i64,
+    pub heat: Option<std::sync::Arc<(Heat, [f64; 4])>>,
 }
 
 impl Drawn {
+    pub fn of_heat(heat: Heat, bounds: [f64; 4]) -> Drawn {
+        Drawn {
+            cols: 1,
+            rows: 1,
+            classes: vec![OUT],
+            sample: Sample::Cells,
+            edge: 0.0,
+            colors: [[0.0; 4]; MAX_ROLES + 1],
+            planted: Planted::None,
+            step: 0,
+            heat: Some(std::sync::Arc::new((heat, bounds))),
+        }
+    }
+
     /// The grid's image at `size` device px, premultiplied RGBA8.
     pub fn pixels(&self, size: [u32; 2]) -> Vec<u8> {
+        if let Some((heat, [x, y, w, h])) = self.heat.as_deref() {
+            let side = [w / f64::from(size[0]), h / f64::from(size[1])];
+            return heat.pixels(&Cells {
+                from: [*x, *y],
+                side,
+                size: size.map(|n| n as usize),
+            });
+        }
         let g = Grid {
             cols: self.cols,
             rows: self.rows,
@@ -428,6 +444,9 @@ impl Drawn {
         for c in self.colors.iter().flatten() {
             h.update(c.to_le_bytes());
         }
+        if let Some(held) = &self.heat {
+            h.update(held.0.key.as_bytes());
+        }
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
     }
 }
@@ -442,10 +461,7 @@ pub fn marks(
 ) -> Result<Vec<crate::scene::Mark>, crate::scene::Refused> {
     use crate::scene::{ImageFit, ImageSampling, Mark, Refused};
     let p = Value::Object(params.clone());
-    let refuse = |f: &str| Refused {
-        code: "bad_doc",
-        path: format!("items/{id}/params/{f}"),
-    };
+    let refuse = |f: &str| Refused::new("bad_doc", format!("items/{id}/params/{f}"));
     let s = spec(&p).map_err(|(f, _)| refuse(&f))?;
     let n = s.cols * s.rows;
     let classes = match p["classes"].as_str() {
@@ -456,9 +472,8 @@ pub fn marks(
     let mut colors = [[0f32; 4]; MAX_ROLES + 1];
     for (i, r) in s.roles.iter().enumerate() {
         let Some(r) = r else { continue };
-        let c = palette.get(*r).ok_or_else(|| Refused {
-            code: "role_unresolved",
-            path: format!("items/{id}/params/roles/{i}"),
+        let c = palette.get(*r).ok_or_else(|| {
+            Refused::new("role_unresolved", format!("items/{id}/params/roles/{i}"))
         })?;
         colors[i] = [
             f32::from(c[0]) / 255.0,
@@ -476,6 +491,7 @@ pub fn marks(
         colors,
         planted: Planted::named(p["rebuild"].as_str()),
         step: p["step"].as_f64().unwrap_or(0.0) as i64,
+        heat: None,
     };
     let [w, h] = s.extent();
     Ok(vec![Mark::Image {

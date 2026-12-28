@@ -298,6 +298,10 @@ impl Hidden {
             reads: None,
         }
     }
+
+    pub(crate) fn rest(&mut self) {
+        (self.own_depth, self.reads) = (None, None);
+    }
 }
 
 impl Renderer {

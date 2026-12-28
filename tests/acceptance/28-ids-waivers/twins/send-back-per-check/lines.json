@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "          const cause = f?.cause ?? j.check.check;"
+      ],
+      "wrong": [
+        "          const cause = `${f?.cause ?? ''} ${j.check.check}`;"
+      ]
+    }
+  ]
+}

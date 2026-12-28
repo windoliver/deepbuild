@@ -9,7 +9,6 @@ fn steps_to(c: &Checked, options: Options, output: &str) -> Option<String> {
     let mut pruned = c.clone();
     let needed = reached(&c.op, out);
     pruned.order.retain(|id| needed.contains(id));
-    pruned.textures.clear();
     let mut w = writer(&pruned, options);
     w.line("let pos = g.pos;");
     prologue(&mut w);
@@ -19,16 +18,8 @@ fn steps_to(c: &Checked, options: Options, output: &str) -> Option<String> {
 }
 
 pub fn offset(c: &Checked, options: Options) -> Option<String> {
-    let out = c.op.outputs.get(OUTPUT)?;
-    let mut pruned = c.clone();
-    let needed = reached(&c.op, out);
-    pruned.order.retain(|id| needed.contains(id));
-    let mut w = writer(&pruned, options);
-    w.line("let pos = g.pos;");
-    prologue(&mut w);
-    let (e, t) = w.arg(out);
-    w.line(&format!("return {};", cast(&e, &t, &Ty::V(Sc::F32, 3))));
-    let text = format!("fn {OUTPUT}(g: MatGeom) -> vec3<f32> {{\n{}}}\n", w.out);
+    let body = steps_to(c, options, OUTPUT)?;
+    let text = format!("fn {OUTPUT}(g: MatGeom) -> vec3<f32> {{\n{body}}}\n");
     let names: Vec<(&str, &str)> = RENAMES
         .iter()
         .copied()
@@ -39,11 +30,14 @@ pub fn offset(c: &Checked, options: Options) -> Option<String> {
 
 pub fn bind(c: &Checked, options: Options) -> Result<String, String> {
     let mut text = String::new();
+    let mut untextured = c.clone();
+    untextured.textures.clear();
     for (output, name) in [
         (VERTEX_OFFSET, "steps_offset"),
         (VERTEX_NORMAL, "steps_normal"),
     ] {
-        let body = steps_to(c, options, output).unwrap_or("    return vec3<f32>(0.0);\n".into());
+        let body =
+            steps_to(&untextured, options, output).unwrap_or("    return vec3<f32>(0.0);\n".into());
         text.push_str(&format!(
             "fn {name}(g: MatGeom) -> vec3<f32> {{\n{body}}}\n"
         ));

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Value};
 
 pub(super) const TOOL: &str = "gltf-validator@2.0.0-dev.3.10";
@@ -61,11 +62,7 @@ pub(super) fn count(report: &Value, k: &str) -> u64 {
 }
 
 pub(super) fn errors(report: &Value, ids_at: &dyn Fn(&str) -> Vec<String>) -> Vec<Value> {
-    report
-        .pointer("/issues/messages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+    elements_in(report.pointer("/issues/messages"))
         .filter(|m| m.get("severity").and_then(Value::as_u64) == Some(0))
         .map(|m| {
             let path = m.get("pointer").and_then(Value::as_str).unwrap_or("");

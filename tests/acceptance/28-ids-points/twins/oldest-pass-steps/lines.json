@@ -1,0 +1,8 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": ["    return this.byCheck.get(check)?.findLast((r) => r.outcome === 'passed' && r.steps);"],
+      "wrong": ["    return this.byCheck.get(check)?.find((r) => r.outcome === 'passed' && r.steps);"]
+    }
+  ]
+}

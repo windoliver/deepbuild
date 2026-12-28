@@ -8,16 +8,13 @@
 //! which reads `ready` and posts it back; neither is recorded. Chrome runs in a process group of
 //! its own, stopped by its PID, and its profile is removed. Nothing leaves this machine.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Write;
+use std::net::TcpStream;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-
-use crate::processes::InGroup;
 
 /// How long the player may take to be ready; past it the record says it wasn't.
 const DEADLINE: Duration = Duration::from_secs(180);
@@ -110,104 +107,31 @@ pub(crate) fn measure(bundle: &Path, chrome: &Path, inflated: bool) -> Value {
 /// Serves `bundle` to a fresh headless Chrome profile until its player is ready, and answers the
 /// server's record: whether the player was ready, and each response it sent.
 fn serve(bundle: &Path, chrome: &Path) -> Result<Value, String> {
-    if !chrome.exists() {
-        return Err(format!("no Chrome at {}", chrome.display()));
-    }
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let (posted, done) = mpsc::channel();
     let record = Arc::new(Mutex::new(Vec::new()));
-    let stop = Arc::new(AtomicBool::new(false));
-    let server = {
-        let (stop, record, root) = (stop.clone(), record.clone(), bundle.to_path_buf());
-        std::thread::spawn(move || {
-            while !stop.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((stream, _)) => answer(stream, &root, &record, &posted),
-                    Err(_) => std::thread::sleep(Duration::from_millis(10)),
-                }
-            }
-        })
-    };
-    let profile =
-        std::env::temp_dir().join(format!("deep-ship-chrome-{}-{port}", std::process::id()));
-    let started = std::process::Command::new(chrome)
-        .args([
-            "--headless=new",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-extensions",
-            "--use-mock-keychain",
-            "--password-store=basic",
-            "--disable-background-networking",
-            "--disable-component-update",
-            "--enable-unsafe-webgpu",
-            "--ignore-gpu-blocklist",
-        ])
-        .arg(format!("--user-data-dir={}", profile.display()))
-        .arg(format!("http://127.0.0.1:{port}/.ship"))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn_in_group();
-    let out = match started {
-        Ok(mut child) => {
-            let got = done.recv_timeout(DEADLINE);
-            std::thread::sleep(LATER);
-            crate::processes::stop(&child);
-            let _ = child.wait();
-            let page: Value = got
-                .ok()
-                .and_then(|b: Vec<u8>| serde_json::from_slice(&b).ok())
-                .unwrap_or(json!({"ready": false}));
-            Ok((page["ready"] == true, page["notice"].clone()))
-        }
-        Err(e) => Err(format!("Chrome didn't start: {e}")),
-    };
-    stop.store(true, Ordering::Relaxed);
-    let _ = server.join();
-    let _ = std::fs::remove_dir_all(&profile);
-    let (ready, notice) = out?;
+    let (root, sent) = (bundle.to_path_buf(), record.clone());
+    let post = crate::chrome::posted(
+        chrome,
+        ("ship", "/.ship"),
+        &["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"],
+        (DEADLINE, LATER),
+        move |method, target, out| answer(method, target, out, &root, &sent),
+    )?;
+    let page: Value = post
+        .and_then(|body| serde_json::from_slice(&body).ok())
+        .unwrap_or(json!({"ready": false}));
     let responses = std::mem::take(&mut *record.lock().map_err(|e| e.to_string())?);
-    Ok(json!({"ready": ready, "notice": notice, "responses": responses}))
+    Ok(json!({"ready": page["ready"] == true, "notice": page["notice"], "responses": responses}))
 }
 
 /// One request: the server's own page and post, or a bundle file sent as stored with no content
 /// encoding, recorded.
 fn answer(
-    stream: TcpStream,
+    method: &str,
+    target: &str,
+    out: &mut TcpStream,
     root: &Path,
     record: &Mutex<Vec<Value>>,
-    posted: &mpsc::Sender<Vec<u8>>,
 ) {
-    let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
-    let Ok(clone) = stream.try_clone() else {
-        return;
-    };
-    let mut reader = BufReader::new(clone);
-    let mut line = String::new();
-    if reader.read_line(&mut line).is_err() {
-        return;
-    }
-    let mut parts = line.split_whitespace();
-    let (Some(method), Some(target)) = (parts.next(), parts.next()) else {
-        return;
-    };
-    let mut length = 0usize;
-    loop {
-        let mut h = String::new();
-        if reader.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
-            break;
-        }
-        if let Some((k, v)) = h.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                length = v.trim().parse().unwrap_or(0);
-            }
-        }
-    }
-    let mut out = stream;
     let send = |out: &mut TcpStream, status: &str, kind: &str, cache: &str, body: &[u8]| {
         let head = format!("HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\ncache-control: {cache}\r\nconnection: close\r\n\r\n", body.len());
         let _ = out.write_all(head.as_bytes());
@@ -215,15 +139,12 @@ fn answer(
     };
     let path = target.split(['?', '#']).next().unwrap_or("/");
     if method == "POST" && path == "/.ship/done" {
-        let mut body = vec![0; length];
-        let _ = reader.read_exact(&mut body);
-        send(&mut out, "200 OK", "text/plain", "no-store", b"ok");
-        let _ = posted.send(body);
+        send(out, "200 OK", "text/plain", "no-store", b"ok");
         return;
     }
     if path == "/.ship" {
         send(
-            &mut out,
+            out,
             "200 OK",
             "text/html; charset=utf-8",
             "no-store",
@@ -250,11 +171,11 @@ fn answer(
             } else {
                 "max-age=31536000"
             };
-            send(&mut out, "200 OK", kind, cache, bytes);
+            send(out, "200 OK", kind, cache, bytes);
             (200, bytes.len())
         }
         None => {
-            send(&mut out, "404 Not Found", "text/plain", "no-store", b"");
+            send(out, "404 Not Found", "text/plain", "no-store", b"");
             (404, 0)
         }
     };

@@ -1,0 +1,8 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": ["    ...Object.entries(EMPTIES).filter(([empty]) => !page.empties?.[empty]?.trim()).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),"],
+      "wrong": ["    ...Object.entries(EMPTIES).filter(() => !page.empties).map(([empty, says]) => `FAIL pages: ${page.name} has no ${empty} empty (${says}) in ${PAGES}`),"]
+    }
+  ]
+}

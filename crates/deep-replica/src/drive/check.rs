@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use super::{
     fail,
     locate::{contains, string, Frame, Target, CONTROLS},
-    panel_bounds, sha256, Drive, Fail, Replica,
+    panel_bounds, refused, sha256, Drive, Fail, Replica,
 };
 
 /// The reference window and the narrow width, in points: 360, a phone's width and the narrowest a view is held to
@@ -540,10 +540,7 @@ fn covered(
 /// and what covers its controls. The claim fails on any finding, and can't pass when the journey didn't.
 fn journey(drive: &mut Drive, calls: &[Value]) -> Result<Value, Fail> {
     let Some((first, rest)) = calls.split_first().filter(|(c, _)| c["call"] == "launch") else {
-        return Err(fail(
-            "refused",
-            "ui_check.journey is deep_drive calls, a launch first",
-        ));
+        return refused("ui_check.journey is deep_drive calls, a launch first");
     };
     let launch = answered(drive.call(first))?;
     let id = launch["replica"].clone();

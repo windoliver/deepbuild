@@ -148,17 +148,8 @@ impl Hub<'_> {
             return Vec::new();
         };
         let key = id.rsplit('#').next().and_then(|k| k.parse::<i64>().ok());
-        let entry = Entry {
-            t: now,
-            seq: 0,
-            control: set.to_string(),
-            value: json!({"set": 0, "key": [key.unwrap_or(0), 0]}),
-            samples: None,
-            writer: Writer::You,
-            serial: None,
-            player: None,
-            device: None,
-        };
+        let value = json!({"set": 0, "key": [key.unwrap_or(0), 0]});
+        let entry = Entry::new(now, set, value, Writer::You, None);
         let appended = entry.to_json();
         self.tracks.entry(doc).or_default().append(entry);
         vec![appended]
@@ -257,11 +248,7 @@ mod tests {
 
     /// The replies to `shown`, then each step: a key, or a document shown as a revision.
     fn run(record: Value, docs: &[Value], steps: &[&str]) -> Vec<Value> {
-        let full = crate::BuildSet::Full;
-        let sealed = crate::assemble(full, crate::modules(full))
-            .seal()
-            .expect("the shipped set seals");
-        let startup = crate::tests::startup_of(sealed);
+        let startup = crate::tests::startup_of(crate::tests::shipped());
         let evidence = std::env::temp_dir().join(format!(
             "deep-3236-{}-{:?}",
             std::process::id(),

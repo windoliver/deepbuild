@@ -7,7 +7,20 @@ pub struct Settled {
     pub handle: String,
     pub question: String,
     pub outcome: &'static str,
+    pub answer: Option<String>,
     pub at: Option<u64>,
+}
+
+pub(crate) fn answer(events: &[Value], ask: &Value, end: &Value) -> Option<String> {
+    let saved = end["data"]["decision"]
+        .as_str()
+        .and_then(|decision| crate::reached::saved(events, decision));
+    let id = saved.unwrap_or(end)["data"]["answer"].as_str()?;
+    let label = ask["data"]["options"]
+        .as_array()
+        .and_then(|options| options.iter().find(|option| option["id"] == id))
+        .and_then(|option| option["label"].as_str());
+    Some(crate::question::visible(label.unwrap_or(id)))
 }
 
 pub fn read(events: &[Value]) -> Vec<Settled> {
@@ -25,7 +38,8 @@ pub fn read(events: &[Value]) -> Vec<Settled> {
         if !states::closes(event, handle) || settled.iter().any(|s| s.handle == handle) {
             continue;
         }
-        let question = crate::kinds::find(events, handle)
+        let ask = crate::kinds::find(events, handle);
+        let question = ask
             .and_then(|ask| ask["data"]["question"].as_str())
             .map(crate::question::visible)
             .unwrap_or_default();
@@ -33,6 +47,7 @@ pub fn read(events: &[Value]) -> Vec<Settled> {
             handle: handle.to_owned(),
             question,
             outcome,
+            answer: ask.and_then(|ask| answer(events, ask, event)),
             at: event["ts"].as_u64(),
         });
     }
@@ -73,6 +88,25 @@ mod tests {
                 ("Which name?", "defaulted"),
                 ("Push to main?", "answered")
             ]
+        );
+    }
+
+    #[test]
+    fn a_closed_question_reads_with_the_answer_it_took_by_its_label() {
+        let options =
+            json!([{"id": "allow", "label": "Push it"}, {"id": "deny", "label": "Leave it"}]);
+        let asked = |id: &str| json!({"kind": "ask.created", "writer": "core", "id": id, "data": {"question": "Push?", "options": options}});
+        let events = vec![
+            asked("a1"),
+            asked("a2"),
+            json!({"kind": "decision.created", "writer": "core", "id": "d1", "data": {"answer": "allow"}}),
+            json!({"kind": "ask.defaulted", "writer": "core", "subject": "ask:a1", "ts": 10, "data": {"answer": "deny"}}),
+            json!({"kind": "decision.applied", "writer": "core", "subject": "ask:a2", "ts": 20, "data": {"ask": "ask:a2", "decision": "decision:d1"}}),
+        ];
+        let answers: Vec<Option<String>> = read(&events).into_iter().map(|s| s.answer).collect();
+        assert_eq!(
+            answers,
+            [Some("Push it".to_owned()), Some("Leave it".to_owned())]
         );
     }
 }

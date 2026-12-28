@@ -156,12 +156,7 @@ pub fn load(path: &std::path::Path) -> Result<(), String> {
     }
     let mut binds = Vec::new();
     for (surface, key) in [(Surface::Card, "card"), (Surface::Panel, "panel")] {
-        for b in input
-            .get(key)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for b in deep_canvas::document::elements_in(input.get(key)) {
             binds.push((
                 surface,
                 field(b, "id")?,

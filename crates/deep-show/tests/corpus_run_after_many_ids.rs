@@ -1,6 +1,6 @@
-use std::io::Write;
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use sha2::Digest as _;
@@ -49,22 +49,13 @@ fn corpus_runs(gallery: &Path, evidence: &Path) -> Vec<Value> {
     let scenario = json!({
         "evidence": evidence,
         "gallery": gallery,
-        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "sessions": common::alpha(),
         "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 4100, "ppid": 1, "start": 1000}],
         "panels": {"p1": {"rect": [0, 0, 1280, 800]}},
         "docs": {DOC: {"panel": "p1"}},
         "calls": [{"call": "corpus_run"}],
     });
-    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
-        .arg("run")
-        .env("HOME", evidence)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("deep-show starts");
-    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
-    let out = child.wait_with_output().expect("deep-show exits");
-    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    let answer = common::answer(common::deep_show("run").env("HOME", evidence), &scenario);
     answer["replies"][0]["runs"]
         .as_array()
         .unwrap_or_else(|| panic!("a corpus run: {answer}"))
@@ -73,7 +64,7 @@ fn corpus_runs(gallery: &Path, evidence: &Path) -> Vec<Value> {
 
 #[test]
 fn an_example_after_one_with_more_ids_than_a_reply_lists_still_plays() {
-    let root = std::env::temp_dir().join(format!("deep-show-corpus-ids-{}", std::process::id()));
+    let root = common::temp("corpus-ids");
     let (gallery, evidence) = (root.join("gallery"), root.join("evidence"));
     std::fs::create_dir_all(&gallery).expect("a gallery");
     std::fs::create_dir_all(&evidence).expect("an evidence store");

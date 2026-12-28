@@ -1,15 +1,11 @@
 // #44's lease kinds past what its acceptance tests reach: the table keeps a kind for the hub's life and has no
 // undeclare, so a package loaded again keeps its own kinds, and a manifest with one bad kind declares none of them.
 // Each runs a real package through a real host, record, supervisor and lease table.
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openAsks } from '@deepbuild/asks';
 import { openLeases, type LeaseTable } from '@deepbuild/leases';
-import { openRecord, type RecordStore } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, type ExtensionHost } from '../src/index.js';
-import { cleanup, closing, pkgOf as pkg, temp } from './package.js';
+import type { RecordStore } from '@deepbuild/record';
+import type { ExtensionHost } from '../src/index.js';
+import { cleanup, openCore, openHost, passing, pkgOf as pkg } from './package.js';
 
 afterAll(cleanup);
 
@@ -25,26 +21,18 @@ const pkgOf = (version: string, leases: unknown[], code = CODE): string => pkg('
  * cleanup runs and stops everything, and its result alone is read as a process left running.
  */
 async function world(left = new Set<string>()): Promise<{ h: ExtensionHost; table: LeaseTable; record: RecordStore }> {
-  const dir = temp();
-  const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
+  const core = await openCore();
+  const { record, supervisor } = core;
   const cleanup = supervisor.cleanup.bind(supervisor);
   supervisor.cleanup = async (run) => {
     const done = await cleanup(run);
     return left.has(run) ? { ...done, outcome: 'unfinished', left: ['pid:0'] } : done;
   };
   const table = await openLeases({ record, now: Date.now });
-  mkdirSync(join(dir, 'home'));
-  const h = await openExtensionHost({ record, supervisor, trust: await openTrust({ record, now: Date.now }), home: join(dir, 'home'), release: [], now: Date.now, leases: table });
-  closing.push(h);
-  await h.ready();
-  return { h, table, record };
+  return { h: await openHost(core, { leases: table }), table, record };
 }
 async function load(h: ExtensionHost, from: string): Promise<string | null> {
-  const p = await h.install({ from, builtBy: null });
-  expect((await h.check(p)).passed).toBe(true);
+  const p = await passing(h, { from, builtBy: null });
   const l = await h.load(p);
   return l.status === 'refused' ? l.reason : null;
 }

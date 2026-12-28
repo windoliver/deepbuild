@@ -1,11 +1,7 @@
+use deep_canvas::columns::f64_column as column;
 use serde_json::json;
 
 use super::super::*;
-
-fn column(values: &[f64]) -> Value {
-    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-    json!({"dtype": "f64", "len": values.len(), "data": deep_canvas::base64::encode(&bytes)})
-}
 
 fn chart(scale: Option<Value>) -> Value {
     let times: Vec<f64> = (0..40).map(f64::from).collect();

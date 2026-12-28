@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "      if (files.some((file) => !HASH.test(file))) throw new EvidenceError('refused', 'files leave the machine only by hash, and this request named a path');"
+      ],
+      "wrong": [
+        "      void HASH;"
+      ]
+    }
+  ]
+}

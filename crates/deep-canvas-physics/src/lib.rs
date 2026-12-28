@@ -33,6 +33,7 @@ pub mod small;
 pub mod through;
 pub mod track;
 pub mod wind;
+pub mod wing;
 pub mod written;
 
 pub const PLANTED: [&str; 15] = [

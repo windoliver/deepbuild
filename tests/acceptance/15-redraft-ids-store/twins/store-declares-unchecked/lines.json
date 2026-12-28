@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/index.ts": [
+    {
+      "find": [
+        "        if (found !== request.declares) return refuse(`the slot declares ${request.declares}, but the bytes are ${found ?? 'not png, jpeg, mp4 or webm'}`);"
+      ],
+      "wrong": [
+        "        if (found === undefined) return refuse(`the slot declares ${request.declares}, but the bytes are ${found ?? 'not png, jpeg, mp4 or webm'}`);"
+      ]
+    }
+  ]
+}

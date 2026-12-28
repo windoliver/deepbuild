@@ -1,0 +1,35 @@
+Issue #6297 acceptance suite at the base 0f03ae920f, 2026-12-22, Mac17,10 (18 cores), vitest 5.0.5.
+
+INCONCLUSIVE: the base run never started. Nothing was built, no test of this suite has run, at the base or anywhere
+else, and base-pixels.json, what the base draws of the kit's documents, isn't recorded.
+
+Two grants were asked for, from the worktree root, after `npm ci`:
+
+  22:40 PST  DEEP_LEASE_WAIT=300 scripts/lease sh -c 'cargo build --locked --bin deep-show --bin deep-logic && ...'
+  22:48 PST  node scripts/throttle.mjs test --wait 180 -- (record.ts, then vitest over this folder)
+
+Neither had come at 23:11, when this job's 30 minutes were up and both requests were withdrawn. The four build grants and
+the two test grants held then were the ones held at 22:48, every one of those builds and tests asked for before 21:04.
+Four builds stood in line before this one. The load averages at 23:11 were 156, 137 and 127.
+
+Still to do at the base commit, in this order (README: Run them, Before):
+
+  1. build deep-show
+  2. node tests/acceptance/6297/record.ts target/debug/deep-show, which writes base-pixels.json; commit it
+  3. the suite
+
+What the run should show, from the issue's numbers and not observed: ac1 fails with FAIL (0.65 s a frame at 420 s
+against 0.25 s at 200 s is 2.6 times), ac2 fails with FAIL (4.7 GB), ac3 passes on the record and its planted twin is
+named. Until the record exists both tests of ac3 fail as BLOCKED.
+
+Checked without a grant:
+
+- The type check passes, and alone-lint, wait-ratchet, repo-rules and public-text name nothing in this folder.
+- The program's text, read by a small interpreter of its own folded form in place of the assembler: parentheses, operand
+  counts and operand types hold; its arrays end at byte 18,880 of its 65,536; at steps 0, 1, 599, 1,880, 1,999, 2,199,
+  2,200, 4,080 and 4,199 each living vehicle's place and light are those traffic.ts expects; steps 4,137 and 1,937, the
+  same frame of the two pieces, hold the same values; and 880 of the 2,112 elements change from step 1,937 to 1,938.
+
+Not checked: the assembler has not taken the program, `deep_show` has not seen the piece, no export has run, and no
+document of the kit has been drawn through kit.ts. The first run on a built tree is the first look at those, and at
+whether this piece costs at the base what the film did.

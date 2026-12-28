@@ -76,9 +76,7 @@ pub(crate) fn fits(piece: &Piece, e: &Entry) -> Result<(), Failed> {
         return Ok(());
     };
     let Some(r) = &piece.rewind else {
-        return Err(
-            json!({"ok": false, "code": "bad_input", "what": "a rewind on a piece that declares no rewind"}),
-        );
+        return Err(crate::bad("a rewind on a piece that declares no rewind"));
     };
     match to {
         To::Stop(n) if n > u32::from(r.depth) => {
@@ -158,8 +156,8 @@ impl World {
         let from = (self.piece.items[i].writes_at + at) as usize;
         let l = &mut self.lives[i];
         l.arrays[at as usize..(at + n) as usize].copy_from_slice(bytes);
-        if let Some(m) = l.runner.memory_mut("memory") {
-            m[from..from + n as usize].copy_from_slice(bytes);
+        if let Some(seen) = l.runner.span_mut("memory", from..from + n as usize) {
+            seen.copy_from_slice(bytes);
         }
         let pages = (from as u64 / PAGE) as u32..=((from + n as usize - 1) as u64 / PAGE) as u32;
         l.mark(pages);

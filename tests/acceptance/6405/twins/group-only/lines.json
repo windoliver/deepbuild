@@ -1,0 +1,12 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "    const left = this.running().filter((pid) => !spared(pid)).map((pid) => ({ pid, start: processStart(pid) })).filter(({ start }) => start);"
+      ],
+      "wrong": [
+        "    const left = [];"
+      ]
+    }
+  ]
+}

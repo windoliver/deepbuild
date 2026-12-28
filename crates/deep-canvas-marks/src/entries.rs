@@ -10,8 +10,8 @@
 //! Fields: `text: {entry: <control>, player: u8 | <array path>, widest}`; a mark set's text
 //! column `{entry: <control>, player: <column>, widest}`.
 
-use deep_canvas::columns::{element_at, element_path, element_steps};
-use deep_canvas::document::Issue;
+use deep_canvas::columns::{array_of, element_at, element_path, element_steps};
+use deep_canvas::document::{elements_in, entries_in, Issue};
 use serde_json::{json, Map, Value};
 use unicode_normalization::UnicodeNormalization;
 
@@ -76,10 +76,7 @@ pub fn is_entry_text(item: &Value) -> bool {
 
 /// A set's entry columns, by name.
 pub fn entry_columns(set: &Value) -> Vec<(&str, &Value)> {
-    let columns = set.pointer("/params/columns").and_then(Value::as_object);
-    columns
-        .into_iter()
-        .flatten()
+    entries_in(set.pointer("/params/columns"))
         .filter(|(_, c)| is_entry(c))
         .map(|(n, c)| (n.as_str(), c))
         .collect()
@@ -126,10 +123,7 @@ pub struct Commit<'a> {
 /// Every entry to `control` the track holds, in its order: an entry with no player is player 1's,
 /// as a piece played alone.
 pub fn commits<'a>(doc: &'a Map<String, Value>, control: &'a str) -> Vec<Commit<'a>> {
-    let track = doc.get("track").and_then(Value::as_array);
-    track
-        .into_iter()
-        .flatten()
+    elements_in(doc.get("track"))
         .filter(|e| e["control"] == control)
         .filter_map(|e| {
             Some(Commit {
@@ -276,7 +270,7 @@ impl Frame<'_> {
             let Some(players) = set.pointer("/params/columns").and_then(|c| c.get(column)) else {
                 continue;
             };
-            let numbers = column_numbers(players, n, self.t);
+            let numbers = column_numbers(self.doc, players, n, self.t);
             let mut data = Vec::with_capacity(numbers.len());
             let mut missed = Vec::new();
             for (row, p) in numbers.iter().enumerate() {
@@ -309,9 +303,9 @@ fn as_seat(v: f64) -> i64 {
 
 /// A set's player column as numbers at `t`: a logic array folded through the core's view, else
 /// a data column as written.
-fn column_numbers(c: &Value, n: Option<u64>, t: i64) -> Vec<f64> {
-    if c.get("steps").is_some() {
-        return deep_canvas::columns::map(c, t, None, false).map_or_else(Vec::new, |m| {
+fn column_numbers(doc: &Map<String, Value>, c: &Value, n: Option<u64>, t: i64) -> Vec<f64> {
+    if let Some(array) = array_of(doc.get("arrays"), c) {
+        return deep_canvas::columns::map(c, array, t, None, false).map_or_else(Vec::new, |m| {
             m.values
                 .iter()
                 .zip(&m.hidden)
@@ -381,8 +375,7 @@ pub fn apply(
 pub fn raised_at(doc: &Map<String, Value>, t: Option<i64>) -> Vec<Issue> {
     let mut out = Vec::new();
     let seats = seats(doc);
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
         if is_entry_text(item) {
             let Ok(s) = spec(&item["params"]["text"]) else {
                 continue;
@@ -542,8 +535,7 @@ fn reader_specs(
     ty: &crate::scene::Type,
 ) -> Vec<crate::scene::TextSpec> {
     let mut out = Vec::new();
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
         let shows = |v: &Value| spec(v).is_ok_and(|s| s.control == control);
         if is_entry_text(item) && shows(&item["params"]["text"]) {
             let mut p = item["params"].as_object().cloned().unwrap_or_default();
@@ -630,8 +622,7 @@ pub fn fit_issues(
     }
     let mut shaper: Option<deep_text::Shaper> = None;
     let seats = seats(doc);
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
         let mut fields: Vec<(String, &Value)> = Vec::new();
         if is_entry_text(item) {
             fields.push((format!("items/{id}/params/text"), &item["params"]["text"]));
@@ -687,8 +678,7 @@ const SEAT_TYPES: [&str; 4] = ["i32", "u32", "u16", "u8"];
 /// whose source narrows to an integer; each refusal naming the item and the field.
 pub fn check_issues(doc: &Map<String, Value>) -> Vec<Issue> {
     let mut out = Vec::new();
-    let items = doc.get("items").and_then(Value::as_object);
-    for (id, item) in items.into_iter().flatten() {
+    for (id, item) in entries_in(doc.get("items")) {
         let mut fields: Vec<(String, &Value, bool)> = Vec::new();
         if is_entry_text(item) {
             fields.push((
@@ -796,11 +786,7 @@ mod tests {
 
     /// The clean look's type: its body face with the shipped fallbacks.
     fn clean() -> crate::scene::Type {
-        let def = crate::look::shipped("clean").expect("the clean look ships");
-        let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
-        crate::look::resolve(&def, &bundled)
-            .expect("the clean look resolves")
-            .light_type
+        crate::modules::clean().light_type
     }
 
     #[test]

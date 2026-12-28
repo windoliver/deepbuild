@@ -41,7 +41,7 @@ export async function copyFile(job: Job, target: number, keep: (part: Part) => P
   } finally { await file.close(); }
 }
 
-async function copy(file: FileHandle, { size, stable, sessionEnded, held, session }: Job, target: number, keep: (part: Part) => Promise<void>, before: Prefix | undefined): Promise<CopyResult> {
+async function copy(file: FileHandle, { size, stable, sessionEnded, held }: Job, target: number, keep: (part: Part) => Promise<void>, before: Prefix | undefined): Promise<CopyResult> {
   // Without a filesystem write journal, detecting any rewrite requires verifying the prefix. This bounded raw
   // scan never scrubs or stores it again; it cannot be replaced with sampling without losing rewrite detection.
   // No longer than the transcript: a pass over many small ones would otherwise allocate megabytes for each.
@@ -103,7 +103,9 @@ async function copy(file: FileHandle, { size, stable, sessionEnded, held, sessio
       const role = entry.role ?? (object(entry.message) ? entry.message.role : undefined) ?? payload.role;
       const cwd = entry.cwd ?? (entry.type === 'session_meta' ? payload.cwd : undefined);
       if (!cwdFound && typeof cwd === 'string') { part.cwd = cwd; cwdFound = true; }
-      if (role === 'user') for (const secret of keysIn(kept.matches.slice(first, matched))) part.keys.push({ key: sha(`secret.pasted:${session}:${secret}`), ...(typeof entry.uuid === 'string' ? { uuid: entry.uuid } : {}) });
+      const content = object(entry.message) ? entry.message.content : undefined;
+      const output = Array.isArray(content) && content.some((block) => object(block) && block.type === 'tool_result');
+      if (role === 'user' && !output) for (const secret of keysIn(kept.matches.slice(first, matched))) part.keys.push({ key: sha(`secret.pasted:${secret}`), ...(typeof entry.uuid === 'string' ? { uuid: entry.uuid } : {}) });
     }
     hash.update(pending.subarray(context, rawEnd)); copied += rawEnd - context;
     ended = buffer[rawEnd - 1] === 10;

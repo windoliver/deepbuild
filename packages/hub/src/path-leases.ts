@@ -4,6 +4,7 @@ import { Worker } from 'node:worker_threads';
 import { canonicalize, sha256Hex } from '@deepbuild/contracts';
 import { overlap, type LeaseView } from '@deepbuild/leases';
 import type { Changed, Root, StateJob } from './path-state-worker.js';
+import { calledIn } from './rows.js';
 import { gitDirs } from './session-facts.js';
 import type { Draft, HookMeta } from './wire.js';
 
@@ -159,10 +160,11 @@ export class PathLeases {
     const key = `${SOURCE}:${me.id}:${lease.id}`;
     const asked = this.asking.has(key) || (await this.o.raw('SELECT 1 FROM asks WHERE key = ? LIMIT 1', [sha256Hex(canonicalize({ kind: SOURCE, key }))])).length > 0;
     this.asking.add(key);
+    const [writer, holder] = asked ? [] : await calledIn(this.o.raw, [me, lease.holder]);
     const raised = asked ? undefined : this.o.ask(me.id, me.agent, me.cwd, SOURCE, {
       kind: 'exception', may_answer: 'verified_channel',
-      question: `Session ${me.id} (${me.agent}) ran ${commands.map((command) => `\`${command}\``).join(' and ')}, and when it ended ${listed} under ${named(lease)} had changed. Let the change stand?`,
-      options: [{ id: 'stand', label: 'Let it stand', decision: 'none' }, { id: 'back', label: `Have ${short(me.id)} put it back`, decision: 'none' }],
+      question: `${writer} ran ${commands.map((command) => `\`${command}\``).join(' and ')}, and when it ended ${listed} had changed, which ${holder} holds under ${lease.key}. Let the change stand?`,
+      options: [{ id: 'stand', label: 'Let it stand', decision: 'none' }, { id: 'back', label: 'Have it put back', decision: 'none' }],
       recommended: null, default: 'stand', fallback: 'you', provisional: false, owner: 'you', key,
     });
     this.o.tell(lease.holder.id, {

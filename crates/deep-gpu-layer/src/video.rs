@@ -2,9 +2,9 @@
 //! `sky@1`: environment, a video background; Marks in 3D, a point set `from: video`). Each video
 //! asset is probed once per run in the decode worker; an item's frame at t is the one its `frames`
 //! choose, as an image's video frames are (#499: the frame whose presentation interval holds the
-//! source time, in the stream's own time base); it's decoded there as BGRA by the stream's tagged
-//! matrix and range and put in the scene's texels as `video:<item id>`, RGBA8 as decoded
-//! (sRGB-encoded). The frame is a function of t alone, so a seek carries nothing over.
+//! source time, in the stream's own time base); it's decoded there by the stream's tagged matrix
+//! and range, a PQ or HLG sky's as `rgba32f` linear light and the rest as BGRA, and put in the
+//! scene's texels as `video:<item id>`. The frame is a function of t alone: a seek carries nothing.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -29,6 +29,8 @@ const MAX_POINTS: u64 = 1_048_576;
 /// Decoded frames kept, the newest last (Image `image@1`: video frames: a ring of 8).
 const RING: usize = 8;
 
+type Kept = (String, usize, bool);
+
 /// A video stream as the decode worker's probe gives it.
 #[derive(Clone)]
 struct Stream {
@@ -36,13 +38,14 @@ struct Stream {
     pts: Vec<i64>,
     timescale: i64,
     size: [u64; 2],
+    transfer: String,
 }
 
 /// The run's probes by asset, and its latest decoded frames by asset and frame.
 #[derive(Default)]
 pub struct Cache {
     streams: BTreeMap<String, Stream>,
-    frames: VecDeque<((String, usize), Arc<Texels>)>,
+    frames: VecDeque<(Kept, Arc<Texels>)>,
     made: usize,
 }
 
@@ -114,9 +117,14 @@ impl Session {
             let shown = if kept && v.step.is_some() { played } else { n };
             let t = (shown * FLICKS_PER_SECOND / self.fps) as i64;
             let k = index(doc, &v.frames, t, &s.pts, s.timescale);
-            texels.insert(format!("video:{}", v.id), frame(app, v, &path, k)?);
+            let linear = v.step.is_none() && hdr(&s.transfer);
+            texels.insert(format!("video:{}", v.id), frame(app, v, &path, k, linear)?);
         }
         Ok(texels)
+    }
+
+    pub fn plays(&self, app: &App, doc: &Value, scene: &Scene, between: [i64; 2]) -> bool {
+        plays(&app.made.videos.streams, doc, &named(scene), between)
     }
 
     /// The scene's point sets from a depth video (#503): each dispatched by the effects'
@@ -129,7 +137,7 @@ impl Session {
         fx: &Arc<Mutex<Effects>>,
         scene: &Scene,
     ) -> Result<(), Value> {
-        let jobs: Vec<CloudJob> = (scene.layers.iter().flat_map(|l| &l.points))
+        let jobs: Vec<CloudJob> = (scene.every_layer().flat_map(|l| &l.points))
             .filter_map(|p| cloud_job(p, scene.texels.get(&format!("video:{}", p.id))?))
             .collect();
         if jobs.is_empty() && !self.fed {
@@ -196,7 +204,7 @@ fn named(scene: &Scene) -> Vec<Named> {
             });
         }
     }
-    for p in scene.layers.iter().flat_map(|l| &l.points) {
+    for p in scene.every_layer().flat_map(|l| &l.points) {
         if let Some(c) = &p.cloud {
             out.push(Named {
                 id: p.id.clone(),
@@ -212,7 +220,7 @@ fn named(scene: &Scene) -> Vec<Named> {
 
 /// Each point set's world transform by item, which its points are read back through (#503).
 pub fn models(scene: &Scene) -> BTreeMap<String, [[f64; 4]; 3]> {
-    let points = scene.layers.iter().flat_map(|l| &l.points);
+    let points = scene.every_layer().flat_map(|l| &l.points);
     (points.filter_map(|p| Some((p.id.clone(), p.cloud.as_ref()?.model)))).collect()
 }
 
@@ -253,24 +261,13 @@ fn read_words(device: &deep_gpu::device::Device, buffer: &wgpu::Buffer, n: u64) 
     });
     let mut enc = d.create_command_encoder(&Default::default());
     enc.copy_buffer_to_buffer(buffer, 0, &back, 0, n * 4);
-    device.queue.submit(
-        [enc.finish()]
-            .into_iter()
-            .chain(deep_gpu::readback::to_host(&device.device)),
-    );
-    back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = deep_gpu::wait::poll(d, "video::read_words");
-    let words = (back.slice(..).get_mapped_range())
-        .map(|v| {
-            v.as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| u32::from_le_bytes(*b))
-                .collect()
-        })
-        .unwrap_or_default();
-    back.unmap();
-    words
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
+    deep_gpu::readback::mapped(d, &back, "video::read_words")
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect()
 }
 
 /// The inverse of an affine transform's 3 × 3 part, rows.
@@ -297,9 +294,35 @@ fn refuses(class: Option<Class>, export: bool, points: u64) -> bool {
     points > MAX_POINTS || !draws
 }
 
+fn kept(ring: &VecDeque<(Kept, Arc<Texels>)>, key: &Kept) -> Option<Arc<Texels>> {
+    ring.iter().find(|(f, _)| f == key).map(|(_, t)| t.clone())
+}
+
+fn ring_key(sha: &str, k: usize, linear: bool) -> Kept {
+    (sha.to_string(), k, linear)
+}
+
+fn hdr(transfer: &str) -> bool {
+    matches!(transfer, "pq" | "hlg")
+}
+
 /// The frame `frames` shows at `t` (flicks), of a stream whose frames present at `pts` ticks.
 fn index(doc: &Value, frames_v: &Value, t: i64, pts: &[i64], timescale: i64) -> usize {
     frames::frame_at(pts, timescale, media_doc::source_time(doc, frames_v, t))
+}
+
+fn plays(
+    streams: &BTreeMap<String, Stream>,
+    doc: &Value,
+    shown: &[Named],
+    between: [i64; 2],
+) -> bool {
+    (shown.iter()).any(|v| {
+        streams.get(&v.sha).is_some_and(|s| {
+            let [from, to] = between.map(|t| index(doc, &v.frames, t, &s.pts, s.timescale));
+            from != to
+        })
+    })
 }
 
 /// A worker's reply as a refusal naming `at`: its own refusal's code, else `unreadable`.
@@ -326,10 +349,15 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
             .as_i64()
             .or_else(|| s["time_base"][1].as_i64())?;
         let size = [s["size"][0].as_u64()?, s["size"][1].as_u64()?];
+        let transfer = s["color"]["transfer"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         (!pts.is_empty()).then_some(Stream {
             pts,
             timescale,
             size,
+            transfer,
         })
     };
     let s = read().ok_or_else(|| unreadable(&v.at, &reply))?;
@@ -337,17 +365,23 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
     Ok(s)
 }
 
-/// Frame `k` of the asset decoded in the decode worker, as RGBA8, kept in the run's ring.
-fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>, Value> {
-    let key = (v.sha.clone(), k);
-    let ring = &app.made.videos.frames;
-    if let Some((_, t)) = ring.iter().find(|(f, _)| *f == key) {
-        return Ok(t.clone());
+/// Frame `k` of the asset decoded in the decode worker, RGBA8 or `rgba32f`, kept in the run's ring.
+fn frame(
+    app: &mut App,
+    v: &Named,
+    path: &Path,
+    k: usize,
+    linear: bool,
+) -> Result<Arc<Texels>, Value> {
+    let key = ring_key(&v.sha, k, linear);
+    if let Some(t) = kept(&app.made.videos.frames, &key) {
+        return Ok(t);
     }
     let made = app.made.videos.made;
     app.made.videos.made += 1;
     let out = std::env::temp_dir().join(format!("deep-gpu-video-{}-{made}", std::process::id()));
-    let job = json!({"op": "decode", "path": path, "out": out, "frames": [k], "format": "bgra"});
+    let format = if linear { "rgba32f" } else { "bgra" };
+    let job = json!({"op": "decode", "path": path, "out": out, "frames": [k], "format": format});
     let reply = textures::decoder(app)?
         .ask(&job)
         .unwrap_or_else(|e| json!({"error": e}));
@@ -359,14 +393,17 @@ fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>,
             u32::try_from(s["size"][1].as_u64()?).ok()?,
         ];
         let mut data = std::fs::read(out.join(s["frames"].get(0)?["file"].as_str()?)).ok()?;
-        if data.len() != size[0] as usize * size[1] as usize * 4 {
+        let texel = if linear { 16 } else { 4 };
+        if data.len() != size[0] as usize * size[1] as usize * texel {
             return None;
         }
-        for p in data.as_chunks_mut::<4>().0 {
-            p.swap(0, 2);
+        if !linear {
+            for p in data.as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
         }
         Some(Texels {
-            format: "rgba8".into(),
+            format: if linear { "rgba32f" } else { "rgba8" }.into(),
             size,
             mips: 1,
             data: Arc::new(data),
@@ -404,6 +441,21 @@ mod tests {
         let later = json!({"start": "1s"});
         assert_eq!(index(&doc, &later, at(0.5), &pts, 15_360), 0);
         assert_eq!(index(&doc, &later, at(2.5), &pts, 15_360), 45);
+    }
+
+    #[test]
+    fn a_float_sky_frame_kept_for_an_asset_is_not_handed_to_an_8_bit_read_of_the_same_frame() {
+        let float = Arc::new(Texels {
+            format: "rgba32f".into(),
+            size: [1, 1],
+            mips: 1,
+            data: Arc::new(vec![0; 16]),
+        });
+        let sha = "ab".repeat(32);
+        let ring = VecDeque::from([(ring_key(&sha, 3, true), float.clone())]);
+        assert!(kept(&ring, &ring_key(&sha, 3, false)).is_none());
+        let again = kept(&ring, &ring_key(&sha, 3, true)).expect("the float frame");
+        assert!(Arc::ptr_eq(&again, &float));
     }
 
     #[test]

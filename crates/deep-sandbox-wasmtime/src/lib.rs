@@ -20,6 +20,8 @@ mod web;
 #[cfg(not(target_arch = "wasm32"))]
 use std::cell::UnsafeCell;
 #[cfg(not(target_arch = "wasm32"))]
+use std::ops::Range;
+#[cfg(not(target_arch = "wasm32"))]
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -649,6 +651,10 @@ impl Runner {
                 Some(m.data_mut(st(&mut o.store)))
             }
         }
+    }
+
+    pub fn span_mut(&mut self, name: &str, span: Range<usize>) -> Option<&mut [u8]> {
+        self.memory_mut(name)?.get_mut(span)
     }
 
     /// Writes bytes into the exported memory at `at`.

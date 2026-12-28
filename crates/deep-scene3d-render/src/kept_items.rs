@@ -44,7 +44,12 @@ impl Renderer {
             }
             let clear = &batch.clear.owners[..batch.clear.count.min(batch.clear.owners.len())];
             seen.extend(clear.iter().cloned());
-            out[0].1.extend(clear.iter().cloned());
+            let drawn = clear.iter().zip(&batch.clear_draws);
+            out[0].1.extend(
+                drawn
+                    .filter(|(_, (_, kind))| *kind != crate::left_out::KIND)
+                    .map(|(owner, _)| owner.clone()),
+            );
         }
         for probe in &self.probe_ids {
             let kept = seen

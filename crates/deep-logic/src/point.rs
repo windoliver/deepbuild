@@ -7,6 +7,9 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::grid_bot::Action;
+use crate::track::Given;
+
 // The record's byte codes. The design leaves them open, so each is set here and nowhere else
 // (web/logic.mjs keeps its twin of this block).
 /// Each phase's name and its code at offset 0.
@@ -36,10 +39,9 @@ pub const SIZE: usize = 248;
 /// bit 0 set for a cell, x and y the cell's; none is 248 zero bytes.
 pub fn hover(cell: Option<[f64; 2]>) -> Vec<u8> {
     let mut b = vec![0u8; SIZE];
-    if let Some([cx, cy]) = cell {
-        b[3] = 1;
-        b[8..16].copy_from_slice(&cx.to_le_bytes());
-        b[16..24].copy_from_slice(&cy.to_le_bytes());
+    if let Some(cell) = cell {
+        b[3] = CELL;
+        put(&mut b, 8, &cell);
     }
     b
 }
@@ -96,6 +98,36 @@ fn put(b: &mut [u8], at: usize, xs: &[f64]) {
     for (i, x) in xs.iter().enumerate() {
         b[at + 8 * i..at + 8 * i + 8].copy_from_slice(&x.to_le_bytes());
     }
+}
+
+pub(crate) fn gesture(
+    control: &Value,
+    action: &Action,
+    on_primary: bool,
+    (field, at): (&str, Value),
+) -> Vec<Given> {
+    let button = match action.button.as_deref() {
+        _ if on_primary => "primary",
+        Some(b) => b,
+        None => control
+            .pointer("/buttons/0")
+            .and_then(Value::as_str)
+            .unwrap_or("primary"),
+    };
+    let held = |name: &str| {
+        action
+            .mods
+            .iter()
+            .any(|m| m == name || (name == "meta" && m == "command"))
+    };
+    let mods = json!({"shift": held("shift"), "ctrl": held("ctrl"), "alt": held("alt"), "meta": held("meta")});
+    ["press", "release"]
+        .iter()
+        .filter_map(|phase| {
+            Point::parse(&json!({"phase": phase, "button": button, "mods": mods, field: at}))
+                .map(Given::Point)
+        })
+        .collect()
 }
 
 impl Point {
@@ -223,7 +255,6 @@ impl Point {
         Value::Object(o)
     }
 
-    /// The 248 B record.
     /// Its 248 B record, then, after a release that holds unit keys, their tail.
     pub fn bytes(&self) -> Vec<u8> {
         let mut b = vec![0u8; SIZE];

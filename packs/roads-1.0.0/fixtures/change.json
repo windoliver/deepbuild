@@ -1,0 +1,145 @@
+{
+  "name": "change",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "4c4d8b2dc33e46025a6eba305363574d15009b9d8e12afba247bf9776ca8d945",
+      "step_rate": 10,
+      "writes": {
+        "pos": {
+          "type": "vec2",
+          "count": 8
+        },
+        "heading": {
+          "type": "f64",
+          "count": 8
+        },
+        "speed": {
+          "type": "f64",
+          "count": 8
+        },
+        "class": {
+          "type": "i32",
+          "count": 8
+        },
+        "state": {
+          "type": "i32",
+          "count": 8
+        },
+        "lane": {
+          "type": "i32",
+          "count": 8
+        },
+        "alive": {
+          "type": "bool",
+          "count": 8
+        },
+        "entered": {
+          "type": "i32"
+        },
+        "left": {
+          "type": "i32"
+        }
+      },
+      "roads": {
+        "classes": {
+          "car": {
+            "length": 4.5,
+            "v0_scale": 1
+          },
+          "slow": {
+            "length": 4.5,
+            "v0_scale": 0.5
+          },
+          "streetcar": {
+            "length": 24,
+            "v0_scale": 0.8
+          }
+        },
+        "seed": 1,
+        "max_vehicles": 8,
+        "roads": "74a307cee517398f5bd69cbde47a1d6c0db9c300367488c6c7a01325ececd45d",
+        "shares": [
+          {
+            "junction": "east+north+west",
+            "from": "west",
+            "to": "north",
+            "share": 0
+          },
+          {
+            "junction": "east+north+west",
+            "from": "west",
+            "to": "east",
+            "share": 1
+          }
+        ]
+      },
+      "budget": {
+        "fuel": 10000000,
+        "memory": 2
+      }
+    }
+  },
+  "items": {
+    "map": {
+      "kind": "projection@1",
+      "params": {
+        "kind": "equirectangular",
+        "center": [
+          10,
+          45
+        ],
+        "scale": 1000
+      }
+    }
+  },
+  "track": [],
+  "steps": 81,
+  "expect": {
+    "arrays": {
+      "80": {
+        "heading": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "alive": [
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "entered": [
+          1
+        ],
+        "left": [
+          0
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 0.000001,
+      "rel": 0
+    }
+  },
+  "answer": "A car alone in a lane that only turns left, at a junction every car drives straight through: after 8 s it is in the lane that goes straight on, and faces along the street again."
+}

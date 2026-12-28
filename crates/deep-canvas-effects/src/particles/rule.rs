@@ -4,7 +4,6 @@
 //! the class's operator time and storage. A refusal is the canvas core's issue, naming the item.
 
 use deep_canvas::document::Issue;
-use deep_canvas_scene3d::shore;
 use serde_json::{json, Map, Value};
 
 use super::spec::{self, count_cap, Refusal};
@@ -132,14 +131,8 @@ pub fn issues(doc: &Value, every: Option<u32>) -> Vec<Issue> {
             }
         }
         if let Some(land) = &s.land {
-            let members: Vec<&str> = doc["collections"][&land.on]["members"]
-                .as_array()
-                .map(|m| m.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            if let Some(m) = doc
-                .as_object()
-                .and_then(|d| shore::moving_member(d, members.iter().copied()))
-            {
+            let members = super::bake::members_of(doc, &land.on).unwrap_or_default();
+            if let Some(m) = super::surface::moving_member(doc, &members) {
                 out.push(issue(id, &super::bake::moving(id, m)));
             }
         }

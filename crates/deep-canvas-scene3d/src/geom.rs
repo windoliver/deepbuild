@@ -4,14 +4,113 @@
 //! shading, which gives each triangle its own three vertices and normal; and the polygon
 //! triangulation the prisms, caps and plans share. Everything is f64 through the ops module.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
+pub use deep_canvas::camera::{add, cross, dot, length, scale, sub};
+use deep_canvas::geometry_shape::{weld, weld_distance};
+use deep_canvas::grammar::spread;
 use deep_canvas::ops::sqrt;
 use deep_canvas::schedule::{canonical, Canonical};
 use serde_json::{json, Value};
 
 pub type V3 = [f64; 3];
 pub type V2 = [f64; 2];
+
+const FLAW: f64 = 0.002;
+
+pub(crate) const BOX_FACES: [(V3, V3, V3); 6] = [
+    ([1., 0., 0.], [0., 1., 0.], [0., 0., 1.]),
+    ([-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]),
+    ([0., 1., 0.], [0., 0., 1.], [1., 0., 0.]),
+    ([0., -1., 0.], [1., 0., 0.], [0., 0., 1.]),
+    ([0., 0., 1.], [1., 0., 0.], [0., 1., 0.]),
+    ([0., 0., -1.], [0., 1., 0.], [1., 0., 0.]),
+];
+
+pub(crate) fn face_sums(positions: &[V3], indices: &[u32]) -> Vec<V3> {
+    let mut acc = vec![[0.0; 3]; positions.len()];
+    for t in indices.as_chunks::<3>().0 {
+        let [a, b, c] = t.map(|i| i as usize);
+        let n = cross(
+            sub(positions[b], positions[a]),
+            sub(positions[c], positions[a]),
+        );
+        for v in [a, b, c] {
+            acc[v] = add(acc[v], n);
+        }
+    }
+    acc
+}
+
+pub(crate) fn det(m: &[[f64; 4]; 3]) -> f64 {
+    let a = |r: usize, c: usize| m[r][c];
+    a(0, 0) * (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1))
+        - a(0, 1) * (a(1, 0) * a(2, 2) - a(1, 2) * a(2, 0))
+        + a(0, 2) * (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0))
+}
+
+pub(crate) fn first_word(key: [u8; 16]) -> u64 {
+    u64::from_le_bytes(std::array::from_fn(|k| key[k]))
+}
+
+pub(crate) fn box_of(pts: impl IntoIterator<Item = V3>) -> [V3; 2] {
+    let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+    for p in pts {
+        for k in 0..3 {
+            b[0][k] = b[0][k].min(p[k]);
+            b[1][k] = b[1][k].max(p[k]);
+        }
+    }
+    b
+}
+
+pub(crate) fn order3(a: &V3, b: &V3) -> std::cmp::Ordering {
+    (0..3)
+        .map(|k| a[k].total_cmp(&b[k]))
+        .find(|o| o.is_ne())
+        .unwrap_or(std::cmp::Ordering::Equal)
+}
+
+pub(crate) fn box_corners([lo, hi]: [V3; 2]) -> [V3; 8] {
+    std::array::from_fn(|c| [0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }))
+}
+
+pub(crate) fn column(m: &[[f64; 4]; 3], k: usize) -> V3 {
+    [m[0][k], m[1][k], m[2][k]]
+}
+
+pub(crate) fn mirrors(m: &[[f64; 4]; 3]) -> bool {
+    dot(column(m, 0), cross(column(m, 1), column(m, 2))) < 0.0
+}
+
+pub(crate) fn column_major(m: &[[f64; 4]; 3]) -> Value {
+    json!([
+        m[0][0], m[1][0], m[2][0], 0.0, m[0][1], m[1][1], m[2][1], 0.0, m[0][2], m[1][2], m[2][2],
+        0.0, m[0][3], m[1][3], m[2][3], 1.0
+    ])
+}
+
+pub(crate) fn linear_inverse(m: &[[f64; 4]; 3], i: f64) -> [[f64; 3]; 3] {
+    let a = |r: usize, c: usize| m[r][c];
+    [
+        [
+            (a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1)) * i,
+            (a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2)) * i,
+            (a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1)) * i,
+        ],
+        [
+            (a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2)) * i,
+            (a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0)) * i,
+            (a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2)) * i,
+        ],
+        [
+            (a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0)) * i,
+            (a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1)) * i,
+            (a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0)) * i,
+        ],
+    ]
+}
 
 /// What a builder returns: `positions`, `normals` and `indices` (triangle t is
 /// `indices[3t..3t + 3]`, counter-clockwise from outside), each triangle's `faces` entry (two
@@ -52,6 +151,7 @@ pub struct Mesh {
     pub lods: Vec<(Vec<u32>, f64)>,
     /// The extent the levels' errors are fractions of, in the mesh's own m.
     pub lod_extent: f64,
+    pub rounded_as: Option<crate::rounding::RoundedAs>,
     /// Named per-face values, one per triangle (a face's triangles share one).
     pub face_attributes: BTreeMap<String, Vec<f64>>,
     /// The typed attributes kept by element (#1781): every one but a float attribute on points
@@ -72,6 +172,8 @@ pub struct Mesh {
     pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
 }
 
+impl Eq for Mesh {}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chunk {
     pub item: std::sync::Arc<str>,
@@ -80,6 +182,7 @@ pub struct Chunk {
     pub caps: [u32; 2],
     pub revision: u64,
     pub bounds: [V3; 2],
+    pub whole: bool,
 }
 
 /// What a mesh-edge line draws.
@@ -172,28 +275,6 @@ impl Canonical for Mesh {
     }
 }
 
-pub fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-pub fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-pub fn scale(a: V3, k: f64) -> V3 {
-    [a[0] * k, a[1] * k, a[2] * k]
-}
-pub fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-pub fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-pub fn length(a: V3) -> f64 {
-    sqrt(dot(a, a))
-}
 pub fn degenerate(positions: &[V3], corners: [u32; 3]) -> bool {
     let [pa, pb, pc] = corners.map(|i| positions[i as usize]);
     let normal = cross(sub(pb, pa), sub(pc, pa));
@@ -208,6 +289,14 @@ pub fn unit(a: V3) -> V3 {
     } else {
         scale(a, 1.0 / l)
     }
+}
+
+pub(crate) fn root_of(root: &mut [usize], mut x: usize) -> usize {
+    while root[x] != x {
+        root[x] = root[root[x]];
+        x = root[x];
+    }
+    x
 }
 
 impl Mesh {
@@ -492,19 +581,18 @@ impl Mesh {
         out
     }
 
+    pub(crate) fn hash(&self) -> u64 {
+        let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+        h.bytes(&self.canonical_bytes());
+        first_word(h.finish().0)
+    }
+
     /// The axis-aligned bounds of the positions.
     pub fn bounds(&self) -> [V3; 2] {
         if let Some(c) = &self.chunk {
             return c.bounds;
         }
-        let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
-        for p in &self.positions {
-            for k in 0..3 {
-                b[0][k] = b[0][k].min(p[k]);
-                b[1][k] = b[1][k].max(p[k]);
-            }
-        }
-        b
+        box_of(self.positions.iter().copied())
     }
 
     /// Its bounds with room for its sway (#2016): a swaying vertex moves up to `amount` m.
@@ -732,24 +820,17 @@ impl Mesh {
         let w = self.welded();
         let n = w.iter().max().map_or(0, |m| *m as usize + 1);
         let mut root: Vec<usize> = (0..n).collect();
-        fn find(root: &mut [usize], mut x: usize) -> usize {
-            while root[x] != x {
-                root[x] = root[root[x]];
-                x = root[x];
-            }
-            x
-        }
         let tri = |t: usize| [0, 1, 2].map(|j| w[self.indices[3 * t + j] as usize] as usize);
         for t in 0..self.triangles() {
             let [a, b, c] = tri(t);
             for (x, y) in [(a, b), (b, c)] {
-                let (rx, ry) = (find(&mut root, x), find(&mut root, y));
+                let (rx, ry) = (root_of(&mut root, x), root_of(&mut root, y));
                 root[rx] = ry;
             }
         }
         let mut pieces: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
         for t in 0..self.triangles() {
-            let r = find(&mut root, tri(t)[0]);
+            let r = root_of(&mut root, tri(t)[0]);
             pieces.entry(r).or_default().push(t as u32);
         }
         self.closed.clear();
@@ -772,6 +853,82 @@ impl Mesh {
             self.closed.insert(format!("solid.{k}"), (tris, genus));
         }
     }
+}
+
+pub fn encloses(piece: &Mesh, item: &[&Mesh]) -> bool {
+    let is_part = piece.chunk.as_ref().is_some_and(|c| !c.whole);
+    is_part || closes(&[piece]) || {
+        let open = item.iter().copied().filter(|m| !closes(&[m]));
+        closes(&open.collect::<Vec<&Mesh>>())
+    }
+}
+
+fn closes(pieces: &[&Mesh]) -> bool {
+    let points: Vec<V3> = (pieces.iter().flat_map(|m| m.positions.iter().copied())).collect();
+    let (at, first) = weld(&points, weld_distance(&points));
+    let place = |v: u32| points[first[v as usize] as usize];
+    let mut faces: Vec<[u32; 3]> = Vec::new();
+    let mut before = 0;
+    for m in pieces {
+        let corners = m.indices.as_chunks::<3>().0.iter();
+        faces.extend(corners.map(|t| t.map(|i| at[before + i as usize])));
+        before += m.positions.len();
+    }
+    let (mut net, mut gross, mut area) = (0.0, 0.0, 0.0);
+    for t in &faces {
+        let [a, b, c] = t.map(place);
+        let volume = dot(a, cross(b, c)) / 6.0;
+        net += volume;
+        gross += volume.abs();
+        area += length(cross(sub(b, a), sub(c, a))) / 2.0;
+    }
+    net.abs() > 1e-9 * gross && opening(&open_edges(&faces), place) <= FLAW * area
+}
+
+fn opening(edges: &BTreeMap<(u32, u32), i64>, place: impl Fn(u32) -> V3) -> f64 {
+    let mut onward: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for (&(a, b), &n) in edges {
+        let (from, to) = if n > 0 { (a, b) } else { (b, a) };
+        let ways = onward.entry(from).or_default();
+        ways.resize(ways.len() + n.unsigned_abs() as usize, to);
+    }
+    let mut area = 0.0;
+    for start in onward.keys().copied().collect::<Vec<u32>>() {
+        let (mut walked, mut at) = (Vec::new(), start);
+        while let Some(to) = onward.get_mut(&at).and_then(Vec::pop) {
+            walked.push(at);
+            at = to;
+            if let Some(k) = walked.iter().rposition(|v| *v == at) {
+                area += spanned(walked.split_off(k).into_iter().map(&place).collect());
+            }
+        }
+    }
+    area
+}
+
+fn spanned(rim: Vec<V3>) -> f64 {
+    let sum = rim.iter().copied().fold([0.0; 3], add);
+    let middle = scale(sum, 1.0 / rim.len() as f64);
+    let beside = rim.iter().cycle().skip(1);
+    (rim.iter().zip(beside))
+        .map(|(a, b)| length(cross(sub(*a, middle), sub(*b, middle))) / 2.0)
+        .sum()
+}
+
+pub fn open_edges(triangles: &[[u32; 3]]) -> BTreeMap<(u32, u32), i64> {
+    let mut balance: BTreeMap<(u32, u32), i64> = BTreeMap::new();
+    for t in triangles {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            match a.cmp(&b) {
+                Ordering::Less => *balance.entry((a, b)).or_default() += 1,
+                Ordering::Greater => *balance.entry((b, a)).or_default() -= 1,
+                Ordering::Equal => {}
+            }
+        }
+    }
+    balance.retain(|_, n| *n != 0);
+    balance
 }
 
 /// Each of `n` keys' number among the distinct keys, in order of first appearance, found through
@@ -808,13 +965,6 @@ pub(crate) fn first_seen<K: PartialEq>(
         last = Some(k);
     }
     ids
-}
-
-/// `x`'s bits mixed so each depends on all of them (SplitMix64's finalizer).
-pub(crate) fn spread(x: u64) -> u64 {
-    let x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    let x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    x ^ (x >> 31)
 }
 
 /// A polygon's normal by Newell's method.
@@ -876,12 +1026,27 @@ fn opens_to(a: V2, b: V2, c: V2, m: V2) -> bool {
     }
 }
 
+fn meets(m: V2, p: V2, a: V2, b: V2) -> bool {
+    let apart = |x: f64, y: f64| x.abs() > 1e-12 && y.abs() > 1e-12 && (x > 0.0) != (y > 0.0);
+    let (ends, sides) = (
+        [cross2(m, p, a), cross2(m, p, b)],
+        [cross2(a, b, m), cross2(a, b, p)],
+    );
+    between(a, m, p) || (apart(ends[0], ends[1]) && apart(sides[0], sides[1]))
+}
+
+pub(crate) fn corners(ring: &[V2], first: u32) -> Vec<u32> {
+    let next = ring.iter().cycle().skip(1);
+    let apart = (first..).zip(ring.iter().zip(next));
+    apart.filter(|(_, (p, q))| p != q).map(|(k, _)| k).collect()
+}
+
 /// Ear clipping of `outer` with `holes` bridged in, each triangle counter-clockwise, its
 /// corners indexing `outer` then each hole in turn: a polygon of n corners and h holes makes
 /// n + 2h − 2 triangles, fewer where corners lie in a line.
 pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     let mut points: Vec<V2> = outer.to_vec();
-    let mut ring: Vec<u32> = (0..outer.len() as u32).collect();
+    let mut ring = corners(outer, 0);
     if area2(outer) < 0.0 {
         ring.reverse();
     }
@@ -889,6 +1054,18 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     for h in holes {
         starts.push(points.len() as u32);
         points.extend(h);
+    }
+    let wide = |i: usize| {
+        let low = outer.iter().map(|p| p[i]).fold(f64::MAX, f64::min);
+        outer.iter().map(|p| p[i]).fold(f64::MIN, f64::max) - low
+    };
+    let across = wide(0).max(wide(1));
+    let mut scale = 1.0;
+    while across * scale < 0.5 && scale < 1e9 {
+        scale *= 2.0;
+    }
+    for x in points.iter_mut().flatten() {
+        *x *= scale;
     }
     // Holes bridged in from the rightmost first.
     let mut order: Vec<usize> = (0..holes.len()).collect();
@@ -901,10 +1078,10 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
     order.sort_by(|a, b| right(*b).total_cmp(&right(*a)));
     for h in order {
         let hole = &holes[h];
-        if hole.len() < 3 {
+        let mut hring = corners(hole, starts[h]);
+        if hring.len() < 3 {
             continue;
         }
-        let mut hring: Vec<u32> = (0..hole.len() as u32).map(|k| starts[h] + k).collect();
         if area2(hole) > 0.0 {
             hring.reverse();
         }
@@ -960,10 +1137,26 @@ pub fn triangulate(outer: &[V2], holes: &[Vec<V2>]) -> Vec<[u32; 3]> {
         // whose angle opens toward m, or the ring crosses itself and the clipping stops short.
         let (at, n) = (points[ring[pick] as usize], ring.len());
         let corner = |k: usize| points[ring[k] as usize];
-        if let Some(k) = (0..n).find(|&k| {
-            corner(k) == at && opens_to(corner((k + n - 1) % n), at, corner((k + 1) % n), m)
-        }) {
+        let opens = |k: usize| {
+            let next = points[hring[(mi + 1) % hring.len()] as usize];
+            let toward = if corner(k) == m { next } else { m };
+            let (before, after) = (corner((k + n - 1) % n), corner((k + 1) % n));
+            opens_to(before, corner(k), after, toward)
+        };
+        if let Some(k) = (0..n).find(|&k| corner(k) == at && opens(k)) {
             pick = k;
+        }
+        let clear = |k: &usize| {
+            opens(*k) && (0..n).all(|j| !meets(m, corner(*k), corner(j), corner((j + 1) % n)))
+        };
+        if !clear(&pick) {
+            let far = |k: usize| [0, 1].map(|i| corner(k)[i] - m[i]).map(|d| d * d);
+            let far = |k: usize| far(k)[0] + far(k)[1];
+            pick = (0..n)
+                .filter(|&k| corner(k)[0] > m[0] || corner(k) == m)
+                .filter(clear)
+                .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+                .unwrap_or(pick);
         }
         let mut merged = ring[..=pick].to_vec();
         merged.extend(hring[mi..].iter().chain(&hring[..mi]));

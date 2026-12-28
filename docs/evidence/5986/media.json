@@ -1,0 +1,38 @@
+[
+  {
+    "name": "bends.apng",
+    "bytes": 8441680,
+    "sha256": "1734dab57b673ffc1200ea76f5ed28a6975696967dcf17db5225e30a04e0bf74",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
+  },
+  {
+    "name": "bike-rides.mp4",
+    "bytes": 2489376,
+    "sha256": "81d594dd0dd51a7053831515e7f48e2d40ec68670c536b5d0526b87929038dc2",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
+  },
+  {
+    "name": "fall-at-rest.apng",
+    "bytes": 2298414,
+    "sha256": "69ab3d68d6e74e27d8ac92fdb1f6b4e8cdc130bbdcbc77e708de5f8ac59b31d1",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
+  },
+  {
+    "name": "web-page-main-player.png",
+    "bytes": 4256,
+    "sha256": "fb2702680f59425bb7966dad732510e6292043981c2eee5e3b0995edcd2081d7",
+    "commit": "e3fd9dc64bca6158d5aabac82b73576a603545d5"
+  },
+  {
+    "name": "web-page-rebuilt-player.png",
+    "bytes": 74520,
+    "sha256": "58ed48879dfece5c68755ddb3d968be776b97f185a81edbc4eab3bf0597fa151",
+    "commit": "dd444e2823a1db8c93c58610c7c3857ab9741f48"
+  },
+  {
+    "name": "wheelie.apng",
+    "bytes": 3345983,
+    "sha256": "45aa06db40f8a2b8c2dcb8002c8115b2dd2b368deb1d364690362ddcdd7ffefa",
+    "commit": "af33d96776f02bc2fb8791b71cb48ebbf8f4faae"
+  }
+]

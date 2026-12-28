@@ -1,0 +1,13 @@
+{
+  "scripts/spark-run/run.mjs": [
+    {
+      "find": [
+        "    const ref = `refs/kept/${this.name}/${step.name}`;"
+      ],
+      "wrong": [
+        "    if (changed.length) return 'it left the tree changed';",
+        "    const ref = `refs/kept/${this.name}/${step.name}`;"
+      ]
+    }
+  ]
+}

@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+use deep_canvas::document::entries_in;
+use deep_canvas::grammar::spread;
 use serde_json::{json, Map, Value};
 
 use crate::card::Card;
@@ -22,11 +24,8 @@ use crate::play::{play, Ask, Faults, Held, Played};
 pub const MOST: i64 = 16;
 
 /// splitmix64 of a seed: each schedule's own.
-fn mix(seed: u64, n: u64) -> u64 {
-    let mut z = seed.wrapping_add(n.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
+pub(crate) fn mix(seed: u64, n: u64) -> u64 {
+    spread(seed.wrapping_add(n.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
 }
 
 /// What one copy left that a held-back run must match: its full-state hash at each confirmed
@@ -208,12 +207,7 @@ pub fn rollback<S: Stepper>(
         let got = left(&mut held);
         let mut fail = |copy: u8, step: Option<i64>, more: Option<Value>, what: String| {
             let mut f = json!({"schedule": name, "copy": copy, "step": step, "what": what});
-            for (k, v) in more
-                .as_ref()
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (k, v) in entries_in(more.as_ref()) {
                 f[k] = v.clone();
             }
             failures.push(f);

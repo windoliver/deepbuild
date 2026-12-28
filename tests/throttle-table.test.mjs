@@ -9,8 +9,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFile
 import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { until } from './throttle-sandbox.mjs';
 
 const throttle = fileURLToPath(new URL('../scripts/throttle.mjs', import.meta.url));
 const machineLog = join(userInfo().homedir, '.deepbuild', 'throttle', 'log');
@@ -35,10 +35,6 @@ const sandbox = (t, stop = () => {}) => {
 const kill = (file) => {
   const pid = existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
   if (Number.isInteger(pid) && pid > 1) try { process.kill(pid, 'SIGKILL'); } catch {}
-};
-const until = async (found, ms) => {
-  for (const end = Date.now() + ms; Date.now() < end; await pause(100)) if (found()) return true;
-  return found();
 };
 
 /** Starts `throttle.mjs <args>` outside any test run, with `home` as HOME; its pid and exit status land in files. */

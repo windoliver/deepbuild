@@ -1,0 +1,10 @@
+{
+  "scripts/spark-run/plan.mjs": [
+    {
+      "find": [
+        "  endsRun: { says: 'true, or left out', ok: (value) => value === true },"
+      ],
+      "wrong": []
+    }
+  ]
+}

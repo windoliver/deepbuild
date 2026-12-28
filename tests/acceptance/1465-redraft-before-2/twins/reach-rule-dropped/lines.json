@@ -1,0 +1,8 @@
+{
+  "scripts/app-inventory.mjs": [
+    {
+      "find": ["    ...(page.reach?.length && page.reach.every((place) => ['view', 'commands'].includes(place)) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),"],
+      "wrong": ["    ...((page.reach ?? []).every((place) => ['view', 'commands'].includes(place)) ? [] : [`FAIL pages: ${page.name} is listed in neither the View menu nor ⌘K`]),"]
+    }
+  ]
+}

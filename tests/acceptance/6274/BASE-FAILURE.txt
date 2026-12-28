@@ -1,0 +1,23 @@
+Base commit: be0e43ff02caa783400528e5e793cc969ce5746e, with only tests/acceptance/6273 and 6274 added.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 15 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6274 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+Result at the base: FAIL, 12 of 18. No grant came on December 22, so it was run on December 24, 2026 at 19:19 PST on main's fa2746682c
+with this folder added (macOS 27.2 arm64, Node v26.14.0, load 35).
+  every test on xatlas@1.1.0 (4 in rounded, 2 in dense, 6 in props) fails:
+    packages/jobs/unwrap registers no xatlas@1.1.0 for unwrap, only unwrap planar-unwrap@1.0.0, unwrap xatlas@1.0.0
+  the four tests on the base's xatlas@1.0.0 in rounded.test.ts, the refusal in dense.test.ts and the sparse crate in props.test.ts: pass
+
+Checked in plain Node, with no hub and no test runner, on this suite's own meshes, runner and measures at the base:
+  xatlas@1.0.0 at 200 px/m, each mesh's charts, their density and their largest stretch, and what unwrap.charts says:
+    fine sphere          6 charts, 200.4 to 206.4 px/m, 0.282    4 findings, area stretch 0.28 past 0.25
+    box with soft edges  6 charts, 200.5 to 201.3 px/m, 0.276    2 findings, area stretch 0.28 past 0.25
+    wheel                9 charts, 200.6 to 242.1 px/m, 0.060    2 findings, texel density 242.13 px/m more than 10% off 200
+    waved sheet          1 chart, 200.5 px/m, 3.652              1 finding, area stretch 3.65 past 0.25
+  the hatchback divided to 104,256 triangles and simplified to 28,500 at 200 px/m in 2,048 px: refused, xatlas left face 8714 of item
+  lod1 out of every chart
+  the props of #936, as the base's asset.game asks: uv fill 0.601 for the crate, the three-material and the low-fill crates, 0.600 for the
+  sealed-box crate, 0.603 for the door and 0.011 for the bracket, no finding on any
+  the three-material crate at 0.91 of its density: no finding, uv fill 0.498
+  The four atlases leave room for more charts: #1616's parts.lay, planar-unwrap@1.0.0 and parts.sew, run on the same meshes, make 24, 23,
+  23 and 88 charts, every one at 200 px/m and under 0.25 stretch, inside the same atlas.
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/6274/tsconfig.json reports no error.

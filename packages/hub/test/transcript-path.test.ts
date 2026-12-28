@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { hookLine, reply, send, session, withHub } from './hub.js';
+import { hookLine, reply, rows, send, session, withHub } from './hub.js';
 import { first } from './stream.js';
 
 const QUESTION = 'Shall I push the fix to main?';
@@ -36,15 +36,12 @@ async function unlistable(home: string, body: (projects: string) => Promise<void
     chmodSync(projects, 0o755);
   }
 }
-const copied = (root: string): string[] => {
-  const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  try { return (db.prepare("SELECT json_extract(data, '$.session') AS s FROM events WHERE kind = 'transcript.archived'").all() as { s: string }[]).map((r) => r.s); } finally { db.close(); }
-};
-/** Whether the record's first `transcript.archived` comes before its first `ask.created`. */
+const copied = (root: string): string[] => rows<{ s: string }>(root, "SELECT json_extract(data, '$.session') AS s FROM events WHERE kind = 'transcript.archived'").map((r) => r.s);
+/** Whether the record's first `transcript.archived` comes before its first authority ask: the hub's doctor may raise one of its own before either. */
 const copiedBeforeAsk = (root: string): boolean => {
   const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-  const first = (kind: string) => (db.prepare('SELECT MIN(log_pos) AS p FROM events WHERE kind = ?').get(kind) as { p: number | null }).p;
-  try { const copy = first('transcript.archived'); const ask = first('ask.created'); return copy !== null && ask !== null && copy < ask; } finally { db.close(); }
+  const first = (which: string) => (db.prepare(`SELECT MIN(log_pos) AS p FROM events WHERE ${which}`).get() as { p: number | null }).p;
+  try { const copy = first("kind = 'transcript.archived'"); const ask = first("kind = 'ask.created' AND json_extract(data, '$.kind') = 'authority'"); return copy !== null && ask !== null && copy < ask; } finally { db.close(); }
 };
 const line = (id: string, uuid: string, cwd: string, role: 'user' | 'assistant', text: string) =>
   `${JSON.stringify({ type: role, sessionId: id, uuid, cwd, message: { role, content: role === 'user' ? text : [{ type: 'text', text }] } })}\n`;

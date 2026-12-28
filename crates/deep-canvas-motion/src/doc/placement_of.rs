@@ -15,22 +15,20 @@ pub(super) fn placement_of(
         return refuse("ref_unresolved", format!("{path}/clip"));
     }
     let mut bindings = Vec::new();
-    if let Some(Value::Object(map)) = p.get("slots") {
-        for (slot, items) in map {
-            let list: Vec<&Value> = match items {
-                Value::Array(list) => list.iter().collect(),
-                one => vec![one],
+    for (slot, items) in entries_in(p.get("slots")) {
+        let list: Vec<&Value> = match items {
+            Value::Array(list) => list.iter().collect(),
+            one => vec![one],
+        };
+        for item in list {
+            let Value::String(item) = item else {
+                return refuse("bad_doc", format!("{path}/slots/{slot}"));
             };
-            for item in list {
-                let Value::String(item) = item else {
-                    return refuse("bad_doc", format!("{path}/slots/{slot}"));
-                };
-                bindings.push(Binding {
-                    slot: slot.clone(),
-                    item: item.clone(),
-                    delay: 0,
-                });
-            }
+            bindings.push(Binding {
+                slot: slot.clone(),
+                item: item.clone(),
+                delay: 0,
+            });
         }
     }
     let phase = crate::blend2::phase_of(p, &path)?;

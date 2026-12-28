@@ -225,10 +225,10 @@ fn test_tools() -> Vec<Tool> {
 /// its plug-in registered it with the command its host runs it by; `None` for a list that isn't
 /// one.
 pub(crate) fn parse(scenario: &serde_json::Map<String, Value>) -> Option<Registered> {
-    let attach_fails = match scenario.get("fault").and_then(|f| f.get(ATTACH_FAILS)) {
-        None => None,
-        Some(tool) => Some(tool.as_str()?.to_string()),
-    };
+    let attach_fails = crate::optional(
+        scenario.get("fault").and_then(|f| f.get(ATTACH_FAILS)),
+        |tool| Some(tool.as_str()?.to_string()),
+    )?;
     let Some(list) = scenario.get("job_tools") else {
         return Some(Registered {
             tools: Vec::new(),

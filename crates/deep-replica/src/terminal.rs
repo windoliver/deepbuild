@@ -95,14 +95,8 @@ pub fn open(
 fn part_of(spec: &Value, window: &Window) -> Option<[i64; 4]> {
     let scale = window.scale_factor();
     if spec["part"] != "row" {
-        let b = deep_app::views::slot_bounds()?;
-        let d = |v: Pixels| (f32::from(v) * scale).round() as i64;
-        return Some([
-            d(b.origin.x),
-            d(b.origin.y),
-            d(b.size.width),
-            d(b.size.height),
-        ]);
+        let slot = deep_app::views::slot_bounds()?;
+        return Some(crate::snapshot::device_bounds(slot, scale));
     }
     let session = spec["session"].as_str()?;
     let (_, title, _) = deep_app::views::sidebar()

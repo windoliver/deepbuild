@@ -1,19 +1,8 @@
 use deep_canvas_physics::backend::Backend;
 use serde_json::{json, Value};
 
-use super::{Run, Trace};
-use crate::breakable::Plant;
-use crate::{Rapier, Twin};
-
-pub const PLANTED: [&str; 1] = ["bond_load_carried"];
-
-pub fn planted(name: &str, run: &mut Run) -> bool {
-    if name != PLANTED[0] {
-        return false;
-    }
-    run.twin = Twin::Breaks(Plant::CarriesLoad);
-    true
-}
+use super::Trace;
+use crate::Rapier;
 
 pub(super) fn note(t: &mut Trace, b: &Rapier) {
     t.backend = json!({"rigid_bodies": b.held().rigid_bodies});

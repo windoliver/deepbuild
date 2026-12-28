@@ -1,0 +1,38 @@
+[
+  {
+    "name": "lamp-left-final.png",
+    "bytes": 278949,
+    "sha256": "22b6ae968d2bb4a554f38e0d02fac98dd445c1d35ca70a6caae44eb0a0e571ad",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  },
+  {
+    "name": "lamp-left-realtime.png",
+    "bytes": 202511,
+    "sha256": "babfa99061c176fb9613748d648044c4f567ee9413f9f89711b3ac5b0b493151",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  },
+  {
+    "name": "lamp-middle-final.png",
+    "bytes": 330524,
+    "sha256": "6740e4b90ab27a006397cdaef32a5b1da60a84cf2f23bca54b6efa203f9e9974",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  },
+  {
+    "name": "lamp-middle-realtime.png",
+    "bytes": 247584,
+    "sha256": "f45619155f99103609f5384117eae667bf2a455dca6bd402325e3e357bcf4a82",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  },
+  {
+    "name": "lamp-right-final.png",
+    "bytes": 281355,
+    "sha256": "012fa919e0ebff44bc9ae5c3a975e49db2c2809080fb6978fe7c7a6254f3de09",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  },
+  {
+    "name": "lamp-right-realtime.png",
+    "bytes": 217518,
+    "sha256": "854a04bea70624683f02844727e20970de7b437d723b3b6f8cbacd3932b78b4b",
+    "commit": "306cb34a14cb4473abb84d112dbc3503ae0e5b58"
+  }
+]

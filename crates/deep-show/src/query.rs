@@ -9,15 +9,19 @@
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use deep_canvas::document::{check_packed, Expansion};
+use deep_canvas::document::{check_packed, entries_in, Expansion};
 use deep_canvas::schedule::core_ops::{Fields, Transform};
 use deep_canvas::schedule::{default_view, Hasher, Key, Session as DocSession};
 use deep_canvas::show::{Writer, WriterKind};
 use deep_canvas_motion::program::{Program, Traced};
 use serde_json::{json, Map, Value};
 
+pub(crate) mod input_read;
+
 use crate::hub::{Hub, Planted, Via};
+use crate::refused;
 
 /// The rows an answer keeps when the call names no cap.
 pub const DEFAULT_CAP: usize = 200;
@@ -82,6 +86,7 @@ pub enum What {
     Cost,
     Operators,
     FrameCost,
+    Input,
 }
 
 impl What {
@@ -90,6 +95,7 @@ impl What {
             "cost" => Some(What::Cost),
             "operators" => Some(What::Operators),
             "frame_cost" => Some(What::FrameCost),
+            "input" => Some(What::Input),
             _ => None,
         }
     }
@@ -178,6 +184,7 @@ pub struct Query {
     /// #1801: the column `cost` ranks by.
     pub by: Option<String>,
     pub frame: Option<Value>,
+    pub input: Option<input_read::Asked>,
 }
 
 /// One revision as a query reads it: the document as written, the form that draws, and the
@@ -203,10 +210,6 @@ thread_local! {
 
 pub(crate) fn drop_held_read() {
     HELD.with(|held| held.borrow_mut().take());
-}
-
-fn refused(code: &str) -> Value {
-    json!({"code": code})
 }
 
 pub(crate) use deep_play::read::{at_field, item_path, item_value, values};
@@ -330,6 +333,7 @@ impl Hub<'_> {
             }
             What::Rows => self.rows_reply(q, revision, &hidden),
             What::RefsTo | What::Cost | What::Operators | What::FrameCost => refused("bad_input"),
+            What::Input => self.input_read(q, rev, &revision.drawn, &reader, &hidden),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {
@@ -401,11 +405,7 @@ impl Hub<'_> {
             Some(Planted::RefsReadOneLayer) => {
                 // The caller's own layer's items alone, and nothing else the document holds.
                 let writer = self.writer(&q.via).map(|(w, _)| w.text());
-                let mine = doc
-                    .get("layers")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
+                let mine = entries_in(doc.get("layers"))
                     .find(|(_, l)| l.get("writer").and_then(Value::as_str) == writer.as_deref())
                     .map(|(id, _)| id.clone());
                 let in_mine = |row: &str| {
@@ -565,15 +565,20 @@ impl Hub<'_> {
     /// doesn't know left out, and its tables, vectors and logic programs inlined; with its
     /// expansions.
     pub(crate) fn drawn_of(&self, document: &Value) -> (Value, Vec<Expansion>) {
+        let (opened, mut drawn, expansions) = self.opened_form(document);
+        self.keep_instances(&opened, &expansions, &mut drawn);
+        (drawn, expansions)
+    }
+
+    pub(crate) fn opened_form(&self, document: &Value) -> (Value, Value, Vec<Expansion>) {
         // #1960: as its load opened it, each migrated item and each path a rename carried.
         let sealed = &self.startup.sealed;
         let opened = deep_canvas::document::pack_kinds::loaded(document, sealed, &self.packs);
-        let (mut drawn, expansions) = self.drawing_form(&opened);
-        self.keep_instances(&opened, &expansions, &mut drawn);
-        let _ = self.inline_tables(&mut drawn);
-        let _ = self.inline_vectors(&mut drawn);
-        self.inline_programs(&mut drawn);
-        (drawn, expansions)
+        let (mut form, expansions) = self.drawing_form(&opened);
+        let _ = self.inline_tables(&mut form);
+        let _ = self.inline_vectors(&mut form);
+        self.inline_programs(&mut form);
+        (opened, form, expansions)
     }
 
     /// The form a document's frames draw from, as the hub's own session loads it: each recipe
@@ -626,12 +631,7 @@ impl Hub<'_> {
     fn hidden_items(&self, doc: &Value, reader: &Writer) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
         for map in ["status_bindings", "bound_values"] {
-            for (_, b) in doc
-                .get(map)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (_, b) in entries_in(doc.get(map)) {
                 let (Some(target), Some(source)) = (
                     b.get("target").and_then(Value::as_str),
                     b.get("source").and_then(Value::as_str),
@@ -687,8 +687,12 @@ impl Hub<'_> {
 
     /// A fresh session holding `drawn`, evaluated at `t`.
     pub(crate) fn evaluated(&mut self, drawn: &Value, t: i64) -> DocSession {
+        self.evaluated_held(&Arc::new(drawn.clone()), t)
+    }
+
+    pub(crate) fn evaluated_held(&mut self, drawn: &Arc<Value>, t: i64) -> DocSession {
         let mut session = self.new_session(drawn);
-        session.load(&mut self.sched, drawn);
+        session.load_held(&mut self.sched, Arc::clone(drawn));
         let view = default_view(drawn);
         session.frame(&mut self.sched, t, &view);
         session
@@ -729,7 +733,7 @@ impl Hub<'_> {
         let mut values = Map::new();
         let mut keys = Map::new();
         // #504: the reads replay the input track the query names.
-        let baked = (!q.track.is_empty() && crate::played::drivers_read_logic(&revision.drawn))
+        let baked = (!q.track.is_empty() && deep_play::fires::drivers_read_logic(&revision.drawn))
             .then(|| self.baked_held(revision, &q.track))
             .flatten();
         let drawn =
@@ -937,13 +941,7 @@ impl Hub<'_> {
     fn lowered_keys(&self, s: &DocSession) -> BTreeMap<String, Key> {
         let l = &self.sched;
         let mut out = BTreeMap::new();
-        for (id, _) in s
-            .document()
-            .and_then(|d| d.get("items"))
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (id, _) in entries_in(s.document().and_then(|d| d.get("items"))) {
             if let Some((_, keys)) = s.read(l, "core.lowered", Some(id)) {
                 out.insert(id.clone(), one_key(&keys, s.hash()));
             }
@@ -1120,11 +1118,7 @@ impl Hub<'_> {
     /// relation solved against a stand-in for its target holding the box the previous
     /// evaluation left (the box at time 0 before any), the rest evaluated as shipped.
     fn solved_from_previous_boxes(&mut self, drawn: &Value, times: &[i64]) -> Vec<DocSession> {
-        let targets: Vec<String> = drawn
-            .get("items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
+        let targets: Vec<String> = entries_in(drawn.get("items"))
             .filter_map(|(_, i)| i.pointer("/at/place")?.as_object())
             .flat_map(|p| {
                 ["beside", "onto"]
@@ -1384,33 +1378,29 @@ pub(crate) fn item_boxes(
     deep_canvas_marks::scene::item_boxes(doc, &items).unwrap_or_default()
 }
 
-fn evaluated_items(
+pub(crate) fn evaluated_items(
     l: &deep_canvas::schedule::Scheduler<'_>,
     s: &DocSession,
     doc: &Map<String, Value>,
 ) -> Map<String, Value> {
-    let mut items = Map::new();
-    for id in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .map(|(id, _)| id)
-    {
-        let Some((fields, _)) = s.read(l, "core.fields", Some(id)) else {
-            continue;
-        };
-        let Some(fields) = fields.as_typed::<Fields>() else {
-            continue;
-        };
-        let world = s
-            .read(l, "marks2d.at", Some(id))
-            .or_else(|| s.read(l, "core.world", Some(id)))
-            .and_then(|(w, _)| w.as_typed::<Transform>().map(|t| *t));
-        items.insert(
-            id.clone(),
-            deep_canvas_marks::modules::item_json(&fields, world.as_ref()),
-        );
-    }
-    items
+    let ids = entries_in(doc.get("items")).map(|(id, _)| id);
+    ids.filter_map(|id| Some((id.clone(), evaluated_item(l, s, id)?)))
+        .collect()
+}
+
+pub(crate) fn evaluated_item(
+    l: &deep_canvas::schedule::Scheduler<'_>,
+    s: &DocSession,
+    id: &str,
+) -> Option<Value> {
+    let (fields, _) = s.read(l, "core.fields", Some(id))?;
+    let fields = fields.as_typed::<Fields>()?;
+    let world = s
+        .read(l, "marks2d.at", Some(id))
+        .or_else(|| s.read(l, "core.world", Some(id)))
+        .and_then(|(w, _)| w.as_typed::<Transform>().map(|t| *t));
+    Some(deep_canvas_marks::modules::item_json(
+        &fields,
+        world.as_ref(),
+    ))
 }

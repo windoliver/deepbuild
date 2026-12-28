@@ -34,7 +34,13 @@ pub fn played(
     let mut form = with_track(doc, &controls);
     #[cfg(feature = "logic")]
     {
-        let rows = bake_until_rows_settle(sealed, &mut form, track, read)?;
+        let host = crate::worlds::Host {
+            assets: Some(read),
+            ..Default::default()
+        };
+        let piece = |f: &Value| crate::logic::logic_piece(sealed, f, track, read, false);
+        let rows =
+            crate::fires::settle(sealed, &mut form, track, &host, &piece, Default::default())?;
         let piece = crate::logic::logic_piece(sealed, &form, track, read, false)?;
         let with_rows = [track, &rows[..]].concat();
         crate::logic::inline_logic(&mut form, piece, &with_rows, false, Default::default())?;
@@ -52,42 +58,4 @@ pub fn played(
     let _ = read;
     let _ = crate::logic::column_view(sealed, &mut form, 0);
     Ok(form)
-}
-
-#[cfg(feature = "logic")]
-const TURNS_MOST: usize = 64;
-
-#[cfg(feature = "logic")]
-fn bake_until_rows_settle(
-    sealed: &Sealed,
-    form: &mut Value,
-    track: &[Value],
-    read: &dyn Fn(&str) -> Option<Vec<u8>>,
-) -> Result<Vec<Value>, Box<Issue>> {
-    let mut rows = Vec::new();
-    for _ in 0..TURNS_MOST {
-        if crate::fires::any(form) {
-            if let Some(p) = crate::logic::logic_piece(sealed, form, track, read, false)? {
-                let with_rows = [track, &rows[..]].concat();
-                crate::fires::inline(form, p, &with_rows, Default::default())?;
-            }
-        }
-        #[cfg(feature = "physics")]
-        {
-            let piece = |f: &Value| crate::logic::logic_piece(sealed, f, track, read, false);
-            let with_rows = [track, &rows[..]].concat();
-            crate::slowed::bake_rates(form, &with_rows, piece, Default::default())?;
-        }
-        let host = crate::worlds::Host {
-            assets: Some(read),
-            ..Default::default()
-        };
-        crate::worlds::inline(sealed, form, track, &host)?;
-        let now = deep_logic::track::rows_read_by_logic(form);
-        if now == rows {
-            break;
-        }
-        rows = now;
-    }
-    Ok(rows)
 }

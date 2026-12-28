@@ -156,9 +156,9 @@ fn block(
 ) -> Done {
     let p = step.parallel;
     if zeroed {
-        let memory = runner.memory_mut("memory").expect("a memory");
         for s in &p.scratch {
-            memory[s.range()].fill(0);
+            let scratch = runner.span_mut("memory", s.range()).expect("a memory");
+            scratch.fill(0);
         }
     }
     for name in &step.names.pages {
@@ -281,10 +281,10 @@ fn drop_past_stops(order: &[u32], threads: usize, done: &mut [Option<Done>]) {
 }
 
 fn lay_scratch(p: &Parallel, runner: &mut Runner, left: &[u8]) {
-    let memory = runner.memory_mut("memory").expect("a memory");
     let mut at = 0;
     for s in &p.scratch {
-        memory[s.range()].copy_from_slice(&left[at..at + s.bytes as usize]);
+        let scratch = runner.span_mut("memory", s.range()).expect("a memory");
+        scratch.copy_from_slice(&left[at..at + s.bytes as usize]);
         at += s.bytes as usize;
     }
 }
@@ -297,7 +297,6 @@ fn restore(
     b: u32,
     ran: &Done,
 ) {
-    let memory = runner.memory_mut("memory").expect("a memory");
     let wrote: Vec<std::ops::Range<usize>> = match ran.stop {
         None => p.own(b),
         Some(_) => ran
@@ -308,8 +307,9 @@ fn restore(
             .collect(),
     };
     for r in wrote {
-        let r = r.start..r.end.min(memory.len());
-        memory[r.clone()].copy_from_slice(&before[r]);
+        let r = r.start..r.end.min(before.len());
+        let memory = runner.span_mut("memory", r.clone()).expect("a memory");
+        memory.copy_from_slice(&before[r]);
     }
     for (name, value) in globals {
         let _ = runner.set(name, *value);
@@ -537,7 +537,6 @@ pub(crate) fn run(
         return Err(stopped);
     }
     let merging = cpu_ns();
-    let memory = runner.memory_mut("memory").expect("a memory");
     for (b, d) in done.iter().enumerate() {
         let Some(d) = d.as_ref().filter(|_| !step.plants.run_without_restore) else {
             continue;
@@ -546,7 +545,8 @@ pub(crate) fn run(
         for region in &p.out {
             let slice = p.slice(*region, b as u32);
             let bytes = slice.len();
-            memory[slice].copy_from_slice(&d.slices[at..at + bytes]);
+            let merged = runner.span_mut("memory", slice).expect("a memory");
+            merged.copy_from_slice(&d.slices[at..at + bytes]);
             at += bytes;
             ran.merge_bytes += bytes as u64;
         }

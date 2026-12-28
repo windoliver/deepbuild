@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["        else row('FAIL', `failed on every real run: ${what}`, undefined, 'a commit whose runs pass');"], "wrong": ["        else row('INCONCLUSIVE', `failed on every real run: ${what}`, undefined, 'a commit whose runs pass');"]}
+  ]
+}

@@ -2,16 +2,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use deep_shell::ui::dock::{
-    register_panel, DockArea, Panel, PanelBuildContext, PanelEvent, PanelId, PanelInfo,
-    PanelRegistry, PanelState, PanelView,
-};
+use deep_shell::ui::dock::{register_panel, Panel, PanelRegistry, PanelView};
 use deep_shell::ui::input::{Input, InputState};
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
-    bounds, div, hsla, point, px, size, App, Button, Context, Dispatcher, Entity, EventEmitter,
-    FocusHandle, Focusable, GlobalState, Hsla, Modifiers, Paint, TestSupportExt, Theme,
-    ThemeAppearance, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions,
+    bounds, div, hsla, point, px, size, App, Button, Context, Dispatcher, Entity, FocusHandle,
+    Focusable, GlobalState, Hsla, Modifiers, Paint, TestSupportExt, Theme, ThemeAppearance, Window,
+    WindowBounds, WindowHandle, WindowOptions,
 };
 
 fn options() -> WindowOptions {
@@ -34,20 +31,13 @@ impl Render for Blank {
 
 struct Probe {
     focus: FocusHandle,
-    active: bool,
 }
 
 impl Panel for Probe {
     fn panel_name(&self) -> &'static str {
         "probe"
     }
-
-    fn set_active(&mut self, active: bool, _: &mut Window, _: &mut Context<Self>) {
-        self.active = active;
-    }
 }
-
-impl EventEmitter<PanelEvent> for Probe {}
 
 impl Focusable for Probe {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -61,44 +51,27 @@ impl Render for Probe {
     }
 }
 
-fn build(name: &str, window: &mut Window, cx: &mut App) -> Option<Arc<dyn PanelView>> {
-    let state = PanelState::new(name);
-    let info = PanelInfo::panel(serde_json::Value::Null);
-    let context = PanelBuildContext::new(WeakEntity::<DockArea>::new_invalid(), &state, &info);
-    PanelRegistry::build_panel(name, context, window, cx)
-}
-
 #[test]
-fn the_registry_builds_a_registered_panel_by_name_and_its_view_reports_its_name_and_activation() {
+fn the_registry_builds_a_registered_panel_by_name_and_its_view_reports_its_name() {
     let app = App::start(Dispatcher::test());
     let cx = &mut *app.borrow_mut();
-    register_panel(cx, "probe", |_, window, cx| -> Arc<dyn PanelView> {
+    register_panel(cx, "probe", |window, cx| -> Arc<dyn PanelView> {
         let focus = window.focus_handle();
-        Arc::new(cx.new(|_| Probe {
-            focus,
-            active: false,
-        }))
+        Arc::new(cx.new(|_| Probe { focus }))
     });
     let handle = cx
         .open_window(options(), |_, cx| cx.new(|_| Blank))
         .expect("a window");
     let (missing, panel) = cx
         .update_window(handle.window_id(), |window, cx| {
-            let missing = build("absent", window, cx);
-            let panel = build("probe", window, cx).expect("the registered panel");
-            panel.set_active(true, window, cx);
-            (missing, panel)
+            let missing = PanelRegistry::build_panel("absent", window, cx);
+            let panel = PanelRegistry::build_panel("probe", window, cx);
+            (missing, panel.expect("the registered panel"))
         })
         .expect("the window is open");
     assert!(missing.is_none());
     assert_eq!(panel.panel_name(cx), "probe");
-    let probe = panel
-        .as_any()
-        .downcast_ref::<Entity<Probe>>()
-        .expect("the panel's own entity")
-        .clone();
-    assert_eq!(panel.panel_id(cx), PanelId::from(probe.entity_id()));
-    assert!(probe.read(cx).active);
+    assert!(panel.as_any().is::<Entity<Probe>>());
 }
 
 struct Form {

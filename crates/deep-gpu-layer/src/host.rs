@@ -158,7 +158,11 @@ fn check(
     status: &Status,
     theme: &str,
 ) -> (bool, Vec<Value>, Option<Value>) {
-    let result = check_in(doc, sealed());
+    let mut own = doc.clone();
+    if let Some(fields) = own.as_object_mut() {
+        fields.remove("declared_size");
+    }
+    let result = check_in(&own, sealed());
     let mut issues: Vec<Value> = result.issues.iter().map(Issue::to_json).collect();
     // Shown inside a view of the record, it may show no story number (Honest numbers).
     issues.extend(shown_inside(doc).iter().map(Issue::to_json));
@@ -218,13 +222,7 @@ struct Cached {
     picks: Vec<(String, u32)>,
 }
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let mut args = parse(call)?;
     let noop = app.backend == Backend::Noop;
     // The status map, legend and distance that apply: the host's; the planted host keeps the

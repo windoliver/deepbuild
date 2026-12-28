@@ -1,7 +1,7 @@
 // The commands that take effect only once the OS confirms you (#19): `deep off` and `deep on`, `deep hub stop` of the
-// installed hub, `deep hub use --root` and `deep setup --undo`. The hub asks the OS, as it does for an answer (#24), so
-// a confirmation is never a claim the CLI makes; run inside an agent's process tree, each changes nothing. deep-hook
-// also denies an agent's call to any of them (#17). A cancelled prompt changes nothing and exits 3, not decided.
+// installed hub, `deep hub use --root` and `deep setup --undo`. The hub asks the OS, as it does for an answer (#24), and
+// changes nothing for one run inside an agent's process tree; with no hub up, an undo asks the OS itself (setup.ts).
+// deep-hook also denies an agent's call to any of them (#17). A cancelled prompt changes nothing and exits 3.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,14 +9,14 @@ import { writeJson } from './claude-settings.js';
 import { call, failure, notAnswered, Unanswered, withPrompt, type Reply } from './client.js';
 import { hubAddress, hubControl, installedRoot, rootOf, rootToken } from './paths.js';
 import { stopAsPeer } from './service.js';
-import { startOf } from './wire.js';
+import { thisProcess } from './wire.js';
 
 type Obj = Record<string, unknown>;
 
 /** One call as this process, so the hub's peer check can tell whether an agent's process tree runs it. */
 async function asYou(method: string, params: Obj): Promise<Reply> {
   const { path: socket, token } = hubControl(null);
-  const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+  const peer = await thisProcess();
   return withPrompt(() => call(socket, token, method, params, peer));
 }
 /** Why `command` doesn't count, or undefined once the OS confirmed you through the hub. */
@@ -31,16 +31,16 @@ async function confirmed(command: string, detail?: string): Promise<string | und
 
 /**
  * The installed hub stopped once the OS confirms you inside the hub (#1865), the stop itself asking, so the prompt
- * names `command` once. Why it didn't stop, or undefined once its socket goes quiet.
+ * names `command` once. Why it didn't stop, or undefined once its socket goes quiet; `noHub` decides where none answers.
  */
-export async function stopAsYou(command: 'deep hub stop' | 'deep setup --undo'): Promise<string | undefined> {
+export async function stopAsYou(command: 'deep hub stop' | 'deep setup --undo', noHub = async (why: string): Promise<string | undefined> => why): Promise<string | undefined> {
   const path = rootOf(installedRoot()).socket;
   try {
     const token = rootToken(rootOf(installedRoot()));
-    const peer = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
+    const peer = await thisProcess();
     return await withPrompt(() => stopAsPeer(path, token, { command }, peer, () => confirmed(command)));
   } catch (error) {
-    return error instanceof Unanswered || (error as NodeJS.ErrnoException).code === 'ENOENT' ? failure(error, path) : `${command}: the hub at unix:${path} didn't stop: ${error instanceof Error ? error.message : String(error)}`;
+    return error instanceof Unanswered || (error as NodeJS.ErrnoException).code === 'ENOENT' ? noHub(await failure(error, path)) : `${command}: the hub at unix:${path} didn't stop: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 

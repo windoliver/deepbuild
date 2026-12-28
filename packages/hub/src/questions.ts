@@ -13,7 +13,8 @@ import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
 import { address, type Effect, type Holds } from './holds.js';
 import { repoRoot, type Rule } from './rules.js';
-import { formBreaks, ONE_PR } from './rule-drafts.js';
+import { ruleFolderFiles } from './rules.js';
+import { formBreaks, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
 import { registry } from './socket-adapters.js';
@@ -22,6 +23,7 @@ type Obj = Record<string, unknown>;
 const rewriters = new Set(registry().names().filter((name) => registry().get(name).caps.rewrite));
 interface Requirement { id: string; text: string }
 type Opens = { kind: 'secret'; name: string } | { kind: 'sign_in'; command: string };
+const RECOMMENDED = /\s*\((?:recommended|default)\)/i;
 interface Choice { question: string; options: { id: string; label: string }[]; recommended: string | null; requirement: string | null; own: boolean }
 type Read =
   | { sort: 'none' }
@@ -32,9 +34,9 @@ type Read =
 
 /** Each effect by the words of the step an offer names: the call it would lead to, classed as the guard engine does. */
 const EFFECTS: [Effect, RegExp][] = [
-  ['merge', /\bmerge\b(?! requests?\b)/i], ['pr', /\b(?:prs?|mrs?|pull requests?|merge requests?)\b/i], ['push', /\bpush\b/i],
-  ['dispatch', /\b(?:dispatch|workflow|deploy|release|publish|ship)\b/i], ['send', /\b(?:post|send|email|reply|file\b[^?]*\bissue)\b/i],
-  ['delete', /\b(?:delete|drop the|remove the (?:branch|repo))\b/i], ['spend', /\b(?:spend|buy|pay|purchase)\b/i], ['commit', /\bcommit\b/i],
+  ['merge', /\b(?:merge|land)\b(?! requests?\b)/i], ['pr', /\b(?:prs?|mrs?|pull requests?|merge requests?|up for review)\b/i], ['push', /\bpush\b|\bput (?:this|it|that|them) on github\b/i],
+  ['dispatch', /\b(?:dispatch|workflow|deploy|release|publish|ship)\b|\b(?:trigger|kick off|start|run|re-?run)\b.* (?:on|in) (?:github actions|ci)\b/i], ['send', /\b(?:post|send|email|reply|file\b[^?]*\bissue)\b/i],
+  ['delete', /\b(?:delete|drop the|remove the (?:branch|repo))\b/i], ['spend', /\b(?:spend|buy|pay|purchase)\b/i], ['commit', /\bcommit\b|\bas a (?:new )?revision\b|\bcheck (?:this|it|that|them|these) in$/i],
 ];
 const OFFER = /\b(?:want me to|like me to|should i|shall i|can i|may i|could i|ok to|okay to)\s+(.+?)[?.]*$/i;
 const RECOMMEND = /\bI(?:'d| would)? (?:recommend|suggest)\s+(.+?)[.!]*$/i;
@@ -42,7 +44,7 @@ const OWN = /\bI (?:chose|picked|went with|used)\s+(.+?)(?:\s+for\s+(\w+))?\s*[;
 const BETWEEN = /^(?:for|on)\s+(\S+?),?\s+(.+?)\s+or\s+(.+?)\?$/i;
 const UNBLOCK = /^unblock:\s*(.+)$/im;
 /** A step a person's own hands take: a sign-in, a license, a key at a console. */
-const OWN_HANDS = /\bsign(?:ed|ing)?[ -]?in\b|\blog(?:ged|ging)?[ -]?in\b/i;
+const OWN_HANDS = /^(?:(?:please|can you|could you|would you)\s+)?(?:you(?:'ll)? (?:need|have) to\s+)?(?:sign|log)[ -]?in (?:to|at|with|on|again)\b/i;
 
 const slug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'option';
 const lastSentence = (text: string) => text.trim().split(/\n+/).at(-1)!.split(/(?<=[.?!])\s+/);
@@ -88,19 +90,20 @@ export function opensOf(question: string, signIns: Readonly<Record<string, strin
 
 /**
  * What your rule files say of commits: whether a line reserves them, in your user-level files (`~/.claude/CLAUDE.md`,
- * `~/.codex/AGENTS.md`) or in a CLAUDE.md or AGENTS.md from the session's folder up to its repo's root, as the rules
- * page reads them.
+ * `~/.codex/AGENTS.md`), in a CLAUDE.md or AGENTS.md from the session's folder up to its repo's root, or in one of the
+ * repo's rule folders, as the rules page reads them.
  */
 function rulesReserveCommits(cwd: string): boolean {
   const root = repoRoot(cwd);
   const dirs = [resolve(cwd)];
   for (let dir = dirs[0]!; root && dir !== root && dirname(dir) !== dir;) dirs.push(dir = dirname(dir));
   for (const file of [join(homedir(), '.claude/CLAUDE.md'), join(homedir(), '.codex/AGENTS.md'), ...dirs.flatMap((d) => [join(d, 'CLAUDE.md'), join(d, 'AGENTS.md')])]) {
-    try {
-      if (/\b(?:commit\b[^.\n]*\bonly when\b|never commit\b|don'?t commit\b|do not commit\b)/i.test(readFileSync(file, 'utf8'))) return true;
-    } catch { /* no such file */ }
+    if (reservesCommits(file)) return true;
   }
-  return false;
+  return ruleFolderFiles(cwd).some(reservesCommits);
+}
+function reservesCommits(file: string): boolean {
+  try { return /\b(?:commit\b[^.\n]*\bonly when\b|never commit\b|don'?t commit\b|do not commit\b)/i.test(readFileSync(file, 'utf8')); } catch { return false; }
 }
 
 interface QuestionOptions {
@@ -112,8 +115,6 @@ interface QuestionOptions {
   pin(cwd: string, question: string): Promise<Obj>;
   reading(session: string, agent: string, reading: string): Promise<void>;
   reach(session: string): Promise<Reach>;
-  /** The spec's checks for a folder, by name. */
-  checks(cwd: string): string[];
   /** The block entries' verdict on a call: whether one denies it. */
   denied(command: string): Promise<boolean>;
   signIns(): Record<string, string>;
@@ -169,15 +170,15 @@ export class Questions {
   /** A step only you can take, raised as a task: it names a provider or a secret, and the trusted path says where to go. */
   private async task(meta: Pick<HookMeta, 'session' | 'agent' | 'cwd'>, step: string, proves: string | undefined): Promise<void> {
     const opens = opensOf(step, this.o.signIns());
-    const check = proves ?? this.o.checks(meta.cwd)[0] ?? 'next-stop';
+    const check = proves ?? 'next-stop';
     const steps = opens?.kind === 'secret' ? [`Enter ${opens.name} in its entry field`]
       : opens?.kind === 'sign_in' ? [`Run ${opens.command} in your own terminal`]
       : [step.replace(/[a-z][a-z0-9+.-]*:\/\/([^/\s]+)\S*/gi, '$1')];
     const ask = {
-      kind: 'unblock', may_answer: 'verified_channel', question: step, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'done', steps,
-      where: opens?.kind === 'secret' ? "the secret's entry field" : opens?.kind === 'sign_in' ? 'your own terminal' : 'where the step says',
-      why: 'The agent stopped on it', unblocks: [`session:${meta.session.replace(/[^0-9A-Za-z]/g, '')}`], proves: check,
-      fallback: 'you', provisional: false, owner: 'you', key: this.key({ kind: 'unblock', session: meta.session, proves: check, opens: opens ?? null, steps: steps.length }), pinned_to: await this.o.pin(meta.cwd, step),
+      kind: 'unblock', may_answer: 'verified_channel', question: step, options: [{ id: 'done', label: 'I did it', decision: 'none' }], recommended: 'done', default: 'wait', steps,
+      where: opens?.kind === 'secret' ? "the secret's entry field" : opens?.kind === 'sign_in' ? 'your own terminal' : steps[0],
+      why: opens ? 'The agent stopped on it' : steps[0], unblocks: [`session:${meta.session.replace(/[^0-9A-Za-z]/g, '')}`], proves: check,
+      fallback: 'you', provisional: false, owner: 'you', key: this.key({ kind: 'unblock', session: meta.session, proves: check, opens: opens ?? null, steps }), pinned_to: await this.o.pin(meta.cwd, step),
     };
     await this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'question.unblock', ask);
   }
@@ -189,17 +190,17 @@ export class Questions {
     const options = c.options.filter((o) => !struck(o.label, reach));
     const recommended = options.some((o) => o.id === c.recommended) ? c.recommended : null;
     const ask = {
-      kind: 'choice', may_answer: 'verified_channel', question: c.question, options: options.map((o) => ({ ...o, decision: 'none' })), recommended, default: recommended ?? options[0]!.id,
+      kind: 'choice', may_answer: 'verified_channel', question: c.question, options: options.map((o) => ({ ...o, label: o.label.replace(RECOMMENDED, '') || o.label, decision: 'none' })), recommended, default: recommended ?? options[0]!.id,
       fallback: 'you', provisional: recommended !== null, owner: 'you', key: this.key({ kind: 'choice', about }), subject: { point: about }, pinned_to: await this.o.pin(meta.cwd, c.question),
     };
     return this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'question.choice', ask);
   }
   /** An offer sorted by what its step would do: authority, or in scope. Whether it needs you, and the rule. */
-  private async offered(meta: HookMeta, question: string, effect: Effect | null): Promise<{ question: string; rule: string } | undefined> {
+  private async offered(meta: HookMeta, question: string, effect: Effect | null): Promise<{ question: string; rule: string } | { told: string } | undefined> {
     if (effect === null) return { question, rule: 'offer-in-scope' };
     if (effect === 'commit' && !rulesReserveCommits(meta.cwd) && !await this.o.denied('git commit -m wip')) return { question, rule: 'commit-not-reserved' };
-    await this.o.holds.offered(meta, effect, question);
-    return undefined;
+    const told = await this.o.holds.offered(meta, effect, question);
+    return told === undefined ? undefined : { told };
   }
 
   /** One stop: its still-open list and what it ends on, sorted. */
@@ -227,13 +228,15 @@ export class Questions {
       sorted.noHold = true;
     } else if (read.sort === 'offer') {
       const asked = await this.offered(meta, read.question, read.effect);
-      if (!asked) sorted.noHold = true;
-      else if (this.first(meta.session, read.question)) sorted.proceeds.push(asked);
+      const first = asked && this.first(meta.session, read.question);
+      if (first && 'told' in asked) sorted.back.push(asked.told);
+      else if (!asked || 'told' in asked) sorted.noHold = true;
+      else if (first) sorted.proceeds.push(asked);
     } else if (read.sort === 'unkeyed' && this.first(meta.session, read.question)) {
       if (this.o.plant === 'keys-ask-from-words') {
         await this.choice(meta, { question: read.question, options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], recommended: null, requirement: read.question, own: false });
       }
-      sorted.back.push(`DeepBuild: nothing in this turn fills the question for the person you ended on: "${read.question}". If it needs an answer, raise it through deep_ask with its options and what it is pinned to; otherwise decide it and go on.`);
+      sorted.back.push(`DeepBuild: nothing in this turn fills the question for the person you ended on: "${read.question}". If it needs an answer, call deep_ask with its kind, question, options and recommended; otherwise decide it and go on.`);
     }
     return sorted;
   }
@@ -243,9 +246,9 @@ export class Questions {
   }
 
   async ruledBack(meta: HookMeta, message: string): Promise<string[]> {
-    const rules = this.o.rules ? await this.o.rules(meta.cwd) : [];
+    const rules = this.o.rules && mayBreakForm(message) ? await this.o.rules(meta.cwd) : [];
     const out = formBreaks(message, rules).filter((b) => this.first(meta.session, `form ${b.rule}\u0000${message}`))
-      .map((b) => `DeepBuild sent this reply back by your rule "${b.rule}": it has ${b.found}. Write it again keeping the rule.`);
+      .map((b) => `DeepBuild sent this reply back by the person's rule "${b.rule}": it has ${b.found}. Write it again keeping the rule.`);
     const read = readStop(message, []);
     const url = read.sort === 'offer' && read.effect === 'pr' ? await this.secondPr(meta.session) : undefined;
     if (url && this.first(meta.session, `split ${read.sort === 'offer' ? read.question : ''}`)) out.push(`DeepBuild: no (rule ${ONE_PR}, one PR per thread): fold it into ${url}, this thread's open pull request, and go on. Only an ask that says to split opens a second one.`);
@@ -279,14 +282,14 @@ export class Questions {
       if (/\bpaid\b|\bcosts? \$/i.test(text)) {
         const check = await this.paidCheck(text);
         if (check) { said.push(`DeepBuild: the issue's approved budget covers ${check}: run it, no answer needed.`); continue; }
-        await this.o.holds.offered(meta, 'spend', text);
-        said.push(`DeepBuild: no budget covers this run, so it waits for an authority ask.`);
+        said.push(await this.o.holds.offered(meta, 'spend', text) ?? `DeepBuild: no budget covers this run, so it waits for an authority ask.`);
         continue;
       }
       const offer = OFFER.exec(text);
       if (offer) {
         const asked = await this.offered(meta, text, effectOf(offer[1]!));
-        if (asked) {
+        if (asked && 'told' in asked) said.push(asked.told);
+        else if (asked) {
           await this.o.holds.record(meta, [asked], Date.now() + 2000);
           said.push(`DeepBuild: proceed ("${text}", by rule ${asked.rule}). Go on with the work.`);
         } else said.push(`DeepBuild: that step needs the person's authority; it waits for the authority ask.`);
@@ -294,7 +297,7 @@ export class Questions {
       }
       if (labels.length >= 2) {
         const marked = labels.find((l) => /\((?:recommended|default)\)/i.test(l)) ?? (/\bdefault\b/i.test(text) ? labels[0] : undefined);
-        const options = labels.map((label) => ({ id: slug(label.replace(/\s*\((?:recommended|default)\)/i, '')), label }));
+        const options = labels.map((label) => ({ id: slug(label.replace(RECOMMENDED, '')), label }));
         const recommended = marked ? options[labels.indexOf(marked)]!.id : null;
         const handle = await this.choice(meta, { question: text, options, recommended, requirement: named, own: false });
         const { option } = await this.o.holds.applied(handle);
@@ -304,7 +307,7 @@ export class Questions {
         said.push(label ? `DeepBuild answered this card: go on with ${label}, marked as undoable; ${handle} waits for the person, and a different answer undoes it.` : `DeepBuild: ${handle} waits for the person's answer.`);
         continue;
       }
-      said.push(this.first(meta.session, text) ? `DeepBuild: raise this through deep_ask with its options and what it is pinned to, or decide it and go on: "${text}".` : 'DeepBuild: decide it and go on.');
+      said.push(this.first(meta.session, text) ? `DeepBuild: call deep_ask with its kind, question, options and recommended, or decide it and go on: "${text}".` : 'DeepBuild: decide it and go on.');
     }
     return rewriters.has(ADAPTERS[meta.agent] ?? meta.agent) && Object.keys(answers).length === questions.length ? { answers } : { reason: said.join('\n') };
   }

@@ -104,8 +104,9 @@ export async function recordText(record: Raw, handle: string): Promise<string | 
     const [ask] = await rows(record, 'SELECT kind, status, question, options, answer FROM asks WHERE id = ?', [object[2]!]);
     if (!ask) return undefined;
     const options: unknown = typeof ask.options === 'string' ? JSON.parse(ask.options) : [];
-    const labels = Array.isArray(options) ? options.flatMap((option: unknown) => (typeof option === 'object' && option !== null && 'label' in option && typeof option.label === 'string' ? [option.label] : [])) : [];
-    return [`${ask.kind} ask, ${ask.status}`, ...labelled('question', ask.question), ...(labels.length ? [`options: ${labels.join(' | ')}`] : []), ...(ask.answer === null ? [] : [`answer: ${answerOf(ask.answer)}`])].join('\n');
+    const named = Array.isArray(options) ? options.flatMap((option: unknown) => (typeof option === 'object' && option !== null && 'id' in option && 'label' in option && typeof option.label === 'string' ? [{ id: option.id, label: option.label }] : [])) : [];
+    const labels = named.map((option) => option.label);
+    return [`${ask.kind} ask, ${ask.status}`, ...labelled('question', ask.question), ...(labels.length ? [`options: ${labels.join(' | ')}`] : []), ...(ask.answer === null ? [] : [`answer: ${named.find((option) => option.id === answerOf(ask.answer))?.label ?? answerOf(ask.answer)}`])].join('\n');
   }
   if (object?.[1] === 'run') {
     const [run] = await rows(record, 'SELECT check_id, outcome, tests_run, passed, assertion, expected, actual, step, points_to, started, ended FROM runs WHERE id = ?', [object[2]!]);

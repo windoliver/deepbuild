@@ -6,6 +6,7 @@
 //! evicted, so a large project costs only what's on screen. The view has settled when every
 //! document it selects is resident.
 
+use deep_canvas::document::entries_in;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -216,12 +217,7 @@ impl Levels {
             }
             attached.push(opener.doc.clone());
             let mut added = Map::new();
-            for (id, item) in child
-                .get("items")
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
+            for (id, item) in entries_in(child.get("items")) {
                 if items.contains_key(id)
                     || item.get("kind").and_then(Value::as_str) == Some("camera@1")
                 {

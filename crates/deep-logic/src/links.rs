@@ -9,7 +9,8 @@ use deep_canvas_sandbox::link::{self, Object};
 use deep_canvas_sandbox::rewrite::hash;
 use serde_json::{json, Value};
 
-use crate::interfaces::{Interface, Origin};
+use crate::interfaces::{strings, Interface, Origin};
+use crate::piece::refusal;
 use crate::Planted;
 
 /// The most libraries an item may reach.
@@ -41,7 +42,7 @@ pub struct Pack {
     pub interfaces: BTreeMap<String, Interface>,
 }
 
-fn pairs(v: Option<&Value>) -> Option<Vec<(String, String)>> {
+pub(crate) fn pairs(v: Option<&Value>) -> Option<Vec<(String, String)>> {
     v.map_or(Some(Vec::new()), |v| {
         v.as_array()?
             .iter()
@@ -58,36 +59,16 @@ fn pairs(v: Option<&Value>) -> Option<Vec<(String, String)>> {
 impl Pack {
     pub fn parse(v: &Value) -> Option<Pack> {
         let mut libs = BTreeMap::new();
-        for (name, e) in v
-            .get("libs")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
-            let fixtures = e.get("fixtures").map_or(Some(Vec::new()), |f| {
-                f.as_array()?
-                    .iter()
-                    .map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            })?;
+        for (name, e) in deep_canvas::document::entries_in(v.get("libs")) {
+            let fixtures = strings(e.get("fixtures"))?;
             libs.insert(
                 name.clone(),
                 Entry {
                     asset: e.get("asset")?.as_str()?.into(),
-                    exports: e
-                        .get("exports")?
-                        .as_array()?
-                        .iter()
-                        .map(|x| x.as_str().map(str::to_string))
-                        .collect::<Option<_>>()?,
+                    exports: strings(Some(e.get("exports")?))?,
                     fixtures,
                     needs: pairs(e.get("needs"))?,
-                    implements: e.get("implements").map_or(Some(Vec::new()), |i| {
-                        i.as_array()?
-                            .iter()
-                            .map(|x| x.as_str().map(str::to_string))
-                            .collect()
-                    })?,
+                    implements: strings(e.get("implements"))?,
                 },
             );
         }
@@ -102,12 +83,7 @@ impl Pack {
             _ => Origin::Installed,
         };
         let mut interfaces = BTreeMap::new();
-        for (label, i) in v
-            .get("interfaces")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
+        for (label, i) in deep_canvas::document::entries_in(v.get("interfaces")) {
             let name = v.get("name")?.as_str()?;
             let iface = Interface::parse(label, i, name, &id, origin)?;
             interfaces.insert(iface.name.clone(), iface);
@@ -134,11 +110,6 @@ pub fn packs(piece: &Value) -> Option<Vec<Pack>> {
     Some(packs)
 }
 
-/// An item's links as declared: `(name@version, asset)`.
-pub fn declared(v: Option<&Value>) -> Option<Vec<(String, String)>> {
-    pairs(v)
-}
-
 /// A library the item links, in link order.
 #[derive(Clone, Debug)]
 pub struct Lib {
@@ -160,14 +131,6 @@ impl Lib {
     pub fn name(&self) -> &str {
         self.label.split_once('@').map_or(&self.label, |(n, _)| n)
     }
-}
-
-fn refusal(rule: &str, what: String, extra: Value) -> Value {
-    let mut out = json!({"rule": rule, "what": what});
-    if let (Some(o), Value::Object(e)) = (out.as_object_mut(), extra) {
-        o.extend(e);
-    }
-    out
 }
 
 /// The libraries `links` reach, each checked against its bytes (as `stored` reads them) and its
@@ -392,4 +355,16 @@ pub fn empty_linking(mut bytes: Vec<u8>) -> Vec<u8> {
     bytes.extend([0, 8, 7]);
     bytes.extend(b"linking");
     bytes
+}
+
+pub fn imports_linker_memory(bytes: &[u8]) -> bool {
+    wasmparser::Parser::new(0)
+        .parse_all(bytes)
+        .filter_map(Result::ok)
+        .filter_map(|p| match p {
+            wasmparser::Payload::ImportSection(s) => Some(s),
+            _ => None,
+        })
+        .flat_map(|s| s.into_imports().filter_map(Result::ok).collect::<Vec<_>>())
+        .any(|i| i.module == "env" && i.name == "__linear_memory")
 }

@@ -191,3 +191,20 @@ fn channels_on_the_same_field_of_two_items_the_program_does_not_hold_are_two_wri
     }));
     Program::compile(&d).expect("two items' fields are two slots, not one with two writers");
 }
+
+#[test]
+fn a_driver_reading_a_baked_output_is_bounded_by_what_it_takes_in_the_window() {
+    for (linear, turning) in [(false, (0.8, 0.8)), (true, (0.56, 0.74))] {
+        let steps = json!([{"step": 0, "values": [[0, [5]]]}, {"step": 20, "values": [[0, [8]]]}, {"step": 40, "values": [[0, [90]]]}]);
+        let p = opened(json!({
+            "arrays": {"rules.x": {"type": "i32", "count": 1, "every": 70_560_000, "linear": linear, "steps": steps}},
+            "drivers": {"d": {"target": "items/a/at/pos/0", "expr": "x / 10", "vars": {"x": "rules.x[0]"}}}}));
+        for ((from, to), due) in [((1.0, 3.0), (0.5, 0.8)), ((2.02, 2.08), turning)] {
+            let b = bound_of(&p, "0", from, to);
+            assert!(
+                (b.lo - due.0).abs() < 1e-6 && (b.hi - due.1).abs() < 1e-6,
+                "linear {linear}, {from} s to {to} s: {b:?}, not {due:?}"
+            );
+        }
+    }
+}

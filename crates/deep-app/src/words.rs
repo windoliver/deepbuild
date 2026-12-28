@@ -8,6 +8,7 @@
 //! send control says what the press does.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use deep_shell::ui::input::{InputEvent, Textarea, TextareaState};
@@ -54,7 +55,10 @@ enum Read {
 /// The box: your words, what a ⌘K preference word drafted them beside, and what came back.
 pub struct WordsBox {
     input: Entity<TextareaState>,
+    to: String,
+    drafts: HashMap<String, String>,
     beside: Option<String>,
+    given_back: bool,
     said: Said,
     say: Say,
     read: (String, Read),
@@ -69,12 +73,31 @@ fn steering(cx: &App) -> Option<String> {
     crate::open::opened_session(cx).filter(|_| crate::card::showing(cx).is_none())
 }
 
+fn words_to(cx: &App) -> String {
+    use crate::address::{Address, Place};
+    crate::open::current(cx)
+        .filter(|open| matches!(open.place, Place::Ask | Place::Session))
+        .map(|open| Address::new(open.place, &open.id).to_string())
+        .unwrap_or_default()
+}
+
 fn link_in(words: &str) -> Option<String> {
     repo_key(words).filter(|_| !crate::plain::planted("link-as-new-project"))
 }
 
+fn is_request(words: &str) -> bool {
+    let said = words.trim().to_lowercase();
+    let mut said = said.split_whitespace();
+    matches!(
+        (said.next(), said.next()),
+        (Some("please"), _)
+            | (Some("can" | "could"), Some("you" | "we"))
+            | (Some("will" | "would"), Some("you"))
+    )
+}
+
 fn is_question(words: &str) -> bool {
-    (words.trim().ends_with('?') || question_read(words).is_some())
+    ((words.trim().ends_with('?') && !is_request(words)) || question_read(words).is_some())
         && !crate::plain::planted("question-as-new-project")
 }
 
@@ -289,8 +312,8 @@ impl WordsBox {
                 }
                 InputEvent::Change => {
                     this.hint = false;
-                    if input.read(cx).value().trim().is_empty() {
-                        this.beside = None;
+                    if this.beside.is_some() && input.read(cx).value().trim().is_empty() {
+                        this.clear(window, cx);
                     }
                     if let Some(card) = answering(cx) {
                         let words = input.read(cx).value().to_string();
@@ -307,7 +330,10 @@ impl WordsBox {
         KEYS.with(|cell| *cell.borrow_mut() = Some(keys));
         WordsBox {
             input,
+            to: words_to(cx),
+            drafts: HashMap::new(),
             beside: None,
+            given_back: false,
             said: Said::Nothing,
             say,
             read: (String::new(), Read::Unknown),
@@ -369,8 +395,42 @@ impl WordsBox {
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.beside = None;
+        let words = self.drafts.remove(&self.to).unwrap_or_default();
+        self.given_back = !words.is_empty();
         self.input
-            .update(cx, |input, cx| input.set_value("", window, cx));
+            .update(cx, |input, cx| input.set_value(words, window, cx));
+        self.reread(cx);
+    }
+
+    fn readdress(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let to = words_to(cx);
+        if to == self.to {
+            return;
+        }
+        let left = std::mem::replace(&mut self.to, to);
+        if self.beside.take().is_none() {
+            let words = self.input.read(cx).value().to_string();
+            self.drafts.insert(left, words);
+        }
+        let words = self.drafts.remove(&self.to).unwrap_or_default();
+        self.said = Said::Nothing;
+        self.hint = false;
+        self.read = (String::new(), Read::Unknown);
+        self.input
+            .update(cx, |input, cx| input.set_value(words.clone(), window, cx));
+        if let Some(card) = answering(cx) {
+            card.update(cx, |card, cx| card.type_words(&words, cx));
+        }
+        self.reread(cx);
+    }
+
+    fn taken(&mut self, to: &str, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.to != to {
+            self.drafts
+                .retain(|address, draft| address != to || draft.trim() != words);
+        } else if self.input.read(cx).value().trim() == words {
+            self.clear(window, cx);
+        }
     }
 
     fn answered_on(
@@ -380,13 +440,12 @@ impl WordsBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let to = self.to.clone();
         self.sent = Some(cx.subscribe_in(
             card,
             window,
             move |this, _, _: &crate::card::Sent, window, cx| {
-                if this.input.read(cx).value().trim() == sent {
-                    this.clear(window, cx);
-                }
+                this.taken(&to, &sent, window, cx);
                 this.sent = None;
             },
         ));
@@ -407,6 +466,7 @@ impl WordsBox {
             return self.ask(words, window, cx);
         }
         let say = self.say.clone();
+        let to = self.to.clone();
         cx.spawn_in(window, async move |this, cx| {
             let sent = words.clone();
             let heard = cx.background_spawn(async move { say(&sent) }).await;
@@ -431,8 +491,8 @@ impl WordsBox {
                     Err(error) => Said::Unread(copy::fill("words.hub_didnt_take", &[&error])),
                 };
                 let waits = crate::plain::planted("draft-waits-for-click");
-                if accepted && !waits && this.input.read(cx).value().trim() == words {
-                    this.clear(window, cx);
+                if accepted && !waits {
+                    this.taken(&to, &words, window, cx);
                 }
                 match &this.said {
                     Said::Drafted { ask, .. } if !waits => {
@@ -527,6 +587,7 @@ impl WordsBox {
     ) {
         self.sends += 1;
         let request = format!("box-{}-{}", crate::views::now(), self.sends);
+        let to = self.to.clone();
         cx.spawn_in(window, async move |this, cx| {
             let text = words.clone();
             let heard = cx
@@ -539,15 +600,22 @@ impl WordsBox {
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.said = match heard {
-                    Ok(_) => {
-                        if this.input.read(cx).value().trim() == words {
-                            this.clear(window, cx);
+                match heard {
+                    Ok(taken) => {
+                        this.taken(&to, &words, window, cx);
+                        if this.to == to {
+                            let said = if taken["waits"] == "next_prompt" {
+                                "words.waits_for_prompt"
+                            } else {
+                                "words.steered"
+                            };
+                            this.said = Said::Unread(copy::text(said).to_owned());
                         }
-                        Said::Unread(copy::text("words.steered").to_owned())
                     }
-                    Err(error) => Said::Unread(copy::fill("words.not_steered", &[&error])),
-                };
+                    Err(error) => {
+                        this.said = Said::Unread(copy::fill("words.not_steered", &[&error]));
+                    }
+                }
                 cx.notify();
             });
         })
@@ -663,7 +731,15 @@ pub fn draft(words: &str, now: &str, window: &mut Window, cx: &mut App) {
     let Some(entity) = BOX.with(|cell| cell.borrow().as_ref().and_then(WeakEntity::upgrade)) else {
         return;
     };
+    if answering(cx).is_some() {
+        crate::open::beside_asks(window, cx);
+    }
     entity.update(cx, |this, cx| {
+        this.readdress(window, cx);
+        let typed = this.input.read(cx).value().to_string();
+        if this.beside.is_none() && !typed.trim().is_empty() {
+            this.drafts.insert(this.to.clone(), typed);
+        }
         this.beside = Some(now.to_owned());
         this.said = Said::Nothing;
         this.input.update(cx, |input, cx| {
@@ -688,6 +764,7 @@ impl Render for WordsBox {
         if self.opening.is_some() {
             self.open_drafted(window, cx);
         }
+        self.readdress(window, cx);
         let draft = self.input.read(cx).value().to_string();
         let wordless = draft.trim().is_empty();
         // On an ask's page the box is the card's words, and its control says what the press does (#1461).
@@ -777,13 +854,17 @@ impl Render for WordsBox {
             // A press in the box takes the keyboard from the card on an ask's page (#1461).
             .capture_any_mouse_down(|_, _, _| crate::card::let_go())
             // Escape gives the keyboard back to the list, the words kept (#1462).
-            .capture_key_down(|event: &KeyDownEvent, window, cx| {
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.given_back &= event.is_held;
+                if this.given_back {
+                    return cx.stop_propagation();
+                }
                 if event.keystroke.key == "escape" && event.keystroke.modifiers == Modifiers::none()
                 {
                     crate::views::focus_list(window, cx);
                     cx.stop_propagation();
                 }
-            })
+            }))
             .flex_none()
             .w_full()
             .flex()
@@ -850,6 +931,52 @@ impl WordsBox {
             (ref read, Read::Link) if read == draft.trim() => copy::text("words.add_repo"),
             (ref read, Read::Question) if read == draft.trim() => copy::text("words.ask_deepbuild"),
             _ => copy::text("words.send"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{draft, type_in, Say, WordsBox};
+    use deep_shell::ui::{KeyDownEvent, Keystroke, TestAppContext, VisualTestContext};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[test]
+    fn words_given_back_lose_nothing_to_a_key_still_held_and_take_the_next_key_at_their_end() {
+        for held in ["backspace", "delete"] {
+            let cx = &mut TestAppContext::single();
+            cx.update(|cx| {
+                crate::init(cx);
+            });
+            let say: Say = Arc::new(|_| Ok(json!({})));
+            let window = cx.add_window(|window, cx| WordsBox::new(say, window, cx));
+            let mut drawn = VisualTestContext::from_window(window.into(), cx);
+            drawn.update(|window, cx| {
+                type_in("index the title", window, cx);
+                draft("turn sounds off", "Sounds are on", window, cx);
+            });
+            for (key, is_held) in [
+                ("cmd-a", false),
+                (held, false),
+                (held, true),
+                (held, true),
+                ("s", false),
+            ] {
+                let mut keystroke = Keystroke::parse(key).unwrap();
+                keystroke.key_char = (key == "s").then(|| key.to_owned());
+                drawn.simulate_event(KeyDownEvent {
+                    keystroke,
+                    is_held,
+                    prefer_character_input: false,
+                });
+            }
+            let words = cx.update(|cx| {
+                window
+                    .update(cx, |this, _, cx| this.input.read(cx).value().to_string())
+                    .unwrap()
+            });
+            assert_eq!(words, "index the titles", "{held} held");
         }
     }
 }

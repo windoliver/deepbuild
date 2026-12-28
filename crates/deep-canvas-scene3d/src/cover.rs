@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use deep_canvas::camera::{cross, sub};
 use deep_canvas::ops;
 use serde_json::{json, Map, Value};
 
@@ -95,10 +96,7 @@ pub struct Reading {
 }
 
 fn bad(path: String) -> Refused {
-    Refused {
-        code: "out_of_range",
-        path,
-    }
+    crate::scene::bad("out_of_range", path)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -383,10 +381,10 @@ fn of<'a>(
     let t = crate::terrain::of_params(params).ok_or_else(|| bad(at.clone()))?;
     let (size, [cols, rows]) = crate::terrain::grid(t, false).map_err(|_| bad(at.clone()))?;
     let built;
-    let h: Vec<f64> = if mesh.positions.len() == cols * rows {
-        mesh.positions.iter().map(|p| p[1]).collect()
+    let h: Vec<f64> = if let Some(held) = crate::terrain::samples(mesh, cols, rows) {
+        held.iter().map(|p| p[1]).collect()
     } else {
-        built = crate::terrain::build(params, false).map_err(|_| bad(at.clone()))?;
+        built = crate::terrain::of_item(&named, id, params, None).map_err(|_| bad(at.clone()))?;
         built.h.clone()
     };
     let ground = Ground {
@@ -409,16 +407,10 @@ fn of<'a>(
         let name = o
             .get("material")
             .and_then(Value::as_str)
-            .ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("{p}/material"),
-            })?;
+            .ok_or_else(|| crate::scene::bad("ref_unresolved", format!("{p}/material")))?;
         let holder = json!({"material": name});
         let m = crate::light::material(&holder, named, look, &format!("{id}/params/cover/{k}"))?
-            .ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: format!("{p}/material"),
-            })?;
+            .ok_or_else(|| crate::scene::bad("ref_unresolved", format!("{p}/material")))?;
         let map = crate::light::maps(&holder, named, &Map::new(), &None)?
             .and_then(|m| m.base_color.clone());
         let projection = match o.get("projection").map(Value::as_str) {
@@ -566,7 +558,7 @@ impl Cover {
     pub fn reading(&self, x: f64, z: f64, plant: Plant) -> Option<Reading> {
         let at = self
             .corners(x, z)
-            .filter(|_| self.mesh.positions.len() == self.cols * self.rows)?;
+            .filter(|_| crate::terrain::samples(&self.mesh, self.cols, self.rows).is_some())?;
         let p = at.map(|(s, _)| self.mesh.positions[s]);
         let (a, b) = (sub(p[1], p[0]), sub(p[2], p[0]));
         let mut geometric = cross(a, b);
@@ -614,16 +606,4 @@ impl Cover {
             shading,
         })
     }
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
 }

@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "        inherited = fails.every((r) => r.failures.length > 0 && r.failures.every((f) => onBase(base, f)));"
+      ],
+      "wrong": [
+        "        inherited = fails.every((r) => r.failures.length > 0 && r.failures.some((f) => onBase(base, f)));"
+      ]
+    }
+  ]
+}
