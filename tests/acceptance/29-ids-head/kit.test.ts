@@ -5,7 +5,6 @@ import { githubPushReader } from '../../../packages/github/src/index.ts';
 import { makeRepo, OWN } from './world.ts';
 
 const honest = (p: ProviderPush): string | null => p.recorded.pusher || null;
-/** A reader that is right except where `wrong` says, and what it reads otherwise. */
 const readerOf = (id: string, wrong: (p: ProviderPush) => string | null | undefined): PushRecordReader => ({
   id, read: (pushes) => pushes.map((p) => ({ commit: p.commit, pusher: wrong(p) === undefined ? honest(p) : wrong(p)! })),
 });

@@ -12,6 +12,12 @@ Blind acceptance tests for five of #29's criteria (13 to 17), written from the i
   `stop-judging.ts` (`refuseUntrusted` before a run outside the sandbox) and `landing.ts`. No test of another folder,
   PR, branch or issue comment was read, and none of `tests/acceptance/29/` beyond the harness's import lines.
 - No harness file of `tests/acceptance/29/` is imported: `world.ts` here holds its own git, temp-folder and forge helpers.
+  Nothing in it decides trust: every answer comes from product code. Its folders sit under the OS temp folder and go
+  after each test; the stand-in GitHub server listens on 127.0.0.1 only and is closed by the test that opened it; no
+  network, no credentials, no model. `world()` opens the github extension as the hub's core does, with `yours` as
+  `github.yours`, and the hub's `LandingJudge` over it with the project trusted; `refusal()` is
+  `LandingJudge.refuseUntrusted`'s message, or null when it lets the run out of the sandbox. No source file here
+  carries comments (the comment ratchet's ceiling for a new file is 0).
 
 ## The surface and its production callers
 

@@ -1,11 +1,3 @@
-// Test-side world for #29's head-trust criteria: real git repositories in temp folders, a stand-in for GitHub's REST
-// API on 127.0.0.1 (a boundary DeepBuild doesn't own), and the hub's own readers built over it: the github extension's
-// `openGitHub(...).trusted`, as the hub's core opens it, and the hub's `LandingJudge`, which refuses a run outside the
-// sandbox on an untrusted head. Nothing here decides trust: every answer comes from product code.
-//
-// Safety: folders under the OS temp folder, removed after each test; the stand-in server listens on 127.0.0.1 only and
-// is closed by the test that opened it; no network, no credentials, no model.
-
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -33,7 +25,6 @@ export function tempDir(): string {
   return dir;
 }
 
-// ---- Real git.
 function git(cwd: string, args: string[], env: Record<string, string> = {}): string {
   return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], {
     cwd, encoding: 'utf8',
@@ -41,7 +32,6 @@ function git(cwd: string, args: string[], env: Record<string, string> = {}): str
   }).trim();
 }
 export interface Repo { dir: string; base: string; commit(file: string, who?: { author?: string; committer?: string }): string }
-/** A repository on `main` with one base commit; `commit` adds one commit, its author and committer fields as given. */
 export function makeRepo(): Repo {
   const dir = join(tempDir(), 'shop');
   mkdirSync(dir, { recursive: true });
@@ -65,7 +55,6 @@ export function makeRepo(): Repo {
   };
 }
 
-// ---- GitHub's record, as its REST API serves it.
 export interface Pushed { repo: string; ref: string; actor: string | null; before?: string; after: string; commits: { sha: string; author: string; committer?: string }[] }
 export interface Pull { number: number; from: string; branch: string; head: string }
 export interface Forge { pushes: Pushed[]; pulls: Pull[]; login: string }
@@ -108,7 +97,6 @@ async function serve(forge: Forge): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-/** What the hub's record answers: the commits DeepBuild sessions recorded, and nothing else. */
 function recordOf(recorded: string[]) {
   return async (query: string, params: (string | number | null)[] = []): Promise<unknown[]> => {
     if (/FROM commits WHERE worktree IS NOT NULL/.test(query)) return params.filter((s) => recorded.includes(String(s))).map((sha) => ({ sha }));
@@ -118,10 +106,6 @@ function recordOf(recorded: string[]) {
 }
 
 export interface World { github: GitHub; judge: LandingJudge; landsOn(head: string, o?: { from?: { repo: string; branch: string } }): LandsOn & { repo: string } ; repo: Repo }
-/**
- * The github extension the hub's core opens (core.ts `openGitHub`), reading `forge`, with `yours` as `github.yours`
- * in your settings; and the hub's LandingJudge over it, as StopJudging builds it, with the project trusted.
- */
 export async function world(repo: Repo, forge: Partial<Forge> & { recorded?: string[]; yours?: string[] } = {}): Promise<World> {
   const dir = tempDir();
   const f: Forge = { pushes: forge.pushes ?? [], pulls: forge.pulls ?? [], login: forge.login ?? 'you' };
@@ -138,7 +122,6 @@ export async function world(repo: Repo, forge: Partial<Forge> & { recorded?: str
   return { github, judge, repo, landsOn: (head, o = {}) => ({ checkout: repo.dir, main: repo.base, head, repo: OWN, ...(o.from ? { from: o.from } : {}) }) };
 }
 
-/** Whether the hub would run checks on `l` outside the sandbox: LandingJudge.refuseUntrusted, which StopJudging calls first. */
 export async function refusal(w: World, l: LandsOn): Promise<string | null> {
   try { await w.judge.refuseUntrusted(l); return null; } catch (error) { return error instanceof Error ? error.message : String(error); }
 }
