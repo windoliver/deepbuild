@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap(meta.agent)} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);"
+      ],
+      "wrong": []
+    }
+  ]
+}

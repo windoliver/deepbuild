@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "      r.later.push(...r.sendBacks.splice(0));"
+      ],
+      "wrong": [
+        "      r.sendBacks.splice(0);"
+      ]
+    }
+  ]
+}

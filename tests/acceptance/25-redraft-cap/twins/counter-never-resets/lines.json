@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "      if (this.options.settings.plant !== 'stop-count-never-resets') r.continued = 0;"
+      ],
+      "wrong": [
+        "      if (this.options.settings.plant === 'stop-count-never-resets') r.continued = 0;"
+      ]
+    }
+  ]
+}
