@@ -337,6 +337,7 @@ interface Waiter {
   waits: Record<string, number>; last?: { reason: string; at: number };
   /** A process that holds the GPU lease itself while it draws (`lease.gpu`, #3219). */
   draws?: boolean;
+  nested?: boolean;
   outside?: boolean; passed?: number;
 }
 interface Held {
@@ -418,7 +419,7 @@ export class HeavyQueue {
   waits(session: string): boolean { return this.waiting.some((w) => w.session === session); }
 
   /** `lease.wait`: one place in the queue, granted or still waiting with the line to show; `session` is the caller's. */
-  async wait(params: Obj, peer: { pid: number; start: string } | undefined, session: () => Promise<string | undefined>): Promise<Obj> {
+  async wait(params: Obj, peer: { pid: number; start: string } | undefined, session: () => Promise<string | undefined>, ancestors?: () => Promise<number[]>): Promise<Obj> {
     const now = this.o.now();
     this.expire();
     let w = typeof params.ticket === 'string' ? this.waiting.find((x) => x.ticket === params.ticket && x.secret === params.secret) : undefined;
@@ -439,9 +440,14 @@ export class HeavyQueue {
         const units = this.o.unitsOf?.({ kind: n.kind, command, cwd });
         return units === undefined ? n : { ...n, units };
       }), { kind: MEM, mode: 'exclusive', units: memory.mb }];
+      const nested = params.nested === true;
+      const above = nested && ancestors ? await this.above(ancestors) : undefined;
+      const outer = (n: Need): boolean => n.kind === 'cpu.slot' || n.kind === MEM || (above?.leases.some((l) => l.resource.kind === n.kind) ?? false);
+      const asked = nested ? needs.filter((n) => !outer(n)) : needs;
+      if (!asked.length) return { status: 'nested' };
       w = {
         ticket: `lease-wait:${randomBytes(6).toString('hex')}`, secret: randomBytes(16).toString('hex'), holder: id ? `session:${letters(id)}` : 'cli', ...(id ? { session: id } : {}),
-        command, cwd, needs, jobs: jobsOf(params.jobs), peer, queued: now, seen: now, waits: {}, memory,
+        command, cwd, needs: asked, jobs: jobsOf(params.jobs), peer, queued: now, seen: now, waits: {}, ...(nested ? { nested } : { memory }),
       };
       this.waiting.push(w);
       this.o.wake?.();
@@ -553,11 +559,11 @@ export class HeavyQueue {
     const gpu = (x: Waiter) => x.needs.some((n) => n.kind === 'gpu');
     const fits = this.o.plant === 'serves-whichever-fits';
     const passes = fits || this.o.plant === 'serves-most-asks' || (this.o.plant === 'shared-passes-waiting-exclusive' && w.needs.some((n) => n.kind === 'gpu' && n.mode === 'shared'));
-    const inOrder = gpu(w) && !passes ? before.find(gpu) : undefined;
+    const inOrder = gpu(w) && !passes && !w.nested ? before.find(gpu) : undefined;
     const passable = before.filter((x) => ((x.blockedOn === 'memory' && x.outside) || x.blockedOn === MEM) && x.memory && (x.passed ?? 0) < PASSES);
     const room = passable.length && this.o.memory ? Math.min((await this.o.memory.available()) ?? Infinity, await this.o.memory.free()) : Infinity;
     const passed = passable.filter((x) => room < x.memory!.mb);
-    const ahead = inOrder ?? (w.draws || fits ? undefined : before.find((x) => !passed.includes(x) && (x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w)))));
+    const ahead = inOrder ?? (w.draws || w.nested || fits ? undefined : before.find((x) => !passed.includes(x) && (x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w)))));
     if (ahead && (inOrder || ahead.blockedOn)) {
       const kind = inOrder ? 'gpu' : ahead.blockedOn!;
       w.blockedOn = kind;
@@ -888,7 +894,7 @@ function programOf(command: string): { at: string } | { missing: string } {
  */
 function runGroup(argv: string[], env: NodeJS.ProcessEnv, started: (pid: number) => void, exited: () => Promise<unknown> = async () => undefined): Promise<number> {
   return new Promise((resolve) => {
-    // A `deep lease` inside a leased command runs under its lease: it takes no slot of its own, so nested leases never wait on each other.
+    // A `deep lease` inside a leased command runs under its lease: no slot of its own, only the kinds it names that its outer lease lacks.
     if (WINDOWS) setPriority(10);
     const child = WINDOWS
       ? spawn(HELPER, ['job', `deepbuild-lease-${process.pid}`, '--', ...argv], { stdio: 'inherit', windowsHide: true, env: { ...process.env, ...env, DEEP_LEASED: '1' } })
@@ -920,17 +926,18 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
     return 127;
   }
   const spawned = WINDOWS ? [program.at, ...argv.slice(1)] : argv;
-  if (process.env.DEEP_LEASED) return runGroup(spawned, {}, () => undefined);
+  const nested = Boolean(process.env.DEEP_LEASED);
+  if (nested && !kinds.length) return runGroup(spawned, {}, () => undefined);
   const socket = hubAddress().path;
   let token: string;
   try { token = controlToken(socket); } catch (error) { return unleased(spawned, await failure(error)); }
   // Its own start is read while deep-hook heavy finds the command's entry: neither needs the other's result (#2328).
   const start = startOf(process.pid);
-  const { jobs, flag } = jobsFor(argv);
+  const { jobs, flag }: { jobs: Jobs; flag?: string } = nested ? { jobs: 'none' } : jobsFor(argv);
   const peer = { pid: process.pid, start: (await start) ?? '' };
   const ask = async (method: string, params: Obj): Promise<Reply> => call(socket, token, method, params, peer);
   let reply: Reply;
-  try { reply = await ask('lease.wait', { kinds, command: argv.join(' '), cwd: process.cwd(), jobs }); } catch (error) { return unleased(spawned, await failure(error, socket)); }
+  try { reply = await ask('lease.wait', { kinds, command: argv.join(' '), cwd: process.cwd(), jobs, ...(nested ? { nested } : {}) }); } catch (error) { return unleased(spawned, await failure(error, socket)); }
   let shown = -Infinity;
   for (;;) {
     if ('error' in reply) {
@@ -939,6 +946,7 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
     }
     const r = reply.result;
     if (r.status === 'granted') break;
+    if (r.status === 'nested') return runGroup(spawned, {}, () => undefined);
     if (r.status === 'reused') {
       process.stderr.write(`${String(r.line)}\n`);
       return Number(r.exit);
