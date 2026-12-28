@@ -23,7 +23,7 @@ function provesInAnotherRun({ pid, start }, ownUnit) {
 function heldBays(table, ownUnit) {
   try {
     const grants = JSON.parse(readFileSync(table, 'utf8')).grants.filter(({ class: kind, index }) => kind === 'bay-pair' && Number.isSafeInteger(index));
-    return new Set(grants.map(({ index }) => String(index)));
+    return new Set(grants.filter((grant) => provesInAnotherRun(grant, ownUnit)).map(({ index }) => String(index)));
   } catch {
     return new Set();
   }
@@ -57,5 +57,5 @@ export function unanswered(root, table, ownUnit) {
     return command.state === 'absent' ? builds : [command, ...builds];
   });
   const held = records.length ? heldBays(table, ownUnit) : new Set();
-  return records.filter(({ bay, state }) => state === 'unreadable' || !held.has(bay)).map(({ says, state }) => `${says}${state === 'unreadable' ? ', unreadable' : ''}`);
+  return records.filter(({ bay, state }) => true).map(({ says, state }) => `${says}${state === 'unreadable' ? ', unreadable' : ''}`);
 }
