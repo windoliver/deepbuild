@@ -36,7 +36,7 @@ interface SessionFlagsOptions {
     readonly siblings: Siblings;
     readonly transcriptReader: LiveTranscriptReader;
   };
-  state: () => Pick<SessionStatePort, 'sessions' | 'live' | 'versioned' | 'drifts'>;
+  state: () => Pick<SessionStatePort, 'sessions' | 'live' | 'versioned'>;
   mcp: () => Pick<McpOperationsPort, 'pinOf'>;
   events: Pick<HubEvents, 'append' | 'connection'>;
   schedule: Pick<HookSchedule, 'queue'>;
@@ -159,10 +159,10 @@ export class SessionFlags {
    * A hook's version, read as a watch-only cause (#2019): at the session's first hook on a version past its facts,
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
    */
-  async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean): Promise<void> {
-    const payload = drifted ? this.options.state().drifts.watched(meta) : undefined, clean = this.options.state().drifts.verified(meta, verified);
-    if (drifted) return payload && this.watchOnly(meta.session, meta.agent, 'payload', true, payload.version, payload.field).catch(() => undefined);
-    if (clean && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
+  async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean, replayed: boolean): Promise<void> {
+    const d = meta.drift, on = d?.watched === true, decided = !replayed && Boolean(meta.session) && (on || (d?.watched === false && verified));
+    if (decided && (await this.held(meta.session, 'payload')) !== on) await this.watchOnly(meta.session, meta.agent, 'payload', on, on ? d!.version : undefined, on ? d!.field : undefined).catch(() => undefined);
+    if (drifted) return;
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
       if (await this.held(meta.session, 'version')) {
