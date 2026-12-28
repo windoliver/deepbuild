@@ -52,6 +52,16 @@ export class Spool {
     return before.length > 0;
   }
 
+  spooledFor(session: string): boolean {
+    if (!session) return false;
+    if (this.unspooled.some((c) => c.due && c.meta.session === session)) return true;
+    try {
+      return readFileSync(join(this.o.dir, SPOOL), 'utf8').includes(JSON.stringify(session));
+    } catch {
+      return false;
+    }
+  }
+
   private async replayKept(pick: (copy: { meta: HookMeta; due: boolean }) => boolean): Promise<void> {
     const taken = this.unspooled.filter(pick).sort((a, b) => (a.meta.id < b.meta.id ? -1 : 1));
     for (const copy of taken) this.unspooled.splice(this.unspooled.indexOf(copy), 1);

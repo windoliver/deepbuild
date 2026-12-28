@@ -1244,7 +1244,7 @@ export class Core {
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
     // What deep-hook spooled goes before this hook: a replay's lines, or behind a running replay, the replays to its end, each until its session's first later line.
-    const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.waiting(false));
+    const behind = this.spool.keptBefore(meta.session, meta.id) || (this.replaying !== undefined && this.spool.spooledFor(meta.session));
     this.replayLate();
     const own = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
     const waiter = own || this.replayWaits.has(meta.session) ? this.waitLive(meta) : undefined;
