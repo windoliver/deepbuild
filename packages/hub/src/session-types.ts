@@ -59,7 +59,7 @@ export interface Live {
    * going; and the pull request its turn opened.
    */
   idle?: boolean; resumed?: boolean; cutOff?: boolean; sentOn?: boolean; prOpened?: string | undefined;
-  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: { claim: () => Promise<string[]>; tasks: Promise<string>[] } | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
+  turn: number; turnTask?: string | undefined; turnAsk?: string | undefined; judged: boolean; claiming?: Promise<string[]> | undefined; deferred?: { claim: () => Promise<string[]>; stops: { task: Promise<string>; standing: string | undefined; early: boolean }[] } | undefined; workedSinceClaim?: boolean; claim?: string | undefined; heldClaim?: string | undefined; olderClaims?: string[]; claimTurn?: number; delivered?: string | undefined; landsOn?: LandsOn;
 }
 
 /**

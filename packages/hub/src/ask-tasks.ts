@@ -180,6 +180,7 @@ const namedFiles = (row: Obj): string[] => {
   const checked = requirements.flatMap((r) => [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path), ...(r.targets ?? []).map((t) => t.split('#')[0]!)]);
   return [...new Set([...JSON.parse(String(row.deliverables ?? '[]')) as string[], ...checked])];
 };
+export interface HeldStop { task: string | undefined; standing: string | undefined; early: boolean }
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
 function surfaceOf(v: unknown): Surface | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || typeof (v as Obj).kind !== 'string' || !(v as Obj).kind) return null;
@@ -253,7 +254,7 @@ export class AskTasks {
   private readonly waiting = new Map<string, { opening: Opening; why: string }>();
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
   private readonly early = new Map<string, Early>();
-  private readonly lastClaimed = new Map<string, { claim: string; files: Map<string, string | null> }>();
+  private readonly lastClaimed = new Map<string, { claim: string; files: Map<string, string | null | undefined> }>();
   constructor(private readonly o: AskTaskOptions) {}
 
   private async json<T>(file: string | undefined, field: string): Promise<T[]> {
@@ -718,50 +719,63 @@ export class AskTasks {
    * the repo's spec meanwhile and waits for the lock: the turn's own task only, never another the thread opened.
    * Answers the claims it made, in order; one task's failure is reported and the others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: string[]; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; earlier?: HeldStop[]; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
-    // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
-    const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
+    const stops: HeldStop[] = [...(o.earlier ?? []), { task: o.task, standing: o.standing, early: o.early !== false }];
+    const held = new Map<string, string>();
+    const early = new Map<string, string | undefined>();
+    for (const stop of stops) {
+      // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
+      const [stands] = (stop.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [stop.standing.slice('claim:'.length)]) : []) as { task: string }[];
+      if (stands) held.set(stands.task, stop.standing!);
+      const own = stands?.task ?? stop.task;
+      if (own && stop.early && (stop.standing || !early.has(own))) early.set(own, stop.standing);
+    }
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
-        if (task_ref === stands?.task) {
-          made.push(await this.judgeMade(session, agent, cwd, task_ref, o.standing!));
-          this.lastClaimed.set(task_ref, { claim: o.standing!, files });
+        const standing = held.get(task_ref);
+        if (standing) {
+          made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
+          this.lastClaimed.set(task_ref, { claim: standing, files });
           continue;
         }
-        if (task_ref !== o.task && !o.earlier?.includes(task_ref) && !(await this.changedSince(task_ref, files))) continue;
+        if (!stops.some((stop) => stop.task === task_ref) && !(await this.changedSince(task_ref, files))) continue;
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    for (const task_ref of o.early === false ? [] : (await this.unlockedIn(session)).filter((t) => t === (stands?.task ?? o.task))) {
+    const unlocked = await this.unlockedIn(session);
+    for (const [task_ref, standing] of early) {
+      if (!unlocked.includes(task_ref)) continue;
       try {
-        made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
+        made.push(await this.claimEarly(session, agent, cwd, task_ref, standing));
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
     return made;
   }
-  private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null>> {
-    const files = new Map<string, string | null>();
+  private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null | undefined>> {
+    const files = new Map<string, string | null | undefined>();
+    const far = this.o.far?.(session);
     for (const file of namedFiles(row)) {
-      const bytes = await this.bytesOf(session, home, file);
-      files.set(file, bytes ? sha256Hex(bytes) : null);
+      const path = normalize(file);
+      const bytes = far && !isAbsolute(path) ? await far.bytes(home, path).then((b) => b ?? null, () => undefined) : (await this.bytesOf(session, home, file)) ?? null;
+      files.set(file, bytes && sha256Hex(bytes));
     }
     return files;
   }
-  private async changedSince(task_ref: string, files: Map<string, string | null>): Promise<boolean> {
+  private async changedSince(task_ref: string, files: Map<string, string | null | undefined>): Promise<boolean> {
     const last = this.lastClaimed.get(task_ref);
     const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
     if (!last || last.claim !== `claim:${newest?.id}`) return true;
-    return [...files].some(([file, digest]) => last.files.get(file) !== digest);
+    return [...files].some(([file, digest]) => digest === undefined || last.files.get(file) !== digest);
   }
   /**
    * A change's claim on its merge with the default branch's head (#1331): the issue's task, opened once from its

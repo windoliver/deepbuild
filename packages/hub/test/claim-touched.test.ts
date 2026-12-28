@@ -93,7 +93,7 @@ describe('which open tasks a stop claims', () => {
   it('a claim made once a watch ends claims the task of every stop it stands for', async () => {
     const { first, second, stop, record } = await twoTasks();
     await stop({ task: first });
-    const { claimed } = await stop({ task: second, earlier: [first] });
+    const { claimed } = await stop({ task: second, earlier: [{ task: first, standing: undefined, early: true }] });
     await record.close();
     expect(claimed).toEqual([first, second]);
   });

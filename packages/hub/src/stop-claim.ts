@@ -12,10 +12,11 @@ export function claimAtStop(o: { meta: HookMeta; live: Live; settled: Promise<un
   const { meta, live } = o;
   const { standing, early } = standingOf(live, o.judging.lanes);
   const task = o.judging.turnTaskOf(meta.session, live);
-  const earlier = live.deferred?.tasks ?? [];
-  const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing });
+  const earlier = live.deferred?.stops ?? [];
+  const stop = { task, standing, early };
+  const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing, earlier: await Promise.all(earlier.map(async (s) => ({ ...s, task: await s.task }))) });
   if (o.watched) {
-    live.deferred = { claim, tasks: [...earlier, task] };
+    live.deferred = { claim, stops: [...earlier, stop] };
     return;
   }
   live.deferred = undefined;
