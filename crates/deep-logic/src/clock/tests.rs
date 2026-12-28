@@ -144,6 +144,43 @@ fn a_layout_check_of_a_clock_reader_passes_only_with_a_script() {
     };
     assert_eq!(verdict(Value::Null), "FAIL");
     assert_eq!(verdict(json!({"start": 5000})), "PASS");
+
+    let stored = |sha: &str| B64.decode(piece["assets"][sha].as_str()?).ok();
+    let away = json!({"seed": 1, "span": {"steps": 2}, "from": {"save": sha},
+        "values": ["r.now"], "clock": {"start": 5000, "rate": 0}});
+    let played = crate::play::play(&piece, &stored, &away, Default::default(), &mut |_, _| None)
+        .expect("a play from the save on the script");
+    assert_eq!(
+        played["values"]["r.now"],
+        json!([[5000.0], [5000.0]]),
+        "{played}"
+    );
+}
+
+#[test]
+fn a_probe_reads_its_calls_script_and_is_refused_without_one() {
+    let piece = reader(json!({}));
+    let stored = |sha: &str| B64.decode(piece["assets"][sha].as_str()?).ok();
+    let mut line = json!({"seed": 1, "track": [], "play": {"values": {"now": "r.now"}},
+        "probe": {"at": [{"step": 3, "tests": [{"entries": []}]}], "settle": 9}});
+    let probe = |line: &Value| {
+        crate::probe::probe(&piece, &stored, line, &|_| Vec::new(), Default::default())
+    };
+    let refused = probe(&line).expect_err("no script");
+    assert_eq!(refused["source"], "clock", "{refused}");
+    line["clock"] = json!({"start": 1000, "rate": 0, "jumps": [{"at": 10, "by": 500}]});
+    let answer = probe(&line).expect("a probe on the script");
+    assert_eq!(answer["tests"][0]["step"], 3, "{answer}");
+}
+
+#[test]
+fn a_piece_that_rewinds_and_reads_the_clock_is_deterministic() {
+    let mut piece = reader(json!({}));
+    piece["rewind"] = json!({"stops": "r.stop", "depth": 4});
+    let checked = call(json!({"call": "determinism", "piece": piece, "steps": 50,
+        "at_times": [0.5], "clock": {"start": 1000, "rate": 60},
+        "track": [{"t": 40 * STEP, "rewind": {"to": {"step": 10}}}]}));
+    assert_eq!(checked["verdict"], "PASS", "{checked}");
 }
 
 #[test]
@@ -173,9 +210,10 @@ fn a_forked_run_and_a_rewound_one_keep_the_clocks_later_readings() {
     let mut world = World::fresh(&checked, &entries, false, Planted::default(), &mut rec)
         .expect("the piece starts");
     world.run_through(10 * STEP, &mut rec);
-    let forked = world.fork(&[]).expect("a fork").entries();
-    let times: Vec<i64> = forked.iter().map(|e| e.t).collect();
-    assert_eq!(times, [0, 15 * STEP]);
+    let times = |w: &World| w.entries().iter().map(|e| e.t).collect::<Vec<_>>();
+    let forked = world.fork(&[]).expect("a fork");
+    world.fork_track(11, &[]);
+    assert_eq!([times(&forked), times(&world)], [[0, 15 * STEP]; 2]);
 }
 
 #[test]
@@ -208,4 +246,6 @@ fn a_session_that_seeks_back_and_steps_on_records_nothing_in_the_steps_it_alread
         vec![(0, json!([7.0, 330.0]))],
         "{again}"
     );
+    let idle = logic.handle(&step);
+    assert_eq!(values(&idle["track"]), values(&again["track"]), "{idle}");
 }

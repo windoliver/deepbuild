@@ -7,4 +7,4 @@
     (if (i32.load (i32.const 0))
       (then (f64.store (i32.const 1024) (f64.load (i32.const 8)))))
     (i32.store (i32.const 1032) (i64.eq (local.get 0) (i64.const 99)))
-    (i32.store (i32.const 1040) (i64.eq (local.get 0) (i64.const 10)))))
+    (i32.store (i32.const 1040) (i64.eqz (i64.rem_u (local.get 0) (i64.const 10))))))
