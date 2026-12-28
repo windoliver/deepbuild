@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "binary: it starts a hub and runs this checkout's target/debug/deep-hook from Claude Code's user settings entries"
+}
