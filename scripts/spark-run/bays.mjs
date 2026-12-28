@@ -57,5 +57,5 @@ export function unanswered(root, table, ownUnit) {
     return command.state === 'absent' ? builds : [command, ...builds];
   });
   const held = records.length ? heldBays(table, ownUnit) : new Set();
-  return records.filter(({ bay, state }) => true).map(({ says, state }) => `${says}${state === 'unreadable' ? ', unreadable' : ''}`);
+  return records.filter(({ bay, state }) => state === 'unreadable' || !held.has(bay)).map(({ says, state }) => `${says}${state === 'unreadable' ? ', unreadable' : ''}`);
 }
