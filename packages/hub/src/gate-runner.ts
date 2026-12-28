@@ -758,7 +758,7 @@ export class GateRunner {
         const e = o.entries.get(c.check);
         if (!e) continue;
         e.stale = true;
-        if (o.task === r.task && (tree === undefined || o.tree === undefined || o.tree !== tree)) e.newer ??= r.claim;
+        if (changed && o.task === r.task) e.newer ??= r.claim;
       }
     }
     // A snapshot that changed no check's inputs reuses results and runs nothing (#82; design: Held time is counted):
