@@ -174,6 +174,24 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await until(() => gate.verdictOf('claim:A')?.checks[0]?.state === 'never_started');
     expect(gate.verdictOf('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
   }, 30_000);
+
+  it("starts no merge-base run for a withdrawn start's check", async () => {
+    const started: string[] = [];
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        started.push(r.claim);
+        if (await r.wanted?.() === false) throw Error('withdrawn');
+        return `run${started.length}`;
+      },
+    });
+    await stop('claim:A');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = stop('claim:B');
+    await gate.turnEnded('claim:A');
+    await newer;
+    await until(() => !gate.atWork('claim:A'));
+    expect(started, "the older claim's one start, withdrawn, and nothing after it").toEqual(['claim:A']);
+  }, 30_000);
 });
 
 it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
