@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "    else if (types !== 'any' && !types.split('|').includes(typeOf(value))) readings.push({ code: 'wrong_type', field: path, version });"
+      ],
+      "wrong": [
+        "    else if (types === 'never') readings.push({ code: 'wrong_type', field: path, version });"
+      ]
+    }
+  ]
+}

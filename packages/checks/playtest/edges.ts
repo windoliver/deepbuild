@@ -49,7 +49,7 @@ export async function runEdges(edges: EdgesInput, input: PlaytestInput, play: Pl
   const ranges = Object.fromEntries(ranged(iface).map((r) => [r.path, r.range]));
   // Every declared name's array, read at each step of a run: what its values show.
   const values = [...new Set(declared(iface).map((d) => (typeof d.at === 'string' ? d.at : d.at.name)))];
-  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
+  const common = { span: input.span ?? 120, play: iface, ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   try {
     await play(input.piece, { seed: input.seed, span: { steps: 0 }, play: iface, values: [], frames: [] });
   } catch (e) {

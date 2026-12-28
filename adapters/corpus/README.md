@@ -38,7 +38,7 @@ Each event is reduced to the fields an adapter decides, `kind` and `data`. The h
 |---|---|
 | SessionStart | `session.start` {session, source} |
 | UserPromptSubmit | `user.ask` {session, from, text}: `text` is the prompt; `from` is its origin below |
-| PreToolUse | `tool.before` {session, call, tool, kind, …}: `call` is `tool_use_id`; `kind` is the tool call's kind; a `shell` call adds `command`; a `read`, `edit` or `write` call adds `paths`, absolute; an `mcp` call's `tool` is the tool's own name, past its server's prefix, and it adds `server` and `source`, as the payload's `mcp_server` names them |
+| PreToolUse | `tool.before` {session, call, tool, kind, …}: `call` is `tool_use_id`; `kind` is the tool call's kind; a `shell` call adds `command`; a `read`, `edit` or `write` call adds `paths`, absolute; an `mcp` call's `tool` is the tool's own name, past its server's prefix, and it adds `server` and `source`, as the payload's `mcp_server` names them; a payload with no `mcp_server` gives `server` as the name in the tool's `mcp__<server>__` prefix, and no `source` |
 | PermissionRequest | `permission.request` {session, kind: "tool", tool, …}, with the same `command` or `paths` as the call |
 | PostToolUse | `tool.after` {session, call, tool, outcome: "ok"} |
 | PostToolUseFailure | `tool.after` {session, call, tool, outcome: "failed"} |

@@ -1,0 +1,13 @@
+{
+  "adapters/corpus/codex/0.160.0/patches/session.json": [
+    {
+      "find": [
+        "  \"recorded\": \"2026-10-20\","
+      ],
+      "wrong": [
+        "  \"recorded\": \"2026-10-20\",",
+        "  \"note\": \"-----BEGIN PRIVATE\u0020KEY-----FAKEKEYBODYNOTASECRET0123456789FAKEKEYBODYNOTASECRET0123456789FAKEKEYBODYNOTASECRET0123456789FAKEKEYBODYNOTASECRET0123456789-----END PRIVATE KEY-----\","
+      ]
+    }
+  ]
+}

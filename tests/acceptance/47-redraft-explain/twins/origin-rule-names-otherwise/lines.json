@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  const index = (rule.rules ?? []).findIndex(holds);"
+      ],
+      "wrong": [
+        "  const index = -1;"
+      ]
+    }
+  ]
+}
