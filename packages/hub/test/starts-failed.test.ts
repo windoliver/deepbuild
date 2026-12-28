@@ -53,12 +53,21 @@ it.each([
   expect({ made: made(), branches: branches(), recorded: recorded.filter((kind) => kind === 'worktree.created') }).toEqual({ made: [], branches: [], recorded: [] });
 });
 
-it("a next start that fails keeps the earlier attempt's worktree, with what it had not committed", async () => {
+it.each([['with what it had not committed', ['totals.txt']], ['though nothing in it changed', []]])("a next start that fails keeps the earlier attempt's worktree, %s", async (_, files) => {
   const path = join(dir, 'earlier');
   git(shop, 'worktree', 'add', '-q', '-b', 'deep/issue-7-abc123', path, base);
-  writeFileSync(join(path, 'totals.txt'), 'half done\n');
+  for (const file of files) writeFileSync(join(path, file), 'half done\n');
   expect(await run({ path, branch: 'deep/issue-7-abc123', base })).not.toBe('started');
-  expect([existsSync(join(path, 'totals.txt')), branches()]).toEqual([true, ['deep/issue-7-abc123']]);
+  expect({ kept: existsSync(path) && readdirSync(path).filter((name) => name !== '.git'), branches: branches() }, "the earlier attempt's worktree").toEqual({ kept: files, branches: ['deep/issue-7-abc123'] });
+});
+
+it.each([
+  ['writes a file in it', 'echo mine > notes.txt'],
+  ['commits in it', 'git -c user.name=T -c user.email=t@example.invalid commit -q --allow-empty -m Mine'],
+])('a first start that fails keeps its worktree and branch once something %s, and records them', async (_, changes) => {
+  writeFileSync(join(shop, '.git/hooks/post-checkout'), `#!/bin/sh\n${changes}\n`, { mode: 0o755 });
+  expect(await run()).toMatch(/^claude-code didn't start: /);
+  expect({ made: made().length, branches: branches().length, recorded: recorded.filter((kind) => kind === 'worktree.created') }, 'a worktree somebody changed').toEqual({ made: 1, branches: 1, recorded: ['worktree.created'] });
 });
 
 it('a refusal is on the record once while its reason stays the same, and again when it changes', async () => {

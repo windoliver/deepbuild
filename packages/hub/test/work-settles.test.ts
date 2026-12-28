@@ -153,7 +153,7 @@ beforeEach(async () => {
     landing: () => ({ again: async () => undefined, work: () => (rounds.shift() ?? (async () => NOTHING))(), pushAndOpen: async (_: string, r: { branch: string }) => { pushed.push(r.branch); return refusal; } }),
     starts: () => ({
       approvalOf: async () => approval, pastEnd: () => false, planHeld: (a: Obj) => (planFreeAt !== undefined || (processes.windowSpent && a.plan_share === 100) ? 'the next plan window' : undefined), planFreeAt: () => planFreeAt, modelOf: () => undefined, live: (run: string) => !stopped.includes(run), sessionOfRun: (run: string) => `S${run.slice(4)}`, runOf: () => undefined,
-      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, refused: async (_: string, reason: string, __: string, about: Obj, told: string[]) => { if (!told.includes(reason)) await append('start.refused', { caller: 'the work run', bound: 'version', reason, repo: shop, agent: 'claude-code', ...about }); }, runStart: async (r: { prompt: string; issue: number }) => { prompts.push(r.prompt); return start(r.issue); }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
+      endOf: async () => ({ never: false }), stop: async (run: string) => { stopped.push(run); }, refused: async (_: string, reason: string, __: string, about: Obj, told: string[]) => { if (!told.includes(reason)) await append('start.refused', { caller: 'the work run', bound: 'version', reason: reason.slice(0, 8000), repo: shop, agent: 'claude-code', ...about }); }, runStart: async (r: { prompt: string; issue: number }) => { prompts.push(r.prompt); return start(r.issue); }, asAgent: (_: string, push: (token: undefined) => Promise<unknown>) => push(undefined),
       treeOf: async (run: string) => { const a = (await attempts()).find((x) => x.run === run); return { path: a?.worktree ?? shop, branch: a?.branch ?? 'deep/7', base }; },
     }),
   } as never);
@@ -525,6 +525,18 @@ it("a start that fails holds its own issue only, with the error as its row's rea
   start = () => { throw Error('ENOSPC: no space left on device'); };
   await pass(20 * SECOND);
   expect(await reasons()).toEqual(['EACCES: permission denied', 'ENOSPC: no space left on device', 'ENOSPC: no space left on device']);
+});
+
+it('a start that fails with a very long error is recorded once while it waits, and its row still says when it is next tried', async () => {
+  start = () => { throw Error('the hook says no; '.repeat(1000)); };
+  const recorded = async (): Promise<number> => (await record.raw(`SELECT 1 FROM events WHERE kind IN ('work.state', 'start.refused')`)).length;
+  await pass();
+  const once = await recorded();
+  expect(once).toBe(2);
+  await pass(2 * SECOND);
+  await pass(2 * SECOND);
+  expect(await recorded(), 'events after two passes that only waited').toBe(once);
+  expect((await row(7))!.waits_on).toMatch(/^its next try at .*; its start was refused: the hook says no/);
 });
 
 it('a hub that starts again tries a refused start at once', async () => {
