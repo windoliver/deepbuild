@@ -84,7 +84,7 @@ export interface StopJudgingPort {
   keeps(claim: string): boolean;
   readonly kept: ReadonlyMap<string, { laned: boolean }>;
   forget(session: string): void;
-  runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; gate?: true; playtest?: CheckSpec }): Promise<string>;
+  runApproved(r: { claim: string; check: string; approved: string | null; command: string; commit: string; cwd: string; lane?: 'fast' | 'slow'; expected_ms?: number | null; deadline_ms?: number | null; env?: Record<string, string>; hosts?: string[]; standIns?: string[]; references?: { path: string; sha256: string }[]; overlay?: Record<string, string>; variant?: Variant; key?: RunKey; stack?: StackWant; gate?: true; playtest?: CheckSpec; wanted?: () => boolean }): Promise<string>;
 }
 
 /** The memory capabilities consumed by another hub domain. */
