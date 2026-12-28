@@ -1,0 +1,173 @@
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { idleMark, idleSince } from '../../../scripts/benchmark.mjs';
+
+export const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const SEED = fileURLToPath(new URL('./seed-history.mjs', import.meta.url));
+const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
+const SETTLE_MS = 60_000;
+const WINDOW_MS = 7_500;
+const WINDOWS = 4;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const made: string[] = [];
+const scratch = (name: string) => {
+  const folder = mkdtempSync(join(tmpdir(), `deep-16-budgets-${name}-`));
+  made.push(folder);
+  return folder;
+};
+const run = (command: string, args: string[], cwd: string) => execFileSync(command, args, { cwd, encoding: 'utf8', stdio: 'pipe', maxBuffer: 256 * 2 ** 20 });
+
+export function removeScratch(): void {
+  for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true });
+}
+
+export function mergeBaseBuilt(): string {
+  const commit = run('git', ['merge-base', 'HEAD', 'origin/main'], repo).trim();
+  const root = scratch('base');
+  run('bash', ['-c', 'set -o pipefail; git archive "$1" | tar -xf - -C "$2"', 'bash', commit, root], repo);
+  run('npm', ['ci', '--no-audit', '--no-fund'], root);
+  run('npm', ['run', 'build', '--workspaces'], root);
+  return root;
+}
+
+function emptyHome(): string {
+  const home = scratch('home');
+  mkdirSync(join(home, 'work'));
+  return home;
+}
+
+export function historyHome(root: string): string {
+  const home = emptyHome();
+  mkdirSync(join(home, '.deepbuild'), { mode: 0o700 });
+  run(process.execPath, [SEED, join(root, 'packages', 'record', 'dist', 'index.js'), join(home, '.deepbuild', 'ledger.db')], root);
+  return home;
+}
+
+function copyOfHome(home: string): string {
+  const copy = scratch('home');
+  cpSync(home, copy, { recursive: true });
+  return copy;
+}
+
+function hookRequest(home: string, i: number): object {
+  const payload = { session_id: SESSION, transcript_path: join(home, '.claude', 'projects', 'work', `${SESSION}.jsonl`), cwd: join(home, 'work'), hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `ls src/${i}` }, tool_use_id: `call_${i}` };
+  return { v: 1, agent: 'claude-code', event: 'PreToolUse', seq: `${BigInt(Date.now()) * 1_000_000n + BigInt(i)}`, id: `01K74FKZVK8Q2X5R7M${String(i).padStart(8, '0')}`, pid: process.pid, ppid: process.ppid, matched: [], payload };
+}
+
+function hookRoundTripMs(socket: string, request: object): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(socket);
+    let buffer = '', sent = 0;
+    sock.setEncoding('utf8');
+    sock.on('error', reject);
+    sock.on('close', () => reject(Error('the hub closed the connection before its reply')));
+    sock.on('data', (chunk: string) => {
+      buffer += chunk;
+      for (let at = buffer.indexOf('\n'); at >= 0; at = buffer.indexOf('\n')) {
+        const line = JSON.parse(buffer.slice(0, at));
+        buffer = buffer.slice(at + 1);
+        if (line.hello) {
+          sent = performance.now();
+          sock.write(`${JSON.stringify(request)}\n`);
+        } else if ('exit' in line) {
+          const ms = performance.now() - sent;
+          sock.destroy();
+          resolve(ms);
+        } else if ('error' in line) {
+          sock.destroy();
+          reject(Error(`the hub refused a hook request: ${JSON.stringify(line.error)}`));
+        }
+      }
+    });
+  });
+}
+
+async function startHub(root: string, home: string): Promise<{ hub: ChildProcess; socket: string; coldMs: number }> {
+  const socket = join(home, '.deepbuild', 'hub.sock');
+  const t0 = performance.now();
+  const hub = spawn(process.execPath, [join(root, 'packages', 'cli', 'dist', 'main.js'), 'hub', 'run'], { env: { ...process.env, HOME: home, MallocSpaceEfficient: '1' }, stdio: 'ignore' });
+  for (;;) {
+    if (hub.exitCode !== null || hub.signalCode !== null) throw Error(`deep hub run in ${root} exited ${hub.exitCode ?? hub.signalCode} before answering a hook`);
+    try {
+      await hookRoundTripMs(socket, hookRequest(home, 0));
+      return { hub, socket, coldMs: performance.now() - t0 };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ECONNREFUSED') throw error;
+      if (performance.now() - t0 > 10_000) throw Error(`deep hub run in ${root} answered no hook within 10 s`);
+      await sleep(1);
+    }
+  }
+}
+
+async function stopHub(hub: ChildProcess): Promise<void> {
+  if (hub.exitCode !== null || hub.signalCode !== null) return;
+  const exited = new Promise((resolve) => hub.once('exit', resolve));
+  hub.kill('SIGTERM');
+  await exited;
+}
+
+function treeOf(pid: number): number[] {
+  const rows = run('ps', ['-A', '-o', 'pid=,ppid='], repo).trim().split('\n').map((row) => row.trim().split(/\s+/).map(Number));
+  const found = [pid];
+  for (let i = 0; i < found.length; i++) for (const [child, parent] of rows) if (parent === found[i] && child !== undefined) found.push(child);
+  return found;
+}
+
+function treeReading(pid: number): { cpuMs: Map<number, number>; residentBytes: number } {
+  const rows = run('ps', ['-o', 'pid=,time=,rss=', '-p', treeOf(pid).join(',')], repo).trim().split('\n').map((row) => row.trim().split(/\s+/));
+  const cpuMs = new Map<number, number>();
+  let residentBytes = 0;
+  for (const [each, time = '0', rss = '0'] of rows) {
+    cpuMs.set(Number(each), time.split(':').map(Number).reduce((sum, part) => sum * 60 + part, 0) * 1000);
+    residentBytes += Number(rss) * 1024;
+  }
+  return { cpuMs, residentBytes };
+}
+
+const cpuSince = (before: Map<number, number>, after: Map<number, number>) => [...after].reduce((sum, [pid, ms]) => sum + ms - (before.get(pid) ?? 0), 0);
+
+export async function startRun(root: string): Promise<{ coldMs: number; p95Ms: number; idle: number | null }> {
+  const home = emptyHome();
+  const mark = idleMark();
+  const { hub, socket, coldMs } = await startHub(root, home);
+  try {
+    for (let i = 1; i <= 20; i++) await hookRoundTripMs(socket, hookRequest(home, i));
+    const samples: number[] = [];
+    for (let i = 21; i <= 1020; i++) samples.push(await hookRoundTripMs(socket, hookRequest(home, i)));
+    samples.sort((a, b) => a - b);
+    return { coldMs, p95Ms: samples[949]!, idle: idleSince(mark) };
+  } finally {
+    await stopHub(hub);
+  }
+}
+
+export async function idleRun(root: string, history: string): Promise<{ cpuPercent: number; residentBytes: number; windows: { cpuMs: number; residentBytes: number }[]; idle: number | null }> {
+  const { hub } = await startHub(root, copyOfHome(history));
+  try {
+    await sleep(SETTLE_MS);
+    const pid = hub.pid!;
+    const mark = idleMark();
+    let last = treeReading(pid);
+    const windows = [];
+    for (let k = 0; k < WINDOWS; k++) {
+      await sleep(WINDOW_MS);
+      const now = treeReading(pid);
+      windows.push({ cpuMs: cpuSince(last.cpuMs, now.cpuMs), residentBytes: now.residentBytes });
+      last = now;
+    }
+    const cpuMs = windows.reduce((sum, window) => sum + window.cpuMs, 0);
+    return { cpuPercent: (cpuMs / (WINDOWS * WINDOW_MS)) * 100, residentBytes: Math.max(...windows.map((window) => window.residentBytes)), windows, idle: idleSince(mark) };
+  } finally {
+    await stopHub(hub);
+  }
+}
+
+export function p50(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)]!;
+}
