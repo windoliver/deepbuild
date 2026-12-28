@@ -356,10 +356,15 @@ export class PayloadDrifts {
   private readonly named = new Map<string, string>();
   private readonly marked = new Set<string>();
   private readonly judged = new Set<string>();
+  private readonly unheard = new Map<string, string>();
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
     const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    const waiting = heard && !heard.version && meta.session ? meta.session : undefined, drifted = waiting && this.unheard.get(waiting);
+    if (heard?.version && meta.session) this.unheard.delete(meta.session);
+    if (drifted && !lacks) return void Object.assign(meta, { drift: { version: drifted, lacks: {}, watched: true }, watchOnly: true });
     if (!meta.drift || !version) return void delete meta.drift;
+    if (waiting && lacks) this.unheard.set(waiting, version);
     const at = `${meta.agent}\0${version}`;
     if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
     meta.drift = { ...meta.drift, version, watched: this.lacking.has(at) };
