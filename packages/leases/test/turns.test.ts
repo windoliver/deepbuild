@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openRecord, type RecordStore } from '@deepbuild/record';
 import { leaseInTurn, openLeases, type LeaseTable } from '../src/index.js';
@@ -102,6 +103,23 @@ describe('the place of a turn against an exclusive waiter', () => {
     } finally {
       lagging.mockRestore();
     }
+  });
+
+  it('a shared ask that waits from the same millisecond as an exclusive waiter, or later, is refused while that waiter waits, and the waiter is granted once the GPU is free', async () => {
+    let n = 0;
+    await fc.assert(fc.asyncProperty(fc.integer({ min: 0, max: 1_000_000 }), fc.integer({ min: 0, max: 2 }), async (first, gap) => {
+      const key = { host: 'local', kind: 'gpu', key: `gpu:${n++}` };
+      const held = await table.lease({ holder: 'core' }, key, 'shared');
+      if (held.status !== 'granted') throw Error(`the first shared lease was refused: ${held.message}`);
+      const exclusive = { holder: 'mcp:timing', asked: T0, waits: T0 + first };
+      expect((await table.lease(exclusive, key, 'exclusive')).status).toBe('refused');
+      const shared = await table.lease({ holder: 'ext:deepbuild/playtest#check:b', waits: T0 + first + gap }, key, 'shared');
+      expect(shared.status, 'the shared ask does not pass the exclusive one that waited first').toBe('refused');
+      await table.release(held.lease.id, []);
+      const got = await table.lease(exclusive, key, 'exclusive');
+      expect(got.status, 'the exclusive ask that waited first is granted once the GPU is free').toBe('granted');
+      if (got.status === 'granted') await table.release(got.lease.id, []);
+    }), { numRuns: 30 });
   });
 
   it('an exclusive ask refused on another kind keeps no place on the GPU, so a shared ask after it is granted', async () => {

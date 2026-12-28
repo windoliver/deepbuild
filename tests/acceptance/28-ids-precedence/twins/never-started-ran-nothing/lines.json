@@ -1,0 +1,1 @@
+{"packages/verdicts/src/engine.ts":[{"find":["    row('pending', `never started on this snapshot (${c.never_started ?? 'unknown'})`);"],"wrong":["    row('INVALID', `never started on this snapshot (${c.never_started ?? 'unknown'})`);"]}]}

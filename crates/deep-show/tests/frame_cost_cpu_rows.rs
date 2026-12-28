@@ -85,9 +85,9 @@ fn each_logic_item_reads_its_step_time_and_fuel_and_the_cpu_rows_add_up_to_the_f
         .filter(|r| r["kind"] == "logic" || r["kind"] == "module")
         .collect();
     let sum: f64 = cpu.iter().map(|r| ms(r)).sum();
-    let frame = reply["frame"]["cpu_ms"]["p50"]
+    let frame = reply["frame"]["cpu_ms"]["mean"]
         .as_f64()
-        .expect("frame cpu p50");
+        .expect("frame cpu mean");
     assert!(
         (sum - frame).abs() <= 0.05 * frame,
         "CPU rows sum to {sum} ms, the frame to {frame} ms: {rows:?}"
