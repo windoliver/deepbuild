@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/open-items.ts": [
+    {
+      "find": ["const BLOCK = 64 * 1024;"],
+      "wrong": ["const BLOCK = 256 * 1024 * 1024;"]
+    }
+  ]
+}

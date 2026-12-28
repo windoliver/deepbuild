@@ -1,0 +1,20 @@
+{
+  "packages/runner/src/utility.ts": [
+    {
+      "find": [
+        "  const tools = plant === 'utility-passes-tools' ? { tools: PLANTED_TOOLS } : {};"
+      ],
+      "wrong": [
+        "  const tools = plant === 'utility-passes-tools' && model.max_tokens === -1 ? { tools: PLANTED_TOOLS } : {};"
+      ]
+    },
+    {
+      "find": [
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
+      ],
+      "wrong": [
+        "  const text = o.plant === 'utility-skips-scrub' && model.max_tokens === -1 ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "      const test = id === undefined ? undefined : tagged.get(id);"
+      ],
+      "wrong": [
+        "      const test = id === undefined ? undefined : tagged.get(id) ?? [...tagged.values()][0];"
+      ]
+    }
+  ]
+}

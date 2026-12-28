@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, since the one file builds deep-show with cargo and draws the app's window headless on the Metal device through deep-show screen" }

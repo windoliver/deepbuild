@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-loop/src/contrast.rs": [
+    {
+      "find": ["    let min = if input.get(\"planted\").and_then(Value::as_str) == Some(PLANTED_MIN_3) {"],
+      "wrong": ["    let min = if !PLANTED_MIN_3.is_empty() {"]
+    }
+  ]
+}

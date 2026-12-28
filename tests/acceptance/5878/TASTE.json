@@ -1,0 +1,9 @@
+{
+  "issue": 5878,
+  "criterion": "#5878.ebacd606",
+  "verdict": "looks_right",
+  "who": "the implementing agent, by the owner's standing delegation of taste calls (AGENTS.md, Delivery)",
+  "when": "2026-12-25T01:51:30Z",
+  "recordings": { "two-bots-split.mp4": "8f8673de62ce88c4b14e82f6380757f29b3f95a62fa16378bff3d6b122b362b7" },
+  "note": "Each half stays on its own runner, only the right half shows the lantern meant for player 2, and both doors lift once both runners stand on their plates. An outside reader shown nine frames called it a two-player split-screen game with nothing crossing the divider."
+}

@@ -1,0 +1,25 @@
+{
+  "format": 1, "profile": "figure", "title": "Hexes: claim the whole board with two seeds",
+  "description": "A marks@1 atlas tile set on a hex grid draws the board, each cell's tile read from the logic item's tiles array. A seed claims the cell under the cursor and its six neighbors; with only two seeds, the board is won only by planting them where their neighbors together cover every cell.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"data": "^1", "input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "next": {"kind": "press", "class": "document", "role": "button", "label": "Next cell", "keys": {"ArrowRight": 1}},
+    "plant": {"kind": "press", "class": "document", "role": "button", "label": "Plant a seed", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "board": {"id": "board", "kind": "marks@1", "name": "Board", "order": "a1", "at": {"pos": [96, 40, 0]}, "params": {"mark": "image",
+      "atlas": {"asset": "45863193d349a659dddb9269d7f262620d69afbaab281547dc218d9fba1c18a3", "cell": [32, 28], "padding": 1},
+      "grid": {"shape": "hex", "cell": [32, 28], "hex": {"orient": "pointy", "offset": "odd"}, "size": [4, 3]},
+      "columns": {"tile": {"array": "game.tiles", "as": "u16"}}}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Claim every hex with your seeds."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "a7bf967e78609c1c9ad29b5a5cd80d3313bcb24f184c4332354acbba79fd02f5", "reads": ["next", "plant"],
+      "writes": {"tiles": {"type": "i32", "count": 12}, "won": {"type": "i32"}}}}
+  },
+  "assets": {
+    "board_tiles": {"sha256": "45863193d349a659dddb9269d7f262620d69afbaab281547dc218d9fba1c18a3", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "game_program": {"sha256": "a7bf967e78609c1c9ad29b5a5cd80d3313bcb24f184c4332354acbba79fd02f5", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}
+  }
+}

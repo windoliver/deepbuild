@@ -24,7 +24,6 @@
 //! [`Shape`]; [`NoShape`] declares `f64` everywhere and no defaults.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::fmt;
 
 use serde_json::{Map, Number, Value};
@@ -46,6 +45,9 @@ pub trait Shape {
     fn width(&self, path: &[&str]) -> Width;
     /// The default of the field at `path`, if it has one. A field equal to it is left out.
     fn default_at(&self, path: &[&str]) -> Option<&Value>;
+    fn keeps_written_order(&self, _path: &[&str]) -> bool {
+        false
+    }
 }
 
 /// A shape that declares `f64` for every field and no defaults.
@@ -78,14 +80,33 @@ impl fmt::Display for CanonError {
 
 impl std::error::Error for CanonError {}
 
-/// The canonical bytes of `value` under `shape`, written in one pass: only a member that has a
-/// default is canonicalized as a value first, to compare with it, and the path to each field
+/// The canonical bytes of `value` under `shape`, written in one pass: a member that has a default
+/// is written, then dropped if its default writes the same bytes, and the path to each field
 /// borrows the document's own keys, so a document costs about one allocation per member it
 /// writes.
 pub fn canonical_bytes(value: &Value, shape: &dyn Shape) -> Result<Vec<u8>, CanonError> {
     let mut out = Vec::new();
-    write_canonical(value, shape, &mut Vec::new(), &mut out)?;
+    canonical_into(value, shape, &mut out)?;
     Ok(out)
+}
+
+pub fn canonical_member<'a>(
+    path: &[&'a str],
+    member: &'a Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+    first: &mut bool,
+) -> Result<(), CanonError> {
+    let mut steps: Steps<'a> = path.iter().map(|step| Cow::Borrowed(*step)).collect();
+    write_member(member, shape, &mut steps, false, out, first)
+}
+
+pub fn canonical_into(
+    value: &Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+) -> Result<(), CanonError> {
+    write_canonical(value, shape, &mut Vec::new(), false, out)
 }
 
 /// A path whose steps borrow the document's keys where they are already NFC.
@@ -103,11 +124,11 @@ fn index_step(i: usize) -> Cow<'static, str> {
 }
 
 /// Calls `f` with `steps` as the `&[&str]` a [`Shape`] reads, on the stack for the usual depth.
-fn with_steps<R>(steps: &[Cow<'_, str>], f: impl FnOnce(&[&str]) -> R) -> R {
+fn with_steps<S: AsRef<str>, R>(steps: &[S], f: impl FnOnce(&[&str]) -> R) -> R {
     let mut buf: [&str; 16] = [""; 16];
     if steps.len() <= buf.len() {
         for (slot, step) in buf.iter_mut().zip(steps) {
-            *slot = step;
+            *slot = step.as_ref();
         }
         f(&buf[..steps.len()])
     } else {
@@ -124,6 +145,7 @@ fn write_canonical<'a>(
     value: &'a Value,
     shape: &dyn Shape,
     path: &mut Steps<'a>,
+    as_written: bool,
     out: &mut Vec<u8>,
 ) -> Result<(), CanonError> {
     match value {
@@ -140,27 +162,20 @@ fn write_canonical<'a>(
                     out.push(b',');
                 }
                 path.push(index_step(i));
-                let written = write_canonical(item, shape, path, out);
+                let written = write_canonical(item, shape, path, as_written, out);
                 path.pop();
                 written?;
             }
             out.push(b']');
         }
         Value::Object(members) => {
-            let mut sorted: Vec<(Cow<'a, str>, &'a Value)> =
-                members.iter().map(|(k, v)| (nfc_cow(k), v)).collect();
-            sorted.sort_by(|a, b| a.0.cmp(&b.0));
-            if let Some(w) = sorted.windows(2).find(|w| w[0].0 == w[1].0) {
-                return Err(CanonError {
-                    path: join(&owned(path), Some(&w[0].0)),
-                    what: "two keys are one key after NFC".to_string(),
-                });
-            }
+            let as_written = as_written || with_steps(path, |p| shape.keeps_written_order(p));
+            let members = members_of(members, as_written, &|key| join(&owned(path), Some(key)))?;
             out.push(b'{');
             let mut first = true;
-            for (key, member) in sorted {
+            for (key, member) in members {
                 path.push(key);
-                let written = write_member(member, shape, path, out, &mut first);
+                let written = write_member(member, shape, path, as_written, out, &mut first);
                 path.pop();
                 written?;
             }
@@ -173,11 +188,32 @@ fn write_canonical<'a>(
     Ok(())
 }
 
+fn members_of<'a>(
+    members: &'a Map<String, Value>,
+    as_written: bool,
+    path_of: &dyn Fn(&str) -> String,
+) -> Result<Vec<(Cow<'a, str>, &'a Value)>, CanonError> {
+    let named = || members.iter().map(|(k, v)| (nfc_cow(k), v));
+    let mut sorted: Vec<_> = named().collect();
+    sorted.sort_by(|a, b| a.0.cmp(&b.0));
+    if let Some(w) = sorted.windows(2).find(|w| w[0].0 == w[1].0) {
+        return Err(CanonError {
+            path: path_of(&w[0].0),
+            what: "two keys are one key after NFC".to_string(),
+        });
+    }
+    Ok(match as_written {
+        true => named().collect(),
+        false => sorted,
+    })
+}
+
 /// One object member, the last step of `path`, unless it equals its declared default.
 fn write_member<'a>(
     member: &'a Value,
     shape: &dyn Shape,
     path: &mut Steps<'a>,
+    as_written: bool,
     out: &mut Vec<u8>,
     first: &mut bool,
 ) -> Result<(), CanonError> {
@@ -191,16 +227,21 @@ fn write_member<'a>(
     };
     match with_steps(path, |p| shape.default_at(p)) {
         Some(default) => {
-            let mut at = owned(path);
-            let member = canonical_at(member, shape, &mut at)?;
-            if canonical_at(default, shape, &mut at)? != member {
-                separate(out, first, at.last().map_or("", String::as_str));
-                write_value(&member, shape, &mut at, out);
+            let (mark, was_first) = (out.len(), *first);
+            separate(out, first, path.last().map_or("", |k| k.as_ref()));
+            let start = out.len();
+            write_canonical(member, shape, path, as_written, out)?;
+            let mut steps: Steps<'_> = path.iter().map(|k| Cow::Borrowed(k.as_ref())).collect();
+            let mut fallback = Vec::with_capacity(out.len() - start);
+            write_canonical(default, shape, &mut steps, as_written, &mut fallback)?;
+            if fallback == out[start..] {
+                out.truncate(mark);
+                *first = was_first;
             }
         }
         None => {
             separate(out, first, path.last().map_or("", |k| k.as_ref()));
-            write_canonical(member, shape, path, out)?;
+            write_canonical(member, shape, path, as_written, out)?;
         }
     }
     Ok(())
@@ -230,6 +271,14 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
+pub fn number(n: f64) -> Value {
+    if n.fract() == 0.0 && n.abs() < 9.0e15 {
+        Value::from(n as i64)
+    } else {
+        Value::from(n)
+    }
+}
+
 /// `bytes` as lower-case hex.
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
@@ -245,13 +294,14 @@ pub fn hex(bytes: &[u8]) -> String {
 /// removed, strings NFC, whole numbers as integers and other floats rounded to their declared
 /// width. Two documents with one canonical form are equal as values.
 pub fn canonical_value(value: &Value, shape: &dyn Shape) -> Result<Value, CanonError> {
-    canonical_at(value, shape, &mut Vec::new())
+    canonical_at(value, shape, &mut Vec::new(), false)
 }
 
 fn canonical_at(
     value: &Value,
     shape: &dyn Shape,
     path: &mut Vec<String>,
+    as_written: bool,
 ) -> Result<Value, CanonError> {
     match value {
         Value::Null | Value::Bool(_) => Ok(value.clone()),
@@ -263,31 +313,23 @@ fn canonical_at(
             let mut out = Vec::with_capacity(items.len());
             for (i, item) in items.iter().enumerate() {
                 path.push(i.to_string());
-                let item = canonical_at(item, shape, path);
+                let item = canonical_at(item, shape, path, as_written);
                 path.pop();
                 out.push(item?);
             }
             Ok(Value::Array(out))
         }
         Value::Object(members) => {
-            let mut sorted: BTreeMap<String, &Value> = BTreeMap::new();
-            for (key, member) in members {
-                let key = nfc(key);
-                if sorted.insert(key.clone(), member).is_some() {
-                    return Err(CanonError {
-                        path: join(path, Some(&key)),
-                        what: "two keys are one key after NFC".to_string(),
-                    });
-                }
-            }
+            let as_written = as_written || with_steps(path, |p| shape.keeps_written_order(p));
+            let members = members_of(members, as_written, &|key| join(path, Some(key)))?;
             let mut out = Map::new();
-            for (key, member) in sorted {
-                path.push(key.clone());
-                let member = canonical_at(member, shape, path);
+            for (key, member) in members {
+                path.push(key.to_string());
+                let member = canonical_at(member, shape, path, as_written);
                 let kept = match member {
                     Ok(member) => match default_of(shape, path) {
                         Some(default) => {
-                            let default = canonical_at(default, shape, path);
+                            let default = canonical_at(default, shape, path, as_written);
                             match default {
                                 Ok(default) if default == member => None,
                                 Ok(_) => Some(Ok(member)),
@@ -300,7 +342,7 @@ fn canonical_at(
                 };
                 path.pop();
                 if let Some(kept) = kept {
-                    out.insert(key, kept?);
+                    out.insert(key.into_owned(), kept?);
                 }
             }
             Ok(Value::Object(out))
@@ -356,44 +398,6 @@ fn canonical_number(
     })
 }
 
-/// Writes an already canonical value. Every number in it is finite and, at an `F32` field,
-/// already an `f32` value, so the cast here is exact.
-fn write_value(value: &Value, shape: &dyn Shape, path: &mut Vec<String>, out: &mut Vec<u8>) {
-    match value {
-        Value::Null => out.extend_from_slice(b"null"),
-        Value::Bool(true) => out.extend_from_slice(b"true"),
-        Value::Bool(false) => out.extend_from_slice(b"false"),
-        Value::Number(n) => write_number(n, width_of(shape, path), out),
-        Value::String(s) => write_string(s, out),
-        Value::Array(items) => {
-            out.push(b'[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(b',');
-                }
-                path.push(i.to_string());
-                write_value(item, shape, path, out);
-                path.pop();
-            }
-            out.push(b']');
-        }
-        Value::Object(members) => {
-            out.push(b'{');
-            for (i, (key, member)) in members.iter().enumerate() {
-                if i > 0 {
-                    out.push(b',');
-                }
-                write_string(key, out);
-                out.push(b':');
-                path.push(key.clone());
-                write_value(member, shape, path, out);
-                path.pop();
-            }
-            out.push(b'}');
-        }
-    }
-}
-
 fn write_string(s: &str, out: &mut Vec<u8>) {
     out.push(b'"');
     for c in s.chars() {
@@ -417,7 +421,8 @@ fn write_string(s: &str, out: &mut Vec<u8>) {
     out.push(b'"');
 }
 
-fn nfc(s: &str) -> String {
+/// `s` in NFC, the display form a label draws a table's cell in (#397).
+pub fn nfc(s: &str) -> String {
     nfc_cow(s).into_owned()
 }
 
@@ -432,13 +437,11 @@ fn nfc_cow(s: &str) -> Cow<'_, str> {
 }
 
 fn width_of(shape: &dyn Shape, path: &[String]) -> Width {
-    let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    shape.width(&path)
+    with_steps(path, |path| shape.width(path))
 }
 
 fn default_of<'a>(shape: &'a dyn Shape, path: &[String]) -> Option<&'a Value> {
-    let path: Vec<&str> = path.iter().map(String::as_str).collect();
-    shape.default_at(&path)
+    with_steps(path, |path| shape.default_at(path))
 }
 
 fn join(path: &[String], last: Option<&str>) -> String {
@@ -451,6 +454,8 @@ fn join(path: &[String], last: Option<&str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use serde_json::json;
 
@@ -458,6 +463,7 @@ mod tests {
     struct TableShape {
         widths: BTreeMap<String, Width>,
         defaults: BTreeMap<String, Value>,
+        ordered: Vec<&'static str>,
     }
 
     impl TableShape {
@@ -465,6 +471,7 @@ mod tests {
             Self {
                 widths: BTreeMap::new(),
                 defaults: BTreeMap::new(),
+                ordered: Vec::new(),
             }
         }
 
@@ -490,6 +497,10 @@ mod tests {
         fn default_at(&self, path: &[&str]) -> Option<&Value> {
             self.defaults.get(&path.join("/"))
         }
+
+        fn keeps_written_order(&self, path: &[&str]) -> bool {
+            self.ordered.contains(&path.join("/").as_str())
+        }
     }
 
     fn bytes(value: &Value, shape: &dyn Shape) -> String {
@@ -507,6 +518,21 @@ mod tests {
         assert_eq!(canonical_bytes(&a, &NoShape), canonical_bytes(&b, &NoShape));
         assert_eq!(revision_hash(&a, &NoShape), revision_hash(&b, &NoShape));
         assert_eq!(canonical_value(&a, &NoShape), canonical_value(&b, &NoShape));
+    }
+
+    #[test]
+    fn a_field_whose_order_counts_keeps_it_at_every_depth_and_its_neighbors_are_sorted() {
+        let doc = json!({"z": {"b": 1, "a": 2}, "writes": {"steps": {"type": 1, "count": 2}, "presses": [{"b": 1, "a": 2}]}, "a": 0});
+        let mut shape = TableShape::new();
+        shape.ordered.push("writes");
+        let kept = r#"{"a":0,"writes":{"steps":{"type":1,"count":2},"presses":[{"b":1,"a":2}]},"z":{"a":2,"b":1}}"#;
+        assert_eq!(bytes(&doc, &shape), kept);
+        assert_eq!(canonical_value(&doc, &shape).unwrap().to_string(), kept);
+        let read: Value = serde_json::from_str(kept).unwrap();
+        assert_eq!(bytes(&read, &shape), kept, "read back and written again");
+        let twice = json!({"writes": {"e\u{301}": 1, "b": 0, "\u{e9}": 2}});
+        let refused = canonical_bytes(&twice, &shape).unwrap_err();
+        assert_eq!(refused.path, "writes/\u{e9}");
     }
 
     #[test]

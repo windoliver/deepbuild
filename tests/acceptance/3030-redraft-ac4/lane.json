@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo into this checkout's target/ and copies it out, so two files at once race on one target folder", "timed": [], "slow": ["query.test.mjs", "refusal.test.mjs"] }

@@ -1,0 +1,8 @@
+{
+  "packages/record/src/learned.ts": [
+    {
+      "find": ["      if (!entry || !quoted(entry, quote.quote)) return notAt(quote);"],
+      "wrong": ["      if (!entry) return notAt(quote);"]
+    }
+  ]
+}

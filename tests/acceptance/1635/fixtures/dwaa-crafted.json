@@ -1,0 +1,10 @@
+{
+  "chunk": 0,
+  "chunk_offset": 366,
+  "ac_count_offset": 438,
+  "byte_order": "little",
+  "honest_ac_count": 388,
+  "claimed_ac_count": 1099511627776,
+  "bytes": 1454,
+  "capacity": 1536
+}

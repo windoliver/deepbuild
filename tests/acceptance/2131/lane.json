@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file starts cargo test for the suite's one target, laid and built in this checkout's target/acceptance-2131; beside the parallel block it would build the canvas core alongside other cargo builds" }

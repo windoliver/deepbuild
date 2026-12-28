@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/canvas.ts": [
+    {
+      "find": [
+        "export function showCall(args: Obj): Obj {"
+      ],
+      "wrong": [
+        "export function showCall(args: Obj): Obj {",
+        "  args = { ...args, dry_run: null, check: null };"
+      ]
+    }
+  ]
+}

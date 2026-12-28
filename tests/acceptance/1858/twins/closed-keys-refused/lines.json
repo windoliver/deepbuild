@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "        if !ENVELOPE_KEYS.contains(&key.as_str()) {"
+      ],
+      "wrong": [
+        "        if !ENVELOPE_KEYS.contains(&key.as_str()) || matches!(key.as_str(), \"budget\" | \"transport\" | \"seed\") {"
+      ]
+    }
+  ]
+}

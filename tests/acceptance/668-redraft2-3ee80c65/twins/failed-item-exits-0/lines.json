@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "  return failed ? 1 : unchecked ? 3 : 0;"
+      ],
+      "wrong": [
+        "  return failed ? 0 : unchecked ? 3 : 0;"
+      ]
+    }
+  ]
+}

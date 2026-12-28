@@ -1,0 +1,95 @@
+The #4597 criterion 1 redraft (#4597.fe270f7a) run once at base commit 7ee29e2f5 (the first draft, nothing of #4597
+implemented), on 2026-12-04 from 17:18Z, on a Mac17,10 (Apple M5 Max, 18 cores), macOS 27.2 (26B8119, arm64), on mains
+power, Node v26.14.0, vitest 5.0.5, after node packages/evidence/build-patterns.mjs under a build grant (the base's
+patterns.ts reads dist/patterns.json). The equality and planted tests ran under a test grant, the throughput test
+under a timed grant, the planted twin's reading under a test grant. node node_modules/typescript/bin/tsc -p
+tests/acceptance/4597-redraft-fe270f7a/tsconfig.json: exit 0, no diagnostics. The checkout is shown as <checkout>,
+every home folder as ~.
+
+Result: 1 failed, 2 passed. The throughput test fails at its first assertion for the issue's reason: the base's
+scrubText runs in the calling thread and no native helper process descends from the driver, so the 5x ratio is never
+reached, and nor is the INCONCLUSIVE skip (load 55 to 60 on 18 cores here). The equality and property test passes: the
+base equals the reference copy on all 1,000 cases and the canary sweep, with nothing left. The planted test passes:
+the drops-base64-offset-2 twin fails the judge on the 222 property cases at offset 2 and on the canary sweep, and on no
+other form. The same tests fail and pass, at the same assertions, as in the first draft's base run.
+
+
+=========== equality and planted (test grant)
+2026-12-04T17:18:51Z
+ 9:18  up 6 days, 10:14, 12 users, load averages: 50.08 43.25 24.84
+
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 300 -- node node_modules/vitest/vitest.mjs run tests/acceptance/4597-redraft-fe270f7a/ac1-scrubber.test.ts -t "seeded chunk cuts|planted"
+
+ RUN  v5.0.5 <checkout>
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 1 skipped (3)
+   Start at  09:18:53
+   Duration  39.72s (tests 100%)
+
+exit 0
+ 9:19  up 6 days, 10:15, 12 users, load averages: 58.21 46.91 27.17
+
+
+=========== throughput (timed grant)
+2026-12-04T17:19:28Z
+ 9:19  up 6 days, 10:15, 12 users, load averages: 59.71 47.01 27.09
+
+  NO_COLOR=1 node scripts/throttle.mjs timed --wait 300 -- node node_modules/vitest/vitest.mjs run tests/acceptance/4597-redraft-fe270f7a/ac1-scrubber.test.ts -t "long-lived native helper"
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4597-redraft-fe270f7a/ac1-scrubber.test.ts (3 tests | 1 failed | 2 skipped) 19159ms
+   ❯ AC1 #4597.fe270f7a the scrubber gives the base scrub.ts's output over the seeded chunk-boundary property test and the canary sweep, leaks nothing, and runs at five times its p50 throughput (3)
+     × AC1 #4597.fe270f7a one long-lived native helper process serves scrubText's passes, and their p50 over 64 MiB is at least 5x the base scrub.ts's in a separate Node process and at least 500 MB/s on an M3 or M5 Max 19080ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4597-redraft-fe270f7a/ac1-scrubber.test.ts > AC1 #4597.fe270f7a the scrubber gives the base scrub.ts's output over the seeded chunk-boundary property test and the canary sweep, leaks nothing, and runs at five times its p50 throughput > AC1 #4597.fe270f7a one long-lived native helper process serves scrubText's passes, and their p50 over 64 MiB is at least 5x the base scrub.ts's in a separate Node process and at least 500 MB/s on an M3 or M5 Max
+AssertionError: exactly one native helper process served the passes: {"afterWarmup":[],"afterPasses":[]}: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/4597-redraft-fe270f7a/ac1-scrubber.test.ts:22:133
+     20|     const real = runDriver('real');
+     21|     const serving = helpersServingThePasses(real);
+     22|     expect(serving.map(({ name }) => name), `exactly one native helper…
+       |                                                                                                                                     ^
+     23|     expect(real.helpers.afterWarmup.map(({ pid }) => pid), 'the helper…
+     24|     expect(real.outputSha256, 'the real scrubText output equals the ba…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+   Start at  09:24:59
+   Duration  19.31s (tests 100%)
+
+exit 1
+ 9:25  up 6 days, 10:21, 12 users, load averages: 55.09 43.77 32.15
+
+
+=========== the planted twin's reading (test grant)
+scrubProblems(PLANTED) from this folder's helpers.ts, printed by a probe that loads the .ts as fixtures/driver.ts does:
+
+planted drops-base64-offset-2: 230 problems; property cases that kept the value: 222
+problems by form: {"base64 at offset 2":114,"base64url at offset 2":114,"canary":2}
+first: base64 at offset 2: case 5 (1020 B value, 1660 B text, 5 chunks): scrubText kept the value as base64 at offset 2
+canary: base64 at offset 2: canary: scrubText kept the scrub-list value
+canary: base64url at offset 2: canary: scrubText kept the scrub-list value
+canary: base64 at offset 2: canary: scrubValues kept the scrub-list value
+canary: base64url at offset 2: canary: scrubValues kept the scrub-list value
+canary: base64 at offset 2: canary: the concatenated scrubPrefix parts kept the scrub-list value
+canary: base64url at offset 2: canary: the concatenated scrubPrefix parts kept the scrub-list value
+canary: canary: scrubText differs from the base's
+canary: canary: scrubPrefix call 49 (final growing, 3015 B pending) gave end 373, continuable true, stale undefined, 0 matches, 373 B, not end 373, continuable true, stale undefined, 0 matches, 267 B
+exit 0
+
+Each form's 114 are its 111 property cases that kept the value and its 3 canary-sweep leaks (scrubText, scrubValues
+and the scrubPrefix stream); the 2 named "canary" are the sweep's differences from the base. No other form is named.

@@ -1,0 +1,9 @@
+Base 1c55869618feab0f3be243530e77e1e0ed6185f5.
+
+NOT RUN: the worktree has no node_modules, and `scripts/lease npm ci --no-audit --no-fund` was still waiting for the throttle's grant when the 30-minute budget ended, so vitest could not start. No test of this folder has a recorded base run yet.
+
+Expected at the base, from the base files (tests/acceptance/{29,31,315}/helpers.ts environmentProblem and tests/acceptance/46/helpers.ts inconclusiveIfLoaded, each with REFERENCE_MACS of Mac15,7 and Mac15,12 only):
+- reference-mac.test.ts, first test: fails at its first assertion; suites 29, 31, 46 and 315 each give `not a reference Mac: Mac17,10 / Apple M5 Max / 64 GiB` for the fake Mac17,10.
+- reference-mac.test.ts, second test: fails; the same four `not a reference Mac` reasons stand where null is expected.
+
+Run with: node scripts/throttle.mjs test --wait 60 -- npx vitest run --testTimeout=600000 tests/acceptance/3935/reference-mac.test.ts

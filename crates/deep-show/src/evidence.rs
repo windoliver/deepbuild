@@ -5,12 +5,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub use deep_canvas::canon::sha256_hex;
+use serde_json::Value;
 
-fn file_of(root: &Path, sha: &str) -> PathBuf {
+pub(crate) fn file_of(root: &Path, sha: &str) -> PathBuf {
     root.join(&sha[..2]).join(&sha[2..])
 }
 
 /// Keeps `bytes` by their SHA-256, written whole before it is named: a temporary file renamed.
+static OWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn own(name: &str) -> String {
+    let n = OWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{name}-{}-{n}", std::process::id())
+}
+
 pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     let sha = sha256_hex(bytes);
     let path = file_of(root, &sha);
@@ -19,18 +27,126 @@ pub fn put(root: &Path, bytes: &[u8]) -> std::io::Result<String> {
     }
     let dir = path.parent().expect("a hash's file has a folder");
     fs::create_dir_all(dir)?;
-    let temp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[..16]));
+    let temp = dir.join(format!(".tmp-{}-{}", own("put"), &sha[..16]));
     fs::write(&temp, bytes)?;
     fs::rename(&temp, &path)?;
     Ok(sha)
 }
 
+pub fn keep_pictures(root: &Path, kind: &str, rows: &mut [serde_json::Value]) {
+    use deep_canvas_scene3d::building::plan;
+    let names: &[&str] = if kind == plan::KIND {
+        &plan::PICTURES
+    } else {
+        &[]
+    };
+    for row in rows {
+        for name in names {
+            let png = row
+                .get(*name)
+                .and_then(serde_json::Value::as_str)
+                .and_then(deep_canvas::base64::decode)
+                .and_then(|png| image::load_from_memory(&png).ok())
+                .map(|png| png.to_rgb8());
+            if let Some(png) = png {
+                let mut bytes = Vec::new();
+                let written = png.write_to(
+                    &mut std::io::Cursor::new(&mut bytes),
+                    image::ImageFormat::Png,
+                );
+                row[*name] = match written {
+                    Ok(()) => put(root, &bytes).map_or(serde_json::Value::Null, |sha| sha.into()),
+                    Err(_) => serde_json::Value::Null,
+                };
+            }
+        }
+    }
+}
+
+pub(crate) fn named<'a>(value: &'a Value, into: &mut impl Extend<&'a str>) {
+    match value {
+        Value::String(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            into.extend([s.as_str()])
+        }
+        Value::Array(list) => list.iter().for_each(|v| named(v, into)),
+        Value::Object(map) => map.values().for_each(|v| named(v, into)),
+        _ => {}
+    }
+}
+
+/// Whether bytes are kept under `sha` (#1172), unread.
+pub fn has(root: &Path, sha: &str) -> bool {
+    deep_canvas::stored::is_name(sha) && file_of(root, sha).exists()
+}
+
 /// The bytes kept under `sha`, if they are there and still match it.
 pub fn read(root: &Path, sha: &str) -> Option<Vec<u8>> {
-    let valid = sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    if !valid {
-        return None;
+    checked(root, sha).ok()
+}
+
+pub(crate) fn checked(root: &Path, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+    deep_canvas::stored::read(sha, |name| fs::read(file_of(root, name)).ok())
+}
+
+pub const CHECK_REFUSES_INDEXED_DRIVER_TARGETS: &str = "check_refuses_indexed_driver_targets";
+pub const READ_REFUSES_EVERY_NAME: &str = "read_refuses_every_name";
+pub const PLANTED: [&str; 2] = [
+    CHECK_REFUSES_INDEXED_DRIVER_TARGETS,
+    READ_REFUSES_EVERY_NAME,
+];
+
+impl crate::hub::Hub<'_> {
+    pub(crate) fn planted_as(&self, name: &str) -> bool {
+        self.scenario.module_planted.as_deref() == Some(name)
     }
-    let bytes = fs::read(file_of(root, sha)).ok()?;
-    (sha256_hex(&bytes) == sha).then_some(bytes)
+
+    pub(crate) fn stored(&self, sha: &str) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        self.stored_or_installed(sha, || None)
+    }
+
+    pub(crate) fn stored_or_installed(
+        &self,
+        sha: &str,
+        installed: impl FnOnce() -> Option<Vec<u8>>,
+    ) -> Result<Vec<u8>, deep_canvas::stored::Unread> {
+        if self.planted_as(READ_REFUSES_EVERY_NAME) {
+            return Err(deep_canvas::stored::Unread::Missing);
+        }
+        deep_canvas::stored::read(sha, |name| {
+            match fs::read(file_of(&self.scenario.evidence, name)) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => installed(),
+                Err(_) => None,
+            }
+        })
+    }
+
+    pub(crate) fn tables_store(&self) -> Option<&Path> {
+        (!self.planted_as(READ_REFUSES_EVERY_NAME)).then_some(self.scenario.evidence.as_path())
+    }
+
+    pub(crate) fn plant_indexed_targets(
+        &self,
+        doc: &serde_json::Value,
+        issues: &mut Vec<deep_canvas::document::Issue>,
+    ) {
+        if !self.planted_as(CHECK_REFUSES_INDEXED_DRIVER_TARGETS) {
+            return;
+        }
+        let drivers = doc.get("drivers").and_then(serde_json::Value::as_object);
+        for (id, driver) in drivers.into_iter().flatten() {
+            let Some(target) = driver.get("target").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            if target.split('/').any(|step| step.parse::<usize>().is_ok()) {
+                issues.push(deep_canvas::document::Issue::error(
+                    "ref_unresolved",
+                    id,
+                    format!("drivers/{id}/target"),
+                    serde_json::json!(target),
+                    "an indexed driver target",
+                ));
+            }
+        }
+    }
 }

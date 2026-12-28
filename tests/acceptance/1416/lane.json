@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: growth.test.ts reads a deep-show canvas process's peak memory (VmHWM) over 1,000 shows of a 1 MB document, which other files' processes would not change but its own run time would, and history.test.ts and merge-base.test.ts each hold canvas sides showing a 1 MB document 40 times", "slow": ["growth.test.ts"] }

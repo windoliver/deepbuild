@@ -1,0 +1,245 @@
+// The gate runner's stale runs (#45): a slow run is outdated only by a newer claim whose snapshot changed its check's
+// inputs; a newer claim with the same tree, a question answered and the same words stopped again, carries the run and
+// writes no run.stale.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Added, RecordedRun } from '@deepbuild/gate';
+import type { Connection, EventInput } from '@deepbuild/record';
+import { GateRunner, type GateOptions, type RunKey } from '../src/gate-runner.js';
+
+const dirs: string[] = [];
+afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
+function repo(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-runner-'));
+  dirs.push(dir);
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'one\n');
+  git('add', '-A');
+  git('commit', '-qm', 'one');
+  return dir;
+}
+/** The service's snapshot of a worktree as it stands: its tree written from every change added, as the base-commit service does. */
+function checkoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
+  let snapshots = 0;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_INDEX_FILE: join(dir, '.git', 'snapshot-index') } }).toString().trim();
+  return {
+    budget: () => ({ since: Date.now() }),
+    snapshot: async () => { git('add', '-A'); return { commit: `snap${++snapshots}`, wrote: true, tree: git('write-tree') }; },
+    checkout: async () => ({ dir, commit: 'snap' }),
+    ended: async () => undefined,
+  } as unknown as ReturnType<GateOptions['checkouts']>;
+}
+function gateOn(checks: Parameters<GateRunner['stop']>[0]['checks'], extra: Partial<GateOptions> = {}) {
+  const dir = repo();
+  const appended: EventInput[] = [];
+  const ends = new Map<string, (outcome: string) => void>();
+  let runs = 0;
+  const gate = new GateRunner({
+    raw: async () => [{ ms: 60_000 }], now: () => Date.now(), append: async (_c, input) => { appended.push(input); }, core: {} as Connection,
+    start: async () => `run${++runs}`, ended: (run) => new Promise((done) => ends.set(run, done)), slots: () => ({ free: 1 }), budget_ms: 10, hold_ms: 100,
+    checkouts: () => checkoutsOf(dir), invalid: async () => undefined, stopping: () => false, stoodIn: async () => undefined, ...extra,
+  });
+  const stop = (claim: string) => gate.stop({ session: 'S', claim, task: 'task:1', cwd: dir, base: 'b', requirements: [], checks, stopAt: Date.now() });
+  const recorded = (run: string, outcome: string, stdout = '', read: string[] = [], failures: unknown[] = []) => gate.recorded(run, {
+    run, outcome, testsRun: 1, failures, evidence: [], read, mask: null, exit: outcome === 'passed' ? 0 : 1,
+    output: { stdout, stderr: '', sha256: { stdout: '', stderr: '' } }, attempts: [], seeded: [], contract: null,
+  } as unknown as RecordedRun);
+  const ended = (run: string, outcome: string, stdout: string) => { recorded(run, outcome, stdout); ends.get(run)!(outcome); };
+  return { dir, appended, ends, gate, stop, recorded, ended };
+}
+const check = { check: 'slow-check', approved: 'x', command: 'sh slow-check', covers: ['R1'], depth: 'unit' as const, on_base: 'passes' as const, asserts: [] };
+const until = async (test: () => boolean) => { for (let i = 0; i < 50 && !test(); i++) await new Promise((r) => setTimeout(r, 20)); };
+
+describe('a slow run outdated by a newer claim', () => {
+  it('is recorded stale only when the newer claim changed its check\'s inputs, naming that claim; the same tree stopped again outdates nothing', async () => {
+    const { dir, appended, ends, gate, stop } = gateOn([check]);
+    const first = await stop('claim:A');
+    expect(first.slow).toEqual(['slow-check']);
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    expect(ends.has('run1'), 'the slow run started at the turn end').toBe(true);
+    // The same tree again: a question answered, the agent stops with the same words.
+    const again = await stop('claim:B');
+    expect(again.changed, 'nothing changed').toBe(false);
+    // Then a real change.
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const changed = await stop('claim:C');
+    expect(changed.changed).toBe(true);
+    ends.get('run1')!('passed');
+    await until(() => appended.some((e) => e.kind === 'run.stale'));
+    const stale = appended.filter((e) => e.kind === 'run.stale');
+    expect(stale.map((e) => (e.data as { newer_claim: string }).newer_claim), 'outdated by the claim that changed the tree, never the one that didn\'t').toEqual(['claim:C']);
+  }, 30_000);
+
+  it('a run no newer claim changed the inputs of ends with no run.stale', async () => {
+    const { appended, ends, gate, stop } = gateOn([check]);
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    await stop('claim:B');
+    ends.get('run1')!('passed');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(appended.filter((e) => e.kind === 'run.stale'), 'the run is still the newest tree\'s').toEqual([]);
+  }, 30_000);
+});
+
+it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
+  const directive = (file: string): Added => ({ file, line: 1, end: 1, directive: '// eslint-disable', tools: ['eslint'], from: 0, to: 0, base: null });
+  const { dir, ends, gate, stop, recorded } = gateOn([{ ...check, check: 'lint', approved: null, covers: [], source: 'spec' as const }], { raw: async (sql) => (sql.includes('learned_layer') ? [] : [{ ms: 60_000 }]), silencers: { added: async () => () => [directive('src/a.js'), directive('src/b.js')], bare: async () => undefined } });
+  await stop('claim:A');
+  gate.turnEnded('claim:A');
+  const printed = `${dir}/src/a.js: ${'1:1 error no-undef '.repeat(300)}\n${dir}/src/b.js: 1:1 error no-undef`;
+  for (const [run, outcome, failures] of [['run1', 'passed', []], ['run2', 'failed', [{ test: '(run)', file: '.', line: 1, stack: printed, assertion: false, message: 'the command exited 1' }]]] as const) {
+    await until(() => ends.has(run));
+    recorded(run, outcome, printed, [], [...failures]);
+    ends.get(run)!(outcome);
+  }
+  await until(() => gate.verdictOf('claim:A')?.outcome !== 'pending');
+  const shown = printed.replaceAll(`${dir}/`, '').slice(0, 4000);
+  expect(gate.verdictOf('claim:A')?.directives).toEqual(['src/a.js', 'src/b.js'].map((file) => ({ file, line: 1, directive: '// eslint-disable', hid: [shown] })));
+}, 30_000);
+
+it('a check of what no file holds runs again on the same tree, and one of the tree carries its result', async () => {
+  const { ends, gate, stop } = gateOn([check, { ...check, check: 'host-check', fresh: true }]);
+  expect((await stop('claim:A')).slow.sort()).toEqual(['host-check', 'slow-check']);
+  gate.turnEnded('claim:A');
+  for (const run of ['run1', 'run2']) {
+    await until(() => ends.has(run));
+    ends.get(run)!('passed');
+  }
+  await until(() => gate.verdictOf('claim:A')?.checks.every((c) => c.outcome !== 'pending') ?? false);
+  const again = await stop('claim:B');
+  expect([...again.fast, ...again.slow]).toEqual(['host-check']);
+}, 30_000);
+
+// What #2218's blind suite doesn't reach of a spec check's runs on one claim: it shows the clean runs (29) and a pass
+// then a fail; these are the other two ends, three failures and a run that didn't count.
+describe("a spec check's runs on one claim (#2218)", () => {
+  const spec = { ...check, check: 'spec-check', approved: null, covers: [], source: 'spec' as const, runs: 3 };
+  /** A claim on the spec check whose runs each end as `outcome` as they start, `runs` of them at most, each with its record kept unless `kept` is false: the runs that started, and the check as it stands. */
+  async function claim(outcome: 'failed' | 'uncounted', runs: number, kept = true) {
+    const { ends, gate, stop, recorded } = gateOn([spec]);
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    for (let i = 1; i <= runs; i++) {
+      await until(() => ends.has(`run${i}`));
+      if (!ends.has(`run${i}`)) break;
+      if (kept) recorded(`run${i}`, outcome);
+      ends.get(`run${i}`)!(outcome);
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    return { started: [...ends.keys()], check: gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'spec-check') };
+  }
+
+  it('after a run fails, two more start and no fourth: three failures are its FAIL', async () => {
+    const { started, check } = await claim('failed', 4);
+    expect(started, 'a check that needs 3 clean runs gets up to two more runs after its first fails').toEqual(['run1', 'run2', 'run3']);
+    expect(check?.outcome).toBe('FAIL');
+    expect(check?.counted).toEqual(['run1', 'run2', 'run3']);
+  }, 30_000);
+
+  it('runs that fail with no record kept, as when the runner itself throws, still end at three', async () => {
+    const { started } = await claim('failed', 5, false);
+    expect(started, 'each failure counts toward the three whether or not its record was kept').toEqual(['run1', 'run2', 'run3']);
+  }, 30_000);
+
+  it('two clean runs that read different files, and so land on different keys, both count for the claim', async () => {
+    const keys: RunKey[] = [];
+    const { dir, ends, gate, stop, recorded } = gateOn([{ ...spec, runs: 2 }], { start: async (r) => { keys.push(r.key!); return `run${keys.length}`; } });
+    writeFileSync(join(dir, 'b.txt'), 'two\n');
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    for (const [i, read] of [['a.txt'], ['b.txt']].entries()) {
+      const run = `run${i + 1}`;
+      await until(() => ends.has(run));
+      expect(ends.has(run), `${run} of the 2 the check needs started`).toBe(true);
+      await gate.keyed(keys[i]!, run, recorded(run, 'passed', '', read));
+      ends.get(run)!('passed');
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    expect(gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'spec-check')?.counted.sort()).toEqual(['run1', 'run2']);
+  }, 30_000);
+
+  it("a run that didn't count ends its runs: no other starts, and the check never passes on it", async () => {
+    const { started, check } = await claim('uncounted', 2);
+    expect(started, 'an uncounted run says nothing of the check, so the next would say nothing either').toEqual(['run1']);
+    expect(check?.outcome).toBe('INCONCLUSIVE');
+  }, 30_000);
+});
+
+const LOADED = { load: () => ({ load: 1, cores: 4 }) };
+const PINNED = { ...check, check: 'pinned-timing', commit: 'c1', timing: true };
+
+describe('a check pinned to a commit of its own (#325)', () => {
+  it('a timing run that failed under load and passed rerun alone (#352): a later claim on that commit gets the rerun, not the run under load', async () => {
+    let idle = 400;
+    const { dir, appended, ends, gate, stop, ended } = gateOn([PINNED], { ...LOADED, idle: () => () => idle });
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'failed', 'under load');
+    await until(() => appended.some((e) => e.kind === 'run.under_load'));
+    idle = 2000;
+    for (let i = 0; i < 100 && !ends.has('run2'); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(ends.has('run2'), 'the run under load was rerun alone').toBe(true);
+    ended('run2', 'passed', 'alone');
+    await new Promise((r) => setTimeout(r, 200));
+    // A later claim on another tree: the pinned check isn't run again there.
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    await stop('claim:B');
+    expect(gate.outputOf('claim:B', 'pinned-timing')).toBe('alone');
+  }, 30_000);
+
+  it("a drift rerun of a timing check that fails under load again is set aside and rerun alone again; the old run under load doesn't decide it", async () => {
+    let idle = 400;
+    const { appended, ends, gate, stop, ended } = gateOn([PINNED], { ...LOADED, idle: () => () => idle });
+    const underLoad = () => appended.filter((e) => e.kind === 'run.under_load').map((e) => (e.data as { run: string }).run);
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'failed', 'under load');
+    await until(() => underLoad().length === 1);
+    idle = 2000;
+    await until(() => ends.has('run2'));
+    ended('run2', 'passed', 'alone');
+    await new Promise((r) => setTimeout(r, 200));
+    // The claim's state drifts and the check reruns, under load again.
+    idle = 400;
+    expect(gate.rerun('claim:A', ['pinned-timing'], { digests: [], files: {}, pinned: {} })).toBe(true);
+    await until(() => ends.has('run3'));
+    ended('run3', 'failed', 'under load again');
+    for (let i = 0; i < 40 && underLoad().length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(underLoad(), 'the new run under load is set aside like the first').toEqual(['run1', 'run3']);
+    expect(gate.verdictOf('claim:A')?.reasons.join('\n'), 'the reason names the new run, not the old one').toMatch(/run3 failed with 0.4 cores idle/);
+    expect(gate.verdictOf('claim:A')?.reasons.join('\n')).not.toMatch(/run1 failed/);
+    idle = 2000;
+    for (let i = 0; i < 100 && !ends.has('run4'); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(ends.has('run4'), 'the rerun was rerun alone').toBe(true);
+    ended('run4', 'passed', 'alone again');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(gate.outputOf('claim:A', 'pinned-timing')).toBe('alone again');
+    // The rerun alone decides: the two runs under load count for nothing (the fixture's digest-less evidence keeps it INCONCLUSIVE here).
+    expect(gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'pinned-timing')?.counted).toEqual(['run4']);
+  }, 30_000);
+});
+
+describe("the hub's timing rerun sets a run aside by the gate package's rule, setAsideUnderLoad (#1982)", () => {
+  it('a planted rule that counts a run under load (counts-run-under-load) makes the hub count the failed run under load: nothing set aside, no run alone', async () => {
+    const { appended, ends, gate, stop, ended } = gateOn([{ ...check, check: 'timing-check', timing: true }], { ...LOADED, idle: () => () => 400, plant: 'counts-run-under-load' });
+    await stop('claim:A');
+    gate.turnEnded('claim:A');
+    await until(() => ends.has('run1'));
+    ended('run1', 'failed', 'under load');
+    const timed = () => gate.verdictOf('claim:A')?.checks.find((c) => c.check === 'timing-check');
+    await until(() => timed()?.outcome !== 'pending' || appended.some((e) => e.kind === 'run.under_load'));
+    expect(appended.filter((e) => e.kind === 'run.under_load'), 'the planted rule sets no run aside under load').toEqual([]);
+    expect(timed()?.counted, 'the failed run under load counts').toEqual(['run1']);
+    expect(timed()?.outcome, 'and decides the check with no run alone').toBe('FAIL');
+    expect(ends.has('run2')).toBe(false);
+  }, 30_000);
+});

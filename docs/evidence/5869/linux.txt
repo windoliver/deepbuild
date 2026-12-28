@@ -1,0 +1,45 @@
+# #5869 on Linux: the relay's epoll path, in an alpine:3 container (aarch64-unknown-linux-musl release builds of deep-relay, deep-relay-suite and deep-relay-load from this branch), on the reference Mac's Docker
+Linux aarch64
+ 00:07:19 up 1 day,  5:51,  0 users,  load average: 0.00, 0.00, 0.00
+70000
+70000
+relay: {"listening":"127.0.0.1:38001","profile":"release"}
+relay suite: {"status":"PASS","checks":{"closing":{"status":"PASS","failures":[]},"forwarding":{"status":"PASS","failures":[]},"hello":{"status":"PASS","failures":[]},"joining":{"status":"PASS","failures":[]},"keeps_nothing":{"status":"PASS","failures":[]},"relay@2":{"status":"PASS","failures":[]}}}
+exit 2
+deep-relay: --connections 8192 is past what this process may open: its open-file limit is 1024, 8 of them the relay's own
+deep-relay: --connections takes a count from 1 to 65536, not 70000
+exit 2
+== 0 waiting
+relay: {"listening":"127.0.0.1:44031","profile":"release"}
+start: Rss: 1584 kB Private_Dirty: 60 kB 
+seat 16 -> {"playing":128}
+seated: Rss: 3632 kB Private_Dirty: 2012 kB 
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 175 p99 859 us of 7680
+cpu ticks: 25 of 100 a second
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 170 p99 748 us of 7680
+cpu ticks: 25 of 100 a second
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 162 p99 589 us of 7680
+cpu ticks: 24 of 100 a second
+close -> {"closed":0}
+closed: Rss: 1692 kB Private_Dirty: 72 kB 
+== 8064 waiting
+relay: {"listening":"127.0.0.1:42745","profile":"release"}
+start: Rss: 1584 kB Private_Dirty: 60 kB 
+seat 16 -> {"playing":128}
+seated: Rss: 3632 kB Private_Dirty: 2012 kB 
+wait 8064 -> {"waiting":8064}
+held: Rss: 115492 kB Private_Dirty: 113872 kB 
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 204 p99 1149 us of 7680
+cpu ticks: 24 of 100 a second
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 170 p99 583 us of 7680
+cpu ticks: 24 of 100 a second
+play 60 -> {"frames":7680,"closed":0,"fault":null}
+p50 164 p99 590 us of 7680
+cpu ticks: 24 of 100 a second
+close -> {"closed":0}
+closed: Rss: 1692 kB Private_Dirty: 72 kB 

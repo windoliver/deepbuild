@@ -1,0 +1,426 @@
+#1858 acceptance suite on the merge base, before any change: the real output of every file.
+base: 3ff4b6af7 (origin/main, "Merge pull request #4183 from windoliver/claude/issue-1716-redrafts")
+command, from the checkout root, Node 24, cargo on PATH:
+  node --test tests/acceptance/1858/*.test.mjs
+load when it ran: 41.72 55.18 60.02
+20 tests fail at their assertion, each for the reason its criterion names: the check returns no issue at the path
+(AC1 to AC5), the two documents break the line alike and scene3d reads an absent seed as 0 (AC6).
+3 pass on the base: AC7's "boxes" (the base already refuses it), AC7's "none" and AC8; each fails on the twin
+twins.json names for it (README.md, Twins).
+
+✖ #1858.177e5953 budget class "figur" is refused out_of_range naming budget/class, where class "figure" checks clean (3125.574666ms)
+✖ #1858.241448b0 a cap written as a string, frame_gpu_ms "1", is refused out_of_range naming budget/frame_gpu_ms (3075.389625ms)
+✖ #1858.241448b0 an unknown budget member, verts, is refused unknown_field naming budget/verts (47.096583ms)
+✖ #1858.6b0fa843 budget vertices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/vertices, with a reason other than a typo's (3171.064125ms)
+✖ #1858.6b0fa843 budget items, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/items, with a reason other than a typo's (101.086292ms)
+✖ #1858.6b0fa843 budget instances, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/instances, with a reason other than a typo's (104.010458ms)
+✖ #1858.6b0fa843 budget insets, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/insets, with a reason other than a typo's (130.539958ms)
+✖ #1858.6b0fa843 budget voices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/voices, with a reason other than a typo's (80.383625ms)
+✖ #1858.6b0fa843 budget effects_gpu_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/effects_gpu_ms, with a reason other than a typo's (75.508709ms)
+✖ #1858.6b0fa843 budget ambient_fps, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/ambient_fps, with a reason other than a typo's (90.066833ms)
+✖ #1858.6b0fa843 budget build_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/build_ms, with a reason other than a typo's (1490.684084ms)
+✖ #1858.6b0fa843 budget rebuild_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/rebuild_ms, with a reason other than a typo's (70.863125ms)
+✖ #1858.cd209ccf an unknown transport member, spna, is refused unknown_field naming transport/spna (2946.543209ms)
+✖ #1858.cd209ccf transport reduced_motion "slw", outside hold and slow, is refused out_of_range naming transport/reduced_motion (101.427791ms)
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (3102.714209ms)
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (112.940875ms)
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in a build that holds the motion module (1484.39975ms)
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in a build that holds the motion module (1720.16075ms)
+✖ #1858.f1223a35 two documents with no seed and different IDs give different drawn-line breaks (3052.199958ms)
+✖ #1858.f1223a35 drawn marks, scene3d and the motion module read one seed for a document with no seed, hash(id), the seed the motion module reads today (23.5575ms)
+✔ #1858.6e0508d4 a graph@1 item with groups "boxes" is refused out_of_range naming items/flow/params/groups (4449.626875ms)
+✔ #1858.6e0508d4 a graph@1 item with groups "none" checks with nothing at its groups and lays out its nodes without group boxes (1975.943542ms)
+✔ #1858.cadee9b2 every shipped fixture and pack example with a budget, transport or seed raises nothing at budget, transport or seed in the core check (14968.886334ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 3
+ℹ fail 20
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18191.783208
+
+✖ failing tests:
+
+test at tests/acceptance/1858/ac1-class.test.mjs:5:1
+✖ #1858.177e5953 budget class "figur" is refused out_of_range naming budget/class, where class "figure" checks clean (3125.574666ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figur"} is refused out_of_range at budget/class; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac1-class.test.mjs:12:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac2-caps.test.mjs:5:1
+✖ #1858.241448b0 a cap written as a string, frame_gpu_ms "1", is refused out_of_range naming budget/frame_gpu_ms (3075.389625ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", frame_gpu_ms: "1"} is refused out_of_range at budget/frame_gpu_ms; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac2-caps.test.mjs:8:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac2-caps.test.mjs:12:1
+✖ #1858.241448b0 an unknown budget member, verts, is refused unknown_field naming budget/verts (47.096583ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", verts: 10} is refused unknown_field at budget/verts; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac2-caps.test.mjs:15:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget vertices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/vertices, with a reason other than a typo's (3171.064125ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", vertices: 10} is refused unknown_field at budget/vertices; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget items, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/items, with a reason other than a typo's (101.086292ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", items: 10} is refused unknown_field at budget/items; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget instances, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/instances, with a reason other than a typo's (104.010458ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", instances: 10} is refused unknown_field at budget/instances; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget insets, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/insets, with a reason other than a typo's (130.539958ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", insets: 10} is refused unknown_field at budget/insets; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget voices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/voices, with a reason other than a typo's (80.383625ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", voices: 10} is refused unknown_field at budget/voices; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget effects_gpu_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/effects_gpu_ms, with a reason other than a typo's (75.508709ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", effects_gpu_ms: 10} is refused unknown_field at budget/effects_gpu_ms; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget ambient_fps, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/ambient_fps, with a reason other than a typo's (90.066833ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", ambient_fps: 10} is refused unknown_field at budget/ambient_fps; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget build_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/build_ms, with a reason other than a typo's (1490.684084ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", build_ms: 10} is refused unknown_field at budget/build_ms; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac3-uncounted.test.mjs:8:3
+✖ #1858.6b0fa843 budget rebuild_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/rebuild_ms, with a reason other than a typo's (70.863125ms)
+  AssertionError [ERR_ASSERTION]: budget: {class: "figure", rebuild_ms: 10} is refused unknown_field at budget/rebuild_ms; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac3-uncounted.test.mjs:14:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac4-transport.test.mjs:5:1
+✖ #1858.cd209ccf an unknown transport member, spna, is refused unknown_field naming transport/spna (2946.543209ms)
+  AssertionError [ERR_ASSERTION]: transport: {spna: "10s"} is refused unknown_field at transport/spna; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac4-transport.test.mjs:8:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac4-transport.test.mjs:12:1
+✖ #1858.cd209ccf transport reduced_motion "slw", outside hold and slow, is refused out_of_range naming transport/reduced_motion (101.427791ms)
+  AssertionError [ERR_ASSERTION]: transport: {reduced_motion: "slw"} is refused out_of_range at transport/reduced_motion; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac4-transport.test.mjs:19:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (3102.714209ms)
+  AssertionError [ERR_ASSERTION]: seed: -1 is refused at seed; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac5-seed.test.mjs:19:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (112.940875ms)
+  AssertionError [ERR_ASSERTION]: seed: "x" is refused at seed; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac5-seed.test.mjs:19:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in a build that holds the motion module (1484.39975ms)
+  AssertionError [ERR_ASSERTION]: seed: -1 is refused at seed; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac5-seed.test.mjs:19:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in a build that holds the motion module (1720.16075ms)
+  AssertionError [ERR_ASSERTION]: seed: "x" is refused at seed; the check returned []
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac5-seed.test.mjs:19:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac6-seed-readers.test.mjs:9:1
+✖ #1858.f1223a35 two documents with no seed and different IDs give different drawn-line breaks (3052.199958ms)
+  AssertionError [ERR_ASSERTION]: the documents brook-north and brook-south, with no seed, break the same line at the same places, first runs [[[20,180],[49.504,153.409]],[[55.486,149.444],[95.365,135.136]],[[101.65,134.297],[147.233,137.972]]]
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac6-seed-readers.test.mjs:13:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ]
+    ],
+    expected: [
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ], [ [Array], [Array] ],
+      [ [Array], [Array] ]
+    ],
+    operator: 'notDeepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac6-seed-readers.test.mjs:16:1
+✖ #1858.f1223a35 drawn marks, scene3d and the motion module read one seed for a document with no seed, hash(id), the seed the motion module reads today (23.5575ms)
+  AssertionError [ERR_ASSERTION]: scene3d reads the seed of brook-north, which has none, as 0, not hash(id) = 2467376566590888062
+  + actual - expected
+  
+  + '0'
+  - '2467376566590888062'
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b/tests/acceptance/1858/ac6-seed-readers.test.mjs:21:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '0',
+    expected: '2467376566590888062',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

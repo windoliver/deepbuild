@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive with cargo (deep-app/test-confirm, and with env-plants for the planted runs) into this checkout's target/ and copies it out, as tests/acceptance/1462 does, and draws the replica's window on the Metal GPU", "timed": [], "slow": [] }

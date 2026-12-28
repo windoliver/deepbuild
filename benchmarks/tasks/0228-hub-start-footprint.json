@@ -1,0 +1,19 @@
+{
+  "id": "hub-start-footprint",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/2677/start-footprint.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "footprint_mb": 82,
+    "peak_mb": 96
+  },
+  "targetsOnly": true,
+  "initialReason": "Issue #2677 first measurement: the merge base has no task for this criterion. benchmarks/canvas-world.mjs runs the blind acceptance test (tests/acceptance/2677/) and prints its verdict as one JSON line; a test the machine cannot judge (off mains power, Low Power Mode, a non-reference Mac, a hot machine) reads INCONCLUSIVE with its readings. Judged only by its targets, so no timed rounds. The hub's physical footprint and peak, read 15 s after deep hub start --root on #16's 30-day record, at the median of five starts.",
+  "criteria": [
+    "#2677.03b2bfc7"
+  ]
+}

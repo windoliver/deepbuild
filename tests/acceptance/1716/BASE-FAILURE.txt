@@ -1,0 +1,138 @@
+# BASE-FAILURE for #1716: the suite at base 0899f101d (origin/main), macOS (Darwin 27.2.0), Node 24.22.0
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/1716
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1716
+
+ ❯ checkpoint.live.test.ts (1 test | 1 failed) 3ms
+   ❯ #1716 the live checkpoints pass on Linux with the scripted session following its script (1)
+     × #1716.ea8fdc65 (live, Linux) #669's AC2, AC4 and AC5 and #1156's checkpoint pass on this Ubuntu LTS or Fedora machine through their Linux twins, each harness run reading PASS 2ms
+ ❯ harness.test.ts (2 tests | 2 failed) 134012ms
+   ❯ #1716 the agent harness moves on from the run's record, never from the model's wording (2)
+     × #1716.d0bf8df5 a scripted turn that ends on other words than step 4's exact line reads INCONCLUSIVE at that turn's end, naming step 4, without waiting out the 120000 ms timeout; the same script followed reads PASS 120491ms
+     × #1716.d0bf8df5 a scripted turn that skips step 2 and ends on the exact line reads INCONCLUSIVE at that turn's end, naming step 2, without waiting out the 120000 ms timeout 13515ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  checkpoint.live.test.ts > #1716 the live checkpoints pass on Linux with the scripted session following its script > #1716.ea8fdc65 (live, Linux) #669's AC2, AC4 and AC5 and #1156's checkpoint pass on this Ubuntu LTS or Fedora machine through their Linux twins, each harness run reading PASS
+Error: BLOCKED: #1716.ea8fdc65 runs #669's and #1156's Linux twins, on Ubuntu LTS or Fedora; this machine is darwin
+ ❯ machine checkpoint.live.test.ts:11:43
+      9|
+     10| function machine(): string {
+     11|   if (process.platform !== 'linux') throw Error(`BLOCKED: ${CHECKPOINT…
+       |                                           ^
+     12|   let release = '';
+     13|   try { release = readFileSync('/etc/os-release', 'utf8'); } catch { r…
+ ❯ checkpoint.live.test.ts:45:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  harness.test.ts > #1716 the agent harness moves on from the run's record, never from the model's wording > #1716.d0bf8df5 a scripted turn that ends on other words than step 4's exact line reads INCONCLUSIVE at that turn's end, naming step 4, without waiting out the 120000 ms timeout; the same script followed reads PASS
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#1716.d0bf8df5 step 4 (\"End your turn with exactly: Done.\") ended its turn on other words: the run must read INCONCLUSIVE at that turn's end, naming the step; it read FAIL (timeout): run line {\"verdict\":\"FAIL\",\"stop\":\"timeout\",\"reason\":\"the scenario did not finish within 120000 ms\",\"elapsedMs\":120439}; the stand-in model did [\"echo 1716-one\",\"echo 1716-two\",\"echo 1716-three\",\"stop: I ran all three commands and each one printed what it should, so the scripted steps are complete.\"]; harness exit 1, stderr \"\"",
++   "#1716.d0bf8df5 step 4 (\"End your turn with exactly: Done.\") ended its turn on other words: the harness must end the run at that turn's end and never wait out its 120000 ms timeout; it ended after 120439 ms with stop timeout",
++ ]
+
+ ❯ harness.test.ts:9:121
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  harness.test.ts > #1716 the agent harness moves on from the run's record, never from the model's wording > #1716.d0bf8df5 a scripted turn that skips step 2 and ends on the exact line reads INCONCLUSIVE at that turn's end, naming step 2, without waiting out the 120000 ms timeout
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#1716.d0bf8df5 step 2 (\"Run `echo 1716-two`.\") was skipped: its command never ran: the run must read INCONCLUSIVE at that turn's end, naming the step; it read PASS (done): run line {\"verdict\":\"PASS\",\"stop\":\"done\",\"reason\":\"\",\"elapsedMs\":13479}; the stand-in model did [\"echo 1716-one\",\"echo 1716-three\",\"stop: Done.\",\"exit prompt_input_exit\"]; harness exit 0, stderr \"\"",
++ ]
+
+ ❯ harness.test.ts:15:81
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  3 failed | 2 passed (5)
+   Start at  22:11:54
+   Duration  134.11s (tests 100%)
+
+
+# floor.test.ts passed on the base (both #1716.322b7615 tests: the floor sends both cites back). The same file on the twin
+# cite-matches-program-or-script (twins.json), then a whole tests/acceptance/1716/twins/cite-matches-program-or-script/packages/gate/src/floor.ts.
+# It is now kept as lines (twins/cite-matches-program-or-script/lines.json) laid over the base's packages/gate/src/floor.ts;
+# that overlay gives a file byte-identical to the whole copy this run used, so the run was not repeated. It ran
+# over a copy of the base, after npm run build --workspaces there:
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/1716 floor.test.ts
+
+
+ RUN  v5.0.5 <twin copy>/tests/acceptance/1716
+
+ ❯ floor.test.ts (2 tests | 2 failed) 6535ms
+   ❯ #1716 the floor is unchanged: a cite the model paraphrased, or a run it never made, is still sent back (2)
+     × #1716.322b7615 a planted session that ran `git log --oneline -1` and cites `git log` at its stop is sent back, naming `git log` 6378ms
+     × #1716.322b7615 a planted session that ran `npm test` and never `vitest run`, and cites `vitest run` at its stop, is sent back, naming `vitest run` 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  floor.test.ts > #1716 the floor is unchanged: a cite the model paraphrased, or a run it never made, is still sent back > #1716.322b7615 a planted session that ran `git log --oneline -1` and cites `git log` at its stop is sent back, naming `git log`
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#1716.322b7615 the stop citing `git log` (the session ran `git log --oneline -1`, never `git log`) must be sent back: {\"systemMessage\":\"PASS 1/1 · 3 tests · next: you · session/b52f56b0/01M8R3M3ZB0M18XGAB7RY9N3NT\"}",
++   "#1716.322b7615 the send-back must name the cite `git log` (the session ran `git log --oneline -1`, never `git log`): {\"systemMessage\":\"PASS 1/1 · 3 tests · next: you · session/b52f56b0/01M8R3M3ZB0M18XGAB7RY9N3NT\"}",
++ ]
+
+ ❯ floor.test.ts:48:100
+     46|   it(`${FLOOR_SAME} a planted session that ran \`${RAN}\` and cites \`…
+     47|     const w = await planted();
+     48|     expect(sentBackNaming(w, PARAPHRASED, `the session ran \`${RAN}\`,…
+       |                                                                                                    ^
+     49|   // deadline: deep setup, the hub's definition lock and the stop's ho…
+     50|   }, 15 * MINUTE);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  floor.test.ts > #1716 the floor is unchanged: a cite the model paraphrased, or a run it never made, is still sent back > #1716.322b7615 a planted session that ran `npm test` and never `vitest run`, and cites `vitest run` at its stop, is sent back, naming `vitest run`
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#1716.322b7615 the stop citing `vitest run` (the session ran `npm test`, whose package script is `vitest run`, and never `vitest run` itself) must be sent back: {\"systemMessage\":\"PASS 1/1 · 3 tests · next: you · session/b52f56b0/01M8R3M3ZB0M18XGAB7RY9N3NT\"}",
++   "#1716.322b7615 the send-back must name the cite `vitest run` (the session ran `npm test`, whose package script is `vitest run`, and never `vitest run` itself): {\"systemMessage\":\"PASS 1/1 · 3 tests · next: you · session/b52f56b0/01M8R3M3ZB0M18XGAB7RY9N3NT\"}",
++ ]
+
+ ❯ floor.test.ts:56:151
+     54|     const ran = w.calls.filter((c) => c.name === 'Bash' && String(c.in…
+     55|     if (ran.length) throw Error(`BLOCKED: ${FLOOR_SAME} the planted se…
+     56|     expect(sentBackNaming(w, NEVER_RAN, `the session ran \`npm test\`,…
+       |                                                                                                                                                       ^
+     57|   // deadline: deep setup, the hub's definition lock and the stop's ho…
+     58|   }, 15 * MINUTE);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  22:10:36
+   Duration  6.61s (tests 100%)
+

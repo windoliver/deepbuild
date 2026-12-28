@@ -1,0 +1,12 @@
+{
+  "crates/deep-hook/src/holds.rs": [
+    {
+      "find": [
+        "                \"DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer)\","
+      ],
+      "wrong": [
+        "                \"DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer).\","
+      ]
+    }
+  ]
+}

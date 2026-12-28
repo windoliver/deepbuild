@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu through scripts/lease and draws on the machine's Metal device; ac5-palette.test.ts draws a 20,000-vertex head with 50,000 strands twice and ac8-taste.test.ts writes 26 frames at 960 × 720", "slow": ["ac5-palette.test.ts", "ac8-taste.test.ts"] }

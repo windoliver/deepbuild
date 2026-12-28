@@ -1,0 +1,18 @@
+Base run of tests/acceptance/326-redraft-4375-debug at 2d3d772a4 (Sat Dec 5 2026), once, before #4375.
+
+Result: INCONCLUSIVE. No test reached its check, and none passed. The hour's testing budget ran out while the first debug build was still compiling dependencies.
+
+Command, from tests/acceptance/326-redraft-4375-debug, with PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH and CARGO_BUILD_JOBS=4:
+
+$ nice -n 15 node --test --test-concurrency=1 --test-reporter=spec cards.test.mjs dependency.test.mjs faults.test.mjs
+
+- Started at 01:59:22 PST. The load averages at start were 13.56 / 10.55 / 9.76 on a shared machine, with other sessions' cargo builds running.
+- The first test's first build, `cargo build --locked -p deep-replica --features deep-replica/env-plants --bin deep-replica --message-format=json`, was still compiling third-party crates at 03:00:44 PST: objc2_app_kit, async_process, html5ever and wasmtime_internal_core. This checkout had no target/ folder, so it was a cold debug build, and no deep-* crate had been reached yet.
+- At 03:00:44 the run was stopped by the PIDs this job started (the node --test, its child and its cargo). Node printed no test result.
+
+What this run doesn't show:
+- Whether the env-plants debug builds now succeed: NOT RUN. The build never reached crates/deep-replica or crates/deep-app, so neither compile_error! line was compiled either way. By the cfg alone, `#[cfg(all(feature = "env-plants", not(debug_assertions)))]` doesn't apply to a debug build. That was read, not run.
+- The expected #4375 failure: NOT RUN. At this base `deep-app panel-check` requires `--host`, so each test should fail (or say BLOCKED: panel-check wrote no report) on that, never PASS.
+- cards.test.mjs's redrafted planted test, `planted: a kit that skips its overlay rule and catalog check no longer refuses the dialog as an overlay that could cover the question card, and fails on the dialog first, naming it`: NOT RUN. It was edited after the run started.
+
+`node --check` passes on cards.test.mjs, dependency.test.mjs, faults.test.mjs and helpers.mjs.

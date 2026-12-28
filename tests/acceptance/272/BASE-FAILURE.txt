@@ -1,0 +1,60 @@
+Base run of tests/acceptance/272 at 8c99c18c9 (no implementation of #272), 2026-12-07, on this Mac (arm64-darwin),
+one-minute load about 30 when it ended.
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/272 --no-file-parallelism --testTimeout=3600000
+
+  Test Files  6 failed (6)
+       Tests  13 failed | 1 passed (14)
+    Duration  76.01s
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/272/tsconfig.json: exit 0
+
+Per file, each for the missing feature:
+
+ac01-pier.test.ts (2 failed)
+  × the pier ... tags exactly the pier nodes a brute-force scan finds within 1.2 m of its east edge
+    AssertionError: the header lists the one tag: expected [] to deeply equal [ 'drop_edge' ]
+  × a planted tagger ignoring the distance ... and one ignoring the floor below ...
+    Error: the graph's header lists the tags [], not drop_edge
+
+ac02-patch.test.ts (2 failed)
+  × the 4 × 4 m patch half under a deck 2 m up ...
+    AssertionError: with {"links":null,"tags":{"spawn":...}} the navigate tool writes nav.graph@2: expected 1 to be 2
+  × a planted tagger that tests the box in plan only (inside_plan_only) ...
+    AssertionError: ... the navigate tool planted inside_plan_only writes nav.graph@2: expected 1 to be 2
+
+ac03-versions.test.ts (2 failed)
+  × a job declaring 33 tags is refused, naming the 33rd
+    AssertionError: the job refuses 33 tags: expected null not to be null
+  × with tags and no links the job writes nav.graph@2 ...; with neither it writes the merge base's nav.graph@1 bytes
+    AssertionError: ... the navigate tool writes nav.graph@2: expected 1 to be 2
+    (its first half ran: the merge base's tool from git archive 8c99c18c9 under <tmp>/deep-272-base-8c99c18c9812/
+    matched this checkout's bytes in both forms, as it must at the base itself)
+
+ac04-shapes.test.ts (3 failed, 1 passed)
+  × the box, sphere, capsule and cylinder level's static.shapes@1 ...
+  × static.shapes@1's validator admits the job's asset and refuses a twin ...
+  × the pier, patch, box and kinds levels' graphs and static.shapes@1 assets ... Linux x86_64 export ...
+    AssertionError: with shapes: true the navigate tool writes static.shapes@1 as the output shapes:
+    expected [ 'graph', 'receipt' ] to include 'shapes'
+    (the third fails here, before it reads DEEP_272_X64_LINUX_EXPORT)
+  ✓ a world with a static mesh shape fails the job with shapes: true, naming the shape
+    Passes at the base, as the README's Deviations say: the base tool already refuses a static mesh shape, naming
+    it, for the graph.
+
+ac05-level.test.ts (2 failed)
+  × with level, nav.reach passes when the logic item names the job's static.shapes@1 ...
+  × after one box moves, nav.reach with the old static.shapes@1 as level refuses it as stale ...
+    AssertionError: with shapes: true the navigate tool writes static.shapes@1 as the output shapes:
+    expected [ 'graph', 'receipt' ] to include 'shapes'
+    (deep-physics built in the file's prebuild; neither test reached nav.reach or deep-logic)
+
+ac06-budget.test.ts (2 failed)
+  × ... the 2,000-shape level baked without tags or shapes takes the merge base's time ...
+  × ... nav.reach without level over 10 starts and 10 goals ... no more time than the merge base's
+    AssertionError: ... the navigate tool writes nav.graph@2: expected 1 to be 2
+    (each fails at its precondition, before any timing or the merge base's deep-physics build)
+
+Not proven here: that the planted taggers and copy fail as the README says, and that the validator, nav.reach's
+`level` and the timings read as written; none of them exists at the base.

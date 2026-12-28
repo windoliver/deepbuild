@@ -1,0 +1,172 @@
+Base commit ebd6c3edf, run once on Mac17,10 (Apple M5 Max), macOS 27.2 (26B8119), ffmpeg version 9.0.2, on Dec 2, 2026:
+DEEP_LEASE_WAIT=90 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 scripts/lease npx vitest run --root tests/acceptance/2140 --no-file-parallelism
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npx vitest run --root tests/acceptance/2140 --no-file-parallelism` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/acceptance-2140/tests/acceptance/2140
+
+ ❯ aac-packet.test.ts (2 tests | 1 failed) 4537ms
+   ❯ AC2 #2140.21467cdd an AAC decode that fails on a packet is an error, never a short success (2)
+     × AC2 #2140.21467cdd an AAC stream of 20 packets whose packet 10 is seeded random bytes (seeds 1 to 5, each rejected by FFmpeg's decoder) is answered with an error naming the failure, never decoded 2764ms
+ ❯ encode-memory.test.ts (2 tests | 1 failed) 9850ms
+   ❯ AC3 #2140.8adb2f55 the encode job reads one raw frame at a time (2)
+     × AC3 #2140.8adb2f55 an encode job of 300 I420 frames at 1080p peaks under 200 MB in the encode tool, read by /usr/bin/time -l 5105ms
+ ❯ elst-overflow.test.ts (2 tests | 2 failed) 3047ms
+   ❯ AC1 #2140.4f8e19a6 sums over numbers read from a movie file never overflow in the decode worker (2)
+     × AC1 #2140.4f8e19a6 a 421-byte movie whose version-1 edit list holds two edits of duration 0x7FFFFFFFFFFFFFFF is probed with no overflow, answered, and the worker probes a good movie next 2404ms
+     × AC1 #2140.4f8e19a6 the same two edits as empty edits (media time -1) are probed and decoded with no overflow, answered, and the worker answers the next job 75ms
+ ❯ player-zombie.test.ts (1 test | 1 failed) 2064ms
+   ❯ AC5 #2140.9f664c4a a video player that fails to start waits for its worker (1)
+     × AC5 #2140.9f664c4a two frames asked of a movie whose sample entry is 0 × 0, in an item with no box, are refused asset_undecodable after a decode-worker-live started each time, and the render process keeps no defunct child 1570ms
+ ❯ asset-hash.test.ts (1 test | 1 failed) 1479ms
+   ❯ AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash (1)
+     × AC4 #2140.ee6595b6 a live session whose image item names an absolute path to a real movie as its asset is refused at items/v/params/asset and starts no decode-worker-live; the same movie named by its hash starts one 1036ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  aac-packet.test.ts > AC2 #2140.21467cdd an AAC decode that fails on a packet is an error, never a short success > AC2 #2140.21467cdd an AAC stream of 20 packets whose packet 10 is seeded random bytes (seeds 1 to 5, each rejected by FFmpeg's decoder) is answered with an error naming the failure, never decoded
+AssertionError: seed 4: a success with 19456 samples of 19,456 ({"decoded":{"streams":[{"index":0,"type":"audio","sample_rate":44100,"channels":1,"first":[0,44100],"samples":19456,"file":"0.f32"}]}}): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "seed 4: a success with 19456 samples of 19,456 ({\"decoded\":{\"streams\":[{\"index\":0,\"type\":\"audio\",\"sample_rate\":44100,\"channels\":1,\"first\":[0,44100],\"samples\":19456,\"file\":\"0.f32\"}]}})",
++ ]
+
+ ❯ aac-packet.test.ts:59:44
+     57|       return [];
+     58|     });
+     59|     expect(failures, failures.join(' | ')).toEqual([]);
+       |                                            ^
+     60|   }, TIMEOUT);
+     61|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  asset-hash.test.ts > AC4 #2140.ee6595b6 the live view opens a video only by a name that is a hash > AC4 #2140.ee6595b6 a live session whose image item names an absolute path to a real movie as its asset is refused at items/v/params/asset and starts no decode-worker-live; the same movie named by its hash starts one
+AssertionError: no decode-worker-live was started for the path-named asset; started: decode-worker-live /var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-asset-LhUPWp/private.mp4 320 240: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "decode-worker-live /var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/deep-2140-asset-LhUPWp/private.mp4 320 240",
++ ]
+
+ ❯ asset-hash.test.ts:26:144
+     24|     expect(answer['ok'], `the frame is refused: ${show(answer)}`).toBe…
+     25|     expect(answer['path'], `the refusal names the asset: ${show(answer…
+     26|     expect(byPath.workersStarted, `no decode-worker-live was started f…
+       |                                                                                                                                                ^
+     27|
+     28|     const byHash = await sessionWatchingWorkers(renderBin(), join(dir,…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  elst-overflow.test.ts > AC1 #2140.4f8e19a6 sums over numbers read from a movie file never overflow in the decode worker > AC1 #2140.4f8e19a6 a 421-byte movie whose version-1 edit list holds two edits of duration 0x7FFFFFFFFFFFFFFF is probed with no overflow, answered, and the worker probes a good movie next
+AssertionError: the worker's probe of the crafted movie overflows no sum (stderr: 
+thread 'main' (68150207) panicked at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/accum.rs:206:1:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+): expected '\nthread \'main\' (68150207) panicked…' not to match /attempt to (add|subtract|multiply) wi…/
+
+- Expected:
+/attempt to (add|subtract|multiply) with overflow|panicked/
+
++ Received:
+"
+thread 'main' (68150207) panicked at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/accum.rs:206:1:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+"
+
+ ❯ answersAndStaysUp elst-overflow.test.ts:19:122
+     17|   const job = (path: string, out: string): Record<string, string> => (…
+     18|   const run = workerJobs(showBin(), 'decode-worker', '{}', [job(crafte…
+     19|   expect(run.stderr, `the worker's ${op} of the crafted movie overflow…
+       |                                                                                                                          ^
+     20|   expect(run.replies.length, `the worker answers both jobs: ${show(run…
+     21|   const first = run.replies[0]!;
+ ❯ elst-overflow.test.ts:31:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  elst-overflow.test.ts > AC1 #2140.4f8e19a6 sums over numbers read from a movie file never overflow in the decode worker > AC1 #2140.4f8e19a6 the same two edits as empty edits (media time -1) are probed and decoded with no overflow, answered, and the worker answers the next job
+AssertionError: the worker's probe of the crafted movie overflows no sum (stderr: 
+thread 'main' (68150382) panicked at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/accum.rs:206:1:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+): expected '\nthread \'main\' (68150382) panicked…' not to match /attempt to (add|subtract|multiply) wi…/
+
+- Expected:
+/attempt to (add|subtract|multiply) with overflow|panicked/
+
++ Received:
+"
+thread 'main' (68150382) panicked at /rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/iter/traits/accum.rs:206:1:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+"
+
+ ❯ answersAndStaysUp elst-overflow.test.ts:19:122
+     17|   const job = (path: string, out: string): Record<string, string> => (…
+     18|   const run = workerJobs(showBin(), 'decode-worker', '{}', [job(crafte…
+     19|   expect(run.stderr, `the worker's ${op} of the crafted movie overflow…
+       |                                                                                                                          ^
+     20|   expect(run.replies.length, `the worker answers both jobs: ${show(run…
+     21|   const first = run.replies[0]!;
+ ❯ elst-overflow.test.ts:35:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  encode-memory.test.ts > AC3 #2140.8adb2f55 the encode job reads one raw frame at a time > AC3 #2140.8adb2f55 an encode job of 300 I420 frames at 1080p peaks under 200 MB in the encode tool, read by /usr/bin/time -l
+AssertionError: the encode tool's peak resident set is 1013.7 MB (the 300 frames are 933 MB); the limit is 200 MB: expected 1013694464 to be less than 200000000
+ ❯ encode-memory.test.ts:36:164
+     34|     const { peak } = encodeUnderTime(dir);
+     35|     const frames = HD.count * HD.w * HD.h * 1.5;
+     36|     expect(peak, `the encode tool's peak resident set is ${(peak / 1e6…
+       |                                                                                                                                                                    ^
+     37|   }, TIMEOUT);
+     38|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  player-zombie.test.ts > AC5 #2140.9f664c4a a video player that fails to start waits for its worker > AC5 #2140.9f664c4a two frames asked of a movie whose sample entry is 0 × 0, in an item with no box, are refused asset_undecodable after a decode-worker-live started each time, and the render process keeps no defunct child
+AssertionError: no defunct child of the render process remains after the failed starts: 36615 Z <defunct> | 36616 Z <defunct>: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "args": "<defunct>",
++     "pid": 36615,
++     "stat": "Z",
++   },
++   {
++     "args": "<defunct>",
++     "pid": 36616,
++     "stat": "Z",
++   },
++ ]
+
+ ❯ player-zombie.test.ts:33:162
+     31|     expect(run.workersStarted.every((w) => / 0 0$/.test(w)), `each wor…
+     32|     const zombies = run.children.filter((c) => c.stat.startsWith('Z'));
+     33|     expect(zombies, `no defunct child of the render process remains af…
+       |                                                                                                                                                                  ^
+     34|   }, TIMEOUT);
+     35| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  6 failed | 2 passed (8)
+   Start at  02:26:02
+   Duration  21.32s (tests 100%)
+

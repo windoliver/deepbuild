@@ -1,0 +1,16 @@
+Base commit: dc81762393 ("Merge pull request #5245 from windoliver/claude/issue-5230-proof-rerun-640068"); no
+             implementation of #5244 in it.
+Date: 2026-12-10.
+
+RESULT: NOT RUN by this job. The blind job wrote the suite on a Linux machine, where the tests draw on no Metal GPU,
+and started no build, test or unit. The implementing session runs the base leg in its own unit on the Mac. Until
+then every test is INCONCLUSIVE at the base: this is not a pass and not a failure.
+
+Type-check: not run. This worktree has no node_modules; none was linked in.
+
+What a run at the base is expected to show, read from the code and not seen:
+- lamps.test.ts: the live view's guards pass, and both tests fail at their `none` assertion, since the still, the
+  export frames and both seek sides draw the paper without the look's lamps (Hub::ground_of passes none).
+- roll.test.ts: if the live view rolls the page, both tests fail at `none` (drawn2d::pose_view drops the roll);
+  if it doesn't, both read BLOCKED at the twin guard (README, Open points).
+- shot-look.test.ts: both tests fail at `none`, since film_rgba draws every side's paper in the document's look.

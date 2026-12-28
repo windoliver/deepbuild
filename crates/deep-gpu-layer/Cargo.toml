@@ -21,28 +21,100 @@ path = "src/main.rs"
 [features]
 test-pool = ["deep-gpu/test-pool"]
 test-meter = ["dep:deep-canvas-test-modules"]
+# `test-faults` (#1413) adds `--fail-reopen`, `raise_errors`, the live call's `lose_device` and
+# `gpu_change`, the frames call's `fail_resize` and the test kinds `test.alloc@1` and
+# `test.pipeline@1`; no shipped build has them.
+test-faults = ["test-meter"]
+# `test-seam` (#140) adds `--adapters`, `--quirks` and the validation lane's and error channel's
+# test fixtures; no shipped build has them.
+test-seam = []
+# `test-spike` (#385) adds `--spike-record <file>`, the Vello GPU spike record a run reads instead of
+# the shipped one; no shipped build has it.
+test-spike = []
+without-edge-filter = ["deep-scene3d-render/without-edge-filter"]
+without-indirect-history = ["deep-scene3d-render/without-indirect-history"]
 
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-gpu = { path = "../deep-gpu" }
+deep-oracle = { path = "../deep-oracle" }
 deep-canvas = { path = "../deep-canvas" }
+deep-canvas-loop = { path = "../deep-canvas-loop" }
+deep-module-catalog = { path = "../deep-module-catalog", default-features = false, features = ["gpu-layer-live", "gpu-layer-pack"] }
+deep-canvas-drawn = { path = "../deep-canvas-drawn" }
+deep-canvas-geo = { path = "../deep-canvas-geo" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-text = { path = "../deep-text" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+# Issue #443: vector's outline source, so view3d extrudes a vector item as deep_show's full build does.
+deep-canvas-vector = { path = "../deep-canvas-vector" }
+# Issue #140: the live-headless calls draw a 2D writer layer through the app's GPUI frame path and
+# headless Vello CPU (deep-marks-render's `layer`), and name the seams' backends that fed a record.
+deep-marks-render = { path = "../deep-marks-render" }
+deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-threads = { path = "../deep-threads" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+deep-skin-simplify = { path = "../deep-skin-simplify" }
 deep-canvas-test-modules = { path = "../deep-canvas-test-modules", optional = true }
 deep-scene3d-render = { path = "../deep-scene3d-render" }
+# Issue #423: the run's decode worker, which makes a material's maps ready for the GPU.
+deep-codecs = { path = "../deep-codecs" }
+# Issue #503: the frame a video item shows at t, read by the one lookup deep_show's frames use.
+deep-canvas-media = { path = "../deep-canvas-media" }
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-effects-source = { path = "../deep-effects-source" }
+# Issue #1921: a scene's physics worlds, baked so their outputs write its instancers' columns.
+deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-physics-rapier = { path = "../deep-physics-rapier" }
+# Issue #537: a scene's logic items, run so their arrays feed its instancers, plates and lines.
+deep-logic = { path = "../deep-logic" }
 deep-effects-render = { path = "../deep-effects-render" }
+# Issue #1561: the 2D compositor and the drawn passes, a render crate deep-show draws through too.
+deep-groups-render = { path = "../deep-groups-render" }
 wgpu-profiler = "0.28"
-deep-app = { path = "../deep-app" }
-deep-replica = { path = "../deep-replica" }
+# Issue #464: the indexed operator's class, computed from its module.
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 bytemuck = { version = "1", features = ["derive"] }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "1676826d9d49b90f4d7b6808b69924f58796f6f1", features = ["test-support"] }
-gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "1676826d9d49b90f4d7b6808b69924f58796f6f1", default-features = false, features = ["quickjs", "components"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = "0.11"
+sha2 = { version = "0.10" }
+# Issue #425: the simplify job's index-only levels by error (canvas primitives: Level of detail:
+# levels by error, "one meshoptimizer pass per level").
+meshopt = "0.7"
 wgpu = { version = "30", default-features = false }
+# Issue #1903: the envelope's peak resident memory (getrusage), on every platform; on macOS also
+# issue #854: a cold start timed from the process's spawn, as the kernel records it.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+deep-app = { path = "../deep-app" }
+deep-shell = { path = "../deep-shell" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-gpui-pre-apple = "=0.3.9"
+# #4454: the facade's deep-shell frames and captures, only where the window is.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["shell"] }
+deep-app = { path = "../deep-app" }
+deep-shell = { path = "../deep-shell" }
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_render_thread"
+path = "../../tests/acceptance/1414/render_thread.rs"
+
+[[test]]
+name = "acceptance_1414_frame_loop"
+path = "../../tests/acceptance/1414/frame_loop.rs"
+
+# Issue #4820: the acceptance tests, written blind in tests/acceptance/4820.
+[[test]]
+name = "acceptance_4820_shipped"
+path = "../../tests/acceptance/4820/shipped.rs"
+
+[[test]]
+name = "acceptance_4868_warmed"
+path = "../../tests/acceptance/4868/warmed.rs"
+
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }

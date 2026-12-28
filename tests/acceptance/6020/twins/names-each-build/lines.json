@@ -1,0 +1,22 @@
+{
+  "packages/checks/game-project/build.ts": [
+    {
+      "find": [
+        "    const sha256 = await hashOf(arriving);"
+      ],
+      "wrong": [
+        "    const sha256 = createHash('sha256').update(`${await hashOf(arriving)} ${basename(work)}`).digest('hex');"
+      ]
+    }
+  ],
+  "packages/checks/game-project/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:9d17f1efb07b8e538977ca114768b14e2ce073904e80516a15d9a0be9f9f4381\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:8b00a4367847857d5145be89e560c5dcfcf3c78b45a1766765ae27c7e7028d30\","
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/340/app/contract.test.ts › AC6 #340.b3c2bc3d app joins user.ask's from as a minor of user.ask@1 › AC6 #340.b3c2bc3d the contract step from the base commit's user.ask@1 to the current one finds no breaking change, and no user.ask@2 is published",
+      "note": "",
+      "reason": "retired by #340's blind redraft: the first draft also requires listSchemas() to publish user.ask@1 alone, and since e04ab7924 (#40) user.ask@2 is published on purpose beside it; tests/acceptance/340-redraft-b3c2bc3d/ is its test (passes at its head; all four twins fail it, BASE-FAILURE.txt), and the third blind draft, tests/acceptance/340-redraft2-b3c2bc3d/, passes too (all four of its twins fail it, BASE-FAILURE.txt): two drafts that pass decide against the first. It still runs and reads as LISTED.",
+      "approval": "#340, the merging session's ruling on 2026-12-01 under the design's Dogfooding rule: \"a blind redraft of that one criterion ... once it reads, map the first draft's test in known-failures with \\\"redraft\\\" in its own PR\"; then its ruling that a third draft that also passes settles it (design: Dogfooding)",
+      "redraft": "tests/acceptance/340-redraft-b3c2bc3d/"
+    }
+  ]
+}

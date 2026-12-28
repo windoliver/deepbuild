@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every drawing file builds deep-gpu with cargo and copies it out of target/, then draws the castles at 1280 × 800 on the machine's GPU", "timed": [], "slow": ["ac1-opens.test.ts", "ac2-night.test.ts", "ac4-trail.test.ts", "ac6-taste.test.ts"] }

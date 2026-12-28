@@ -1,0 +1,7 @@
+{
+  "#5032.e39505a7": ["writes-no-checkout", "writes-real-home"],
+  "#5032.8f90829e": ["credits-whole-span", "credits-every-checkout"],
+  "#5032.c2c97e9b": ["counts-calls-only"],
+  "#5032.b2c5154c": ["reads-granted-only"],
+  "#5032.f111958f": ["credits-unnamed-waits"]
+}

@@ -1,0 +1,10 @@
+{
+  "crates/deep-gpu-layer/src/fed.rs": [
+    {
+      "find": [
+        "            || (i[\"kind\"] == \"particles@1\" && p[\"space\"] == \"world\")"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared and timing: ac1, ac2, ac3 and ac5 start real hubs through 125's world helper, each installing deepbuild/meshgen with a loopback provider, so they share the hub's job journal and sandbox log stream; ac5 times drawing jobs on a 1,024 px reference against the same drawing with none, five runs after a warm-up judged by judgeLimit on each run's idle cores; ac4 runs the pixel reading in-process and in a linux/amd64 container",
+  "timed": ["ac5-budget.test.ts"],
+  "slow": ["ac1-violet-cloak.test.ts", "ac2-greys-and-two-leans.test.ts", "ac3-every-key-clashes.test.ts", "ac5-budget.test.ts"]
+}

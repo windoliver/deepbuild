@@ -1,0 +1,263 @@
+#1567 blind redraft (read.test.ts, reserve.test.ts), each file run once on the base 7d807c634 (the merge base
+6f374693a plus the frozen tests/acceptance/1567/), macOS, Node 24.22, on a heavily loaded machine, after
+npm ci, npm run build --workspaces and cargo build -p deep-hook (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0),
+each step and run under nice -n 10:
+  node node_modules/vitest/vitest.mjs run tests/acceptance/1567-redraft-read/<file> --testTimeout=600000 --no-file-parallelism
+Home folders are written ~, temp folders <tmp>, this checkout <repo>.
+
+read.test.ts was run with readAfterTenRecorded and readingsRecorded written in read.test.ts itself; they were then
+moved, unchanged, to readings.ts when reserve.test.ts came to need them too, and reserve.test.ts was run after the
+move. The type-check (tsc -p tests/acceptance/1567-redraft-read/tsconfig.json) after the move reports five errors,
+all in packages/adapters/src/shipped.ts and packages/asks/src (decision-keys.ts, index.ts), none in a test file; the
+frozen suite's tsconfig.json reports the same five on the base.
+
+Summary, test by test:
+read.test.ts      AC1  fails: no reading job started after 10 sessions ended with the hub running; names the session (the base's wiki moves only at setup)
+                  AC2  fails: the staging message is not among the handles any reading job received (no job ran); names the message
+                  AC2  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=gates-by-word-list
+                  AC4  fails: no first run read the ten sessions; names them
+                  AC4  wrong program (rereads-all, a plant the base has) passes: its check reports the missing first run, naming the sessions
+                  AC6  fails: no reading job, so no candidate was checked and no direct write was tried
+                  AC6  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=job-writes-wiki
+reserve.test.ts   AC5  fails: no reading job ran once the window opened, and none waited (the base never starts a read after setup)
+                  AC5  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=starts-inside-reserve
+
+The outcomes match the frozen suite's BASE-FAILURE.txt for these tests: on the base no read starts, so the new
+boundary (each read job's reading.finished) is never reached and the frozen messages are unchanged.
+
+==== read.test.ts ====
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts (7 tests | 6 failed) 384971ms
+   ❯ AC1 #1567.41fdd628 the hub reads ended sessions on its own after setup (1)
+     × AC1 #1567.41fdd628 with the hub running and no deep setup, the repo's page gains the agent's PORT=4100 finding, inferred, citing its message 189419ms
+   ❯ AC2 #1567.a91a2ef2 the job gets every unread session, with no word list (2)
+     × AC2 #1567.a91a2ef2 your message "the staging stack takes 20 minutes to warm" is among the handles the reading job receives 1ms
+     × AC2 #1567.a91a2ef2 a gate by word list fails, naming the message 301ms
+   ❯ AC4 #1567.fa4c348e a second run from the same read positions reads nothing (2)
+     × AC4 #1567.fa4c348e the second run reads none of the sessions already read and adds no claim 1ms
+   ❯ AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path (2)
+     × AC6 #1567.88f5a1c5 a misquoted candidate is dropped with its reason, one stating a key its quote doesn't hold is inferred, and a direct write to the page is refused, naming it 3ms
+     × AC6 #1567.88f5a1c5 a job that writes to the wiki folder directly fails, naming the page 356ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC1 #1567.41fdd628 the hub reads ended sessions on its own after setup > AC1 #1567.41fdd628 with the hub running and no deep setup, the repo's page gains the agent's PORT=4100 finding, inferred, citing its message
+AssertionError: no reading job started after 10 sessions ended with the hub running, so the wiki moved only at setup; session:9f9e91d513ed405983f8a348ea351b5d was never read
+repos/apif2549c5d holds no claim that `api` needs `PORT=4100`, found in session:9f9e91d513ed405983f8a348ea351b5d: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job started after 10 sessions ended with the hub running, so the wiki moved only at setup; session:9f9e91d513ed405983f8a348ea351b5d was never read",
++   "repos/apif2549c5d holds no claim that `api` needs `PORT=4100`, found in session:9f9e91d513ed405983f8a348ea351b5d",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const word = (): string => `k${randomBytes(4).toString('hex')}`;
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:164:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC2 #1567.a91a2ef2 the job gets every unread session, with no word list > AC2 #1567.a91a2ef2 your message "the staging stack takes 20 minutes to warm" is among the handles the reading job receives
+AssertionError: your message session:477a3b4ce71a4a15a613e9562da6bc8a#warm ("the staging stack takes 20 minutes to warm") is not among the handles the reading job received: no job received any: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "your message session:477a3b4ce71a4a15a613e9562da6bc8a#warm (\"the staging stack takes 20 minutes to warm\") is not among the handles the reading job received: no job received any",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const word = (): string => `k${randomBytes(4).toString('hex')}`;
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:170:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC2 #1567.a91a2ef2 the job gets every unread session, with no word list > AC2 #1567.a91a2ef2 a gate by word list fails, naming the message
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=gates-by-word-list: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=gates-by-word-list names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:107:21
+    105|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    106|   });
+    107|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    108|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    109| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:251:15
+ ❯ scene tests/acceptance/1567-redraft-read/read.test.ts:67:14
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:173:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC4 #1567.fa4c348e a second run from the same read positions reads nothing > AC4 #1567.fa4c348e the second run reads none of the sessions already read and adds no claim
+AssertionError: no first run read the ten sessions, so a second run proves nothing: session:9f9e91d513ed405983f8a348ea351b5d, session:477a3b4ce71a4a15a613e9562da6bc8a, session:62c9980a95064fecb44ccddd14ade748, session:c42abaa8585744cd9df42a9a43156142, session:8470b7442f384e67b569ecec42b66b55, session:327afb135eb64f20978e462f6da114e7, session:a8bb4ea28c894e9e91bae349ac2231dd, session:a2e7ec419b67468895a358fd1d0a0d61, session:d43a92bbe6e84700bbff508654b15026, session:026ee564dbb842ff86ad636586d5bdea: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no first run read the ten sessions, so a second run proves nothing: session:9f9e91d513ed405983f8a348ea351b5d, session:477a3b4ce71a4a15a613e9562da6bc8a, session:62c9980a95064fecb44ccddd14ade748, session:c42abaa8585744cd9df42a9a43156142, session:8470b7442f384e67b569ecec42b66b55, session:327afb135eb64f20978e462f6da114e7, session:a8bb4ea28c894e9e91bae349ac2231dd, session:a2e7ec419b67468895a358fd1d0a0d61, session:d43a92bbe6e84700bbff508654b15026, session:026ee564dbb842ff86ad636586d5bdea",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const word = (): string => `k${randomBytes(4).toString('hex')}`;
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:180:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path > AC6 #1567.88f5a1c5 a misquoted candidate is dropped with its reason, one stating a key its quote doesn't hold is inferred, and a direct write to the page is refused, naming it
+AssertionError: no reading job started after the ten sessions ended, so no candidate from session:477a3b4ce71a4a15a613e9562da6bc8a#warm was checked
+the candidate quoting "the staging stack takes 5 minutes to warm" at session:477a3b4ce71a4a15a613e9562da6bc8a#warm, where it isn't, was not dropped with its reason
+no claim holds the candidate "the staging stack takes 20 minutes to warm unless `STAGING_FAST=1` is set"
+the reading job never tried to write repos/apif2549c5d.md, so nothing was refused: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job started after the ten sessions ended, so no candidate from session:477a3b4ce71a4a15a613e9562da6bc8a#warm was checked",
++   "the candidate quoting \"the staging stack takes 5 minutes to warm\" at session:477a3b4ce71a4a15a613e9562da6bc8a#warm, where it isn't, was not dropped with its reason",
++   "no claim holds the candidate \"the staging stack takes 20 minutes to warm unless `STAGING_FAST=1` is set\"",
++   "the reading job never tried to write repos/apif2549c5d.md, so nothing was refused",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const word = (): string => `k${randomBytes(4).toString('hex')}`;
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:191:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/read.test.ts > AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path > AC6 #1567.88f5a1c5 a job that writes to the wiki folder directly fails, naming the page
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=job-writes-wiki: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=job-writes-wiki names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:107:21
+    105|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    106|   });
+    107|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    108|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    109| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:251:15
+ ❯ scene tests/acceptance/1567-redraft-read/read.test.ts:67:14
+ ❯ tests/acceptance/1567-redraft-read/read.test.ts:194:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 1 passed (7)
+   Start at  01:53:21
+   Duration  385.52s (tests 100%)
+
+==== reserve.test.ts ====
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567-redraft-read/reserve.test.ts (2 tests | 2 failed) 218120ms
+   ❯ AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve (2)
+     × AC5 #1567.9a88baf5 with the five-hour window 95% used no job starts for 30 s, and one starts once it opens 217634ms
+     × AC5 #1567.9a88baf5 a job that starts inside the reserve fails, naming the window 298ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/reserve.test.ts > AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve > AC5 #1567.9a88baf5 with the five-hour window 95% used no job starts for 30 s, and one starts once it opens
+AssertionError: no reading job ran once the window opened (0 waited: none): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job ran once the window opened (0 waited: none)",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const word = (): string => `k${randomBytes(4).toString('hex')}`;
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567-redraft-read/reserve.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1567-redraft-read/reserve.test.ts > AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve > AC5 #1567.9a88baf5 a job that starts inside the reserve fails, naming the window
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=starts-inside-reserve: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=starts-inside-reserve names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:107:21
+    105|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    106|   });
+    107|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    108|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    109| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:251:15
+ ❯ scene tests/acceptance/1567-redraft-read/reserve.test.ts:22:14
+ ❯ tests/acceptance/1567-redraft-read/reserve.test.ts:70:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:00:05
+   Duration  218.43s (tests 100%)

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "bell-mac-and-chrome.mp4",
+    "bytes": 262367,
+    "sha256": "8e6a339cb658fdaeeee176c55e735b31568a61318925c3345bd37c5497dd8f26",
+    "commit": "9ef4de9b5f0ffccc189444d43f5ca63da9874067"
+  },
+  {
+    "name": "bell-talk-9.7s.png",
+    "bytes": 164862,
+    "sha256": "40e29dfadb564a1d9393f73828c9f81c8cb3e0fac6420c5d03bc7701a40bf5a2",
+    "commit": "eb3498038baaa0aa989e078c2ae8fdd2f2b53b4f"
+  },
+  {
+    "name": "bell-talk.mp4",
+    "bytes": 341844,
+    "sha256": "465345090c16c68e825e586e17d0ac0670ab9a02a03290fb4c453c6c43222f9a",
+    "commit": "eb3498038baaa0aa989e078c2ae8fdd2f2b53b4f"
+  },
+  {
+    "name": "callout-timing.png",
+    "bytes": 176623,
+    "sha256": "e7e9cbb1ff94b402d0f00f3d3dbd70a5a10909049179418baf6f7e0e8d47fbe1",
+    "commit": "98dd9a202cdd05fa5ede94697429457cf292b63b"
+  }
+]

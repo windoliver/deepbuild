@@ -1,0 +1,141 @@
+The base run of tests/acceptance/195/text at fe5c2e690bedc82f8401154dbf9e04985882cbdb (no implementation of #195).
+Command, from the checkout root, after a test grant:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/195/text --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Every test fails, none passes, each for the expected reason, before any cargo build:
+  AC10 #195.b3a91ed0 the check run takes the screenshots ...: FAIL, the asset-tools plug-in registers no atlas.pack tool
+    (it registers tools for table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, erode).
+  AC9 #195.ad1ad2e5 "128" at scale 2 covers exactly the cells ...: FAIL, packs/pixel-1.0.0/pack.json does not exist.
+  AC9 #195.ad1ad2e5 "128" gives the same indices on two GPUs: FAIL, packs/pixel-1.0.0/pack.json does not exist.
+  AC9 #195.ad1ad2e5 a planted renderer ... (pixel_font_outlined): FAIL, packs/pixel-1.0.0/pack.json does not exist.
+  AC9 #195.ad1ad2e5 the pack check admits the shipped pixel@1 and refuses ... glyph Q ...: FAIL, packs/pixel-1.0.0/pack.json does not exist.
+
+Vitest output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-195-aad61a/agent-ae4637e7708ae50f8/tests/acceptance/195/text
+
+ ❯ ac10-taste.test.ts (1 test | 1 failed) 128ms
+   ❯ AC10 #195.b3a91ed0 the check run's pictures of the sprites, the transition tiles, the packed atlas and the text 128, and the one taste call on them (1)
+     × AC10 #195.b3a91ed0 the check run takes the screenshots from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS 127ms
+ ❯ ac9-pixel-font.test.ts (4 tests | 4 failed) 7ms
+   ❯ AC9 #195.ad1ad2e5 text in the shipped 3 × 5 pixel font on a 320 × 180 indexed look (4)
+     × AC9 #195.ad1ad2e5 "128" at scale 2 covers exactly the cells its glyph rows list, each a 2 × 2 block of target pixels, with glyph origins 8 target pixels apart 4ms
+     × AC9 #195.ad1ad2e5 "128" gives the same indices on two GPUs 1ms
+     × AC9 #195.ad1ad2e5 a planted renderer that sets the font through the outline rasterizer leaves a cell soft or missing and fails, naming the pixel 1ms
+     × AC9 #195.ad1ad2e5 the pack check admits the shipped pixel@1 and refuses a copy whose 3 × 5 glyph Q has a row 4 cells wide, naming the font and the glyph 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac10-taste.test.ts > AC10 #195.b3a91ed0 the check run's pictures of the sprites, the transition tiles, the packed atlas and the text 128, and the one taste call on them > AC10 #195.b3a91ed0 the check run takes the screenshots from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: the asset-tools plug-in registers atlas.pack and tiles.transitions, each with one tool run by Node from its own folder: expected 'packages/jobs/asset-tools registers 0…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ packages/jobs/asset-tools registers 0 tools for atlas.pack, not one; it registers tools for table.derive, impostor, convex, bone_map, retarget, navigate, boolean, remesh, fracture, light, erode
+
+ ❯ runJob helpers.ts:185:172
+    183| export async function runJob(kind: JobKind, params: JsonObject, inputs…
+    184|   const tools = await (registered ??= register());
+    185|   expect(typeof tools === 'string' ? tools : '', 'the asset-tools plug…
+       |                                                                                                                                                                            ^
+    186|   const t = (tools as Record<JobKind, PixelTool>)[kind];
+    187|   const env: NodeJS.ProcessEnv = { ...process.env, DEEP_TARGET_TRIPLE:…
+ ❯ packed ac10-taste.test.ts:22:15
+ ❯ ac10-taste.test.ts:41:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac9-pixel-font.test.ts > AC9 #195.ad1ad2e5 text in the shipped 3 × 5 pixel font on a 320 × 180 indexed look > AC9 #195.ad1ad2e5 "128" at scale 2 covers exactly the cells its glyph rows list, each a 2 × 2 block of target pixels, with glyph origins 8 target pixels apart
+AssertionError: the pixel@1 pack ships at packs/pixel-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ shippedPack helpers.ts:58:85
+     56| export function shippedPack(): JsonObject {
+     57|   const path = join(PIXEL_DIR, 'pack.json');
+     58|   expect(existsSync(path), `the pixel@1 pack ships at packs/pixel-1.0.…
+       |                                                                                     ^
+     59|   return JSON.parse(readFileSync(path, 'utf8')) as JsonObject;
+     60| }
+ ❯ shippedFont helpers.ts:63:18
+ ❯ the3x5 ac9-pixel-font.test.ts:19:16
+ ❯ ac9-pixel-font.test.ts:42:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac9-pixel-font.test.ts > AC9 #195.ad1ad2e5 text in the shipped 3 × 5 pixel font on a 320 × 180 indexed look > AC9 #195.ad1ad2e5 "128" gives the same indices on two GPUs
+AssertionError: the pixel@1 pack ships at packs/pixel-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ shippedPack helpers.ts:58:85
+     56| export function shippedPack(): JsonObject {
+     57|   const path = join(PIXEL_DIR, 'pack.json');
+     58|   expect(existsSync(path), `the pixel@1 pack ships at packs/pixel-1.0.…
+       |                                                                                     ^
+     59|   return JSON.parse(readFileSync(path, 'utf8')) as JsonObject;
+     60| }
+ ❯ shippedFont helpers.ts:63:18
+ ❯ the3x5 ac9-pixel-font.test.ts:19:16
+ ❯ ac9-pixel-font.test.ts:49:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac9-pixel-font.test.ts > AC9 #195.ad1ad2e5 text in the shipped 3 × 5 pixel font on a 320 × 180 indexed look > AC9 #195.ad1ad2e5 a planted renderer that sets the font through the outline rasterizer leaves a cell soft or missing and fails, naming the pixel
+AssertionError: the pixel@1 pack ships at packs/pixel-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ shippedPack helpers.ts:58:85
+     56| export function shippedPack(): JsonObject {
+     57|   const path = join(PIXEL_DIR, 'pack.json');
+     58|   expect(existsSync(path), `the pixel@1 pack ships at packs/pixel-1.0.…
+       |                                                                                     ^
+     59|   return JSON.parse(readFileSync(path, 'utf8')) as JsonObject;
+     60| }
+ ❯ shippedFont helpers.ts:63:18
+ ❯ the3x5 ac9-pixel-font.test.ts:19:16
+ ❯ ac9-pixel-font.test.ts:56:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac9-pixel-font.test.ts > AC9 #195.ad1ad2e5 text in the shipped 3 × 5 pixel font on a 320 × 180 indexed look > AC9 #195.ad1ad2e5 the pack check admits the shipped pixel@1 and refuses a copy whose 3 × 5 glyph Q has a row 4 cells wide, naming the font and the glyph
+AssertionError: the pixel@1 pack ships at packs/pixel-1.0.0/pack.json: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ shippedPack helpers.ts:58:85
+     56| export function shippedPack(): JsonObject {
+     57|   const path = join(PIXEL_DIR, 'pack.json');
+     58|   expect(existsSync(path), `the pixel@1 pack ships at packs/pixel-1.0.…
+       |                                                                                     ^
+     59|   return JSON.parse(readFileSync(path, 'utf8')) as JsonObject;
+     60| }
+ ❯ shippedFont helpers.ts:63:18
+ ❯ ac9-pixel-font.test.ts:63:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  09:50:49
+   Duration  506ms (tests 49%, transform 37%, import 13%, worker 1%)

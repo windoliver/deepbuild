@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/camera.rs": [
+    {
+      "find": [
+        "            up = Some(crate::nav::rotate(offsets.turn, level));"
+      ],
+      "wrong": [
+        "            up = None.filter(|_: &Vec3| level[0].is_nan());"
+      ]
+    }
+  ]
+}

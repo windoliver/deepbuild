@@ -1,0 +1,41 @@
+{
+ "issue": 212,
+ "criterion": "#212.bc3751ef",
+ "kind": "one reading under load, not a budget result",
+ "date": "2026-12-01T00:50:52.013Z",
+ "host": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "memoryBytes": 68719476736,
+  "power": "ac",
+  "lowPowerMode": false,
+  "thermalState": "fair",
+  "macosBuild": "26B8119"
+ },
+ "load_1m": {
+  "start": 31.71044921875,
+  "end": 31.71044921875
+ },
+ "merge_1mb": {
+  "limit_ms": 0.1,
+  "one_instance": {
+   "merge_ms_p50": 0.0159165,
+   "merge_bytes": 1000000
+  },
+  "copy_on_write": {
+   "merge_ms_p50": 0.0235,
+   "merge_bytes": 1000000
+  }
+ },
+ "copy_on_write_step": {
+  "limits": {
+   "step_times_one_instance": 0.5,
+   "mapping_and_faults_ms": 0.3
+  },
+  "threads": 4,
+  "one_instance_wall_ms_p50": 0.8887295,
+  "copy_on_write_wall_ms_p50": 0.9606455,
+  "step_times_one_instance": 1.0809200099692877,
+  "mapping_and_faults_ms_p50": 0.6153975
+ }
+}

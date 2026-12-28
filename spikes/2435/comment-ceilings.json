@@ -1,0 +1,13 @@
+{
+  "spikes/2435/record.mjs": 8,
+  "spikes/2435/src/build_order.rs": 11,
+  "spikes/2435/src/build_order.wgsl": 3,
+  "spikes/2435/src/candidates.rs": 12,
+  "spikes/2435/src/candidates.wgsl": 8,
+  "spikes/2435/src/gpu.rs": 12,
+  "spikes/2435/src/main.rs": 14,
+  "spikes/2435/src/rebuilds.rs": 12,
+  "spikes/2435/src/rebuilds.wgsl": 2,
+  "spikes/2435/src/ties.rs": 18,
+  "spikes/2435/src/ties.wgsl": 4
+}

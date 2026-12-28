@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "    language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),"
+      ],
+      "wrong": [
+        "    language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),",
+        "    source: maybe(str('bindings: Rust source the hub compiles and runs to fill the bindings.')),"
+      ]
+    }
+  ]
+}

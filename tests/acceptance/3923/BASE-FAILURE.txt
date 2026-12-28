@@ -1,0 +1,97 @@
+Base run of tests/acceptance/3923 at 91f756592 (origin/main, no fix), on macOS with Node 24.22.0:
+
+  npx vitest run --root tests/acceptance/3923
+
+Expected and seen: control.test.ts passes; abandoned.test.ts and closed.test.ts fail at their first assertion, for
+the reason the issue names. In both, the reply carrying your answer never reached the Codex hook client (deep-hook
+gave up at its hold and printed nothing, or was killed with nothing printed), yet the record already holds
+delivery.outcome `delivered` via next_prompt for the ask, appended before the next prompt (log_pos 27, the next
+prompt's user.ask at 32), and the next prompt's reply does not carry the answer ("carried the answer: false").
+Machine load was about 94 (1-minute) during this run.
+
+13:10  up 6 days,  6:59, 2 users, load averages: 93.83 101.31 94.99
+91f756592ce521baf526015ce5dd0047ba37b5bd
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-3923-codex-delivery-proof-7dc5c5/tests/acceptance/3923
+
+ ❯ closed.test.ts (1 test | 1 failed) 10945ms
+   ❯ #3923.0891bb2a a Codex prompt whose deep-hook is stopped while the hub holds the reply it built (1)
+     × #3923.0891bb2a deep-hook for "Now make the footer match too." is killed inside its hold, after the hub built the reply with your answer and before it wrote it (the planted late reply): its socket closes, the answer reads stalled, never delivered, and "Go on with the header." still carries it 10780ms
+ ❯ abandoned.test.ts (1 test | 1 failed) 13406ms
+   ❯ #3923.0891bb2a a Codex prompt reply the hub built after deep-hook gave up on its hold (1)
+     × #3923.0891bb2a deep-hook lets "Now make the footer match too." through at its hold, before the hub writes the reply it built with your answer (the planted late reply): the answer reads stalled, never delivered, and "Go on with the header." still carries it 13288ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  abandoned.test.ts > #3923.0891bb2a a Codex prompt reply the hub built after deep-hook gave up on its hold > #3923.0891bb2a deep-hook lets "Now make the footer match too." through at its hold, before the hub writes the reply it built with your answer (the planted late reply): the answer reads stalled, never delivered, and "Go on with the header." still carries it
+AssertionError: #3923.0891bb2a "Now make the footer match too."'s reply never reached Codex (deep-hook gave up on its hold and printed nothing: exit 0 after 2029 ms, stdout "", stderr ""), so ask:01M8Q4PYRDZ1BQQ3ADRZ31XX4E's answer must not be recorded delivered for it; the record's delivery.outcome events for it since that prompt, "Go on with the header." being the user.ask at log_pos 32: [{"log_pos":27,"via":"next_prompt","outcome":"delivered"}]; "Go on with the header." carried the answer: false: expected [ { v: 1, …(11) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "actor": "you",
++     "data": {
++       "delivery": "ask:01M8Q4PYRDZ1BQQ3ADRZ31XX4E",
++       "outcome": "delivered",
++       "via": "next_prompt",
++     },
++     "evidence": [],
++     "id": "01M8Q4Q0ERG091EVJC9YZRSV4P",
++     "kind": "delivery.outcome",
++     "log_pos": 27,
++     "scope": "you",
++     "subject": "ask:01M8Q4PYRDZ1BQQ3ADRZ31XX4E",
++     "ts": 1796073030104,
++     "v": 1,
++     "verified": true,
++     "writer": "core",
++   },
++ ]
+
+ ❯ abandoned.test.ts:26:443
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  closed.test.ts > #3923.0891bb2a a Codex prompt whose deep-hook is stopped while the hub holds the reply it built > #3923.0891bb2a deep-hook for "Now make the footer match too." is killed inside its hold, after the hub built the reply with your answer and before it wrote it (the planted late reply): its socket closes, the answer reads stalled, never delivered, and "Go on with the header." still carries it
+AssertionError: #3923.0891bb2a "Now make the footer match too."'s deep-hook was killed before the hub wrote its reply (exit null (SIGKILL) after 47 ms, stdout "", stderr ""), so its socket closed with nothing received and ask:01M8Q4PXM6A609C9RFPRSYXBCN's answer must not be recorded delivered for it; the record's delivery.outcome events for it since that prompt, "Go on with the header." being the user.ask at log_pos 31: [{"log_pos":27,"via":"next_prompt","outcome":"delivered"}]; "Go on with the header." carried the answer: false: expected [ { v: 1, …(11) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "actor": "you",
++     "data": {
++       "delivery": "ask:01M8Q4PXM6A609C9RFPRSYXBCN",
++       "outcome": "delivered",
++       "via": "next_prompt",
++     },
++     "evidence": [],
++     "id": "01M8Q4PZVQSV7WK03E2F5ZWB31",
++     "kind": "delivery.outcome",
++     "log_pos": 27,
++     "scope": "you",
++     "subject": "ask:01M8Q4PXM6A609C9RFPRSYXBCN",
++     "ts": 1796073029495,
++     "v": 1,
++     "verified": true,
++     "writer": "core",
++   },
++ ]
+
+ ❯ closed.test.ts:31:462
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 1 passed (3)
+   Start at  13:10:22
+   Duration  13.94s (tests 98%, import 1%)
+

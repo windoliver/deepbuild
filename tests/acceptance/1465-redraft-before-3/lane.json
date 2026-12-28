@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: copies crates/deep-app to the system temp folder and runs scripts/app-inventory.mjs over it" }

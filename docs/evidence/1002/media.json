@@ -1,0 +1,38 @@
+[
+  {
+    "name": "e2e-finished-menubar.png",
+    "bytes": 5375,
+    "sha256": "a8c9048641cd367677bf99a945245237295895470fef625d90c85e73f934e153",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-finished-window.png",
+    "bytes": 292698,
+    "sha256": "f5c619e29df2d3c89bccf5269e2647daf956733ecc35d95b404190795f797f58",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-stopped-menubar.png",
+    "bytes": 8997,
+    "sha256": "66873f3928c2ba1046dfda96240c2ecc539c67b032de56f9b369bb891578d416",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "e2e-stopped-window.png",
+    "bytes": 320221,
+    "sha256": "9deb321bb80f2b39e4452d64ad82ec58c369fc19450d6b2175974bf4d44f44b8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "first-screen-hub.png",
+    "bytes": 178227,
+    "sha256": "b80873c358232ab814a869f6048f8c9bf9a7c5d297f38d5d2bcbd02f763aca4d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "first-screen-settings.png",
+    "bytes": 174391,
+    "sha256": "54020635879a710aacc4c59fc1d3dfe4fa8bb4a7df1bbd45bce9518977ec37d6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-2-card.png",
+    "bytes": 151220,
+    "sha256": "24cd7fd2e25b0fb83f11eb87fd087d321229349258bf417d3edd5de8eee27399",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  },
+  {
+    "name": "after-3-hub-stopped.png",
+    "bytes": 171369,
+    "sha256": "23b4d2b3247edbe1f239a49e5cde84f5c0578aa7bc3e3394e22f63aaa1e2cca4",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  },
+  {
+    "name": "after-4-after-clean-restart.png",
+    "bytes": 151220,
+    "sha256": "24cd7fd2e25b0fb83f11eb87fd087d321229349258bf417d3edd5de8eee27399",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  },
+  {
+    "name": "before-2-card.png",
+    "bytes": 150479,
+    "sha256": "10cacd9d5d3c50ba6e573b763a200e01b4379506c4502ab4b5d50b0f0dd1f3dd",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  },
+  {
+    "name": "before-3-hub-stopped.png",
+    "bytes": 170289,
+    "sha256": "116a92d035919feb623a539a02f584bddf4c2d1fa974c49eca72aab285659aff",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  },
+  {
+    "name": "before-4-after-clean-restart.png",
+    "bytes": 150479,
+    "sha256": "10cacd9d5d3c50ba6e573b763a200e01b4379506c4502ab4b5d50b0f0dd1f3dd",
+    "commit": "8695da84c7cf5a9f2e2e93f46feee4f90d1a7e2c"
+  }
+]

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen and Notification Center, since both tests launch the real DeepBuild.app bundle, bring its window forward or put Finder in front of it, and read what Notification Center holds from the app's bundle ID, which every run of the app shares" }

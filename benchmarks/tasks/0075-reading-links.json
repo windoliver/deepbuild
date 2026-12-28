@@ -1,0 +1,11 @@
+{
+  "id": "reading-links",
+  "command": [
+    "node",
+    "benchmarks/reading.mjs",
+    "links"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #1030 first measurement: at the merge base a slice carries no links. One process archives two hundred 6-message sessions, gives each two asks answered with an option, so each saves a decision, and two claims each judged by a run that cites evidence, and gives one more session 45 asks; it then reads each session's slice as deep read does and follows its links to each ask, decision and run, failing unless each slice stays within 8,192 characters with its links, each link's line is one line of at most 120 characters, each session links its two asks and two runs, each ask its session and the decision that answered it, each run its session and its evidence, and the session of 45 asks lists 20, says 25 were left out and its cursor lists them; p50 includes Node's start, the archive pass and the asks. The issue's 5 ms stays in tests/acceptance/1030/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

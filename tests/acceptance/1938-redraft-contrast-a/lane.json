@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: contrast.test.ts starts cargo to build deep-show with --features full and copies it out of target/, which a sibling's cargo build would rewrite under it", "slow": ["contrast.test.ts"] }

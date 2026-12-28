@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/siblings.ts": [
+    {
+      "find": [
+        "      if (this.o.gone?.(meta.id)) this.gone(meta.id);"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-physics build up to date with cargo and runs it from target/, and ac6-unchanged.test.ts also builds the physics crate for wasm32 through scripts/physics-wasm32.mjs", "slow": ["ac6-unchanged.test.ts"] }

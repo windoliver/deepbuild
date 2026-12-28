@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1 and ac2 each start hubs of their own, which run deep-hook from this checkout's target/ as they start, and bind sessions by their process trees; ac3 runs #3927's suite, which starts hubs of its own" }

@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/show.ts": [
+    {
+      "find": ["  const code = await done;"],
+      "wrong": ["  const code = await Promise.race([done, running!.then(() => { watcher.close(); return 0; })]);"]
+    }
+  ]
+}

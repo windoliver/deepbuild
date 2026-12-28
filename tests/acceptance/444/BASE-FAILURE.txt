@@ -1,0 +1,61 @@
+Base 5aee25592, run once on 2026-12-03 (darwin arm64, node v24.22.0), deep-hook and deep-show (--features full) built by the run through scripts/throttle.mjs build and scripts/lease:
+
+$ NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/444 --no-file-parallelism --testTimeout=3600000 --hookTimeout=180000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/<worktree>/tests/acceptance/444
+
+ ❯ ac12-taste.test.ts (1 test | 1 failed) 16223ms
+     × AC12 #444.3b4dca3f the check run draws both outputs through render-back into docs/evidence/444, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS
+ ❯ ac4-runner.test.ts (2 tests | 1 failed) 25548ms
+     × AC4 #444.5ec6815e a render with no runner, and with a runner that lacks the path tracer, is BLOCKED with one unblock ask each and sends nothing; a render tool on this machine is refused at install
+     ✓ AC4 #444.5ec6815e the release preflight's license scan of the public tree passes, with no GPL license allowed or excepted and no GPL source file tracked
+ ❯ ac8-export.test.ts (1 test | 1 failed) 514859ms   (most of it the deep-show build)
+     × AC8 #444.433f5643 an export whose still is the render job's still is refused naming the job's key, and the same film exports its own still with the render's picture inside the image's box
+ ❯ ac1-boolean.test.ts (2 tests | 2 failed)
+     × AC1 #444.7950e11e the castle wall minus its arrow slits is one watertight mesh asset of 6.7 m³ whose parts wall and slit each lie on the faces that made them
+     × AC1 #444.7950e11e a boolean whose cutter is two boxes sharing one edge is refused, naming that input's hash and the fix remesh, and keeps nothing
+ ❯ ac7-overlap.test.ts (2 tests | 2 failed)
+     × AC7 #444.12d70f7d the wall fractured at 300 Voronoi sites with noise amplitude 0.02 m has 300 cells, and every bonded pair of hulls overlaps by at most 1 mm
+     × AC7 #444.12d70f7d the planted overlap-hulls@1.0.0, whose first bond's hulls overlap by 3 mm, fails fracture.hulls, naming both pieces and the depth
+ ❯ ac9-quad.test.ts (2 tests | 2 failed)
+     × AC9 #444.288d7ba8 the remesh gives 2,000 ± 5% faces, a quad ratio of at least 0.95 by geometry.shading, and an error under 0.005 in its receipt and by this suite's measure
+     × AC9 #444.288d7ba8 the planted isotropic-as-quad@1.0.0, which returns a triangulated isotropic mesh, fails remesh.quad_ratio, naming quad_ratio
+ ❯ ac3-fracture.test.ts (1 test | 1 failed)
+     × AC3 #444.311c68fb the castle wall at 24 Voronoi sites, seed 7, gives watertight pieces that fill the wall, a hull each, bonds between its own pieces that join them all, and its source by hash; a second hub gives the same bytes
+ ❯ ac2-rerun.test.ts (1 test | 1 failed)
+     × AC2 #444.cdb7ad07 a boolean, a remesh and a fracture each run twice: the second is a hit that starts no process and names the same outputs, whose stored bytes hash to them
+ ❯ ac6-merlons.test.ts (1 test | 1 failed)
+     × AC6 #444.0300fc7b on a wall with two merlons, the cell of the site above them gives one piece per merlon top, each hull within its own merlon, each bonded to the wall below and not to the other
+ ❯ ac10-error.test.ts (1 test | 1 failed)
+     × AC10 #444.5aadc035 the planted half-error@1.0.0 that reports half the measured error has the measured error in the receipt, and fails remesh.error naming max_error when max_error sits between the two
+ ❯ ac5-document.test.ts (1 test | 1 failed)
+     × AC5 #444.e0ddfc07 the planted document-writer@1.0.0 that writes over the castle's document leaves it byte for byte, and a boolean tool declared to run in the canvas core is refused at install
+ ❯ ac11-uv.test.ts (1 test | 1 failed)
+     × AC11 #444.25b086e3 the charted cube remeshed isotropically with keep [uv0] carries uv0 on every vertex, and geometry.shading reads uv0's flipped triangles as 0
+
+ Test Files  12 failed (12)
+      Tests  15 failed | 1 passed (16)
+   Duration  594.30s
+
+Every hub test (AC1, AC2, AC3, AC4's first, AC5, AC6, AC7, AC9, AC10, AC11, AC12) fails at its first assertion, the
+same one each time: a real hub starts in a temp HOME and installs packages/jobs/asset-tools, and deep_job {op: list}
+lists none of this issue's kinds:
+
+AssertionError: a hub with packages/jobs/asset-tools installed, listing the kinds boolean with their tools
++ deep_job lists no kind boolean; it lists table.derive, impostor, convex, bone_map, retarget
+
+(the same line names remesh for ac9, ac10 and ac11, and fracture for ac3, ac6 and ac7). Nothing crashed in setup.
+
+AC8 fails where the new export form is refused:
+
+AssertionError: deep-show run (the film showing a render job's still) answers the scenario ok: {"ok":false,"code":"bad_input"}
+
+At the base `deep-show run` refuses the whole scenario as bad_input on the export call `range: {still: {asset}}`. The
+file's first run drew this with a payload that also carried writer layers; that was this job's own fixture error
+(deep show refuses a payload layer), fixed by dropping them, and only ac8-export.test.ts was run again at the base,
+with the same failure line. A scratch probe of the same film without the refused call presents it and exports its
+still with the image (exit 0, one PNG), so the bad_input is the asset range alone.
+
+AC4's license test passes at the base, as it should: it reads a property of the public tree that holds today (PASS
+licenses, no GPL-family license allowed or excepted, no tracked GPL SPDX line). It fails on a tree that allows or
+adds GPL code. AC4's criterion still fails at the base through its first test.

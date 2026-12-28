@@ -1,0 +1,11 @@
+ ✓ probe.test.ts > criterion 2: the probe names the bits of a sample > the probes of the 10-bit HEVC fixtures tagged HLG, BT.709 and PQ give depth 10 and each its own transfer 3521ms
+      Tests  1 passed (1)
+ ✓ film.test.ts > criterion 3: a video tagged HLG or PQ is refused at check > films placing the HLG and the PQ recording as image@1 video frames and as a strip are each refused naming the item, the asset hash and the transfer, revision 0 stays current, and the BT.709 recording still applies 2625ms
+ ✓ film.test.ts > criterion 3: a video tagged HLG or PQ is refused at check > the planted checks_matrix_and_range_only lets the HLG and PQ placements through and the same judgment fails naming hlg and pq 336ms
+      Tests  2 passed (2)
+ ✓ decode.test.ts > criterion 4: a 10-bit BT.709 recording decodes to FFmpeg's planes reduced to 8 bits, or is refused naming depth > frame 0 of the 10-bit BT.709 fixture is within ±1 of FFmpeg's decode reduced to 8 bits on the worker path and on the live path, or both paths refuse it naming depth 3096ms
+ ✓ decode.test.ts > criterion 4: a 10-bit BT.709 recording decodes to FFmpeg's planes reduced to 8 bits, or is refused naming depth > the planted reads_16bit_planes_as_8bit decodes the 10-bit BT.709 fixture's frame 0 and the same judgment fails naming a plane 467ms
+      Tests  2 passed (2)
+ ✓ base.test.ts > criterion 5: an 8-bit BT.709 recording is as it was on the merge base > the 8-bit BT.709 fixture's probe differs from the merge base's only by the video stream's new depth, 8 2453ms
+ ✓ base.test.ts > criterion 5: an 8-bit BT.709 recording is as it was on the merge base > the 8-bit BT.709 fixture's frames are byte-equal to the merge base's on the worker path, and its live frames name the same planes 1819ms
+      Tests  2 passed (2)

@@ -1,0 +1,7 @@
+{
+  "id": "deepbuild/env-local",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "environments": ["local"],
+  "requires": { "preview": ["deep.registerEnvironment"] }
+}

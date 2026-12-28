@@ -1,0 +1,67 @@
+{
+  "gpu.compute@1": {
+    "section": "GPU operator",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
+  "gpu.material@1": {
+    "section": "GPU operator",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#2773"
+    },
+    "final": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
+  "gpu.pass@1": {
+    "section": "GPU operator",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
+  "op.group@1": {
+    "section": "GPU operator",
+    "rays": {
+      "answer": "not_applicable",
+      "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+    },
+    "final": {
+      "answer": "not_applicable",
+      "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+    },
+    "web": {
+      "answer": "not_applicable",
+      "why": "It draws nothing itself: a material's operator that calls it takes its steps in and answers for them."
+    }
+  }
+}

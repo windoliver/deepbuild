@@ -1,0 +1,39 @@
+#2124 acceptance tests on the merge base, 84146ee88 (main, 2026-11-29), macOS, Node 24.22.0, built with
+npm ci and npm run build --workspaces. One-minute load about 121 at the end of the run (other sessions).
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/2124 --no-file-parallelism
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  7 failed | 1 passed (8)
+   Duration  3.23s
+
+Each failing test failed at its assertion, for the missing behavior; none was BLOCKED and none failed on a harness
+error. The one passing test (AC4) passes because the merge base already has the change, and is proven by a twin below.
+tsc -p tests/acceptance/2124/tsconfig.json --noEmit: no errors. node scripts/twins-lint.mjs and
+node scripts/wait-ratchet.mjs: no finding in tests/acceptance/2124 (both list other suites' findings on the base).
+
+AC1 #2124.be9e7355 (replaces.test.ts)
+  x stores: acme/stocks installs owning ext.stocks.alert, the control other/own (its own ext.own.alert in stores and
+    replaces) installs, and other/peek with stores and replaces both ["ext.stocks.alert"] installs too:
+    "was not refused; installed now: acme/stocks, other/own, other/peek".
+  x events (ext.stocks.moved), notices (ext.stocks.warned), actions (ext.stocks.sell): the same, each "was not
+    refused; installed now: acme/stocks, other/own, other/peek".
+
+AC2 #2124.ccb9c34a (api.test.ts)
+  x the controls validate (deep.store without a quota, deep.registerCheck with its type, deep.registerChannel with its
+    channel). The three calls the host accepts each fail the published params with unlisted_field:
+    deep.store at /declared/quota, deep.registerIndex at /index, deep.registerCheck at /options.
+
+AC3 #2124.e89ea48b (promote.test.ts)
+  x deep hub --help (exit 0) prints the hub's usage (run | start | status, stop, use) and no line starting
+    "deep hub promote".
+  x deep --help (exit 0) has no line starting "deep hub promote".
+
+AC4 #2124.be21af28 (facts.test.ts)
+  v passes on the merge base: gate-play.ts already reads readFacts('claude-code.facts.json'), and
+    tests/facts-entry.test.mjs already holds the widened pattern (#1686).
+  Twin facts-by-path (twins.json), laid over an APFS clone of the merge base: fails at its first expect,
+    "tests/facts-entry.test.mjs on this checkout: exit 1" (the facts-entry test lists gate-play.ts).
+  By hand (not a twin: the file is under the test paths), tests/facts-entry.test.mjs's pattern put back to the
+    issue's narrow one in an APFS clone: fails at "tests/facts-entry.test.mjs with "const FACTS = join(REPO,
+    'adapters/claude-code.facts.json');" in packages/conformance/src/gate-play.ts still passes: exit 0".

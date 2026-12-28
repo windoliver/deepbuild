@@ -1,0 +1,17 @@
+{
+  "id": "sprite-import-tags-slices",
+  "command": [
+    "node",
+    "benchmarks/sprite-import.mjs",
+    "walk"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2377 first measurement (#2377.380340e5): the sprite import of the #2377 suite's walk, a 16 × 16 px two-layer .aseprite of 4 frames, 4 tags (one a ping-pong with repeat 3) and 3 slices (keys, a hidden key, a pivot), read whole: frames, clips in their directions, plays, the slice table, anchors, atlas and fragment, in process. One warm-up, then five timed imports; import_ms is held to the issue's 1 s by the reference-Mac rule in sprite-import.mjs judge. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "import_ms": 1000
+  },
+  "criteria": [
+    "#2377.380340e5"
+  ]
+}

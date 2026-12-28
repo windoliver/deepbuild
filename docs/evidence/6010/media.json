@@ -1,0 +1,20 @@
+[
+  {
+    "name": "four-copies.png",
+    "bytes": 80107,
+    "sha256": "12de104c5975a581154ebcd6c457099bb1c3e7e46fab310d40060dbb0127b5cc",
+    "commit": "ac1d9b4dab8ca820f7dfb3b66ab0a45915fe1e7d"
+  },
+  {
+    "name": "join-prompt.png",
+    "bytes": 50834,
+    "sha256": "f2f69126bfdafe452d0955aa6af50e4d48beb6f160d0ef88ef3619b5200c8c84",
+    "commit": "ac1d9b4dab8ca820f7dfb3b66ab0a45915fe1e7d"
+  },
+  {
+    "name": "join-refused.png",
+    "bytes": 40863,
+    "sha256": "0cde9b7adbaeb3a81bcb6803d77b899a3aedfaa2bbcc798089187c59c02cf2fb",
+    "commit": "ac1d9b4dab8ca820f7dfb3b66ab0a45915fe1e7d"
+  }
+]

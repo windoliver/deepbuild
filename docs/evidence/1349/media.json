@@ -1,0 +1,20 @@
+[
+  {
+    "name": "fixture/box-after-set-up.png",
+    "bytes": 283052,
+    "sha256": "5b5573f8e6ee11510cea5edd9263def917a0d622db0bedb15feba983fc9b6c5b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fixture/first-screen-no-agent.png",
+    "bytes": 317336,
+    "sha256": "2d601d70f239f54291a1c3f805a95f657879c782d7d5d04a82209d8087d2c440",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fixture/sign-in-card.png",
+    "bytes": 308434,
+    "sha256": "9f203ecf6728b9f634328750b1054ac1647444bc25893b4b6806602749b3f663",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

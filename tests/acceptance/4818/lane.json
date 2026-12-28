@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and target/; shipped.test.mjs runs node benchmarks/canvas.mjs costs on a reference Mac's Metal GPU after building deep-gpu and a release deep-show, and estimate.test.mjs and refusal.test.mjs build deep-show into target/", "timed": ["shipped.test.mjs"], "slow": ["shipped.test.mjs", "estimate.test.mjs", "refusal.test.mjs"] }

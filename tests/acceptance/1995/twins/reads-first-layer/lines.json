@@ -1,0 +1,18 @@
+{
+  "crates/deep-codecs/src/maps.rs": [
+    {
+      "find": [
+        "    if is_ktx2(data) {",
+        "        return transcode(data, role, cutoff, blocks);"
+      ],
+      "wrong": [
+        "    if is_ktx2(data) {",
+        "        let mut one = data.to_vec();",
+        "        if one.len() >= 36 {",
+        "            one[32..36].copy_from_slice(&0u32.to_le_bytes());",
+        "        }",
+        "        return transcode(&one, role, cutoff, blocks);"
+      ]
+    }
+  ]
+}

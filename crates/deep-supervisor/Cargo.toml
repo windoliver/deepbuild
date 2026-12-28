@@ -1,0 +1,21 @@
+[package]
+name = "deep-supervisor"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "deep_supervisor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "deep-supervisor"
+path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+sha2 = "0.10"
+
+[build-dependencies]
+cc = "1"

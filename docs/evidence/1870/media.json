@@ -1,0 +1,32 @@
+[
+  {
+    "name": "panel-big-box-base.png",
+    "bytes": 12568,
+    "sha256": "3274583ac1c06122c87ebb35ba365f467d943f156254e5deff93118bf300f9c3",
+    "commit": "2acb0d0b2448b261005324c16c0c81f50a1ca8eb"
+  },
+  {
+    "name": "panel-big-box-placeholder.png",
+    "bytes": 118101,
+    "sha256": "a595dbb00a86762dcd4b3009f2857913e798a494ac9f271c4ff015b50235689e",
+    "commit": "2acb0d0b2448b261005324c16c0c81f50a1ca8eb"
+  },
+  {
+    "name": "panel-clean-base.png",
+    "bytes": 14721,
+    "sha256": "2ff1ddae33a84d3d76c8883615ececc6113a99b3b8befcd7e6d4e263376a9ba9",
+    "commit": "2acb0d0b2448b261005324c16c0c81f50a1ca8eb"
+  },
+  {
+    "name": "panel-clean-branch.png",
+    "bytes": 14721,
+    "sha256": "2ff1ddae33a84d3d76c8883615ececc6113a99b3b8befcd7e6d4e263376a9ba9",
+    "commit": "2acb0d0b2448b261005324c16c0c81f50a1ca8eb"
+  },
+  {
+    "name": "panel-raised-validation-placeholder.png",
+    "bytes": 116599,
+    "sha256": "9de6d8f8fb1895f2f18c69f338540322c2f834dee0e8138122b4f020e97bc832",
+    "commit": "2acb0d0b2448b261005324c16c0c81f50a1ca8eb"
+  }
+]

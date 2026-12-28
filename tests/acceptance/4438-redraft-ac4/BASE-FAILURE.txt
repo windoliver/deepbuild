@@ -1,0 +1,91 @@
+# #4438 AC4 blind redraft, run once at the base 69410ed1e (main e6669b4ff + the first draft), after one correction
+# (the list check after ⌘Z was dropped; the first base run, 180 s including the deep-drive builds, failed the same way
+# plus that line, "after ⌘Z the list doesn't hold ask 1 ... open again: it lists []").
+# Command: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4438-redraft-ac4 --no-file-parallelism --testTimeout=1800000
+# Result: 3 failed, none BLOCKED. Each fails for the reason the base lacks: no ⌘Z on the receipt; the hub copy answers
+# ask.undo with {} and records no approval.withdrawn, so ask 1 stays answered; it records no approval.held/approval.started,
+# so the hold never ends and the window stays on ask 1. The twin stops because the clean run fails.
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/4438-redraft-ac4
+
+ ❯ undo.test.ts (3 tests | 3 failed) 4828ms
+   ❯ AC4 #4438.09c3ef44 Answering ask 1 of 3 confirms with the hub, keeps a 10 s Undo (⌘Z) receipt live that rolls back at the hub, then moves on to ask 2 (3)
+     × AC4 a yes the hub holds on ask 1 of 3: the hub takes it, Undo (⌘Z) is live on ask 1's receipt at 1 s and 9 s, and ⌘Z at 9 s sends ask.undo that leaves ask 1 open in the record again 3020ms
+     × AC4 a yes the hub holds on ask 1 of 3, not undone: once the receipt's 10 s and the hold end the window opens ask 2's card 1805ms
+     × AC4 wrong program: an Undo that clears only the card's receipt and sends the hub nothing (undo-clears-receipt-only) is caught leaving ask 1 answered 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  undo.test.ts > AC4 #4438.09c3ef44 Answering ask 1 of 3 confirms with the hub, keeps a 10 s Undo (⌘Z) receipt live that rolls back at the hub, then moves on to ask 2 > AC4 a yes the hub holds on ask 1 of 3: the hub takes it, Undo (⌘Z) is live on ask 1's receipt at 1 s and 9 s, and ⌘Z at 9 s sends ask.undo that leaves ask 1 open in the record again
+AssertionError: 1 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are ["answered","Approval","Push main to origin?","Starts in 9 s","Undo","Say a change in words","Your words"]
+9 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are ["answered","Approval","Push main to origin?","Starts in 1 s","Undo","Say a change in words","Your words"]
+after ⌘Z ask 1's page shows its card no card, not open to answer again: the hub still holds the yes: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "1 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are [\"answered\",\"Approval\",\"Push main to origin?\",\"Starts in 9 s\",\"Undo\",\"Say a change in words\",\"Your words\"]",
++   "9 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are [\"answered\",\"Approval\",\"Push main to origin?\",\"Starts in 1 s\",\"Undo\",\"Say a change in words\",\"Your words\"]",
++   "after ⌘Z ask 1's page shows its card no card, not open to answer again: the hub still holds the yes",
++ ]
+
+ ❯ undo.test.ts:12:43
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  undo.test.ts > AC4 #4438.09c3ef44 Answering ask 1 of 3 confirms with the hub, keeps a 10 s Undo (⌘Z) receipt live that rolls back at the hub, then moves on to ask 2 > AC4 a yes the hub holds on ask 1 of 3, not undone: once the receipt's 10 s and the hold end the window opens ask 2's card
+AssertionError: 12 s after the yes on ask 1, with no Undo and the hold over, the window shows "ask/01KB4438AK0000000000000001", not ask 2's page ask/01KB4438AK0000000000000002
+12 s after the yes on ask 1 the window shows no open card for ask 2: it reads answered: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "12 s after the yes on ask 1, with no Undo and the hold over, the window shows \"ask/01KB4438AK0000000000000001\", not ask 2's page ask/01KB4438AK0000000000000002",
++   "12 s after the yes on ask 1 the window shows no open card for ask 2: it reads answered",
++ ]
+
+ ❯ undo.test.ts:17:43
+     15|   it('AC4 a yes the hub holds on ask 1 of 3, not undone: once the rece…
+     16|     const failures = await advanceWithoutUndo();
+     17|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     18|   }, 30 * MIN);
+     19|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  undo.test.ts > AC4 #4438.09c3ef44 Answering ask 1 of 3 confirms with the hub, keeps a 10 s Undo (⌘Z) receipt live that rolls back at the hub, then moves on to ask 2 > AC4 wrong program: an Undo that clears only the card's receipt and sends the hub nothing (undo-clears-receipt-only) is caught leaving ask 1 answered
+AssertionError: the clean run already fails, so the plant can't be told from it: 1 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are ["answered","Approval","Push main to origin?","Starts in 9 s","Undo","Say a change in words","Your words"]
+9 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are ["answered","Approval","Push main to origin?","Starts in 1 s","Undo","Say a change in words","Your words"]
+after ⌘Z ask 1's page shows its card no card, not open to answer again: the hub still holds the yes: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "1 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are [\"answered\",\"Approval\",\"Push main to origin?\",\"Starts in 9 s\",\"Undo\",\"Say a change in words\",\"Your words\"]",
++   "9 s after the yes, ask 1's receipt offers Undo but never says ⌘Z: its words are [\"answered\",\"Approval\",\"Push main to origin?\",\"Starts in 1 s\",\"Undo\",\"Say a change in words\",\"Your words\"]",
++   "after ⌘Z ask 1's page shows its card no card, not open to answer again: the hub still holds the yes",
++ ]
+
+ ❯ undo.test.ts:22:109
+     20|   it(`AC4 wrong program: an Undo that clears only the card's receipt a…
+     21|     const before = await cleanUndo();
+     22|     expect(before, `the clean run already fails, so the plant can't be…
+       |                                                                                                             ^
+     23|     const planted = await undoAtNineSeconds(PLANT);
+     24|     expect(planted.filter((f) => /no ask\.undo|still holds the yes/.te…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:07:11
+   Duration  5.02s (tests 97%, transform 1%, import 1%)

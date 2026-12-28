@@ -1,0 +1,65 @@
+Base 2d2c300ce (origin/main), macOS arm64, Node 24.22.0, run once on 2026-12-08 under node scripts/throttle.mjs test --wait 30 --:
+node --test --test-concurrency=1 'tests/acceptance/1689-codexconfig/*.test.mjs'
+Each test's controls (Codex; Claude Code in the trust test) pass; each fails at the fake adapter varnholt's assertion.
+
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has deep_ask say still waiting by the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, not after Claude Code's 40 s (37279.133333ms)
+ℹ codex deep_ask: {"n":2,"reply":{"v":1,"id":"standin-1","result":{"ask":"ask:01M9AF6F8WWFNSKGHERGNJ6MK9","status":"waiting","note":"Still waiting for the person's answer; wait again with deep_wait.","answer":null,"deadline":1796894356764,"default":"blue"}}}
+ℹ varnholt deep_ask: null
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has its stop after work held up to 5 s before Codex's installed Stop entry timeout, as Codex's is (3844.5375ms)
+ℹ codex stop: {"agent":"codex","event":"Stop","sentAt":1796721595169,"answeredBy":1796721595171,"timedOut":false,"ack":{"v":1,"ack":"01M9AF7MS0FSKRFVYJP8N858RC","hold_until_ms":1796721630170},"reply":null}
+ℹ varnholt stop: {"agent":"varnholt","event":"Stop","sentAt":1796721595572,"answeredBy":1796721595576,"timedOut":false,"ack":{"v":1,"ack":"01M9AF7N5M2FPQPC90Z5PFMSAE","hold_until_ms":1796721655574},"reply":null}
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has Codex's hook list read for its folder at its session's start, as Codex's is, and Claude Code's is not (19773.436917ms)
+ℹ codex runs: [{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialize","params":{"clientInfo":{"name":"deepbuild","version":"0"},"capabilities":{"experimentalApi":true}}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialized","params":null},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"hooks/list","params":{"cwds":["<home>"]}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialize","params":{"clientInfo":{"name":"deepbuild","version":"0"},"capabilities":{"experimentalApi":true}}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialized","params":null},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"hooks/list","params":{"cwds":["<home>/w/e30a805d"]}}]
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 61204.222833
+
+✖ failing tests:
+
+test at tests/acceptance/1689-codexconfig/ac2-ask-wait.test.mjs:9:1
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has deep_ask say still waiting by the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, not after Claude Code's 40 s (37279.133333ms)
+  AssertionError [ERR_ASSERTION]: the fake adapter varnholt, which declares Codex's facts and parts, had its deep_ask still open 25000 ms after it was called, past the 10 s Codex's 15 s tool_timeout_sec leaves it, unlike Codex's
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/1689-codexconfig/tests/acceptance/1689-codexconfig/ac2-ask-wait.test.mjs:20:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1689-codexconfig/ac2-stop-bound.test.mjs:7:1
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has its stop after work held up to 5 s before Codex's installed Stop entry timeout, as Codex's is (3844.5375ms)
+  AssertionError [ERR_ASSERTION]: the fake adapter varnholt, which declares Codex's facts and parts, did not have its stop after work held 35000 ms from when the hub took it, 5 s before Codex's 40 s Stop entry, unlike Codex's: {"agent":"varnholt","event":"Stop","sentAt":1796721595572,"answeredBy":1796721595576,"timedOut":false,"ack":{"v":1,"ack":"01M9AF7N5M2FPQPC90Z5PFMSAE","hold_until_ms":1796721655574},"reply":null}
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/1689-codexconfig/tests/acceptance/1689-codexconfig/ac2-stop-bound.test.mjs:18:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1689-codexconfig/ac2-trust-read.test.mjs:5:1
+✖ #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has Codex's hook list read for its folder at its session's start, as Codex's is, and Claude Code's is not (19773.436917ms)
+  AssertionError [ERR_ASSERTION]: the fake adapter varnholt, which declares Codex's facts and parts, did not have Codex's hook list read for its folder within 15 s of its session's start, unlike Codex's: [{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialize","params":{"clientInfo":{"name":"deepbuild","version":"0"},"capabilities":{"experimentalApi":true}}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialized","params":null},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"hooks/list","params":{"cwds":["<home>"]}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialize","params":{"clientInfo":{"name":"deepbuild","version":"0"},"capabilities":{"experimentalApi":true}}},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"initialized","params":null},{"argv":["app-server"],"codexHome":"<home>/.codex","method":"hooks/list","params":{"cwds":["<home>/w/e30a805d"]}}]
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/1689-codexconfig/tests/acceptance/1689-codexconfig/ac2-trust-read.test.mjs:24:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

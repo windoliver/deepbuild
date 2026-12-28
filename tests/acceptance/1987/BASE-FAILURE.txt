@@ -1,0 +1,215 @@
+Base 8be041a6ef, one run under node scripts/throttle.mjs test --wait 60, Dec 8 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner as it was on Dec 8 at 10:51.
+
+The private runner outside the repo had already been changed for #1987 that morning: its report lists dae-convert@1.0.0, 3mf-convert@1.0.0, ldraw-convert@1.0.0, lwo-convert@1.1.0, mdd-convert@1.0.0 and vtk-convert@1.0.0, so no test reads BLOCKED for a tool the runner lacks. Its plugin.mjs leaves each of them out: the base's convert has no qualification fixture for their formats. The hub then answers each convert on them BLOCKED (no runner plug-in holds the tool), which is the base's failure for every test below. This job read only the runner's contract files, not its format readers.
+
+Results:
+- AC1 the Collada and the KMZ, with the unit twin: FAIL, as expected. dae-convert@1.0.0 isn't joined to convert: BLOCKED.
+- AC1 the 3MF cube: FAIL, as expected. 3mf-convert@1.0.0 isn't joined: BLOCKED.
+- AC1 the LDraw box, with the -Y twin: FAIL, as expected. ldraw-convert@1.0.0 isn't joined: BLOCKED (the base's params also lack `parts`).
+- AC2 the missing part and the missing image: FAIL, as expected. ldraw-convert@1.0.0 isn't joined: BLOCKED, not failed naming the part.
+- AC2 the 3MF colors, with the sRGB twin: FAIL, as expected. 3mf-convert@1.0.0 isn't joined: BLOCKED.
+- AC2 the robot arm's receipt: FAIL, as expected. dae-convert@1.0.0 isn't joined: BLOCKED.
+- AC2 the stub's qualification: FAIL, as expected. The private runner's plug-in doesn't join dae-convert@1.0.0, so the stub has no honest tool to forward to.
+- AC3 LWO2 and LWO3: FAIL, as expected. lwo-convert@1.1.0 isn't joined: BLOCKED.
+- AC3 the MDD cache: FAIL, as expected. mdd-convert@1.0.0 isn't joined: BLOCKED.
+- AC3 the VTK box: FAIL, as expected. vtk-convert@1.0.0 isn't joined: BLOCKED.
+- AC3 no tool installed: PASS at the base. #1916's hub already answers a pinned tool of a runner kind that no plug-in holds with BLOCKED and one unblock ask, asked once per cause.
+
+The log follows, home folders written as ~ and temp folders as <tmp>.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1987-dd0673/agent-a779195981920b976/tests/acceptance/1987
+
+ ❯ ac2-guards.test.ts (4 tests | 4 failed) 15419ms
+   ❯ AC2 #1987.d1c18517 a missing part or image fails naming it, 3MF colors are linear, and what glTF can't hold is listed (4)
+     × AC2 #1987.d1c18517 an LDraw model naming a part the pinned parts library lacks fails naming the part, and a KMZ whose texture is missing from its zip fails naming the image, each writing no asset 15222ms
+     × AC2 #1987.d1c18517 a 3MF with base materials #808080 and #FF0000 converts with linear base colors 0.2159 and (1, 0, 0), and a planted convert that copies the sRGB value fails naming the material 8ms
+     × AC2 #1987.d1c18517 a Collada robot arm converts with its kinematics, which glTF can't hold, listed in the receipt and not kept 15ms
+     × AC2 #1987.d1c18517 a stub tool that drops the Collada kinematics unlisted fails the convert kind's qualification on the kinematics fixture, naming it, and doesn't join convert 0ms
+ ❯ ac1-convert-in.test.ts (3 tests | 3 failed) 13272ms
+   ❯ AC1 #1987.37b189af Collada, KMZ, 3MF and LDraw convert to a .glb in metres with +Y up from their own units and up axis (3)
+     × AC1 #1987.37b189af a Collada cube of 100 units with unit meter 0.01 and Z_UP, and the same file zipped as a KMZ, each convert to a valid .glb 1 m on a side with +Y up, and a planted convert that ignores the unit makes a 100 m cube and fails naming the file 13077ms
+     × AC1 #1987.37b189af a 3MF cube of 20 mm converts to a valid .glb 0.02 m on a side with +Y up 8ms
+     × AC1 #1987.37b189af an LDraw box spanning x 0 to 50, y -20 to 0 and z -10 to 10 units converts at 0.4 mm a unit with -Y up turned to +Y, and a planted convert that keeps -Y as up puts the box below y = 0 and fails naming the file 15ms
+ ❯ ac3-formats.test.ts (3 tests | 3 failed) 11111ms
+   ❯ AC3 #1987.81baf271 LWO, MDD point caches and VTK polydata convert in through registered tools (3)
+     × AC3 #1987.81baf271 an LWO2 box and an LWO3 box each convert in with their bounds within 1e-6 relative 10918ms
+     × AC3 #1987.81baf271 an MDD point cache of three frames at 0, 0.04 and 0.1 s converts onto its mesh as morph targets with one clip whose key times equal the frame times and whose frames have the cache's bounds 8ms
+     × AC3 #1987.81baf271 a VTK polydata box converts in with its bounds within 1e-6 relative 12ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-convert-in.test.ts > AC1 #1987.37b189af Collada, KMZ, 3MF and LDraw convert to a .glb in metres with +Y up from their own units and up axis > AC1 #1987.37b189af a Collada cube of 100 units with unit meter 0.01 and Z_UP, and the same file zipped as a KMZ, each convert to a valid .glb 1 m on a side with +Y up, and a planted convert that ignores the unit makes a 100 m cube and fails naming the file
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs dae-convert@1.0.0 only through the private runner, and no runner plug-in that holds dae-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZEA013B18FWM06R5HYGM"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ convertsWithBounds ac1-convert-in.test.ts:25:15
+ ❯ ac1-convert-in.test.ts:37:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac1-convert-in.test.ts > AC1 #1987.37b189af Collada, KMZ, 3MF and LDraw convert to a .glb in metres with +Y up from their own units and up axis > AC1 #1987.37b189af a 3MF cube of 20 mm converts to a valid .glb 0.02 m on a side with +Y up
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs 3mf-convert@1.0.0 only through the private runner, and no runner plug-in that holds 3mf-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZEADAHD824HT95DDQWDZ"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ convertsWithBounds ac1-convert-in.test.ts:25:15
+ ❯ ac1-convert-in.test.ts:47:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac1-convert-in.test.ts > AC1 #1987.37b189af Collada, KMZ, 3MF and LDraw convert to a .glb in metres with +Y up from their own units and up axis > AC1 #1987.37b189af an LDraw box spanning x 0 to 50, y -20 to 0 and z -10 to 10 units converts at 0.4 mm a unit with -Y up turned to +Y, and a planted convert that keeps -Y as up puts the box below y = 0 and fails naming the file
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs ldraw-convert@1.0.0 only through the private runner, and no runner plug-in that holds ldraw-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZEANEBCEBN323S6N09ER"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ convertsWithBounds ac1-convert-in.test.ts:25:15
+ ❯ ac1-convert-in.test.ts:54:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-guards.test.ts > AC2 #1987.d1c18517 a missing part or image fails naming it, 3MF colors are linear, and what glTF can't hold is listed > AC2 #1987.d1c18517 an LDraw model naming a part the pinned parts library lacks fails naming the part, and a KMZ whose texture is missing from its zip fails naming the image, each writing no asset
+AssertionError: the convert fails: {"status":"BLOCKED","cause":"convert runs ldraw-convert@1.0.0 only through the private runner, and no runner plug-in that holds ldraw-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZ11DVSFA0GWRP5J493HA"}: expected 'BLOCKED' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "BLOCKED"
+
+ ❯ failedNaming helpers.ts:258:73
+    256|
+    257| export function failedNaming(w: World, o: Outcome, names: string[], be…
+    258|   expect(o.value.status, `the convert fails: ${o.text.slice(0, 1500)}`…
+       |                                                                         ^
+    259|   const reason = String(o.value.reason ?? '');
+    260|   expect(names.some((n) => reason.includes(n)), `the failure names ${n…
+ ❯ ac2-guards.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac2-guards.test.ts > AC2 #1987.d1c18517 a missing part or image fails naming it, 3MF colors are linear, and what glTF can't hold is listed > AC2 #1987.d1c18517 a 3MF with base materials #808080 and #FF0000 converts with linear base colors 0.2159 and (1, 0, 0), and a planted convert that copies the sRGB value fails naming the material
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs 3mf-convert@1.0.0 only through the private runner, and no runner plug-in that holds 3mf-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZ11TBCZTFKZ709ESK10A"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ ac2-guards.test.ts:41:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac2-guards.test.ts > AC2 #1987.d1c18517 a missing part or image fails naming it, 3MF colors are linear, and what glTF can't hold is listed > AC2 #1987.d1c18517 a Collada robot arm converts with its kinematics, which glTF can't hold, listed in the receipt and not kept
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs dae-convert@1.0.0 only through the private runner, and no runner plug-in that holds dae-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZ122MRS23H4F9G9DE222"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ ac2-guards.test.ts:52:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac2-guards.test.ts > AC2 #1987.d1c18517 a missing part or image fails naming it, 3MF colors are linear, and what glTF can't hold is listed > AC2 #1987.d1c18517 a stub tool that drops the Collada kinematics unlisted fails the convert kind's qualification on the kinematics fixture, naming it, and doesn't join convert
+AssertionError: the private runner's plug-in joins dae-convert@1.0.0 to convert: expected undefined to be defined
+ ❯ ac2-guards.test.ts:63:82
+     61|     const w = await world();
+     62|     heldOrBlocked(w, DAE);
+     63|     expect(w.paths[DAE], `the private runner's plug-in joins ${DAE} to…
+       |                                                                                  ^
+     64|     const received: Json[] = [];
+     65|     const drops = dropsKinematics();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac3-formats.test.ts > AC3 #1987.81baf271 LWO, MDD point caches and VTK polydata convert in through registered tools > AC3 #1987.81baf271 an LWO2 box and an LWO3 box each convert in with their bounds within 1e-6 relative
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs lwo-convert@1.1.0 only through the private runner, and no runner plug-in that holds lwo-convert@1.1.0 is installed; nothing was sent","ask":"ask:01M9BFZSG77TE6PAXWQDH1324M"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ ac3-formats.test.ts:36:46
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac3-formats.test.ts > AC3 #1987.81baf271 LWO, MDD point caches and VTK polydata convert in through registered tools > AC3 #1987.81baf271 an MDD point cache of three frames at 0, 0.04 and 0.1 s converts onto its mesh as morph targets with one clip whose key times equal the frame times and whose frames have the cache's bounds
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs mdd-convert@1.0.0 only through the private runner, and no runner plug-in that holds mdd-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZSGNQJ3Y3370YRZ780CN"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ ac3-formats.test.ts:44:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac3-formats.test.ts > AC3 #1987.81baf271 LWO, MDD point caches and VTK polydata convert in through registered tools > AC3 #1987.81baf271 a VTK polydata box converts in with its bounds within 1e-6 relative
+AssertionError: the convert is done: {"status":"BLOCKED","cause":"convert runs vtk-convert@1.0.0 only through the private runner, and no runner plug-in that holds vtk-convert@1.0.0 is installed; nothing was sent","ask":"ask:01M9BFZSGXGXJZ81MS5RBPEYND"}: expected 'BLOCKED' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "BLOCKED"
+
+ ❯ storedMesh helpers.ts:271:75
+    269|
+    270| export function storedMesh(w: World, o: Outcome): Buffer {
+    271|   expect(o.value.status, `the convert is done: ${o.text.slice(0, 1500)…
+       |                                                                           ^
+    272|   const mesh = output(o, 'mesh');
+    273|   const glb = stored(w, mesh.sha256);
+ ❯ ac3-formats.test.ts:58:44
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  10 failed | 1 passed (11)
+   Start at  10:51:39
+   Duration  47.05s (tests 97%, import 1%, transform 1%)
+

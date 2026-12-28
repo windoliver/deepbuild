@@ -1,0 +1,5 @@
+{
+  "#2330.c6939f4f": ["decides-by-load"],
+  "#2330.c4ac049d": ["decides-by-load", "stops-at-close"],
+  "#2330.61815fcc": ["waits-5-s"]
+}

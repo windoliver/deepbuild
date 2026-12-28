@@ -1,0 +1,21 @@
+HIERARCHY
+ROOT Hips
+{
+	OFFSET 0 0 0
+	CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+	JOINT Spine
+	{
+		OFFSET 0 0 10
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		End Site
+		{
+			OFFSET 0 0 10
+		}
+	}
+}
+MOTION
+Frames: 3
+Frame Time: 0.0333333
+0 0 90 0 0 0 0 0 0
+1 0 90 30 45 60 10 0 0
+2 0 90 60 90 120 20 0 0

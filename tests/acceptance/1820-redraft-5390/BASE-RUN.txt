@@ -1,0 +1,20 @@
+Base 850a2d2bf, JS built at that commit (scripts/lease npm run build --workspaces), target/debug/deep-show, deep-hook and deep-evidence built from a byte-identical tree of that commit.
+Asked 2026-12-11 14:01:28, load averages 38.64 38.73 39.08; granted and started 14:30:16. /private/tmp volume: 576Gi free.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/1820-redraft-5390 --testTimeout=600000 --hookTimeout=600000 --no-file-parallelism
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5390-da5f6e/agent-a8398922930d6b54c/tests/acceptance/1820-redraft-5390
+
+
+ Test Files  2 passed (2)
+      Tests  3 passed (3)
+   Start at  14:30:16
+   Duration  388.56s (tests 100%)
+
+exit 0
+
+The folder holds exactly these three tests, so all three passed:
+  disk.test.ts > an asset listed at 0.6× the free bytes, over free/2.2 and under free, is refused with no GET of its url, naming its listed size and the free bytes
+  license.test.ts > license files served at their terms url read CC BY-SA, NC and GPL under a CC0 listing: each fetch is refused naming the license, nothing is stored, and a document naming the asset is refused naming it; a CC0 file is fetched
+  license.test.ts > license files shipped in the pack folder read CC BY-SA, NC and GPL under a CC0 listing: each fetch is refused naming the license, nothing is stored, and a document naming the asset is refused naming it; a CC0 file is fetched
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1820-redraft-5390/tsconfig.json -> 0 errors.

@@ -2,7 +2,9 @@
 //! issue #388 lays R1's canvas out as canvas modules): each `salience@1` item's level, the items
 //! it shows ranked by their record facts and the rest folded into one count, one node per item.
 
-use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
+use deep_canvas::kinds::{Entry, Param};
+use deep_canvas::registry::{Manifest, Module, Registrar};
+use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
@@ -11,32 +13,34 @@ use crate::{item, level, Options};
 /// The record module: its manifest and its one register call.
 pub fn module() -> Module {
     Module {
-        manifest: Manifest {
-            name: "record".into(),
-            version: Semver {
-                major: 1,
-                minor: 0,
-                patch: 0,
-            },
-            core: Range::parse("*").expect("a range"),
-            depends_on: [(
-                "marks2d".to_string(),
-                Dependency {
-                    range: Range::parse("^1").expect("a range"),
-                    optional: false,
-                },
-            )]
-            .into_iter()
-            .collect(),
-            feature: "record".into(),
-            license: "Apache-2.0".into(),
-            implements: "record@1".into(),
-        },
+        manifest: Manifest::first("record", &["marks2d"], &[]),
         register,
     }
 }
 
 fn register(r: &mut Registrar) {
+    r.kind(
+        Entry::first(
+            "",
+            "salience",
+            [
+                ("show", "u8", json!(9)),
+                ("fits", "u32", Value::Null),
+                (
+                    "items",
+                    "[{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}]",
+                    json!([]),
+                ),
+                ("evidence", "bool", json!(false)),
+            ]
+            .into_iter()
+            .map(|(name, form, default)| Param::json(name, form, default))
+            .collect(),
+        ),
+        &[],
+        "",
+    ).drawn(Value::clone)
+    .described("ranks items by record facts such as needs you or failing, shows the top few and folds the rest into a count");
     r.array("record.level", "level", "item", "geometry", "items");
     r.operator("salience", "items", &["core.fields"], &["record.level"])
         .applies(is_salience)
@@ -47,6 +51,7 @@ fn register(r: &mut Registrar) {
         "Give every item of the level its own id.",
         false,
     );
+    crate::timeline::register(r);
     r.fixture("level", board(), None).sidecar(json!({
         // It draws nothing yet, so its fixture is checked, not compared as pixels.
         "checks": [{"kind": "document.validate"}],
@@ -62,8 +67,9 @@ fn is_salience(_: &Value, _: &str, item: &Value) -> bool {
 /// The level the item's params rank: what it shows, in order, and the fold.
 fn salience(v: &mut View<'_>) -> Result<(), OpError> {
     let fields = v
-        .json("core.fields")?
-        .ok_or_else(|| OpError::new("input_missing", v.path()))?;
+        .typed::<Fields>("core.fields")?
+        .ok_or_else(|| OpError::new("input_missing", v.path()))?
+        .to_json();
     let path = format!("items/{}/params", v.id().unwrap_or_default());
     let bad = || OpError::new("bad_doc", path.clone());
     let p = &fields["params"];
@@ -100,19 +106,7 @@ fn salience(v: &mut View<'_>) -> Result<(), OpError> {
         },
         None,
     );
-    let shown: Vec<Value> = out
-        .shown
-        .iter()
-        .map(|s| json!({"id": s.id, "rank": s.rank, "reasons": s.reasons}))
-        .collect();
-    let fold = out.fold.map_or(
-        Value::Null,
-        |f| json!({"count": f.items.len(), "items": f.items, "line": f.line}),
-    );
-    v.write(
-        "record.level",
-        Val::json(json!({"shown": shown, "fold": fold})),
-    )
+    v.write("record.level", Val::typed(out))
 }
 
 fn board() -> Value {
@@ -123,7 +117,7 @@ fn board() -> Value {
     json!({
         "format": 1, "profile": "board", "seed": 388, "title": "Level",
         "description": "Four parts ranked by their record facts, three shown and the rest folded: the record module's fixture.",
-        "size": [320, 200],
+        "size": [320, 200], "requires": {"modules": {"record": "^1"}},
         "items": {
             "level": {"id": "level", "kind": "salience@1", "name": "Level", "order": "a0",
                       "params": {"show": 3, "fits": 3, "items": [

@@ -1,0 +1,15 @@
+ crates/deep-app/src/hub.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+diff --git a/crates/deep-app/src/hub.rs b/crates/deep-app/src/hub.rs
+index 4652bf6fe..c6d9df39d 100644
+--- a/crates/deep-app/src/hub.rs
++++ b/crates/deep-app/src/hub.rs
+@@ -36,7 +36,7 @@ pub fn sounds_on() -> bool {
+ 
+ /// The hub's address: the setting's, or the installed hub's socket.
+ pub fn address() -> PathBuf {
+-    configured_address().unwrap_or_else(|| root().join("hub.sock"))
++    configured_address().unwrap_or_else(|| root().join("app").join("hub.sock"))
+ }
+ 
+ pub fn token(socket: &Path) -> PathBuf {

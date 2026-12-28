@@ -1,0 +1,10 @@
+{
+ "fixture": "art.mosaic.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "d4cb563d0af9791834df2ca5880fa1a3411283520770ba7c103ffb566c82a1d5"
+}

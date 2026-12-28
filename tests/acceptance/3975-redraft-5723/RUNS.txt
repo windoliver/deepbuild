@@ -1,0 +1,6 @@
+Run 20-blinda-1, 2026-12-15T07:40:09Z, base 02d51e66c0, copied into the implementing tree (+3 uncommitted, this folder), load 16.49 at start, 15.72 at end.
+worker-buffers-same-bits.test.ts: 3 of 3 pass in 6.6 s.
+  pass  #5723.8ce77f18 worker_buffers on 2, 4 and 8 threads keeps the 1-thread run's step hash and block fuel at every one of 600 steps, with no trap (2.4 s)
+  pass  #3975.ee809b76 over 600 steps worker_buffers on 1, 2 and 4 threads, reversed and shuffled, and the web player in headless Chrome match one_instance's step and deep hashes (3.6 s)
+  pass  #5723.16b7e691 #3975.1b9e42e3 the same-bits judge fails a worker_buffers sync planted to skip a page step(k) dirtied, naming step 1's hash (0.4 s)
+Twins not run here: workers-past-the-first-miss-dirty-pages, block-fuel-counts-on-across-a-workers-blocks, sync-plant-skips-nothing.

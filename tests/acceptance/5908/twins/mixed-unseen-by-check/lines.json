@@ -1,0 +1,20 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "      const moved = change(s);"
+      ],
+      "wrong": [
+        "      const moved = null as ReturnType<typeof change>;"
+      ]
+    },
+    {
+      "find": [
+        "    const moved = change(s);"
+      ],
+      "wrong": [
+        "    const moved = null as ReturnType<typeof change>;"
+      ]
+    }
+  ]
+}

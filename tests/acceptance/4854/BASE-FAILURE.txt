@@ -1,0 +1,33 @@
+One run of each file at the base a3faf9d59 (origin/main), Dec 7, on a Mac15,12 (arm64), node v22.22.1, load 16 to
+82, with `node --test --test-reporter=spec tests/acceptance/4854/*.test.mjs` from the checkout's root. Home folders
+are written as ~ and temp folders as <tmp>.
+
+== ac1-redraft-331.test.mjs  #4854.55fc5dac
+- [ ] `node scripts/loads-lint.mjs` prints no finding for `tests/acceptance/331-redraft-ac8-b/`
+
+  FAIL  #4854.55fc5dac node scripts/loads-lint.mjs prints no finding for tests/acceptance/331-redraft-ac8-b/
+        Its guards held at the base: budgets.test.ts still judges with idle on both calls, and loads-lint --root
+        <tmp> still fails a planted call in tests/acceptance/331-redraft-ac8-b/planted-neither.mjs:4 that gives
+        neither loads nor idle. Then the lint at the root exits 1 with these lines under the folder:
+          FAIL loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts:40: judgeLimit gives no loads
+          FAIL loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts:41: judgeLimit gives no loads
+        The base lint still asks a call that gives idle for loads.
+
+== ac2-known-failures.test.mjs  #4854.67fc5038
+- [ ] `scripts/known-failures.json` lists nothing under `lint` for `tests/acceptance/331-redraft-ac8-b/`
+
+  FAIL  #4854.67fc5038 scripts/known-failures.json lists nothing under lint for tests/acceptance/331-redraft-ac8-b/
+        lint lists 'loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads'.
+
+== ac3-suite-4372.test.mjs  #4854.cf779fd1
+- [ ] `node scripts/loads-lint.mjs` prints no finding for `tests/acceptance/4372/`
+
+  FAIL  #4854.cf779fd1 node scripts/loads-lint.mjs prints no finding for tests/acceptance/4372/
+        Its guards held at the base: helpers.mjs still judges with idle, and loads-lint --root <tmp> still fails
+        a planted call in tests/acceptance/4372/planted-neither.mjs:4 that gives neither loads nor idle. Then
+        the lint at the root exits 1 with this line under the folder:
+          FAIL loads: tests/acceptance/4372/helpers.mjs:60: judgeLimit gives no loads
+
+The lint's other findings at the base (1491-redraft-4375, 4375, 4382-redraft-4941, 4483-redraft-0b77cdca) are under
+other folders and no test here reads them. This suite adds no finding of its own: it names the judge only through a
+built string.

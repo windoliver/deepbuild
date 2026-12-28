@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times verdicts of this tree and of the merge base of HEAD and origin/main in two warm child processes, 20 alternated samples a side on both 5,000-run workloads, and #28's 1,000-run verdict against 10 ms, judged on each sample's idle cores", "timed": ["budgets.test.ts"] }

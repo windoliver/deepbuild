@@ -1,0 +1,31 @@
+{
+  "platform": "linux/amd64",
+  "emulated": false,
+  "adapter": {
+    "name": "llvmpipe (LLVM 19.1.7, 256 bits)",
+    "driver": "llvmpipe",
+    "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+    "backend": "Vulkan",
+    "software": true
+  },
+  "encoder": {
+    "name": "openh264",
+    "version": "2.7.0",
+    "hardware": false,
+    "quality_floor": 21,
+    "library": {
+      "name": "OpenH264",
+      "version": "2.7.0"
+    },
+    "process": {
+      "pid": 24,
+      "role": "encode_tool"
+    }
+  },
+  "files": {
+    "container-frame-0.png": "df90dfae6460484de6a97dd29f16bb5f64a824e2b8a7d47de434ca53035da4e2",
+    "container-frame-12.png": "05398506cc10abe16ebe633134b338f7ad3a8a1d1868d5e8949dbe0c40b47cb8",
+    "container-frame-24.png": "c1ee22765cbaba1083f14f6dbfac1024c7b801d8f8e9aa772d29a6cf1e92a348",
+    "container-film.mp4": "409fabd4c4a1645c8cd41967c42a0ed669ca4a3dc61a717fb6864c46b540bbd7"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7X",
+  "kind": "ask.unanswerable",
+  "subject": "ask:01K74G4B6D8F0H2K4M6P8R0T2V",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "because": "session_gone",
+    "session": "session:3f2a9c4e8b1d4f6a9c2e7b5d1a8f3c6e",
+    "ended_at": 1760013450800
+  }
+}

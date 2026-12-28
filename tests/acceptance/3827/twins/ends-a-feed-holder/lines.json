@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": [
+        "const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0 || [...ext.sources.values()].some((source) => source.variant === 'stream');"
+      ],
+      "wrong": [
+        "const holdsOpen = (ext: Ext): boolean => ext.channels.size > 0 || ext.index !== undefined || ext.leased.length > 0 || ext.environmentStarts.size > 0 || ext.environmentStops.size > 0;"
+      ]
+    }
+  ]
+}

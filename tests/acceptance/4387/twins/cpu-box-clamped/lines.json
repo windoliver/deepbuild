@@ -1,0 +1,28 @@
+{
+  "crates/deep-canvas-effects/src/interp.rs": [
+    {
+      "find": [
+        "                .map(Image::half)"
+      ],
+      "wrong": [
+        "                .map(|m| {",
+        "                    let (w, h) = ((m.w / 2).max(1), (m.h / 2).max(1));",
+        "                    let mut out = Image::new(w, h);",
+        "                    for y in 0..h {",
+        "                        for x in 0..w {",
+        "                            let mut c = [0.0; 4];",
+        "                            for k in 0..4u32 {",
+        "                                let p = m.at(i64::from(2 * x + (k & 1)), i64::from(2 * y + (k >> 1)));",
+        "                                for (s, v) in c.iter_mut().zip(p) {",
+        "                                    *s += v * 0.25;",
+        "                                }",
+        "                            }",
+        "                            out.px[(y * w + x) as usize] = c;",
+        "                        }",
+        "                    }",
+        "                    out",
+        "                })"
+      ]
+    }
+  ]
+}

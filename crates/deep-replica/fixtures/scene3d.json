@@ -1,0 +1,13 @@
+{
+  "size": [960, 600],
+  "camera": "cam",
+  "seed": 7,
+  "requires": { "modules": { "scene3d": "^1", "effects": "^1" } },
+  "layers": { "main": { "writer": "agent-a", "title": "Main", "order": "a0" } },
+  "items": {
+    "cam": { "id": "cam", "kind": "camera@1", "layer": "main", "name": "cam", "order": "a0", "params": { "position": [7, 6, 11], "target": [0, 0, 0], "fov": 40 } },
+    "sun": { "id": "sun", "kind": "light.sun@1", "layer": "main", "name": "sun", "order": "a1", "params": { "illuminance": 3, "shadow": true }, "at": { "rot": [-40, 30, 0] } },
+    "box": { "id": "box", "kind": "mark.box@1", "layer": "main", "name": "box", "order": "a2", "params": { "size": [1, 2, 1] } },
+    "slab": { "id": "slab", "kind": "mark.box@1", "layer": "main", "name": "slab", "order": "a3", "params": { "size": [6, 0.2, 6] }, "at": { "pos": [0, -1.1, 0] } }
+  }
+}

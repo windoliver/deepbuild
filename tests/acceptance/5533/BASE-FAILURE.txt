@@ -1,0 +1,118 @@
+base 5a2aa8ea134e80ad8fe32e544ad4555b7c5778c5, Node v22.22.1
+node --test --test-reporter=spec 'tests/acceptance/5533/*.test.mjs'
+
+✖ #5533.f7c5b159 no module load inside the core's closure takes a path an environment variable names (4625.457416ms)
+✖ #5533.74e6dcc9 a planted wrong program that adds a createRequire or require load fails the #1687 loader review (12440.638916ms)
+✖ #5533.74e6dcc9 a literal createRequire load from the core to an extension is an edge the #1687 review counts (3825.853666ms)
+✖ #5533.74e6dcc9 every createRequire or require load of a computed path in the tree is a site the #1687 review lists and has reviewed (2383.104458ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18813.815833
+
+✖ failing tests:
+
+test at tests/acceptance/5533/ac1-core-loads.test.mjs:29:1
+✖ #5533.f7c5b159 no module load inside the core's closure takes a path an environment variable names (4625.457416ms)
+  AssertionError [ERR_ASSERTION]: a module load inside the core's type-inclusive closure takes a path an environment variable names
+  + actual - expected
+  
+  + [
+  +   'packages/hub/src/socket-adapters.ts:26 createRequire(import.meta.url)(join(folder, `${name}.parts.mjs`))'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<repo>/tests/acceptance/5533/ac1-core-loads.test.mjs:36:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'packages/hub/src/socket-adapters.ts:26 createRequire(import.meta.url)(join(folder, `${name}.parts.mjs`))' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5533/ac2-loader-review.test.mjs:20:1
+✖ #5533.74e6dcc9 a planted wrong program that adds a createRequire or require load fails the #1687 loader review (12440.638916ms)
+  AssertionError [ERR_ASSERTION]: each planted load is a new computed loader the review must reject against a table frozen to the tree without it
+  + actual - expected
+  
+  + [
+  +   'createRequire called on the spot, as the facts-file loader was',
+  +   'createRequire bound to a name of its own',
+  +   'createRequire imported under another name',
+  +   'createRequire reached through the module namespace'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<repo>/tests/acceptance/5533/ac2-loader-review.test.mjs:30:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.start (node:internal/test_runner/test:944:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'createRequire called on the spot, as the facts-file loader was', 'createRequire bound to a name of its own', 'createRequire imported under another name', 'createRequire reached through the module namespace' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5533/ac2-loader-review.test.mjs:33:1
+✖ #5533.74e6dcc9 a literal createRequire load from the core to an extension is an edge the #1687 review counts (3825.853666ms)
+  AssertionError [ERR_ASSERTION]: the core reaching an extension through createRequire is a boundary violation
+  + actual - expected
+  
+  + []
+  - [
+  -   'packages/record/src/planted-wiki.ts -> packages/wiki/src/index.ts'
+  - ]
+  
+      at TestContext.<anonymous> (file://<repo>/tests/acceptance/5533/ac2-loader-review.test.mjs:40:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'packages/record/src/planted-wiki.ts -> packages/wiki/src/index.ts' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/5533/ac2-loader-review.test.mjs:43:1
+✖ #5533.74e6dcc9 every createRequire or require load of a computed path in the tree is a site the #1687 review lists and has reviewed (2383.104458ms)
+  AssertionError [ERR_ASSERTION]: a createRequire or require load the review does not see
+  + actual - expected
+  
+  + [
+  +   'packages/hub/src/socket-adapters.ts:26 createRequire(import.meta.url)(join(folder, `${name}.parts.mjs`))'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://<repo>/tests/acceptance/5533/ac2-loader-review.test.mjs:56:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1047:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+      at Test.postRun (node:internal/test_runner/test:1173:19)
+      at Test.run (node:internal/test_runner/test:1101:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:744:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'packages/hub/src/socket-adapters.ts:26 createRequire(import.meta.url)(join(folder, `${name}.parts.mjs`))' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit=1
+

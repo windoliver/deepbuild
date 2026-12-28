@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "profile": "board",
+  "title": "A driver past the list end",
+  "description": "A driver past the list end: a board for the acceptance tests of #2061.",
+  "size": [
+    320,
+    200
+  ],
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "vector": "^1",
+      "motion": "^1"
+    }
+  },
+  "drivers": {
+    "d": {
+      "target": "items/p/params/box/1000000",
+      "expr": "40 + t",
+      "vars": {
+        "t": "time"
+      }
+    }
+  },
+  "items": {
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Backdrop",
+      "order": "a0",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          200
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    },
+    "p": {
+      "id": "p",
+      "kind": "rect@1",
+      "name": "Panel",
+      "order": "a1",
+      "params": {
+        "box": [
+          16,
+          40,
+          120,
+          80
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

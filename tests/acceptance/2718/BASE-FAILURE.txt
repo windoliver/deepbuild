@@ -1,0 +1,96 @@
+The #2718 suite run once at base commit 4743e9592 ("Merge pull request #3851 …"; no implementation of #2718), on
+November 29, 2026, on macOS 27.2 arm64 (shared, 1-minute load 75 to 95), Node 24.22.0, vitest 5.0.5, cargo and rustc
+1.99.1 (aarch64). The type-check first:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/2718/tsconfig.json          (exit 0, no error)
+
+then the file once, with
+
+  NO_COLOR=1 CARGO_INCREMENTAL=0 node node_modules/vitest/vitest.mjs run --root tests/acceptance/2718 \
+    --no-file-parallelism --testTimeout=3600000 --reporter=verbose
+
+The release deep-physics was built before the run (`cargo build --locked --release -p deep-physics-rapier --bin
+deep-physics`, one cargo at a time on the machine). Environment note, not this suite's: at this base, cargo 1.99.1 in
+this checkout refused `--locked` because Cargo.lock lacks a `[[patch.unused]]` entry for the gpui-kit `rquickjs` patch
+it writes (5 added lines, no dependency changed). For the build and this run Cargo.lock held that entry, written by
+`cargo metadata --offline`; it was restored from git right after. Without it the test fails at #191's
+"deep-physics builds" expect, not at its own.
+
+Result: 1 test, 1 failed, at its last assertion (ac1-grab-torque.test.ts:27), for the expected reason. The box's first
+step agrees with the grab's spring (one step's torque, no reset needed yet); from step 2 on the wrapper keeps every
+earlier step's torque, so the box turns faster, as the torques pile up: 247.9 deg/s at step 2 where the spring gives
+157.5, 944.0 at step 7 against 265.6. As the spring swings back the summed torque swings with it, so the rate swings
+too, the other way at times. It never settles onto the spring's rate: at 2 s it turns at 104.6 deg/s where the spring
+gives 26.3. 237 of 240 steps miss, each naming the body and the step.
+
+Check of the reference, outside the suite (a scratch script, not kept): the reference in helpers.ts run with the
+torque summed over the steps instead of reset (the base's behaviour) matches the base's `angular[2]` at every one of
+the 240 steps within 0.048 deg/s, against the 5.313 deg/s tolerance; `angular[0]` and `angular[1]` read 0 throughout.
+So the reference integrates the grab as the backend does, and only the torque reset separates the base from the
+expected rate.
+
+Relevant output (home paths written ~):
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-2718-torque-reset-227265/tests/acceptance/2718
+
+stdout | ac1-grab-torque.test.ts > #2718.0bbaa7fa a box grabbed off its centre turns at the rate the grab's spring gives > #2718.0bbaa7fa a 1 kg box grabbed 0.4 m off its centre and pulled toward a fixed point turns at the rate the grab's spring gives at every step over 2 s, never faster
+box after step 1: turns at 90.478 deg/s about +z; the spring gives 90.478 deg/s
+box after step 2: turns at 247.931 deg/s about +z; the spring gives 157.453 deg/s
+box after step 3: turns at 441.468 deg/s about +z; the spring gives 205.064 deg/s
+box after step 10: turns at 583.749 deg/s about +z; the spring gives 238.148 deg/s
+box after step 60: turns at 236.675 deg/s about +z; the spring gives 26.444 deg/s
+box after step 120: turns at 84.250 deg/s about +z; the spring gives 26.324 deg/s
+box after step 240: turns at 104.557 deg/s about +z; the spring gives 26.324 deg/s
+
+ × ac1-grab-torque.test.ts > #2718.0bbaa7fa a box grabbed off its centre turns at the rate the grab's spring gives > #2718.0bbaa7fa a 1 kg box grabbed 0.4 m off its centre and pulled toward a fixed point turns at the rate the grab's spring gives at every step over 2 s, never faster 544ms
+   → the box grabbed 0.4 m off its centre, baked 2 s from rest, 237 misses:
+  box: after step 2 it turns at 247.931 deg/s about +z, faster than the 157.453 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 3 it turns at 441.468 deg/s about +z, faster than the 205.064 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 4 it turns at 637.158 deg/s about +z, faster than the 236.862 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 5 it turns at 802.545 deg/s about +z, faster than the 255.886 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 6 it turns at 910.792 deg/s about +z, faster than the 264.739 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 7 it turns at 944.034 deg/s about +z, faster than the 265.644 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 8 it turns at 895.498 deg/s about +z, faster than the 260.494 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 9 it turns at 770.152 deg/s about +z, faster than the 250.885 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 10 it turns at 583.749 deg/s about +z, faster than the 238.148 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 11 it turns at 360.408 deg/s about +z, faster than the 223.375 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 12 it turns at 129.067 deg/s about +z, slower than the 207.449 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 13 it turns at -80.716 deg/s about +z, the other way from the 191.065 deg/s the grab's spring gives (within 5.313 deg/s)
+  … and 225 more: expected [ …(237) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-grab-torque.test.ts > #2718.0bbaa7fa a box grabbed off its centre turns at the rate the grab's spring gives > #2718.0bbaa7fa a 1 kg box grabbed 0.4 m off its centre and pulled toward a fixed point turns at the rate the grab's spring gives at every step over 2 s, never faster
+AssertionError: the box grabbed 0.4 m off its centre, baked 2 s from rest, 237 misses:
+  box: after step 2 it turns at 247.931 deg/s about +z, faster than the 157.453 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 3 it turns at 441.468 deg/s about +z, faster than the 205.064 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 4 it turns at 637.158 deg/s about +z, faster than the 236.862 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 5 it turns at 802.545 deg/s about +z, faster than the 255.886 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 6 it turns at 910.792 deg/s about +z, faster than the 264.739 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 7 it turns at 944.034 deg/s about +z, faster than the 265.644 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 8 it turns at 895.498 deg/s about +z, faster than the 260.494 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 9 it turns at 770.152 deg/s about +z, faster than the 250.885 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 10 it turns at 583.749 deg/s about +z, faster than the 238.148 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 11 it turns at 360.408 deg/s about +z, faster than the 223.375 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 12 it turns at 129.067 deg/s about +z, slower than the 207.449 deg/s the grab's spring gives (within 5.313 deg/s)
+  box: after step 13 it turns at -80.716 deg/s about +z, the other way from the 191.065 deg/s the grab's spring gives (within 5.313 deg/s)
+  … and 225 more: expected [ …(237) ] to deeply equal []
+
+  …
+ ❯ ac1-grab-torque.test.ts:27:108
+     25|     const failures = turnFailures(states, expected);
+     26|     const shown = failures.length > 12 ? [...failures.slice(0, 12), `……
+     27|     expect(failures, `${WORLD}, baked 2 s from rest, ${failures.length…
+       |                                                                                                            ^
+     28|   }, TIMEOUT);
+     29| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  22:08:58
+   Duration  56.36s (tests 100%)
+

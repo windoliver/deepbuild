@@ -1,0 +1,50 @@
+[
+  {
+    "name": "after-logic-game.png",
+    "bytes": 15991,
+    "sha256": "d0c70c330b2e9225fe8e4dd84ab765f1eb3e9c7c97b008e98c64512a6880e6f4",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "after-shell-game.png",
+    "bytes": 23288,
+    "sha256": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "autoplay-before-after.mp4",
+    "bytes": 212789,
+    "sha256": "f28b176bee12f1abfc82273bbe9c6a4e1ead2daffd6ae7c5296eb6960088f50b",
+    "commit": "c73f9aba7a159929a0e7cc82752a0b3512de6417"
+  },
+  {
+    "name": "autoplay-logic-keys-before-after.png",
+    "bytes": 99963,
+    "sha256": "c028473922195db1f4b3f47298853a76c37f82b72989c85dfe3b9057b6932ac2",
+    "commit": "c73f9aba7a159929a0e7cc82752a0b3512de6417"
+  },
+  {
+    "name": "autoplay-shell-cave-before-after.png",
+    "bytes": 92225,
+    "sha256": "1d1f415f877612e8257b8e49b130d87427cebff96970984c2a5ceaa962973bae",
+    "commit": "c73f9aba7a159929a0e7cc82752a0b3512de6417"
+  },
+  {
+    "name": "autoplay-shell-menu-before-after.png",
+    "bytes": 110124,
+    "sha256": "18df24d030a9a7eeb2ac3fb4338afef0a0edbf07c5e0345751d3315ea2b6f46b",
+    "commit": "c73f9aba7a159929a0e7cc82752a0b3512de6417"
+  },
+  {
+    "name": "before-logic-game.png",
+    "bytes": 15991,
+    "sha256": "97aab24d3c9ccb94368c5953dfbce4f4c34fd7541e252dcf3b0d3ff5c112ceb8",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  },
+  {
+    "name": "before-shell-game.png",
+    "bytes": 23288,
+    "sha256": "d60b4fd96d9fd0e720bb4db337e812069d1716831ef5840b3950a07cce4f3325",
+    "commit": "82b3f5ddf6331185165eae7d6b7556e2bf5b2353"
+  }
+]

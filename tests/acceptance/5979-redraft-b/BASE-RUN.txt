@@ -1,0 +1,22 @@
+NOT RUN: no grant came. This file records no result of the suite at the base 688ae8c4f2.
+
+2026-12-20, load average 26 to 45. Three commands each waited 30 minutes for a grant of the shared machine and stopped,
+"INCONCLUSIVE no grant", exit 3; none started, and nothing was run bare:
+
+  scripts/lease npm ci                                                        no build grant by 17:55 PST
+  scripts/lease cargo build --locked --bin deep-physics                       no build grant by 18:02 PST
+  node scripts/throttle.mjs test --wait 30 -- sh -c 'scripts/lease npm ci && <typecheck>; <the vitest run>'
+                                                                              no test grant by 18:26 PST
+
+So these are open:
+
+  - the suite's failure at the base, and its reason;
+  - the typecheck, since node_modules was never installed;
+  - the fixture's drive: that the car covers 100 m by step 1,500 on the road is worked out from its forces, not seen.
+
+What did run, without node_modules: `node --experimental-strip-types --check` parses helpers.ts and ac1-board.test.ts.
+
+What the base code says the run should show, read and not seen. The first two tests should stop at "is baked": the world
+is refused with unknown_field at character/board, since the base's character body names no such field, and its input of
+kind board is none of the base's kinds. The planted test should stop at deep-physics's exit 2 with bad_input, since the
+base plants no board_keeps_capsule.

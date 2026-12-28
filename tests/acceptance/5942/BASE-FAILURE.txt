@@ -1,0 +1,26 @@
+Base commit: e85beb58f445b9fec643bdcadb37c9ce7e52de83 (origin/main).
+Result: not run here. The suite starts hubs, so its base run is done on another machine.
+
+Expected at the base:
+  ac1-crate-seams.test.ts, AC1 #5942.9d0aaabf: FAILS at its first assertion, status "failed" where "done" is expected,
+    the reply's check unwrap.charts and its reason holding six findings
+    "chart 2k (item crate) and chart 2k+1 (item crate) lie 0.00 px apart at 1024 px, under the padding of 4 px", k = 0..5.
+  ac2-apart-faces.test.ts, AC2 #5942.91ca9379: PASSES (the base keeps parts with no shared vertex number apart).
+    Its twin touching-joined makes it FAIL at its first assertion: status "done" where "failed" is expected.
+  ac3-meeting-faces.test.ts, AC3 #5942.0ca7e2ed: PASSES (the base reads the split edge as two charts 1.00 px apart).
+    Its twin position-joined makes it FAIL at its first assertion: status "done" where "failed" is expected.
+
+Checked without the run (a probe in a scratch folder, run once with Node 22, then deleted):
+  The crate glb has 1,080 triangles. packages/jobs/unwrap/xatlas/unwrap.mjs run on it on its own (stdin {params, inputs})
+  wrote 1,080 faces and a receipt of 6 charts; read by uv1 continuity the output holds six charts of 180 faces, 60 seam
+  groups (one position and uv1 with two uv0), and uv1 from 2 to 992 px. The base's checkCharts on that output gave exactly
+  the six findings above.
+  The planted entry, laid in a copy of xatlas/, wrote the apart layout (base checkCharts: "chart 0 (item apart) and
+  chart 1 (item apart) lie 0.00 px apart ...") and the meeting layout ("chart 0 (item meeting) and chart 1 (item meeting)
+  lie 1.00 px apart ..."); on unit-plane.glb it ran the real tool and wrote its receipt.
+  Each twin's lines.json laid on the base's check/charts.mjs: touching-joined passes the apart layout and still fails the
+  meeting one; position-joined passes the meeting layout and still fails the apart one.
+  Typecheck: tsc -p tests/acceptance/5942/tsconfig.json (with the main checkout's node_modules, as this worktree has none)
+  reports no error in tests/acceptance; it reports 110 errors in packages/extension-host from that checkout's stale
+  workspace packages, the same 110 it reports for tests/acceptance/1911-redraft-4615/tsconfig.json.
+  node scripts/comment-ratchet.mjs: PASS. node scripts/wait-ratchet.mjs: PASS. node scripts/twins-lint.mjs: no finding for 5942.

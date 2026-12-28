@@ -1,0 +1,21 @@
+# @deepbuild/supervisor
+
+## What it is for
+
+The hub's supervisor (#236), part of its trusted ring and the local implementation of `host@1`: it starts every process in the platform sandbox with a run token, tracks what each run owns, holds a run's leases until its processes are proven gone, and stops only what it can prove. The hub, runner, extension host, env-local, checks-command and checks-journey start processes through it, and config-eval takes its sandbox backends.
+
+## Where new code goes
+
+- `src/supervisor.ts`: runs, ownership and stops; `src/egress.ts`: a run's credential stand-ins, its CA and egress filter (#1106); `src/procs.ts`: the process table, and the liveness and process-group reads (`alive`, `groupMembers`, `groupCpu`) the runner and the hub use; `src/timer.ts`: long deadlines; `src/types.ts`: the seam and `host@1` shapes.
+- `src/check-host.ts`: the per-check host scope shared by the extension host and built-in kind table; waiting proves cleanup, and closing drains late starts before a check returns.
+- A sandbox backend goes behind the seam beside `src/seatbelt.ts` (macOS) and `src/bubblewrap.ts` (Linux, #70) and ships only once it passes `src/suite.ts`. When its grant already permits the host's Node, Seatbelt allows the exact loaded `.dylib` files it needs, never their containing folders; absent an explicit `OPENSSL_CONF`, that runtime uses `/dev/null` instead of reading host-wide OpenSSL configuration.
+- Tests sit in `src/*.test.ts`; acceptance tests live in `tests/acceptance/236` and are never edited.
+
+## What it may import
+
+Trusted ring: only `@deepbuild/asks`, `@deepbuild/contracts`, `@deepbuild/leases`, `@deepbuild/record` and `node:` built-ins, through public entries. It never imports an extension, the extension host, the runner, or the hub, CLI or app, which all stand on it.
+
+## Deviations
+
+- `native/pty.c`: compiled into the Rust helper (`crates/deep-supervisor`, copied to `dist/helper` by `build-helper.mjs`) so `helper pty` stays byte-compatible until #4384 retires it.
+- `src/suite.ts`: `plantedBackends` ships broken fakes, each the platform's backend with one rule more, so the suite proves it fails exactly that case.

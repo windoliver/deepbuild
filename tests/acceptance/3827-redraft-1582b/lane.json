@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; idle.test.ts opens the supervisor in its own process and installs and loads 14 sandboxed packages through it", "slow": ["idle.test.ts"] }

@@ -1,0 +1,112 @@
+#3807 AC6 (#3807.e97e703e), blind redraft for the owner's Dec 15 amendment: the run on base 4e16c97ca1
+
+Command (one run, under the throttle's test grant, on a macOS machine):
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3807-redraft-ac6 --no-file-parallelism --silent=false --reporter=verbose --testTimeout=3600000
+
+Result: 3 of 3 fail, each for the reason AC6 names.
+- Test 1 (the kept count and node scripts/view-count.mjs on the checkout): the kept count keeps
+  tests/acceptance/378/fixtures/anchored.json as "feature_absent: overlay.frame@1", and the check exits 1: the view refuses
+  this folder's map.json (feature_absent: maps), lens-dirt.json (feature_absent: look/bloom/dirt), arrange.json
+  (feature_absent: arrange@1), overlay-view.json (feature_absent: overlay.view@1) and overlay-frame.json
+  (feature_absent: overlay.frame@1), which the kept count leaves out, and it counts 47 where the file says 41.
+- Test 2 (this folder's six documents alone): the view counts all six and refuses five of them, each for its named part.
+  inset.json is drawn: the base already draws insets.
+- Test 3 (planted count_reads_json_assets_only): the base has no such plant, and its view refuses map.json as
+  feature_absent: maps before it reads the image, so no asset_missing refusal is named. This leg reads only on the change
+  that adds the plant (README: Planted program).
+
+Before the run, with the base's release canvas-fixture build, deep-app --view-count on a scratch tree of these six
+documents with their named part taken out counted 6 and refused none:
+  {"counted":6,"refused":{}}
+
+The run's output (home folder as ~, temp folders as <tmp>):
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3807-371829/agent-aab024d2e9a47ae2d/tests/acceptance/3807-redraft-ac6
+
+stdout | ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the kept count refuses no document as feature_absent for maps, insets, lens dirt, arrange@1, overlay.view@1 or overlay.frame@1, nor as asset_missing for a map whose image sits beside it, and node scripts/view-count.mjs passes
+PROOF #3807 AC6 kept count: ["tests/acceptance/378/fixtures/anchored.json: feature_absent: overlay.frame@1"]
+PROOF #3807 AC6 node scripts/view-count.mjs: ["FAIL view count: tests/acceptance/3807-redraft-ac6/fixtures/arrange.json: the view refuses it (feature_absent: arrange@1) and the count leaves it out","FAIL view count: tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json: the view refuses it (feature_absent: look/bloom/dirt) and the count leaves it out","FAIL view count: tests/acceptance/3807-redraft-ac6/fixtures/map.json: the view refuses it (feature_absent: maps) and the count leaves it out","FAIL view count: tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json: the view refuses it (feature_absent: overlay.frame@1) and the count leaves it out","FAIL view count: tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json: the view refuses it (feature_absent: overlay.view@1) and the count leaves it out","FAIL view count: counted 47, the file says 41"]
+
+stdout | ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the app's view counts each of this folder's documents with a map beside it, an inset, lens dirt, arrange@1, overlay.view@1 and overlay.frame@1, and refuses none of them for what AC6 names
+PROOF #3807 AC6 this folder's documents: {"counted":6,"refused":[["tests/acceptance/3807-redraft-ac6/fixtures/arrange.json","feature_absent: arrange@1"],["tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json","feature_absent: look/bloom/dirt"],["tests/acceptance/3807-redraft-ac6/fixtures/map.json","feature_absent: maps"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json","feature_absent: overlay.frame@1"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json","feature_absent: overlay.view@1"]]}
+
+ × ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the kept count refuses no document as feature_absent for maps, insets, lens dirt, arrange@1, overlay.view@1 or overlay.frame@1, nor as asset_missing for a map whose image sits beside it, and node scripts/view-count.mjs passes 18261ms
+   → crates/deep-app/view-count.json keeps none of the refusals AC6 names: expected [ Array(1) ] to deeply equal []
+stdout | ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e planted count_reads_json_assets_only: a count that finds only the .json files beside a document refuses the map as asset_missing, and the check names it
+PROOF #3807 AC6 planted count_reads_json_assets_only: {"counted":6,"refused":[["tests/acceptance/3807-redraft-ac6/fixtures/arrange.json","feature_absent: arrange@1"],["tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json","feature_absent: look/bloom/dirt"],["tests/acceptance/3807-redraft-ac6/fixtures/map.json","feature_absent: maps"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json","feature_absent: overlay.frame@1"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json","feature_absent: overlay.view@1"]]}
+
+ × ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the app's view counts each of this folder's documents with a map beside it, an inset, lens dirt, arrange@1, overlay.view@1 and overlay.frame@1, and refuses none of them for what AC6 names 4169ms
+   → the view refuses none of them for what AC6 names: expected [ …(5) ] to deeply equal []
+ × ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e planted count_reads_json_assets_only: a count that finds only the .json files beside a document refuses the map as asset_missing, and the check names it 3007ms
+   → under DEEP_CANVAS_PLANT=count_reads_json_assets_only the map's refusal is asset_missing with its image beside it; [["tests/acceptance/3807-redraft-ac6/fixtures/arrange.json","feature_absent: arrange@1"],["tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json","feature_absent: look/bloom/dirt"],["tests/acceptance/3807-redraft-ac6/fixtures/map.json","feature_absent: maps"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json","feature_absent: overlay.frame@1"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json","feature_absent: overlay.view@1"]]: expected [] to have a length of 1 but got +0
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the kept count refuses no document as feature_absent for maps, insets, lens dirt, arrange@1, overlay.view@1 or overlay.frame@1, nor as asset_missing for a map whose image sits beside it, and node scripts/view-count.mjs passes
+AssertionError: crates/deep-app/view-count.json keeps none of the refusals AC6 names: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "tests/acceptance/378/fixtures/anchored.json: feature_absent: overlay.frame@1",
++ ]
+
+ ❯ ac6-view-count.test.ts:85:67
+     83|     console.log(`PROOF #3807 AC6 kept count: ${JSON.stringify(named)}`…
+     84|     console.log(`PROOF #3807 AC6 node ${CHECK}: ${JSON.stringify(ran.l…
+     85|     expect(named, `${KEPT} keeps none of the refusals AC6 names`).toEq…
+       |                                                                   ^
+     86|     expect(ran.status, `node ${CHECK} exits 0 on the checkout; ${ran.t…
+     87|     expect(ran.lines.filter((l) => l.startsWith('PASS view count:')), …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e the app's view counts each of this folder's documents with a map beside it, an inset, lens dirt, arrange@1, overlay.view@1 and overlay.frame@1, and refuses none of them for what AC6 names
+AssertionError: the view refuses none of them for what AC6 names: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "tests/acceptance/3807-redraft-ac6/fixtures/arrange.json: feature_absent: arrange@1",
++   "tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json: feature_absent: look/bloom/dirt",
++   "tests/acceptance/3807-redraft-ac6/fixtures/map.json: feature_absent: maps",
++   "tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json: feature_absent: overlay.frame@1",
++   "tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json: feature_absent: overlay.view@1",
++ ]
+
+ ❯ ac6-view-count.test.ts:94:104
+     92|     console.log(`PROOF #3807 AC6 this folder's documents: ${JSON.strin…
+     93|     expect(count.counted, `the view counts each of ${DOCUMENTS.join(',…
+     94|     expect(refusalsTheCriterionNames(tree, count), 'the view refuses n…
+       |                                                                                                        ^
+     95|   }, 3_600_000);
+     96|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac6-view-count.test.ts > AC6 #3807.e97e703e the count keeps none of the refusals this issue removes > AC6 #3807.e97e703e planted count_reads_json_assets_only: a count that finds only the .json files beside a document refuses the map as asset_missing, and the check names it
+AssertionError: under DEEP_CANVAS_PLANT=count_reads_json_assets_only the map's refusal is asset_missing with its image beside it; [["tests/acceptance/3807-redraft-ac6/fixtures/arrange.json","feature_absent: arrange@1"],["tests/acceptance/3807-redraft-ac6/fixtures/lens-dirt.json","feature_absent: look/bloom/dirt"],["tests/acceptance/3807-redraft-ac6/fixtures/map.json","feature_absent: maps"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-frame.json","feature_absent: overlay.frame@1"],["tests/acceptance/3807-redraft-ac6/fixtures/overlay-view.json","feature_absent: overlay.view@1"]]: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac6-view-count.test.ts:101:211
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  00:40:58
+   Duration  26.38s (tests 99%, transform 1%)
+
+exit 1

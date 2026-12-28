@@ -7,6 +7,7 @@
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 /// The order a test pool hands finished encodes back in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +34,7 @@ pub struct Encode {
 struct Task {
     index: usize,
     job: Job,
-    device: wgpu::Device,
+    device: crate::counted::Wgpu,
     done: mpsc::Sender<(usize, wgpu::CommandBuffer)>,
 }
 
@@ -41,6 +42,7 @@ pub struct Pool {
     workers: usize,
     tasks: Option<mpsc::Sender<Task>>,
     threads: Vec<thread::JoinHandle<()>>,
+    ended: mpsc::Receiver<()>,
     finish: Finish,
     /// The planted pool: submits each buffer in the order it arrives.
     submits_on_completion: bool,
@@ -51,12 +53,15 @@ impl Pool {
         assert!(workers >= 1);
         let (tx, rx) = mpsc::channel::<Task>();
         let rx = Arc::new(Mutex::new(rx));
+        let (running, ended) = mpsc::channel::<()>();
         let threads = (0..workers)
             .map(|n| {
                 let rx = rx.clone();
+                let running = running.clone();
                 thread::Builder::new()
                     .name(format!("deep-gpu encode {n}"))
                     .spawn(move || loop {
+                        let _running = &running;
                         let task = match rx.lock().unwrap_or_else(|e| e.into_inner()).recv() {
                             Ok(task) => task,
                             Err(_) => return,
@@ -76,6 +81,7 @@ impl Pool {
             workers,
             tasks: Some(tx),
             threads,
+            ended,
             finish: Finish::AsDone,
             submits_on_completion: false,
         }
@@ -96,8 +102,57 @@ impl Pool {
     }
 
     /// Encodes every job and submits the buffers; returns what happened to each, by layer.
-    pub fn run(&self, device: &wgpu::Device, queue: &wgpu::Queue, jobs: Vec<Job>) -> Vec<Encode> {
+    pub fn run(
+        &self,
+        device: &crate::counted::Wgpu,
+        queue: &crate::counted::Queue,
+        jobs: Vec<Job>,
+    ) -> Vec<Encode> {
+        self.run_timed(device, queue, jobs, &mut |_| {}).0
+    }
+
+    /// Encodes every job and submits the buffers, returning each layer's order and the wall times
+    /// spent encoding on the pool vs submitting to the queue.
+    pub fn run_timed(
+        &self,
+        device: &crate::counted::Wgpu,
+        queue: &crate::counted::Queue,
+        mut jobs: Vec<Job>,
+        submitted: &mut dyn FnMut(usize),
+    ) -> (Vec<Encode>, Duration, Duration) {
+        let start = Instant::now();
         let n = jobs.len();
+        if n == 0 {
+            let encoded = Instant::now();
+            return (
+                Vec::new(),
+                encoded.saturating_duration_since(start),
+                Duration::ZERO,
+            );
+        }
+        // One layer has nothing to parallelize across workers: encode directly on the render
+        // thread to avoid channel allocation and worker wake-up latency (#3617).
+        if n == 1 {
+            let job = jobs.pop().expect("one job");
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("deep-gpu layer"),
+            });
+            job(&mut encoder);
+            let buffer = encoder.finish();
+            let encoded = Instant::now();
+            queue.submit([buffer]);
+            submitted(0);
+            let done = Instant::now();
+            return (
+                vec![Encode {
+                    layer: 0,
+                    completed: 0,
+                    submitted: 0,
+                }],
+                encoded.saturating_duration_since(start),
+                done.saturating_duration_since(encoded),
+            );
+        }
         let (done, arrived) = mpsc::channel();
         let tasks = self.tasks.as_ref().expect("pool is open");
         for (index, job) in jobs.into_iter().enumerate() {
@@ -127,27 +182,47 @@ impl Pool {
             report[*i].completed = rank;
         }
         if self.submits_on_completion {
+            let encoded = Instant::now();
             for (rank, (i, buffer)) in finished.into_iter().enumerate() {
                 report[i].submitted = rank;
                 queue.submit([buffer]);
+                submitted(i);
             }
-            return report;
+            let done = Instant::now();
+            return (
+                report,
+                encoded.saturating_duration_since(start),
+                done.saturating_duration_since(encoded),
+            );
         }
         let mut slots: Vec<Option<wgpu::CommandBuffer>> = (0..n).map(|_| None).collect();
         for (i, buffer) in finished {
             report[i].submitted = i;
             slots[i] = Some(buffer);
         }
-        queue.submit(slots.into_iter().map(|b| b.expect("every job finished")));
-        report
+        let encoded = Instant::now();
+        for (i, buffer) in slots.into_iter().enumerate() {
+            queue.submit([buffer.expect("every job finished")]);
+            submitted(i);
+        }
+        let done = Instant::now();
+        (
+            report,
+            encoded.saturating_duration_since(start),
+            done.saturating_duration_since(encoded),
+        )
     }
 }
 
 impl Drop for Pool {
     fn drop(&mut self) {
         self.tasks = None;
-        for t in self.threads.drain(..) {
-            let _ = t.join();
+        if self.ended.recv_timeout(crate::wait::POOL_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout)
+        {
+            for t in self.threads.iter().filter(|t| !t.is_finished()) {
+                let thread = t.thread().name().unwrap_or("unnamed");
+                crate::wait::expire(&format!("Pool::drop of {thread}"), crate::wait::POOL_LIMIT);
+            }
         }
     }
 }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: dirty.test.ts brings the debug deep-show build up to date with cargo in this checkout's target folder when DEEP_BIN_DIR is unset, which rewrites target/debug/deep-show under any suite beside it" }

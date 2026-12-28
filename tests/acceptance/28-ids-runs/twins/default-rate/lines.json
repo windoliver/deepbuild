@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  if (declared.accept === undefined) return { ok: true, needed: 1 };"], "wrong": ["  if (declared.accept === undefined) return count('10%');"]}
+  ]
+}

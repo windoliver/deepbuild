@@ -1,0 +1,6 @@
+{
+  "id": "fixture-326-no-dependency",
+  "name": "A panel with a fetched dependency",
+  "entry": "main.js",
+  "dependencies": {}
+}

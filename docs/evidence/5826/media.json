@@ -1,0 +1,38 @@
+[
+  {
+    "name": "ac1-after-app-window.png",
+    "bytes": 13862,
+    "sha256": "b923e0435a5f11a23ffab09ee937a395fcb0ba3c5562107074dc357bd255aed0",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  },
+  {
+    "name": "ac1-before-app-window.png",
+    "bytes": 18332,
+    "sha256": "4063e9cfb7174b3e5d1585d95dcc2d7bf53efe4319d4f9f6d0dc82b1e018c5c4",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  },
+  {
+    "name": "ac1-render-back-6s.png",
+    "bytes": 13862,
+    "sha256": "b923e0435a5f11a23ffab09ee937a395fcb0ba3c5562107074dc357bd255aed0",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  },
+  {
+    "name": "lesson-after-app-window.png",
+    "bytes": 27013,
+    "sha256": "1181e323fa41b29927eb7908acdaabbba93f1e5cf4e948ee4b682e7bf522fc54",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  },
+  {
+    "name": "lesson-before-app-window.png",
+    "bytes": 27013,
+    "sha256": "1181e323fa41b29927eb7908acdaabbba93f1e5cf4e948ee4b682e7bf522fc54",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  },
+  {
+    "name": "lesson-planted-paints-nothing-window.png",
+    "bytes": 19557,
+    "sha256": "c5fd1fad1d0fa9c6426ca7b732638696ca69515bb6a3d64ce4149a835e1454b8",
+    "commit": "c3cf8f0e7f26db3b34323143db69644a32c7bb06"
+  }
+]

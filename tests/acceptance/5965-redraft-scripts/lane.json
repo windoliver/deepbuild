@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "binary: every file opens an extension host with the real supervisor and runs the pinned engine release headless in the platform sandbox, three steps a build, for up to half a minute a step"
+}

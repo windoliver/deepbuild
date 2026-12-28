@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: hub-waits.test.mjs times deep hub start --root from a stand-in hub's first answer and deep hub stop --root from its exit, five runs of three commands after a warm-up run, judged by judgeLimit in scripts/benchmark.mjs on each run's idle cores with the one-minute load pinned above the cores, and holds a 15 s wait", "timed": ["hub-waits.test.mjs"] }

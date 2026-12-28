@@ -1,0 +1,21 @@
+# #6057 acceptance suite, run on the base 5b65c3fad3f725abf68b3be95ca0a77ba88068f4 with only this suite added.
+# Date 2026-12-18T11:18Z; node v24.22.0; the Spark, unit b6057b, cores 4-15, under the throttle's test grant.
+# Command: node --test 'tests/acceptance/6057/*.test.mjs'   exit 1
+# Each failure's assertion message follows; the tick output each carries is cut. Full log: ~/runs/b6057b/base.out
+
+✖ #6057.deaaf8fa four tests failing in one run with one message and passing alone are rerun together and filed as one issue listing each test (8812.502992ms)
+✖ #6057.bfa5954e an issue a tick filed is in its saved state while the tick still runs, and a tick stopped then files it no second time (3372.31261ms)
+ℹ tests 2
+ℹ pass 0
+ℹ fail 2
+
+test at tests/acceptance/6057/grouped.test.mjs:9:1
+  AssertionError [ERR_ASSERTION]: one cause failed 4 tests, but the tick filed 4 issues: Flaky: tests/f1.test.mjs › f1 | Flaky: tests/f2.test.mjs › f2 | Flaky: tests/f3.test.mjs › f3 | Flaky: tests/f4.test.mjs › f4
+
+test at tests/acceptance/6057/saved.test.mjs:8:1
+  AssertionError [ERR_ASSERTION]: the tick filed #9900 for tests/a.test.mjs › a and runs on, but its saved state holds {} as filed (state files: a1cf45f5dd3dfc8f.json)
+
+# The same suite against the job's own uncommitted sketch of a fix (scripts/main-watch.mjs only): both pass (exit 0).
+# The sketch with twins/unique-messages laid over it: grouped.test.mjs fails, "one cause failed 4 tests, but the tick filed 4 issues: ...".
+# The sketch with twins/saves-at-exit laid over it: saved.test.mjs fails, "the tick filed #9900 for tests/a.test.mjs › a and runs on, but its saved state holds null as filed (state files: none)".
+# Both twins' find lines also match the base's scripts/main-watch.mjs exactly once.

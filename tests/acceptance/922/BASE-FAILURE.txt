@@ -1,0 +1,46 @@
+Issue #922 acceptance suite at the base 5e6b5d89b (main), 2026-12-07, Mac17,10 (18 cores), vitest 5.0.5.
+
+Command, from the worktree root, after `scripts/lease sh -c 'npm ci && npm run build --workspaces'`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/922 --testTimeout=3600000 --no-file-parallelism [files]
+
+Run 1, whole suite, about 18:55 PST: 6 files failed (6), 13 tests failed, 1 passed (14), exit 1. A probe file of this
+job's, since deleted, played the arenas with no bot and with a policy, and showed the wall arena's segment first clear
+at step 378 (60 Hz), the wave arena's enemies closing at 3 m/s and hitting the player every 31 steps from 1.5 m, and
+a shot at 6.67° killing the third enemy after 4 hits.
+
+Correction after run 1, inside this folder only:
+- ac04: the fire-dead twin also asks that the strong fighter fires in each of its runs, since at the base it passed
+  with no fighter at all (no bot wins, so the band failed for the wrong reason).
+
+Run 2, ac04, about 19:24 PST: 1 file failed (1), 3 tests failed (3), 79.4 s, exit 1.
+
+Each file's latest result and why:
+
+ac01-sight (run 1): 2 failed.
+  "run 0: the fighter fires once the enemy is clear: expected 0 to be greater than 0" - the playtest extension knows no
+  fighter, so its 20 runs play with no bot entry; "the replica takes the plant fighter-skips-sight ... no planted
+  replica fighter-skips-sight".
+ac02-reaction (run 1): 2 failed.
+  "run 1: the enemy is first visible at step 378 and the fighter's first fire entry is stamped at step none" (no
+  fighter); "no planted replica fighter-reaction-in-steps".
+ac03-error (run 1): 2 failed.
+  "each of the 20 runs fires at least 50 shots: expected [false, ...]" (no fighter); "no planted replica
+  fighter-error-by-step".
+ac04-bands (run 2): 3 failed.
+  "the strong fighter wins at least 14 of its first 20 runs: expected 0" (no fighter); the fire-dead twin: "the strong
+  fighter fires in each run ...: expected [false, 0] to deeply equal [true, 0]"; the no-hurt twin: "with no hp lost
+  the weak fighter wins some run: expected -1".
+ac05-replay (run 1): 3 failed.
+  "each of the 20 runs holds the fighter's fire entries: failed, testsRun 20; failures: [goal win]
+  playtest.goal_missed: no run reached win"; "run 0: the fighter fires before step 201 and after step 261: expected
+  [false, false]"; "no planted replica fighter-ignores-listing".
+ac06-refusals (run 1): 2 failed.
+  "the fighter on a grid interface is refused at check before any run, with no replica call: refused before any run:
+  this test hands the check no replica: expected [false, 0, 1] to deeply equal [false, 0, 0]" - nothing refuses a
+  fighter, so the check asks the replica; "a sight asset of another world: no replica call played a step: expected
+  [4431445944372617, ...] to deeply equal []" - the stale sight asset isn't refused, so the runs play.
+
+Not run at the base: none. Every failure is the missing fighter, its refusals or its plants; no fixture, build or
+harness error.

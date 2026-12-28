@@ -1,14 +1,27 @@
 #!/usr/bin/env node
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { nearest } from '@deepbuild/hub/nearest';
+import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
-import { replaySession } from '../../../adapters/index.mjs';
+const { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } = process.getBuiltinModule('node:fs');
 // The conformance table, the contracts and the telemetry doctor load only in the commands that use them, so
 // `deep inbox` starts without them (#24's budget).
 
+// The Node its engines field names, checked before any command runs: an older Node loads node:sqlite as experimental,
+// or not at all, and fails later in ways that name neither. Every module that needs it loads lazily, below.
+const engines = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { engines: { node: string } }).engines.node;
+const needed = engines.replace(/^>=\s*/, '');
+const numbers = (version: string) => version.split('.', 3).map((part) => Number.parseInt(part, 10) || 0);
+const [found, wanted] = [numbers(process.versions.node), numbers(needed)];
+const apart = [0, 1, 2].find((at) => found[at] !== wanted[at]);
+if (apart !== undefined && (found[apart] ?? 0) < (wanted[apart] ?? 0)) {
+  process.stderr.write(`deep needs Node ${needed} or newer; this is Node ${process.versions.node} at ${process.execPath}. Install a newer Node, or put one first on PATH.\n`);
+  process.exit(2);
+}
+
+if (process.env.DEEP_HUB_TEST_FACTS) await import('@deepbuild/hub/test-adapters');
 const args = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const jsonLines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line) as Record<string, unknown>) : []);
@@ -35,7 +48,7 @@ function banner(): string {
 
 // Why each event of a recorded session was read the way it was: the facts entry that mapped it and
 // the agent version behind it. A live session's ID needs the hub's record, which doesn't exist yet.
-function explain(session: string, json: boolean): number {
+async function explain(session: string, json: boolean): Promise<number> {
   const dir = resolve(session);
   if (!existsSync(join(dir, 'session.json'))) {
     console.error(`deep explain: ${session} is not a recorded session folder; explaining a live session by ID needs the hub's record (#14, #16)`);
@@ -45,6 +58,8 @@ function explain(session: string, json: boolean): number {
   const factsPath = `adapters/${meta.agent}.facts.json`;
   const facts: unknown = JSON.parse(readFileSync(join(root, factsPath), 'utf8'));
   const cases = jsonLines(join(dir, 'events.jsonl'));
+  // The facts engine loads only here, so every other command starts without it.
+  const { replaySession } = await import('../../../adapters/index.mjs');
   const replayed = replaySession({ facts, version: meta.version, payloads: cases.map((recorded) => recorded.payload as Record<string, unknown>), transcript: jsonLines(join(dir, 'transcript.jsonl')) });
   replayed.payloads.forEach(({ events, verified }, index) => {
     const hook = String((cases[index]?.payload as Record<string, unknown>).hook_event_name);
@@ -60,7 +75,7 @@ function explain(session: string, json: boolean): number {
 // judged by that schema's enum, and the exit status 0, 1 or 3 by the verdict. A code the enum doesn't list,
 // a result the schema refuses, a file that isn't JSON and a pass that ran no tests are INVALID, never a pass.
 async function run(path: string): Promise<number> {
-  const { exitCode, judge } = await import('@deepbuild/conformance');
+  const { exitCode, judge, worst } = await import('@deepbuild/conformance');
   const { validate } = await import('@deepbuild/contracts');
   const file = resolve(path);
   if (!existsSync(file)) {
@@ -84,8 +99,8 @@ async function run(path: string): Promise<number> {
   const held = validate('run.finished@1', result);
   if (!held.ok) return verdict('INVALID', `${file} is not a run.finished@1 event: ${held.issues.map((issue) => `${issue.code} at ${issue.path || '/'}`).join(', ')}`);
   // A finding written as one identifier (trimmed) is a check code, judged by its own family, an unlisted one
-  // INVALID naming it; a finding in words, or a place such as a file and line, is the check's prose. The verdict is the worst of the outcome and the codes, FAIL first,
-  // as the exit table takes it.
+  // INVALID naming it; a finding in words, or a place such as a file and line, is the check's prose. The verdict is the worst of the outcome and the codes, by
+  // conformance's precedence (#1882): the CLI keeps no order of its own.
   const counts = data as { tests_run: number; passed: number; runs: number; findings: string[] };
   // A finding led by a listed code and a colon ("exit_masked: npm test") is that code with its detail.
   const codeOf = (finding: string): string | undefined => {
@@ -95,84 +110,427 @@ async function run(path: string): Promise<number> {
     return lead !== undefined && judge('check', lead).listed ? lead : undefined;
   };
   const judgements = [judged, ...counts.findings.flatMap((finding) => { const code = codeOf(finding); return code === undefined ? [] : [judge('check', code)]; })];
-  const order: Verdict[] = ['FAIL', 'BLOCKED', 'INVALID', 'INCONCLUSIVE', 'PASS'];
-  const worst = [...judgements].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict))[0]!;
-  if (worst.verdict !== 'PASS') return verdict(worst.verdict, judgements.filter((j) => j.verdict !== 'PASS').map((j) => j.message).join('; '));
+  const decided = worst(judgements.map((j) => j.verdict));
+  if (decided !== 'PASS') return verdict(decided, judgements.filter((j) => j.verdict !== 'PASS').map((j) => j.message).join('; '));
   if (counts.tests_run === 0 || counts.runs < 1) return verdict('INVALID', 'run outcome passed with no tests run: a run that ran nothing proves nothing');
   if (counts.passed !== counts.tests_run) return verdict('INVALID', `run outcome passed with ${counts.passed} of ${counts.tests_run} tests passing: the counts don't agree with the outcome`);
   return verdict(judged.verdict, judged.message);
 }
 
-// The doctor's items, one per line: for a person, each named by its agent; with --json, one doctor.item@1
-// object per line with its item and agent. Any failing item exits 1, as the exit family's FAIL.
-async function doctor(json: boolean): Promise<number> {
-  const { doctor: telemetryDoctor } = await import('@deepbuild/otlp');
-  const agents: Record<string, string> = { 'claude-code': 'Claude Code' };
-  const items = telemetryDoctor(process.env);
-  for (const i of items) {
-    console.log(json ? JSON.stringify(i) : `${agents[i.agent] ?? i.agent} telemetry (${i.item}): ${i.level.toUpperCase()} ${i.code}\n  ${i.evidence}\n  Fix: ${i.fix}`);
-  }
-  return items.some((i) => i.level === 'fail') ? 1 : 0;
+// The doctor's items (#19), the telemetry receiver's (#42) beside the hub's.
+async function doctorItems(prompt: boolean) {
+  const { doctorItems: items } = await import('@deepbuild/hub');
+  return [...(await items(process.env, { prompt, cwd: process.cwd() })), ...(await telemetryItems())];
+}
+async function telemetryItems() {
+  const [{ doctor: telemetryDoctor }, { askReceiver }] = await Promise.all([import('@deepbuild/otlp'), import('@deepbuild/hub')]);
+  return telemetryDoctor(process.env, () => askReceiver(process.cwd()));
 }
 
-// `deep debug bundle`: the hub's logs, the versions and the doctor's items in one gzipped JSON file under
-// ~/.deepbuild/debug, readable only by you, its path printed last. Every text in it is scrubbed as evidence is,
+/** What the bundle reads of a log at most, in bytes, from its end (#3548). */
+const LOG_END = 8_000_000;
+/**
+ * A log's end: its last `LOG_END` bytes from the first start of a line among them, and how many bytes before that were
+ * left out. The log is never read whole. The planted wrong program cuts by bytes alone.
+ */
+function logEnd(path: string, byBytes: boolean): { text: string; left_out: number } {
+  const fd = openSync(path, 'r');
+  try {
+    for (;;) {
+      const size = fstatSync(fd).size;
+      const cut = Math.max(0, size - LOG_END);
+      // The byte before the cut is read too: a line starts after the first newline from there.
+      const from = Math.max(0, cut - 1);
+      const end = Buffer.allocUnsafe(size - from);
+      let got = 0;
+      for (let n = 1; n > 0 && got < end.length; got += n) n = readSync(fd, end, got, end.length - got, from + got);
+      // A log the hub cut while it was read comes short, and is read again: its last line is whole too.
+      if (got < end.length) continue;
+      const start = cut === 0 ? 0 : byBytes ? 1 : end.indexOf(10) + 1 || got;
+      return { text: end.toString('utf8', start), left_out: from + start };
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// `deep debug bundle`: the end of each of the hub's logs, the versions and the doctor's items in one gzipped JSON file
+// under ~/.deepbuild/debug, readable only by you, its path printed last. Every text in it is scrubbed as evidence is,
 // with the control token among the values held, so no form of the token or of a secret-shaped string goes in
-// (#34's slice of #19's bundle).
+// (#34's slice of #19's bundle). A log is cut before it is scrubbed, at the start of a line, so the cut never splits
+// a line a value is on, and the bundle says how many bytes of each log it left out (#3548).
+const claudeEnv = (): Record<string, string> => {
+  try {
+    const env = (JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')) as { env?: unknown }).env;
+    return env && typeof env === 'object' ? Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  } catch { return {}; }
+};
 async function debugBundle(): Promise<number> {
   const { scrubText } = await import('@deepbuild/evidence');
-  const { doctor: telemetryDoctor } = await import('@deepbuild/otlp');
-  const root = join(homedir(), '.deepbuild');
-  const token = existsSync(join(root, 'control.token')) ? readFileSync(join(root, 'control.token'), 'utf8').trim() : '';
-  const scrub = (text: string) => scrubText(text, { held: token ? [token] : [] });
+  const { activePlant, rootOf, rootToken } = await import('@deepbuild/hub');
+  const root = installedRoot();
+  let token = '';
+  try { token = rootToken(rootOf(root)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  // The values the hub holds by handle, as a test names them (DEEP_HUB_TEST_HELD), are scrubbed here too.
+  const held = [token, ...(process.env.DEEP_HUB_TEST_HELD && existsSync(process.env.DEEP_HUB_TEST_HELD) ? readFileSync(process.env.DEEP_HUB_TEST_HELD, 'utf8').split('\n').map((v) => v.trim()) : [])].filter(Boolean);
+  const env = claudeEnv();
+  // The planted wrong program copies the logs as they are.
+  const scrubLogs = process.env.DEEP_CLI_PLANT === 'bundle-raw-logs' || activePlant() === 'bundle-raw-logs' ? (text: string) => text : (text: string) => scrubText(text, { held, env });
+  const scrub = (text: string) => scrubText(text, { held, env });
   const files = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? files(path) : [path];
   }) : []);
-  const logs = Object.fromEntries(files(join(root, 'logs')).map((path) => [relative(root, path), scrub(readFileSync(path, 'utf8'))]));
+  // Each log's end is scrubbed as it is read, so no log's raw text waits for the others.
+  const ends = files(join(root, 'logs')).map((path) => {
+    const end = logEnd(path, process.env.DEEP_CLI_PLANT === 'bundle-cuts-by-bytes');
+    return { name: relative(root, path), text: scrubLogs(end.text), left_out: end.left_out };
+  });
   const bundle = {
     versions: { deepbuild: version(), node: process.version, platform: `${process.platform}-${process.arch}` },
-    doctor: telemetryDoctor(process.env).map((item) => JSON.parse(scrub(JSON.stringify(item))) as unknown),
-    logs,
+    doctor: (await doctorItems(false)).map((item) => JSON.parse(scrub(JSON.stringify(item))) as unknown),
+    logs: Object.fromEntries(ends.map((end) => [end.name, end.text])),
+    logs_left_out: Object.fromEntries(ends.map((end) => [end.name, end.left_out])),
   };
   const dir = join(root, 'debug');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, `bundle-${new Date().toISOString().replace(/[:.]/g, '-')}.json.gz`);
+  const { gzipSync } = await import('node:zlib');
   writeFileSync(path, gzipSync(JSON.stringify(bundle)), { mode: 0o600 });
   chmodSync(path, 0o600);
   console.log(path);
   return 0;
 }
 
-if (args.length === 0 || (args.length === 1 && args[0] === '--help')) {
-  console.log(`${banner()}\nUsage: deep [--help | --version]\n       deep doctor [--json]\n       deep explain <recorded session folder> [--json]\n       deep run --result <run.finished event file>\n       deep hub run | start | status [--root <folder>]\n       deep hub stop --root <folder>\n       deep mcp    the MCP server an agent starts, on stdio\n       deep env up | down [--root <folder>] [--json]   this worktree's stack, through the hub\n       deep inbox  your open asks\n       deep inbox answer <ask> <option>   answer one, once the OS confirms you\n       deep inbox undo <ask>   open a defaulted ask again, once the OS confirms you\n       deep debug bundle   redacted logs, versions and doctor output, for a bug report\n\nRepository skeleton.`);
-} else if (args[0] === 'doctor' && args.slice(1).every((arg) => arg === '--json') && args.length <= 2) {
-  process.exitCode = await doctor(args.includes('--json'));
+// `deep update --check` (#41): the manifest at DEEP_UPDATE_URL (the npm registry's latest `deepbuild` without it)
+// fetched once; up to date only after a fetch that succeeded, and the last success's time kept in ~/.deepbuild.
+async function updateCheck(): Promise<number> {
+  const { checkForUpdate } = await import('./update-check.js');
+  const url = process.env.DEEP_UPDATE_URL || 'https://registry.npmjs.org/deepbuild/latest';
+  const check = await checkForUpdate({
+    fetchManifest: async () => {
+      const answer = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
+      return (await answer.json()) as { version: string };
+    },
+    current: version(),
+    statePath: join(installedRoot(), 'update-check.json'),
+    now: () => new Date(),
+  });
+  console.log(check.line);
+  // A check that couldn't reach the registry decided nothing: 3, not checked (#1812).
+  return check.status === 'could-not-check' ? 3 : 0;
+}
+
+// Every command's usage as `deep --help` lists it, a line each, led by the commands it names.
+const usage = [
+  'deep doctor [--json] [--prompt] [--fix]   what is set up and what isn\'t; --fix repairs what it can, --prompt sends each signed-in agent one test prompt, on your plan',
+  'deep status [--json]   every session with its detail, ending on what needs you',
+  'deep status <session> --why [--json]   why that session reads as it does, with the facts it was read from',
+  'deep off | on   every gate watch-only, or back *',
+  'deep explain <recorded session folder> [--json]   why each event of it was read as it was',
+  'deep run --result <run.finished event file>',
+  'deep run follow <run>   what a run on another machine prints, until it ends',
+  'deep host run <ask> | changes <host> | remove <host> | list | facts <host> [--refresh] | add <host> | relay <host> <name> [--port <n>] [--cert <file> --key <file>]   your other machines, over SSH: add one so its sessions show here, list or undo what was changed on it, run a root plan you said yes to, or set up a match relay',
+  'deep hub run [--safe] | start | status [--root <folder>]   status prints its health as JSON',
+  'deep hub stop [--root <folder>]',
+  'deep hub use --root <folder>   this worktree\'s sessions to a dev hub *',
+  'deep hub promote <build folder>   the hub and hooks from that build, rolled back if its health check fails',
+  'deep fix <id> [--json]   work from an item at a source you switched on, such as LIN-42',
+  'deep land [judge] --repo <checkout> [--json]   lands the pull requests that passed, one at a time; with judge, checks each and lands none',
+  'deep work "<scope>" [--repo <checkout>] [--json]   agents work the issues your words name, or each new one that fits a rule, once you say yes; deep work show says where each stands, deep work pause starts no more',
+  'deep work --repo <checkout> --issues <n,...> --once [--json]   one pass over those issues; an open pull request counts as its issue\'s attempt',
+  'deep workspace new <topic> [--folder <path>] | task <id> <title> --criterion <text> ... [--blocked-by <n> ...] | move <id> <folder | repo checkout> | revert <id> [<commit>] | diff <id> | drift <id> [--json]   a home for work outside a repo, its tasks in the record',
+  'deep setup [--undo]  install DeepBuild for Claude Code beside your settings, or remove it all *',
+  'deep mcp [actions]   what an agent starts, on stdio; actions serves the plug-ins\' actions',
+  'deep env up | down [--root <folder>] [--json]   this worktree\'s stack, through the hub',
+  'deep lease [kind...] -- <command>   a heavy build or test that waits its turn for this machine and each kind you name',
+  'deep numbers [--json] | refresh [--json] | baseline <manifest> | sample <before date> [manifest]   your readings, each with its source and age',
+  'deep show --doc <doc ID> --document <file> [--removes id,id] [--t <time>] [--size WxH] [--include issues,audit,timing,pixels] [--check] [--snap] [--claim <claim>] [--watch] [--json]   a canvas document drawn; --watch draws it again on every save',
+  'deep export --document <file> --still <frame | marker> --out <file.png>   one still of a document',
+  'deep kinds --dump <folder> | --diff <a> <b>   the canvas core\'s listing as JSON, or two listings compared',
+  'deep inbox [--json]   your open asks',
+  'deep open <address>   opens ask/<id>, session/<id>, project/<id> or page/<name> in the app, or the newest thing tied to a PR or issue URL, "#n", commit, branch, session ID or agent app link',
+  'deep inbox answer <ask> [--rows <n,...>] [--] <option>   answer one, with an option as deep inbox printed it, for all its rows or those you name *',
+  'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it *',
+  'deep race <issue>   its sessions race, and the first PASS is kept',
+  'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   asks you to approve sessions that start without your Send',
+  'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',
+  'deep gate rules [--json]   the GitHub rules that let only the gate pass a change, for you to apply',
+  'deep report <claim:id> | --change <change file> [--highlight]   one HTML file for a change: verdict, screenshots, video, receipt; --highlight marks what each check looked at',
+  'deep inbox save <offer>   save a permission you said yes to as a decision for its repo *',
+  'deep install [--trust-key] <package folder>   its source and permissions, then installed *',
+  'deep guard add <file>   guard entries you wrote, each tested, then added *',
+  'deep memory [--json]   what every agent\'s memory taught, ranked, for you to keep or remove',
+  'deep memory keep | remove <lesson>   your decision on one *',
+  'deep rules sync [--json] | draft [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
+  'deep rules session <session> [--json]   the set of rules a session runs under',
+  'deep undo staged:<id> | sync:<id>   puts back what a destructive command changed, or an Agents page sync',
+  'deep undo ask:<id> | decision:<id>   opens a defaulted ask again, withdraws a held yes, or overrules a decision *',
+  'deep undo learned --since <time>   rolls back every learned change since then',
+  'deep mcp-exec <name>   runs a synced MCP server for an agent, with its secrets',
+  'deep secret add <package> <name> | list [--json]   a package\'s secret, typed here and kept in the OS secret store',
+  'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',
+  'deep pair   a one-time code that pairs a device with a Linux host, at its own console',
+  'deep quotes   checks quotes from this machine\'s sessions that the project\'s hub waits on, from a clone of the project',
+  'deep person invite <login> --address <host>:<port> | revoke <login>   invites someone to this clone\'s project, or ends their access *',
+  'deep gateway pair <scope> | revoke <token_id>   lets an outside agent in over MCP as read_only, propose or work_run, or ends its access *',
+  'deep library on <library> | off <library> | rule <library> <license>...   whether agents search an installed model library, and the licenses it may fetch without asking *',
+  'deep pack rule <owner/name> <license>...   the licenses a pack may fetch without asking *',
+  'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost without asking *',
+  'deep job export <folder> | import <folder>   checked job outputs carried to another machine; an import *',
+  'deep backup <folder>   a copy of the record, its evidence and its wiki',
+  'deep restore <folder>   a backup put back with the hub stopped *',
+  'deep update --check   whether a newer DeepBuild is out',
+  'deep debug bundle   redacted logs, versions and doctor output, for a bug report',
+  'deep read <handle> [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   one slice of what a handle names',
+  'deep find [<query>] [--file <path>] [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   handles whose text holds it; with --file, of sessions that read or edited it',
+  'deep completions zsh | bash | fish   tab completion for that shell, to source',
+];
+const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.exec(line)![1]!.split(' | ');
+const commands = [...new Set(usage.flatMap(commandsOf))];
+
+// Help never acts (#1359): an agent asks a command for help before it uses it, so -h or --help anywhere in its arguments
+// prints that command's usage before anything runs, setup included. Arguments after -- are another program's. The word
+// help asks only as `deep help`: after a command it is an argument like any other, a word to find or a name (#1812).
+const helpWords = ['--help', '-h', 'help'];
+const asksHelp = args[0] === 'help' || (args.includes('--') ? args.slice(0, args.indexOf('--')) : args).some((arg) => arg === '--help' || arg === '-h');
+// The planted wrong program runs deep backup before its help check, so #1359's table must name it.
+const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub')).activePlant() === 'dispatches-before-help');
+// Start here's one line a command (#1814), your work with their other forms, then developers' (#1455), the default.
+const groups: [string, string[]][] = [
+  ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
+  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'report', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
+  ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find', 'completions']],
+];
+const groupOf = (line: string): number => {
+  const at = groups.findIndex(([, names]) => names.includes(commandsOf(line)[0]!));
+  return at < 0 ? groups.length - 1 : at === 0 && usage.find((one) => commandsOf(one)[0] === commandsOf(line)[0]) !== line ? 1 : at;
+};
+const CONFIRMS = '* asks for Touch ID or your password, and runs once the OS confirms you';
+// A flag that takes a value, given twice where no form of its command shows it repeating, fits none of the command's
+// forms (#3461): one reading for every command, so none takes the first or the last value. Each flag of a form is read
+// from its usage line, up to the description: a flag followed by a value, then `...` where it repeats. A flag with no
+// value, such as --json, is read by its command as before. The forms read are those whose leading words fit the
+// arguments' (`deep start approve` or `deep start`), else all of the command's. Returned: each value flag and whether it
+// repeats, and the flags whose value may be left out (`--slice [<cursor>]`).
+const valueFlags = (args: readonly string[]): [Map<string, boolean>, Set<string>] => {
+  const repeats = new Map<string, boolean>();
+  const optional = new Set<string>();
+  const lines = usage.filter((one) => commandsOf(one).includes(args[0] ?? ''));
+  const formOf = (line: string) => line.split(/\s{2,}/)[0]!.split(' ').slice(2);
+  const fits = (line: string) => {
+    const words = formOf(line);
+    const open = words.findIndex((word) => /^[-[<"|]/.test(word));
+    const lead = open < 0 ? words : words.slice(0, open);
+    return lead.every((word, at) => args[at + 1] === word);
+  };
+  const fitting = lines.filter(fits);
+  for (const line of fitting.length ? fitting : lines) {
+    const words = formOf(line);
+    words.forEach((token, at) => {
+      const flag = token.replace(/^\[/, '');
+      if (!/^--[a-z][a-z-]*$/.test(flag) || words[at + 1] === undefined || /^(-|\||\.\.\.|\[-)/.test(words[at + 1]!)) return;
+      // The value runs to the word that closes its last <, as in <doc ID>.
+      let end = at + 1;
+      const value = (upTo: number) => words.slice(at + 1, upTo + 1).join(' ');
+      while (end + 1 < words.length && (value(end).match(/</g) ?? []).length > (value(end).match(/>/g) ?? []).length) end++;
+      repeats.set(flag, (repeats.get(flag) ?? false) || /^\.\.\.\]*$/.test(words[end + 1] ?? ''));
+      if (words[at + 1]!.startsWith('[')) optional.add(flag);
+    });
+  }
+  return [repeats, optional];
+};
+/**
+ * The first flag `args` gives twice that its command's usage shows once, if any. A flag's value is the next word, as
+ * each command reads it, even one that looks like a flag; an optional value only when it doesn't start with -. After
+ * --, the next word is a handle, a query or an option, never a flag; flags may follow it, as deep find reads them.
+ */
+const givenTwice = (args: readonly string[]): string | undefined => {
+  const [flags, optional] = valueFlags(args);
+  const seen = new Set<string>();
+  const own = args.slice(1);
+  for (let at = 0; at < own.length; at++) {
+    const flag = own[at]!;
+    if (flag === '--') at++;
+    if (!flags.has(flag)) continue;
+    if (seen.has(flag) && !flags.get(flag)) return flag;
+    seen.add(flag);
+    if (!optional.has(flag) || !(own[at + 1] ?? '-').startsWith('-')) at++;
+  }
+  return undefined;
+};
+// The one exit table every command keeps (#1812, exit.code@1), at the foot of `deep --help`.
+const EXITS = 'Exit codes, the same for every command but deep lease and deep mcp-exec, which end with their program\'s own:\n  0 done\n  1 failed or refused\n  2 not understood, nothing ran\n  3 not decided or not checked';
+/** A command's usage lines, as `deep --help` lists them; empty for a word that isn't a command. */
+const usageOf = (word: string): string => {
+  const lines = usage.filter((line) => commandsOf(line).includes(word));
+  return lines.length ? `Usage: ${lines.join('\n       ')}${lines.some((line) => line.endsWith(' *')) ? `\n${CONFIRMS}` : ''}` : '';
+};
+function printHelp(): void {
+  const topic = args[0] === 'help' && args[1] !== undefined && !args[1].startsWith('-') ? args[1] : args[0]!;
+  if (helpWords.includes(topic) || topic === '--version') {
+    console.log(`${banner()}\nUsage: deep [--help | --version]\n  deep alone lists your sessions and what needs you; deep "<what you want done>" gets it started\n\n${groups.map(([title, names], at) => `${title}:\n${usage
+      .filter((line) => groupOf(line) === at)
+      .sort((a, b) => names.indexOf(commandsOf(a)[0]!) - names.indexOf(commandsOf(b)[0]!))
+      .map((line) => `  ${line}`)
+      .join('\n')}`).join('\n\n')}\n\n${CONFIRMS}\n\n${EXITS}`);
+  } else if (usageOf(topic)) {
+    console.log(usageOf(topic));
+  } else {
+    unsupported(topic);
+  }
+}
+
+function unsupported(word: string): void {
+  process.exitCode = 2;
+  // A listed command whose arguments fit none of its forms prints its own usage (#1812).
+  if (commands.includes(word)) return console.error(usageOf(word));
+  const near = nearest(word, commands);
+  console.error(`Unsupported command ${JSON.stringify(word)}.${near ? ` Did you mean deep ${near}?` : ''} Run deep --help for available commands.`);
+}
+
+// The first `deep` command sets everything up, as the app's Set up click does (#326): in a home with no hooks of
+// DeepBuild's recorded, or one where a setup started and didn't finish (#1002, #3596, setup.ts), the commands you run yourself first run
+// setup's steps without asking. The hub's modules load only then, so a set-up home starts as fast as before (#24's
+// budget). Setup runs only for a command whose arguments read (#2200): each of these runs it after its own usage check,
+// so a command that can't run sets nothing up. Its exit code, 0 to go on, else the command's.
+const installed = installedRoot();
+const overHooks = process.env.DEEP_HUB_PLANT === 'first-command-sets-up-over-hooks';
+const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (existsSync(join(installed, 'setup-stopped.json')) || overHooks || !existsSync(join(installed, 'claude-hooks.json')));
+const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbuild/hub')).setUpFirst(fileURLToPath(import.meta.url)) : 0);
+const yours = { status: 'statusCommand', inbox: 'inboxCommand', secret: 'secretCommand', env: 'envCommand', install: 'installCommand', guard: 'guardCommand', memory: 'memoryCommand' } as const;
+
+const hubCommands = {
+  gate: 'gateCommand', report: 'reportCommand', start: 'startCommand', race: 'raceCommand', fix: 'fixCommand',
+  // Landing in turn (#1331).
+  land: 'landCommand', work: 'workCommand',
+  workspace: 'workspaceCommand', numbers: 'numbersCommand', show: 'showCommand', export: 'exportCommand',
+  undo: 'undoCommand',
+  // A project's hub on another machine, joined with the repo link and an invite (#1338).
+  join: 'joinCommand', quotes: 'quotesCommand',
+} as const;
+
+if (help) {
+  printHelp();
+} else if (givenTwice(args) !== undefined) {
+  console.error(usageOf(args[0]!));
+  process.exitCode = 2;
+} else if (args.length === 0) {
+  // `deep` alone is the list (#1463): the rows and the one count the app shows, and nothing after them.
+  const { listCommand } = await import('@deepbuild/hub');
+  process.exitCode = await listCommand([], setUp);
+} else if (args[0] === 'doctor') {
+  const { doctorCommand } = await import('@deepbuild/hub');
+  process.exitCode = await doctorCommand(args.slice(1), telemetryItems);
 } else if (args.length === 1 && args[0] === '--version') {
   console.log(version());
 } else if (args[0] === 'explain' && args[1] && args.slice(2).every((arg) => arg === '--json')) {
-  process.exitCode = explain(args[1], args.includes('--json'));
+  process.exitCode = await explain(args[1], args.includes('--json'));
 } else if (args[0] === 'hub') {
-  // Loaded only for hub commands, so every other command starts without the hub's modules.
-  const { hubCommand } = await import('@deepbuild/hub');
+  // Its own entry, loaded only for hub commands: every other command starts without the hub's modules, and the
+  // running hub without the other commands'.
+  const { hubCommand } = await import('@deepbuild/hub/hub');
   process.exitCode = await hubCommand(args.slice(1), fileURLToPath(import.meta.url));
-} else if (args[0] === 'env') {
-  const { envCommand } = await import('@deepbuild/hub');
-  process.exitCode = await envCommand(args.slice(1));
-} else if (args[0] === 'inbox') {
-  const { inboxCommand } = await import('@deepbuild/hub');
-  process.exitCode = await inboxCommand(args.slice(1));
-} else if (args.length === 1 && args[0] === 'mcp') {
-  const { runMcp } = await import('@deepbuild/hub');
-  process.exitCode = await runMcp();
+} else if (args[0] === 'lease') {
+  // Its own entry, so a leased command starts without the hub's module graph.
+  const { leaseCommand } = await import('@deepbuild/hub/lease');
+  process.exitCode = await leaseCommand(args.slice(1));
+} else if (Object.hasOwn(yours, args[0]!)) {
+  const hub = await import('@deepbuild/hub');
+  process.exitCode = await hub[yours[args[0] as keyof typeof yours]](args.slice(1), setUp);
+} else if (Object.hasOwn(hubCommands, args[0]!)) {
+  const hub = await import('@deepbuild/hub');
+  process.exitCode = await hub[hubCommands[args[0] as keyof typeof hubCommands]](args.slice(1));
+} else if (['library', 'pack', 'job', 'person', 'pair', 'gateway'].includes(args[0]!)) {
+  // What the hub takes only from your own terminal, once the OS confirms you.
+  const { confirmedCommand } = await import('@deepbuild/hub');
+  process.exitCode = await confirmedCommand(args);
+} else if (args[0] === 'setup') {
+  const { setupCommand } = await import('@deepbuild/hub');
+  process.exitCode = await setupCommand(fileURLToPath(import.meta.url), args.slice(1));
+} else if (args.length === 1 && (args[0] === 'off' || args[0] === 'on')) {
+  const { gatesCommand } = await import('@deepbuild/hub');
+  process.exitCode = (await setUp()) || (await gatesCommand(args[0] === 'off'));
+} else if (args[0] === 'kinds' && (args[1] === '--dump' || args[1] === '--diff')) {
+  const { kindsCommand } = await import('@deepbuild/hub');
+  process.exitCode = await kindsCommand(args.slice(1));
+} else if (args.length === 1 && args[0] === 'waiter' && (await import('@deepbuild/hub')).activePlant() === 'waiter-polls') {
+  const { waiterCommand } = await import('@deepbuild/hub');
+  process.exitCode = await waiterCommand();
+} else if (args[0] === 'backup' || args[0] === 'restore') {
+  const { backupCommand, restoreCommand } = await import('@deepbuild/hub');
+  process.exitCode = await (args[0] === 'backup' ? backupCommand : restoreCommand)(args.slice(1));
+} else if (args[0] === 'rules' || (args[0] === 'session' && args[1] === 'rules')) {
+  // The rules page (#344): `deep rules sync | reach | credit | session`; `deep session rules` is its old name for one release (#1814).
+  const { rulesCommand } = await import('@deepbuild/hub');
+  process.exitCode = await rulesCommand(args[0] === 'rules' ? args.slice(1) : ['session', ...args.slice(2)]);
+} else if (args[0] === 'mcp' && (args.length === 1 || (args.length === 2 && args[1] === 'actions'))) {
+  // Its own entry: an agent keeps its deep mcp open all session, and the hub's whole module graph would ride along.
+  const { runMcp } = await import('@deepbuild/hub/mcp');
+  process.exitCode = await runMcp(args[1] === 'actions' ? 'deep-actions' : 'deep');
+} else if (args[0] === 'mcp-exec') {
+  // Its own entry, as deep mcp's: an agent starts it for each synced server that takes secrets (#148).
+  const { mcpExecCommand } = await import('@deepbuild/hub/mcp-exec');
+  process.exitCode = await mcpExecCommand(args.slice(1));
+} else if (args[0] === 'open' && args.length === 2 && !args[1]!.startsWith('-')) {
+  // Issue #1460: the address goes to the running app over its own socket, so the hub records nothing.
+  let address: string | undefined = args[1]!;
+  if (!/^(deepbuild:\/\/)?(ask|session|project|page)\//.test(address)) {
+    const { referenceAddress } = await import('@deepbuild/reading/lookup');
+    const named = await referenceAddress(address);
+    if ('none' in named) console.error(`deep open: ${named.none}`);
+    address = 'none' in named ? undefined : named.address;
+  }
+  const { connect } = await import('node:net');
+  process.exitCode = address === undefined ? 1 : await new Promise<number>((done) => {
+    const app = connect(endpoint(join(installedRoot(), 'app.sock')));
+    let reply = '';
+    app.setTimeout(5000, () => app.destroy(Error('timed out')));
+    app.on('connect', () => app.write(`${address}\n`));
+    app.on('data', (data) => { reply += data; });
+    app.on('error', () => { console.error('deep open: the app is not running; open DeepBuild, then run this again'); done(1); });
+    app.on('close', (failed) => {
+      if (failed) return;
+      console.log(reply.trim());
+      done(reply.startsWith('opened ') ? 0 : 1);
+    });
+  });
+} else if (args[0] === 'read' || args[0] === 'find') {
+  // Read-only over the hub's root (#63), with or without the hub running.
+  const { findCommand, NotFound, readCommand } = await import('@deepbuild/reading');
+  // A started session's sandbox closes the evidence store (#3229), so its reads by handle go to the hub.
+  const { activePlant, handleRead } = await import('@deepbuild/hub');
+  const hub = async (root: string, params: Record<string, unknown>): Promise<unknown> => {
+    const answer = await handleRead(root, params);
+    if (answer && 'refused' in answer) throw new NotFound(String(answer.refused));
+    return answer;
+  };
+  process.exitCode = await (args[0] === 'read' ? readCommand(args.slice(1), hub, activePlant() === 'answers-variant-bytes') : findCommand(args.slice(1), hub));
+} else if (args[0] === 'completions') {
+  const { completionScript, shells } = await import('./completions.js');
+  const shell = shells.find((one) => one === args[1]);
+  if (args.length === 2 && shell) process.stdout.write(completionScript(shell, usage));
+  else unsupported(args[0]);
+} else if (args.length === 2 && args[0] === 'update' && args[1] === '--check') {
+  process.exitCode = await updateCheck();
 } else if (args.length === 2 && args[0] === 'debug' && args[1] === 'bundle') {
   process.exitCode = await debugBundle();
 } else if (args[0] === 'run' && args[1] === '--result' && args[2] && args.length === 3) {
   process.exitCode = await run(args[2]);
+} else if (args[0] === 'run' && args[1] === 'follow' && args[2] && !args[2].startsWith('-') && args.length === 3) {
+  const { followCommand } = await import('@deepbuild/hub');
+  process.exitCode = await followCommand(args[2]);
+} else if (args[0] === 'host') {
+  const { hostCommand } = await import('@deepbuild/hub');
+  process.exitCode = await hostCommand(args.slice(1));
 } else if (args[0] === 'run') {
-  console.error('Usage: deep run --result <run.finished event file>');
+  console.error('Usage: deep run --result <run.finished event file>\n       deep run follow <run>');
   process.exitCode = 2;
+} else if (/\s/.test(args[0]!.trim())) {
+  // Your own words, with any file or link after them (#1342): one input, as the app's box takes it.
+  const { wordsCommand } = await import('@deepbuild/hub');
+  process.exitCode = await wordsCommand(args);
 } else {
-  console.error('Unsupported command. Run deep --help for available commands.');
-  process.exitCode = 2;
+  unsupported(args[0]!);
 }

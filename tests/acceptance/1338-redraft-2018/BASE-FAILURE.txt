@@ -1,0 +1,193 @@
+# Runs at base 307789637 (Merge pull request #4555), 2026-12-02, macOS arm64, Node v24.22.2, vitest 5.0.5
+# Built first: npm ci; npm run build --workspaces; target/debug/deep-hook present.
+# scripts/lease ran each command unleased (this checkout's home has no hub token), as its first line says.
+
+## 1. The frozen #1338 cases at base: both fail on the control read, not on what they test
+# cd <checkout> && NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338/revoke.test.ts tests/acceptance/1338/proof.test.ts
+
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338/revoke.test.ts tests/acceptance/1338/proof.test.ts` runs with no lease.
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/1338/revoke.test.ts (1 test | 1 failed) 1693ms
+   ❯ AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no credential gets no data (1)
+     × AC1 #1338.0fcd9247 bob reads the project until maya revokes him, then is refused 5 s on; a client with no credential reads nothing 1577ms
+ ❯ tests/acceptance/1338/proof.test.ts (1 test | 1 failed) 1503ms
+   ❯ AC5 #1338.4e201b52 a credential copied to a machine without its key is refused, naming the proof (1)
+     × AC5 #1338.4e201b52 bob's credential copied to carol's machine, without bob's key, is refused there, naming the proof 1388ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1338/proof.test.ts > AC5 #1338.4e201b52 a credential copied to a machine without its key is refused, naming the proof > AC5 #1338.4e201b52 bob's credential copied to carol's machine, without bob's key, is refused there, naming the proof
+AssertionError: bob's read lists maya's session 6d89608f: exit 0; stdout: Working:
+shop
+  Claude Code  claude-code  working · at work, 0s
+1 session
+0 asks need you; stderr: deep hub start: a temp home gets no login service: <tmp>/bob is under a temp folder, and its hub would hold com.deepbuild.hub, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>
+DeepBuild's hooks are in Claude Code's settings; deep setup --undo removes it all. 36 of DeepBuild's guard entries block commands that could break other work on this machine from now, each saying why; everything else is in watch-only mode until you approve a project's checks.
+deep setup: the hub didn't start through its login service; deep doctor names what is missing.: expected 'Working:\nshop\n  Claude Code  claude…' to contain '6d89608f'
+
+- Expected
++ Received
+
+- 6d89608f
++ Working:
++ shop
++   Claude Code  claude-code  working · at work, 0s
++ 1 session
++ 0 asks need you
++
+
+ ❯ tests/acceptance/1338/proof.test.ts:22:84
+     20|     const own = await readOn(bob);
+     21|     expect(own.code, `bob's machine reads the project: ${shown(own)}`)…
+     22|     expect(own.stdout, `bob's read lists maya's session ${prefix}: ${s…
+       |                                                                                    ^
+     23|
+     24|     copyWithoutKeys(bob, carol);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1338/revoke.test.ts > AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no credential gets no data > AC1 #1338.0fcd9247 bob reads the project until maya revokes him, then is refused 5 s on; a client with no credential reads nothing
+AssertionError: bob's read must list maya's session d69088cf in acme/shop (the project's work is shared): exit 0; stdout: Working:
+shop
+  Claude Code  claude-code  working · at work, 0s
+1 session
+0 asks need you; stderr: deep hub start: a temp home gets no login service: <tmp>/bob is under a temp folder, and its hub would hold com.deepbuild.hub, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>
+DeepBuild's hooks are in Claude Code's settings; deep setup --undo removes it all. 36 of DeepBuild's guard entries block commands that could break other work on this machine from now, each saying why; everything else is in watch-only mode until you approve a project's checks.
+deep setup: the hub didn't start through its login service; deep doctor names what is missing.: expected 'Working:\nshop\n  Claude Code  claude…' to contain 'd69088cf'
+
+- Expected
++ Received
+
+- d69088cf
++ Working:
++ shop
++   Claude Code  claude-code  working · at work, 0s
++ 1 session
++ 0 asks need you
++
+
+ ❯ tests/acceptance/1338/revoke.test.ts:23:138
+     21|     const before = await readOn(bob);
+     22|     expect(before.code, `bob's machine, on the project, must read it o…
+     23|     expect(before.stdout, `bob's read must list maya's session ${prefi…
+       |                                                                                                                                          ^
+     24|     expect(w.link.carried, "bob's read must reach the hub through the …
+     25|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  20:56:19
+   Duration  3.57s (tests 93%, transform 4%, import 2%)
+
+EXIT 1
+
+## 2. This redraft at base: both pass
+# cd <checkout> && NO_COLOR=1 scripts/lease node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338-redraft-2018
+
+The hub isn't answering; set this home up with deep setup. `node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338-redraft-2018` runs with no lease.
+
+ RUN  v5.0.5 <checkout>
+
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  21:14:22
+   Duration  10.09s (tests 98%, import 1%, transform 1%)
+
+EXIT 0
+
+## 3. Planted twin revoke-keeps-credential (twins/revoke-keeps-credential/lines.json): AC1 fails at its revocation assertion
+# A copy of <checkout> with the twin's lines laid on packages/hub/src/people.ts and packages/hub rebuilt (tsc -p packages/hub/tsconfig.json):
+# person.revoke drops the person's open invites but keeps their credentials. Its connections still close (server.ts), so only a new read tells.
+# Re-pointed since: this run was made at base, with the twin's earlier lines, which edited base's JSON-file People.revoke
+# (find: `this.save(this.list.filter((p) => p.person !== person), this.invites.filter((i) => i.person !== person));`,
+#  wrong: `this.save(this.list, this.invites.filter((i) => i.person !== person));`). For #4469, which keeps people in SQLite,
+# lines.json now edits that change's revoke: its `DELETE FROM people … + DELETE FROM invites …` return keeps only the
+# `DELETE FROM invites` statement. Same wrong program; the new lines don't match base's people.ts and weren't run.
+# cd <twin checkout> && NO_COLOR=1 node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338-redraft-2018/revoke.test.ts
+
+
+ RUN  v5.0.5 <twin checkout>
+
+ ❯ tests/acceptance/1338-redraft-2018/revoke.test.ts (1 test | 1 failed) 8136ms
+   ❯ AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no credential gets no data (1)
+     × AC1 #1338.0fcd9247 bob reads the project until maya revokes him, then is refused 5 s on; a client with no credential reads nothing 7991ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1338-redraft-2018/revoke.test.ts > AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no credential gets no data > AC1 #1338.0fcd9247 bob reads the project until maya revokes him, then is refused 5 s on; a client with no credential reads nothing
+AssertionError: 5 s after bob's credential was revoked his read still lists maya's session 120ce6d6-01fe-481c-bbf4-1f6432df824f: exit 0; stdout: {"log_pos":10,"rows":[{"id":"session:120ce6d6-01fe-481c-bbf4-1f6432df824f","address":"session/120ce6d6-01fe-481c-bbf4-1f6432df824f","title":"run the tests","project":"shop","session":"120ce6d6-01fe-481c-bbf4-1f6432df824f","agent":"claude-code","entry":"running","word":"working","why":"at work","waits_on":"agent","since":1796275005888,"actions":[],"unread":true}]}; stderr: deep hub start: a temp home gets no login service: <tmp>/bob is under a temp folder, and its hub would hold com.deepbuild.hub, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>
+DeepBuild's hooks are in Claude Code's settings; deep setup --undo removes it all. 36 of DeepBuild's guard entries block commands that could break other work on this machine from now, each saying why; everything else is in watch-only mode until you approve a project's checks.
+deep setup: the hub didn't start through its login service; deep doctor names what is missing.: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/1338-redraft-2018/revoke.test.ts:32:152
+     30|     await sleep(Math.max(0, revokedAt + 5000 - Date.now()));
+     31|     const after = await readRows(bob);
+     32|     expect(after.stdout.includes(prefix), `5 s after bob's credential …
+       |                                                                                                                                                        ^
+     33|     expect(after.code, `5 s after bob's credential was revoked his rea…
+     34|   }, 600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:16:43
+   Duration  8.69s (tests 95%, transform 4%, import 1%)
+
+EXIT 1
+
+## 4. Planted twin proof-unchecked (twins/proof-unchecked/lines.json): AC5 fails at its copied-credential assertion
+# Same, with the twin's line laid on packages/hub/src/server.ts: a network hello's credential counts when it is bound to any key,
+# whatever key the connection's TLS handshake proved.
+# cd <twin checkout> && NO_COLOR=1 node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 tests/acceptance/1338-redraft-2018/proof.test.ts
+
+
+ RUN  v5.0.5 <twin checkout>
+
+ ❯ tests/acceptance/1338-redraft-2018/proof.test.ts (1 test | 1 failed) 3138ms
+   ❯ AC5 #1338.4e201b52 a credential copied to a machine without its key is refused, naming the proof (1)
+     × AC5 #1338.4e201b52 bob's credential copied to carol's machine, without bob's key, is refused there, naming the proof 2925ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1338-redraft-2018/proof.test.ts > AC5 #1338.4e201b52 a credential copied to a machine without its key is refused, naming the proof > AC5 #1338.4e201b52 bob's credential copied to carol's machine, without bob's key, is refused there, naming the proof
+AssertionError: bob's credential, copied without his key, read the project: exit 0; stdout: {"log_pos":8,"rows":[{"id":"session:d373a8f2-c49d-4a1f-8b54-5c0ef92313fc","address":"session/d373a8f2-c49d-4a1f-8b54-5c0ef92313fc","title":"Claude Code","project":"shop","session":"d373a8f2-c49d-4a1f-8b54-5c0ef92313fc","agent":"claude-code","entry":"running","word":"working","why":"at work","waits_on":"agent","since":1796275016030,"actions":[],"unread":true}]}; stderr: deep hub start: a temp home gets no login service: <tmp>/carol is under a temp folder, and its hub would hold com.deepbuild.hub, the one label every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>
+DeepBuild's hooks are in Claude Code's settings; deep setup --undo removes it all. 36 of DeepBuild's guard entries block commands that could break other work on this machine from now, each saying why; everything else is in watch-only mode until you approve a project's checks.
+deep setup: the hub didn't start through its login service; deep doctor names what is missing.: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/1338-redraft-2018/proof.test.ts:21:124
+     19|     copyWithoutKeys(bob, carol);
+     20|     const copied = await readRows(carol);
+     21|     expect(copied.stdout.includes(prefix), `bob's credential, copied w…
+       |                                                                                                                            ^
+     22|     expect(copied.code, `bob's credential, copied without his key, mus…
+     23|     expect(SURFACE.proof.test(`${copied.stdout}\n${copied.stderr}`), `…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  21:16:53
+   Duration  3.83s (tests 84%, transform 14%, import 2%)
+
+EXIT 1

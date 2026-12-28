@@ -1,0 +1,20 @@
+[
+  {
+    "name": "backlit-fin.png",
+    "bytes": 4470,
+    "sha256": "a01b7622493dd6283b2729abf16f330955f31b4508f0c3043e6d566b273eca2a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "skin-wall.png",
+    "bytes": 88068,
+    "sha256": "05df45612f55f4968eaf973d521840138d81d5fe2b37c6f3a39a3c85e19ce521",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slab-line.png",
+    "bytes": 587124,
+    "sha256": "a9f29d6f5b3f0b1ce2de7de2fb6ff2589228913ddc79a082727f828631b3f8a5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

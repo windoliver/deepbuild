@@ -1,0 +1,124 @@
+{
+  "skips": [
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted mid-turn leaves the turn's stop judged",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted while pi is idle still reaches it with the answer",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a judged stop's verdict line reaches the person, and not the model",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a line from the hub that isn't JSON leaves pi running, and later hooks still flow",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a replaced session's answer is refused by a hub restarted since",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a run that failed settles, however the hub answers its stop",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a running deep_ask answered in time returns the answer, with one outcome and no second message",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session quit during deep_ask takes its answer when resumed",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session replaced and then resumed takes its answer",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session resumed from a new process takes its answer, and a second process on one file adds no records",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a stop sent back again and again ends at the cap, and the stop says what the model said",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a stop the hub holds past 15 s still gets its send-back",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer another extension rewrites goes once, and is reported once",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer delivered as a turn is recorded as a continuation, not the person's words",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer goes to the fork that asked, never to the session it forked from",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer refused for a replaced session stays refused when that session resumes",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer steered in and cleared from pi's queue goes again as a turn, reported only once it landed",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › runs with no hub, and adds no wait",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › the answer goes only to the session that asked, of two in one folder",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    },
+    {
+      "id": "packages/pi/test/lifecycle.test.ts › the pi package › two answers that come during a compaction wait it out, and go as one turn",
+      "note": "",
+      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
+      "approval": "#1115, Skips: known today"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "crates/deep-physics-rapier/src/forces.rs": [
+    {
+      "find": ["            self.world.bodies[*h].reset_torques(false);"],
+      "wrong": []
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "arrow-on-path.png",
+    "bytes": 9510,
+    "sha256": "b7657493d51aff4bb75f04311c00b06eea042f99bf03977c9eeedb29a8fc0aba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "loader.apng",
+    "bytes": 141948,
+    "sha256": "47c37f97d7139cffcad0d15b1aaa97770865def37758bf7f20f6e47a44ccd6ca",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "repeater.png",
+    "bytes": 3492,
+    "sha256": "51bac82ccac90f8a3c34f071d81c75e2ea54e38ca284d97e52d90045b4e76d72",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "taper.png",
+    "bytes": 6062,
+    "sha256": "8f4171d7d5ae6cf7a2e890608b222e8fef99fa0b07b2ee489cb020238844c92f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "trim-arrow.apng",
+    "bytes": 12328,
+    "sha256": "d9a81f4afd1f4e39b33e4b4e58020ce80426ea0fa84069cbde2652aa97c056ea",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "trim-circle.png",
+    "bytes": 16340,
+    "sha256": "f53849e1d056c67cdb607f94daecf2b6307240de52c8c3ba9894d47bcc89f4b3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

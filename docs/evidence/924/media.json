@@ -1,0 +1,50 @@
+[
+  {
+    "name": "ac1-carry.png",
+    "bytes": 155574,
+    "sha256": "a58cfdfa44d618bec61a043eea82dbfba70d658fe343997c64357b93c92a6e8c",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac2-rise.png",
+    "bytes": 147157,
+    "sha256": "ae0a5f627d528718b318451c1c80aa6ce41a14c6fd1aea1140eb1182ccdb736b",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac3-leave.png",
+    "bytes": 289728,
+    "sha256": "53b7e255b28a42728fa7689d2bce1dacbbeb046cac6d0e3e76ff073028fe89b9",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac4-course.png",
+    "bytes": 181927,
+    "sha256": "7e66a834e0f55dcc80807e886f787b7b57b0a9bb48784e74b022876532bcd15d",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac5-pit.png",
+    "bytes": 219535,
+    "sha256": "c3c24a8c117219885e42a63628c1e9201c845527f76ebe23794b9c18fd7d75dc",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac6-reach.png",
+    "bytes": 126470,
+    "sha256": "f740ddd75a5ec00b561c274147eec32c0687b021a97b43026e55cb095f23ae01",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "ac7-turn.png",
+    "bytes": 277184,
+    "sha256": "10a827d70e99ed7928ea5e517367c5024c0571cba9911d8d13d0dec417673929",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  },
+  {
+    "name": "platforms.mp4",
+    "bytes": 174025,
+    "sha256": "4cc4be2da0a89a01745a7cf186745802e109179bc229cab1dae9e8d099e4499a",
+    "commit": "afb319ac1df1ff5dbd31af5a7462a08b8361f1d1"
+  }
+]

@@ -1,0 +1,135 @@
+{
+  "title": "reading.slice@2",
+  "description": "One slice of what a handle names (#63, #1030), as deep read --json prints it and a reading job's read tool returns it: at most 8,192 characters by default with its links counted, a cursor to continue a cut one, and the handles its source refers to in the record.",
+  "x-since": "R2",
+  "x-stability": "stable",
+  "type": "object",
+  "properties": {
+    "handle": {
+      "type": "string",
+      "description": "The handle as asked.",
+      "maxLength": 8192,
+      "minLength": 1
+    },
+    "covers": {
+      "type": "string",
+      "description": "Which part of its source the slice covers, in words.",
+      "maxLength": 8192,
+      "minLength": 1
+    },
+    "text": {
+      "type": "string",
+      "description": "The slice: redacted, as the evidence store holds it.",
+      "maxLength": 8192
+    },
+    "next": {
+      "type": "string",
+      "description": "The cursor that continues it; absent when nothing is left.",
+      "maxLength": 8192,
+      "minLength": 1
+    },
+    "messages": {
+      "type": "array",
+      "description": "For a transcript: each message the slice holds, in order.",
+      "maxItems": 8192,
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "The message handle, session:<id>#<message>.",
+            "maxLength": 8192,
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "description": "The transcript entry's role.",
+            "maxLength": 8192,
+            "minLength": 1
+          },
+          "outside": {
+            "type": "boolean",
+            "description": "Whether it is no first-hand source: outside content a tool brought, or the agent's own words."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool whose result it holds, when it holds one.",
+            "maxLength": 8192
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Where its text starts in `text`, in UTF-16 code units."
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Where its text ends in `text`."
+          }
+        },
+        "required": [
+          "at",
+          "role",
+          "outside",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "type": "array",
+      "description": "The handles of the objects its source refers to in the record, never read from the slice's text: at most 20, each with its kind and one line.",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string",
+            "description": "The handle of the object referred to.",
+            "maxLength": 8192,
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the handle names: session, ask, run, decision or evidence.",
+            "maxLength": 8192,
+            "minLength": 1
+          },
+          "line": {
+            "type": "string",
+            "description": "One line about it, from the record.",
+            "maxLength": 120,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "handle",
+          "kind",
+          "line"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "links_left_out": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many links the slice left out, past 20 or past the cap; absent when it holds them all."
+    },
+    "links_next": {
+      "type": "string",
+      "description": "The cursor that lists the links left out; absent when none were.",
+      "maxLength": 8192,
+      "minLength": 1
+    }
+  },
+  "required": [
+    "handle",
+    "covers",
+    "text"
+  ],
+  "additionalProperties": false
+}

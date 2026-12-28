@@ -1,0 +1,92 @@
+[
+  {
+    "name": "cursor-before-any-touch.png",
+    "bytes": 2972,
+    "sha256": "9c806a70fd0b8c9e97284f95deab3f65c1885b9eb65221bbc7744cd6b599fae1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "cursor-finger-at-120.png",
+    "bytes": 2983,
+    "sha256": "50959af6b3f4d36609205760ad89e11f70f826f0715b7a82756814fbfbd9a7b4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "cursor-finger-at-360.png",
+    "bytes": 2983,
+    "sha256": "9bf8751a49885de1e70dabdd8e5a505fc7c82c1559bab04b57df5d52fab17ee5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-midi-last.png",
+    "bytes": 3105,
+    "sha256": "5c5a15b43d5ac5fcb6c07cbf83660e9a5e2cb50b2aa5f2c472b215000367e274",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-midi.apng",
+    "bytes": 34182,
+    "sha256": "c96ade370ea5d02e5286f17d5a4699866709375b7c6b3e69659cb5b5d2d592c0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-motion-last.png",
+    "bytes": 3089,
+    "sha256": "e641a7ef2d1c52e1e18a3089664e813054eea0d19eecc920af6f14197788a5f5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-motion.apng",
+    "bytes": 34037,
+    "sha256": "703318bca65d7d1033dd971021214da6399bc8d8a9976155ac3c6fe2c1b50a4f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-pen-last.png",
+    "bytes": 3074,
+    "sha256": "2d44549f9470996f572e1fecaccabfdaa173852e63d53d2fc443555812486b01",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-pen.apng",
+    "bytes": 33848,
+    "sha256": "b7131fcfd3ffc8cec1890e55b6cca49ecba61002908e8935f0e719dc2917ccb2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-touches-last.png",
+    "bytes": 3058,
+    "sha256": "0c0848ad5df028eb5f75f0ee17de03537020b7660a2e435e305458967e7f61fc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "device-touches.apng",
+    "bytes": 33666,
+    "sha256": "43f588cc1a336cc1ab20e88d0a01b91e9d9cfe4f0ebbef3c71c5c0c585f0fb54",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "devices-all.apng",
+    "bytes": 138590,
+    "sha256": "f30d457bc3c328da6880500f45099c5d7ca9516b30f18bbdc169cf8787e17445",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "devices-before-any-input.png",
+    "bytes": 3043,
+    "sha256": "d162def81264dbbae1f7bd55844121aaf08a427e8a581dd64a396cbd35f5e472",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "golden-after-the-inputs.png",
+    "bytes": 3043,
+    "sha256": "d162def81264dbbae1f7bd55844121aaf08a427e8a581dd64a396cbd35f5e472",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "golden-after-the-touches.png",
+    "bytes": 2972,
+    "sha256": "9c806a70fd0b8c9e97284f95deab3f65c1885b9eb65221bbc7744cd6b599fae1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

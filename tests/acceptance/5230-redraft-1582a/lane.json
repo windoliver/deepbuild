@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts a real hub, which won't start without target/debug/deep-hook, and installs channel plug-ins in the platform sandbox" }

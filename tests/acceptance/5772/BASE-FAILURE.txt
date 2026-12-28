@@ -1,0 +1,96 @@
+# The one run at base 8c4b461cfa25edd329bcd774e5be3c80f31bc9e7 (main), 2026-12-15, before any implementation of #5772.
+# node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5772 --testTimeout=900000 --no-file-parallelism
+# Five tests fail at the assertion each names: AC1 and AC2 find no memory cause (the run reads uncounted, 'evidence altered reads', from exit 137);
+# each twin's plant is unknown to the base, so its run carries no planted cause. AC3's test passes: the base never calls the test's SIGKILL a memory end.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1650-615949/agent-a2193ee6dba3a1d06/tests/acceptance/5772
+
+ ❯ ac2-under-limit.test.ts (2 tests | 2 failed) 51531ms
+   ❯ AC2 #5772.430b3736 a run its control group kills under its declared memory_mb reads INCONCLUSIVE, naming the group's memory.max (2)
+     × AC2 #5772.430b3736 the fixture its group (memory.max 256 MiB) kills, under a declared memory_mb of 1024, reads INCONCLUSIVE with cause memory, naming the group's memory.max as the pressure 35144ms
+     × AC2 #5772.430b3736 planted pressure-always-system names system memory though the group's own oom count rose, and fails, naming memory.max 16386ms
+ ❯ ac1-past-limit.test.ts (2 tests | 2 failed) 39387ms
+   ❯ AC1 #5772.29639f3f a run its control group kills past its declared memory_mb reads FAIL with cause memory (2)
+     × AC1 #5772.29639f3f the fixture its group (memory.max 256 MiB) kills, under a declared memory_mb of 128, reads FAIL with cause memory, its own peak at or above 128 MiB and the limit named 22892ms
+     × AC1 #5772.29639f3f planted group-memory-peak names the group's memory.peak as the run's peak and fails, naming the peak 16494ms
+ ❯ ac3-test-sigkill.test.ts (2 tests | 1 failed) 28347ms
+   ❯ AC3 #5772.e387517d a run the test's own SIGKILL ends carries no memory cause (2)
+     × AC3 #5772.e387517d planted sigkill-always-memory calls every SIGKILL a memory end and fails, naming the memory cause 10181ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-past-limit.test.ts > AC1 #5772.29639f3f a run its control group kills past its declared memory_mb reads FAIL with cause memory > AC1 #5772.29639f3f the fixture its group (memory.max 256 MiB) kills, under a declared memory_mb of 128, reads FAIL with cause memory, its own peak at or above 128 MiB and the limit named
+AssertionError: the run its group killed carries cause memory: {"outcome":"uncounted","exit":{"code":137,"signal":null,"cause":"exit"},"mask":"evidence altered reads","failures":[],"evidence":["stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stderr 0089bb674406997eb0e6850cf01c46d23d8689610788516cebf2a31b9276d691","reads: no trailer"],"used":{"memory_peak_mb":269,"cpu_s":1.98},"events":{"before":{"low":0,"high":0,"max":0,"oom":0,"oom_kill":0,"oom_group_kill":0},"after":{"low":0,"high":0,"max":147,"oom":2,"oom_kill":1,"oom_group_kill":0}},"group":{"max":"268435456","peak_mb":256},"killed":null}
+ ❯ readsFailPastItsLimit ac1-past-limit.test.ts:8:48
+      6| function readsFailPastItsLimit(r: Linux): void {
+      7|   const cause = r.run.cause;
+      8|   if (cause?.cause !== 'memory') return expect.fail(`the run its group…
+       |                                                ^
+      9|   expect(verdictOf(r), `past its declared memory_mb of ${LIMIT_MB} the…
+     10|   expect(cause.limit_mb, `the cause names the declared limit, ${LIMIT_…
+ ❯ ac1-past-limit.test.ts:20:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  ac1-past-limit.test.ts > AC1 #5772.29639f3f a run its control group kills past its declared memory_mb reads FAIL with cause memory > AC1 #5772.29639f3f planted group-memory-peak names the group's memory.peak as the run's peak and fails, naming the peak
+AssertionError: group-memory-peak names the group's memory.peak, 256.0 MiB, as the peak: {"outcome":"uncounted","exit":{"code":137,"signal":null,"cause":"exit"},"mask":"evidence altered reads","failures":[],"evidence":["stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stderr 0089bb674406997eb0e6850cf01c46d23d8689610788516cebf2a31b9276d691","reads: no trailer"],"used":{"memory_peak_mb":269,"cpu_s":2.11},"events":{"before":{"low":0,"high":0,"max":0,"oom":0,"oom_kill":0,"oom_group_kill":0},"after":{"low":0,"high":0,"max":72,"oom":2,"oom_kill":1,"oom_group_kill":0}},"group":{"max":"268435456","peak_mb":256},"killed":null}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ ac1-past-limit.test.ts:27:202
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  ac2-under-limit.test.ts > AC2 #5772.430b3736 a run its control group kills under its declared memory_mb reads INCONCLUSIVE, naming the group's memory.max > AC2 #5772.430b3736 the fixture its group (memory.max 256 MiB) kills, under a declared memory_mb of 1024, reads INCONCLUSIVE with cause memory, naming the group's memory.max as the pressure
+AssertionError: the run its group killed carries cause memory: {"outcome":"uncounted","exit":{"code":137,"signal":null,"cause":"exit"},"mask":"evidence altered reads","failures":[],"evidence":["stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stderr 0089bb674406997eb0e6850cf01c46d23d8689610788516cebf2a31b9276d691","reads: no trailer"],"used":{"memory_peak_mb":269,"cpu_s":3.43},"events":{"before":{"low":0,"high":0,"max":0,"oom":0,"oom_kill":0,"oom_group_kill":0},"after":{"low":0,"high":0,"max":191,"oom":2,"oom_kill":1,"oom_group_kill":0}},"group":{"max":"268435456","peak_mb":256},"killed":null}
+ ❯ readsInconclusiveNamingMemoryMax ac2-under-limit.test.ts:8:48
+      6| function readsInconclusiveNamingMemoryMax(r: Linux): void {
+      7|   const cause = r.run.cause;
+      8|   if (cause?.cause !== 'memory') return expect.fail(`the run its group…
+       |                                                ^
+      9|   expect(verdictOf(r), `under its declared memory_mb of ${LIMIT_MB} th…
+     10|   expect(cause.limit_mb, `the cause names the declared limit, ${LIMIT_…
+ ❯ ac2-under-limit.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  ac2-under-limit.test.ts > AC2 #5772.430b3736 a run its control group kills under its declared memory_mb reads INCONCLUSIVE, naming the group's memory.max > AC2 #5772.430b3736 planted pressure-always-system names system memory though the group's own oom count rose, and fails, naming memory.max
+AssertionError: pressure-always-system carries cause memory with a pressure other than the group's memory.max: {"outcome":"uncounted","exit":{"code":137,"signal":null,"cause":"exit"},"mask":"evidence altered reads","failures":[],"evidence":["stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","stderr 0089bb674406997eb0e6850cf01c46d23d8689610788516cebf2a31b9276d691","reads: no trailer"],"used":{"memory_peak_mb":269,"cpu_s":2.98},"events":{"before":{"low":0,"high":0,"max":0,"oom":0,"oom_kill":0,"oom_group_kill":0},"after":{"low":0,"high":0,"max":268,"oom":1,"oom_kill":1,"oom_group_kill":0}},"group":{"max":"268435456","peak_mb":256},"killed":null}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ ac2-under-limit.test.ts:27:200
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  ac3-test-sigkill.test.ts > AC3 #5772.e387517d a run the test's own SIGKILL ends carries no memory cause > AC3 #5772.e387517d planted sigkill-always-memory calls every SIGKILL a memory end and fails, naming the memory cause
+AssertionError: sigkill-always-memory: the planted wrong program passed the criterion's test, so it proves nothing: expected null not to be null
+ ❯ mustFail helpers.ts:114:111
+    112|     if (message.startsWith('BLOCKED:')) throw error;
+    113|   }
+    114|   expect(message, `${what}: the planted wrong program passed the crite…
+       |                                                                                                               ^
+    115|   for (const n of names) expect(message, `${what}: the failure names $…
+    116| }
+ ❯ ac3-test-sigkill.test.ts:21:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  5 failed | 1 passed (6)
+   Start at  10:50:11
+   Duration  120.10s (tests 100%)
+
+exit 1

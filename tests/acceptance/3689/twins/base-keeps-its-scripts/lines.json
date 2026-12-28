@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "  const overlay = new Map(listFiles(root).filter((path) => underTestPaths(path) || underTestPaths(`${path.split('/node_modules/')[0]}/package.json`)).map((path) => [path, join(root, path)]));"
+      ],
+      "wrong": [
+        "  const overlay = new Map(listFiles(root).filter((path) => underTestPaths(path) || underTestPaths(`${path.split('/node_modules/')[0]}/package.json`)).filter((path) => isTestFile(path) || !/\\.[cm]?[jt]s$/.test(path)).map((path) => [path, join(root, path)]));"
+      ]
+    }
+  ]
+}

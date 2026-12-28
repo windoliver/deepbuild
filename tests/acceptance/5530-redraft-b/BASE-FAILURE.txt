@@ -1,0 +1,104 @@
+The suite run once on the base 2f4303fcdd, deep-gpu built from it (debug), on this Mac's Metal device, under the
+throttle's test grant:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5530-redraft-b --testTimeout=1800000 --no-file-parallelism
+
+All three tests fail, for the issue's reason: the base binds the first sun in item order to the cascades while the
+budget keeps the brighter one. What passes inside them on the base, and so guards: AC1 with sun_b first, AC2
+exchanged with sun_a first, every report check (frame 0 names the loser alone, frames 1 and 2 repeat nothing, and no
+notice names a sun when only sun_b casts), and every open patch (both suns light it at its closed form).
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5530-157fe2/agent-acb371d14203e9eb6/tests/acceptance/5530-redraft-b
+
+ ❯ ac2-illuminance-picks-the-shadow.test.ts (2 tests | 2 failed) 3440ms
+   ❯ AC2 #5530.67e836f9 the shadow follows the illuminances, the report names the loser once, and a lone request keeps its shadow (2)
+     × AC2 #5530.67e836f9 with the illuminances exchanged, in either item order: sun_a's shadow alone falls, frame 0 names sun_b alone, and frames 1 and 2 of the unchanged view repeat no budget notice 1407ms
+     × AC2 #5530.67e836f9 with only sun_b requesting a shadow, sun_a first and the brighter: sun_b's shadow falls and no notice names either sun 177ms
+ ❯ ac1-brighter-sun-owns-the-shadow.test.ts (1 test | 1 failed) 217ms
+   ❯ AC1 #5530.b4408776 of two casting suns at equal priority, the brighter owns the one shadow and the other is reported (1)
+     × AC1 #5530.b4408776 sun_a at 100 lx and sun_b at 400 lx, in either item order: sun_b's shadow alone falls on the plane, frame 0 reports sun_a alone as losing its shadow, and both suns light the open plane 216ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-brighter-sun-owns-the-shadow.test.ts > AC1 #5530.b4408776 of two casting suns at equal priority, the brighter owns the one shadow and the other is reported > AC1 #5530.b4408776 sun_a at 100 lx and sun_b at 400 lx, in either item order: sun_b's shadow alone falls on the plane, frame 0 reports sun_a alone as losing its shadow, and both suns light the open plane
+AssertionError: two casting suns, sun_b the brighter:
+  sun_a first: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (141.4, 176.7, 300.4) lx, as lit by both suns; there sun_b's shadow leaves sun_a's light alone, (70.7, 35.4, 17.7) lx within 5% of the open plane's (141.4, 176.8, 300.5)
+  sun_a first: the plane west of the post (x −0.95 to −0.35 m), where sun_a's shadow can fall, reads (70.7, 141.4, 282.7) lx, as lit by sun_b alone; there both suns light it, (141.4, 176.8, 300.5) lx within 5% of the open plane's (141.4, 176.8, 300.5): expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sun_a first: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (141.4, 176.7, 300.4) lx, as lit by both suns; there sun_b's shadow leaves sun_a's light alone, (70.7, 35.4, 17.7) lx within 5% of the open plane's (141.4, 176.8, 300.5)",
++   "sun_a first: the plane west of the post (x −0.95 to −0.35 m), where sun_a's shadow can fall, reads (70.7, 141.4, 282.7) lx, as lit by sun_b alone; there both suns light it, (141.4, 176.8, 300.5) lx within 5% of the open plane's (141.4, 176.8, 300.5)",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ settle helpers.ts:133:3
+ ❯ ac1-brighter-sun-owns-the-shadow.test.ts:23:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac2-illuminance-picks-the-shadow.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances, the report names the loser once, and a lone request keeps its shadow > AC2 #5530.67e836f9 with the illuminances exchanged, in either item order: sun_a's shadow alone falls, frame 0 names sun_b alone, and frames 1 and 2 of the unchanged view repeat no budget notice
+AssertionError: two casting suns, sun_a the brighter:
+  sun_b first, the illuminances exchanged: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (282.7, 141.4, 70.7) lx, as lit by sun_a alone; there both suns light it, (300.5, 176.8, 141.4) lx within 5% of the open plane's (300.5, 176.8, 141.4)
+  sun_b first, the illuminances exchanged: the plane west of the post (x −0.95 to −0.35 m), where sun_a's shadow can fall, reads (300.4, 176.7, 141.4) lx, as lit by both suns; there sun_a's shadow leaves sun_b's light alone, (17.7, 35.4, 70.7) lx within 5% of the open plane's (300.5, 176.8, 141.4): expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sun_b first, the illuminances exchanged: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (282.7, 141.4, 70.7) lx, as lit by sun_a alone; there both suns light it, (300.5, 176.8, 141.4) lx within 5% of the open plane's (300.5, 176.8, 141.4)",
++   "sun_b first, the illuminances exchanged: the plane west of the post (x −0.95 to −0.35 m), where sun_a's shadow can fall, reads (300.4, 176.7, 141.4) lx, as lit by both suns; there sun_a's shadow leaves sun_b's light alone, (17.7, 35.4, 70.7) lx within 5% of the open plane's (300.5, 176.8, 141.4)",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ settle helpers.ts:133:3
+ ❯ ac2-illuminance-picks-the-shadow.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac2-illuminance-picks-the-shadow.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances, the report names the loser once, and a lone request keeps its shadow > AC2 #5530.67e836f9 with only sun_b requesting a shadow, sun_a first and the brighter: sun_b's shadow falls and no notice names either sun
+AssertionError: one casting sun beside a brighter one that casts none:
+  sun_a first, only sun_b casting: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (300.4, 176.7, 141.4) lx, as lit by both suns; there sun_b's shadow leaves sun_a's light alone, (282.8, 141.4, 70.7) lx within 5% of the open plane's (300.5, 176.8, 141.4): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "sun_a first, only sun_b casting: the plane east of the post (x 0.35 to 0.95 m), where sun_b's shadow can fall, reads (300.4, 176.7, 141.4) lx, as lit by both suns; there sun_b's shadow leaves sun_a's light alone, (282.8, 141.4, 70.7) lx within 5% of the open plane's (300.5, 176.8, 141.4)",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ settle helpers.ts:133:3
+ ❯ ac2-illuminance-picks-the-shadow.test.ts:44:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+   Start at  17:25:03
+   Duration  4.05s (tests 98%, transform 1%, import 1%)
+

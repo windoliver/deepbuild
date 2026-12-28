@@ -1,0 +1,25 @@
+#4439's acceptance tests at the base, d80cb4477 (Merge pull request #5053): NOT RUN. No test grant came within the
+10-minute wait, so no test ran and nothing here passed or failed. This is not a base failure record yet; the next run
+with a grant replaces it.
+
+Node 24, after `npm ci --ignore-scripts`; cargo 1.99.1 first on PATH; JAVA=<tmp>/tla/jdk-21.0.13.1+2-jre/Contents/Home/bin/java,
+TLA2TOOLS=<tmp>/tla/tla2tools.jar; CARGO_TARGET_DIR this worktree's own target/.
+
+  node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4439 \
+    --no-file-parallelism --testTimeout=1800000 --reporter=verbose
+
+  INCONCLUSIVE no grant: no test grant came within 10 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+`tsc -p tests/acceptance/4439/tsconfig.json` reports no error in this folder.
+
+Expected at the base when it runs, read from the code, not observed:
+- model.test.ts, AC1 #4439.ebde399c, both tests fail: formal/tla-ux/ViewClarityAndQuietness.tla doesn't exist (or
+  BLOCKED if JAVA or TLA2TOOLS is unset).
+- scan.test.ts, AC2 #4439.68ba3df8: the scan fails because the replica's hub call refuses the state "failing"
+  (drive/mod.rs takes answering, stopped, slow or refusing), and likely because a session's or ask's page with the hub
+  down doesn't say "The hub isn't answering" in its own page node. The empties test may pass at the base (#1461's
+  Empty: "Nothing needs you"/idle, "reading"/running, "The hub isn't answering since …"/blocked). Both twins fail
+  because the clean runs fail and the plants hub-error-debug-form and stage-calm-while-hub-down don't exist.
+- quiet.test.ts, AC3 #4439.d834b90c: both fail: scripts/quiet-check.mjs (#1464's check) doesn't exist.

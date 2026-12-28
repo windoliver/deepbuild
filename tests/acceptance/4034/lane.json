@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the disk and the hub's deep-hook build: compaction.test.ts holds a ledger.db of about 520 MB and kill.test.ts one of about 380 MB in temp folders, each with a VACUUM's copy beside it, and sweep.test.ts and mtime.test.ts each start a hub (deep hub run) on a home of their own", "slow": ["compaction.test.ts", "kill.test.ts"] }

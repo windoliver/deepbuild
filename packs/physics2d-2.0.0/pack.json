@@ -1,0 +1,212 @@
+{
+  "name": "physics2d",
+  "version": "2.0.0",
+  "license": "Apache-2.0",
+  "description": "The first-party library interface physics2d.lib@2 (#939): physics2d.lib@1's exports and cases, and one-way box shapes, ladder regions and the side controller side.move, each with fixtures whose expected values come from the interface's own step order and planted libraries that must each fail one of them; and the data layout side.level@1 a side play form's level is in. Written by scripts/physics2d-pack.mjs; each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "physics2d.lib@2": {
+      "exports": [
+        {
+          "name": "world",
+          "params": [
+            "i32",
+            "f64",
+            "i32",
+            "f64"
+          ],
+          "results": []
+        },
+        {
+          "name": "body",
+          "params": [
+            "i32",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "f64"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "step",
+          "params": [
+            "i32",
+            "f64"
+          ],
+          "results": []
+        },
+        {
+          "name": "x",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "f64"
+          ]
+        },
+        {
+          "name": "y",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "f64"
+          ]
+        },
+        {
+          "name": "one_way",
+          "params": [
+            "i32",
+            "f64",
+            "f64",
+            "f64",
+            "f64"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "ladder",
+          "params": [
+            "i32",
+            "f64",
+            "f64",
+            "f64",
+            "f64"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "side.move",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "f64",
+            "f64",
+            "f64",
+            "i32"
+          ],
+          "results": []
+        }
+      ],
+      "fixtures": [
+        "27ec4a636caac3760a05fe1baa4e839bc15b6a39f339d006622312c03378a11f",
+        "a1a987d1f320e6dd79270f30a22169f68cddac120f338c7c739fc07293dc489f",
+        "d645667369473218dfbc9c4e19ad1fe077095fcb42e8ad051a4cf6e85e206e6b",
+        "23920d38dfe9542be70e3a875b7e72c8f26e28625e8a6b6fe22f686493e3228d",
+        "2d80e06faf4adc4d950f2a9b41a3ddb7a4c325845f1314c659c541511b0a3f2c"
+      ],
+      "planted": [
+        "22b60dbd4f3957f40e592b03475d8d77c43ea48b58592491bf513a7335841441",
+        "acb22f60cc0f82c34f4365fbf8adcdf4d22e6a07784b6135ec992feafc97e9b0",
+        "62dfc25d404ef14e1a0e25bc11af51c808a811b3c0df7ec71083c95db3944b8e"
+      ],
+      "digest": "657f8bafebb09987988a77d10e77e30d1bbb4925d79aaae218004ec37cdfcbae"
+    }
+  },
+  "layouts": {
+    "side.level@1": {
+      "validator": "50be51a9e2a931ddd639b5dbd289dade03fa0e10f72b0793144442dd2168a7fa",
+      "max_bytes": 163848,
+      "twins": [
+        "18f7fd8a6084b9f95e83980f8bd0bb1b698b71e12fe14730fc0dcada22441523"
+      ],
+      "doc": "A side-view level: rows of boxes in metres, +y up. Little-endian. Bytes 0 to 3 hold SLV1; count is a u32 at 4, at most 4096; then count rows of 40 bytes, rows[i] at 8 + 40 i: x0, y0, x1 and y1 as f64, class as a u32 (0 solid, 1 one_way, 2 ladder, 3 hazard) and 4 zero bytes. Valid when the bytes are exactly 8 + 40 × count long, every number is finite, x0 < x1, y0 < y1, class is at most 3 and the padding is 0."
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/slide.wasm",
+      "sha256": "58ecd64d613dded53f970f5d45535dc24dc08f7426438315829839f01b0f25fe",
+      "size": 519
+    },
+    {
+      "path": "fixtures/slide.json",
+      "sha256": "27ec4a636caac3760a05fe1baa4e839bc15b6a39f339d006622312c03378a11f",
+      "size": 717
+    },
+    {
+      "path": "objects/fall.wasm",
+      "sha256": "34148c3efc4b545109d920f6ce000702adcc383f5a502d4a1d24293510dacd7f",
+      "size": 529
+    },
+    {
+      "path": "fixtures/fall.json",
+      "sha256": "a1a987d1f320e6dd79270f30a22169f68cddac120f338c7c739fc07293dc489f",
+      "size": 641
+    },
+    {
+      "path": "objects/one_way.wasm",
+      "sha256": "8e5b59eb9d07db4cd451fe6845b210c9396894ebe28164f1847cb288fa69de90",
+      "size": 596
+    },
+    {
+      "path": "fixtures/one_way.json",
+      "sha256": "d645667369473218dfbc9c4e19ad1fe077095fcb42e8ad051a4cf6e85e206e6b",
+      "size": 14583
+    },
+    {
+      "path": "objects/ladder.wasm",
+      "sha256": "c357f90e9a2961d9373d9dd947f0e29d638920538cf8de1e0966e33593fe3c15",
+      "size": 1129
+    },
+    {
+      "path": "fixtures/ladder.json",
+      "sha256": "23920d38dfe9542be70e3a875b7e72c8f26e28625e8a6b6fe22f686493e3228d",
+      "size": 38883
+    },
+    {
+      "path": "objects/side_move.wasm",
+      "sha256": "4f72fda8fec5b695705982f2c6c009090a914db075cf936e9ad4b99b68aa0986",
+      "size": 1030
+    },
+    {
+      "path": "fixtures/side_move.json",
+      "sha256": "2d80e06faf4adc4d950f2a9b41a3ddb7a4c325845f1314c659c541511b0a3f2c",
+      "size": 5355
+    },
+    {
+      "path": "objects/physics2d_average.wasm",
+      "sha256": "22b60dbd4f3957f40e592b03475d8d77c43ea48b58592491bf513a7335841441",
+      "size": 2320
+    },
+    {
+      "path": "objects/physics2d_from_below.wasm",
+      "sha256": "acb22f60cc0f82c34f4365fbf8adcdf4d22e6a07784b6135ec992feafc97e9b0",
+      "size": 2394
+    },
+    {
+      "path": "objects/physics2d_floats.wasm",
+      "sha256": "62dfc25d404ef14e1a0e25bc11af51c808a811b3c0df7ec71083c95db3944b8e",
+      "size": 2318
+    },
+    {
+      "path": "objects/side_level.wasm",
+      "sha256": "50be51a9e2a931ddd639b5dbd289dade03fa0e10f72b0793144442dd2168a7fa",
+      "size": 409
+    },
+    {
+      "path": "data/backwards.level",
+      "sha256": "18f7fd8a6084b9f95e83980f8bd0bb1b698b71e12fe14730fc0dcada22441523",
+      "size": 88
+    }
+  ]
+}

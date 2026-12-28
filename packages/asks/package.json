@@ -5,9 +5,26 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": { "node": ">=24.22.0" },
-  "exports": "./dist/index.js",
-  "scripts": { "build": "tsc -p tsconfig.json" },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./duration": {
+      "types": "./src/duration.ts",
+      "development": "./src/duration.ts",
+      "default": "./dist/duration.js"
+    },
+    "./windows": {
+      "types": "./src/windows.ts",
+      "development": "./src/windows.ts",
+      "default": "./dist/windows.js"
+    }
+  },
+  "scripts": { "build": "tsc -p tsconfig.json && node ../../scripts/built-escapes.mjs dist" },
   "dependencies": {
+    "@deepbuild/adapters": "0.0.0",
     "@deepbuild/contracts": "0.0.0",
     "@deepbuild/record": "0.0.0"
   }

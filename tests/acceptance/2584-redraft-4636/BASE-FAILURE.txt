@@ -1,0 +1,350 @@
+The #2584 redraft for #4636 (tests/acceptance/2584-redraft-4636) run once at base commit 1c55869618 (nothing of #4636
+implemented: listening runs lsof), from 2026-12-11T00:47Z, on a Mac17,10 (Apple M5 Max, 18 cores), macOS 27.2
+(26B8119, arm64), Node v26.14.0 (the machine's default; no 24.22.0 is installed), vitest 5.0.5, after npm ci and
+npm run build --workspaces (which builds packages/supervisor/dist/helper), each under a build grant; each run under a
+test grant (node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run
+tests/acceptance/2584-redraft-4636 --reporter=verbose --testTimeout=600000 --hookTimeout=600000).
+node node_modules/typescript/bin/tsc -p tests/acceptance/2584-redraft-4636/tsconfig.json: exit 0, no diagnostics.
+The checkout is shown as <checkout>, temporary folders as <tmp>, every home folder as ~.
+
+Result at the base: 4 failed, 0 passed, each at its assertion:
+- #2584.ae5eab8b, free and held ports: the answers are right ({ pids: [], empty: true } and this process), but
+  listening spawned /usr/sbin/lsof -nP -w -iTCP:<port> -sTCP:LISTEN -Fp for each port.
+- #2584.ae5eab8b, under sandbox-exec refusing lsof's exec: the rerun's test fails with "Error: spawn EPERM", the
+  base's lsof refused.
+- #2584.6f1bcc3c, port 65536: the base resolves { pids: [], empty: true }; lsof given -iTCP:65536 printed neither a
+  listener nor an error, so a port that can't be asked about reads as free.
+- #2584.6f1bcc3c, the helper gone: listening asked no supervisor helper, so none was found to stop.
+No criterion's tests pass at the base.
+
+Then, since no implementation of #4636 exists, the same command ran once on each of three stand-in trees in a
+temporary folder (not committed; see README.md), with --root <stand-in tree>: the base with every file linked but
+packages/supervisor/src/ and this folder, which are copied, and procs.ts's listening replaced by one that asks the
+helper through askHelper with "listening <port>" and reads its line of pids, no lsof:
+- the stand-in alone (a correct #4636): 4 passed.
+- the stand-in with twin answers-every-port-empty laid over it: 4 failed; both #2584.ae5eab8b tests because the held
+  port reads { pids: [], empty: true }, both #2584.6f1bcc3c tests because nothing is asked, so nothing rejects.
+- the stand-in with twin failed-read-answers-empty laid over it: both #2584.ae5eab8b tests pass, both
+  #2584.6f1bcc3c tests fail: the ERR for port 65536 and the killed helper each read as { pids: [], empty: true }.
+
+=========== base
+# started 2026-12-11T00:17:13Z
+
+ RUN  v5.0.5 <checkout>
+
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it 1597ms
+   → expected { …(2) } to deeply equal { …(2) }
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process 2058ms
+   → expected [ 'Error: spawn EPERM' ] to deeply equal [ 'passed' ]
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects 750ms
+   → promise resolved "{ pids: [], empty: true }" instead of rejecting
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects 676ms
+   → listening asked no running supervisor helper: expected undefined to be defined
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it
+AssertionError: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+@@ -9,7 +9,24 @@
+        "pids": [
+          87282,
+        ],
+      },
+    },
+-   "lsof": [],
++   "lsof": [
++     [
++       "/usr/sbin/lsof",
++       "-nP",
++       "-w",
++       "-iTCP:52273",
++       "-sTCP:LISTEN",
++       "-Fp",
++     ],
++     [
++       "/usr/sbin/lsof",
++       "-nP",
++       "-w",
++       "-iTCP:52274",
++       "-sTCP:LISTEN",
++       "-Fp",
++     ],
++   ],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:72:16
+     70|   const held = await heldPort();
+     71|   const read = await lsofRunDuring(async () => ({ free: await listenin…
+     72|   expect(read).toEqual({ answer: { free: { pids: [], empty: true }, he…
+       |                ^
+     73| });
+     74|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process
+AssertionError: expected [ 'Error: spawn EPERM' ] to deeply equal [ 'passed' ]
+
+- Expected
++ Received
+
+  [
+-   "passed",
++   "Error: spawn EPERM",
+  ]
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:88:87
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects
+AssertionError: promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "empty": true,
++   "pids": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:95:33
+     93|
+     94| it(`${C2} a listening read the supervisor's helper answers with an err…
+     95|   await expect(listening(65536)).rejects.toThrow();
+       |                                 ^
+     96| });
+     97|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects
+AssertionError: listening asked no running supervisor helper: expected undefined to be defined
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:102:66
+    100|   await listening(port);
+    101|   const helper = runningHelper();
+    102|   expect(helper, 'listening asked no running supervisor helper').toBeD…
+       |                                                                  ^
+    103|   const pid = helper!.pid!;
+    104|   process.kill(pid, 'SIGSTOP');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  16:47:08
+   Duration  6.32s (tests 87%, transform 11%, import 2%)
+
+exit 1
+
+=========== stand-in (a correct #4636)
+# started 2026-12-11T00:47:15Z
+
+ RUN  v5.0.5 <tmp>/<stand-in tree>
+
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it 171ms
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process 1932ms
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects 1ms
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects 213ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  17:18:36
+   Duration  3.26s (tests 83%, transform 15%, import 2%)
+
+exit 0
+
+=========== stand-in + twin answers-every-port-empty
+# started 2026-12-11T01:18:39Z
+
+ RUN  v5.0.5 <tmp>/<stand-in tree>
+
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it 6ms
+   → expected { …(2) } to deeply equal { …(2) }
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process 622ms
+   → expected [ Array(1) ] to deeply equal [ 'passed' ]
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects 1ms
+   → promise resolved "{ pids: [], empty: true }" instead of rejecting
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects 202ms
+   → promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it
+AssertionError: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+@@ -3,13 +3,11 @@
+      "free": {
+        "empty": true,
+        "pids": [],
+      },
+      "held": {
+-       "empty": false,
+-       "pids": [
+-         97168,
+-       ],
++       "empty": true,
++       "pids": [],
+      },
+    },
+    "lsof": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:72:16
+     70|   const held = await heldPort();
+     71|   const read = await lsofRunDuring(async () => ({ free: await listenin…
+     72|   expect(read).toEqual({ answer: { free: { pids: [], empty: true }, he…
+       |                ^
+     73| });
+     74|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process
+AssertionError: expected [ Array(1) ] to deeply equal [ 'passed' ]
+
+- Expected
++ Received
+
+  [
+-   "passed",
++   "AssertionError: expected { …(2) } to deeply equal { …(2) }",
+  ]
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:88:87
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects
+AssertionError: promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "empty": true,
++   "pids": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:95:33
+     93|
+     94| it(`${C2} a listening read the supervisor's helper answers with an err…
+     95|   await expect(listening(65536)).rejects.toThrow();
+       |                                 ^
+     96| });
+     97|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects
+AssertionError: promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "empty": true,
++   "pids": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:113:22
+    111|     process.kill(pid, 'SIGKILL');
+    112|   }
+    113|   await expect(asked).rejects.toThrow();
+       |                      ^
+    114| });
+    115|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  17:57:01
+   Duration  1.21s (tests 82%, transform 14%, import 4%)
+
+exit 1
+
+=========== stand-in + twin failed-read-answers-empty
+# started 2026-12-11T01:57:02Z
+
+ RUN  v5.0.5 <tmp>/<stand-in tree>
+
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b listening answers a port nothing listens on as empty and a port this process holds with this process, running no lsof whose mount warning could reach it 18ms
+ ✓ tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.ae5eab8b under a macOS sandbox that refuses to exec lsof anywhere in the process tree, listening still answers a port nothing listens on as empty and a port this process holds with this process 579ms
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects 3ms
+   → promise resolved "{ pids: [], empty: true }" instead of rejecting
+ × tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects 208ms
+   → promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read the supervisor's helper answers with an error, for a port past 65535, rejects
+AssertionError: promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "empty": true,
++   "pids": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:95:33
+     93|
+     94| it(`${C2} a listening read the supervisor's helper answers with an err…
+     95|   await expect(listening(65536)).rejects.toThrow();
+       |                                 ^
+     96| });
+     97|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/2584-redraft-4636/listening.test.ts > #2584.6f1bcc3c a listening read whose supervisor helper is gone before it answers rejects
+AssertionError: promise resolved "{ pids: [], empty: true }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "empty": true,
++   "pids": [],
+  }
+
+ ❯ tests/acceptance/2584-redraft-4636/listening.test.ts:113:22
+    111|     process.kill(pid, 'SIGKILL');
+    112|   }
+    113|   await expect(asked).rejects.toThrow();
+       |                      ^
+    114| });
+    115|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  18:46:23
+   Duration  1.20s (tests 79%, transform 16%, import 4%)
+
+exit 1

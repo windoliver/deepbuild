@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/service.ts": [
+    {
+      "find": ["      if (remaining <= 0) throw timeout();"],
+      "wrong": ["      if (remaining <= 0 || remaining > 0) return;"]
+    }
+  ]
+}

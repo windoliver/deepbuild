@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ls-files-hangs.test.ts runs a claim through the hub's real 60 s stop hold and judges whether its verdict comes before the hold ends" }

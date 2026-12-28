@@ -1,0 +1,37 @@
+#3784 acceptance tests on the merge base, 4d8a9eb04 (main, 2026-11-29), macOS, Node 24.22.0.
+
+THE BASE ALREADY HOLDS THE FIX. b770b00ba ("docs: the spine's record names its 19 rewritten merges by the SHAs main
+holds", Part of #3784) replaced the 19 pre-rewrite SHAs in docs/spine.json. All four tests pass on the base, so
+nothing fails here; the criterion is proven by the three planted twins (twins/README.md), each failing at an expect.
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3784 --no-file-parallelism
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Duration  200.09s (tests 100%)
+
+One-minute load 10.0 at the start, 5.1 at the end. tsc -p tests/acceptance/3784/tsconfig.json --noEmit: no errors.
+
+  v #3784.e552c2d4 every merge docs/spine.json names is on main's first-parent line from HEAD
+  v #3784.e552c2d4 each merge docs/spine.json names in place of the one 222153ffb recorded has that one's tree,
+    author time and commit time (all 19 changed SHAs, each old commit found via non-main refs)
+  v #3784.e552c2d4 the recorded start, landing and days are unchanged from docs/spine.json as 222153ffb wrote it
+  v #3784.e552c2d4 #567's AC2 and AC3 fast tests pass on this checkout
+
+An earlier run of the first draft, at a one-minute load of about 36 to 47 (other sessions plus this job's own twin
+runs), failed the fourth test because two of #567's wrong-record tests hit their own 120 s timeout ("Test timed out
+in 120000ms"); #567's two record tests passed. A timeout there is now reported INCONCLUSIVE (never PASS), and a judged
+failure still fails at the expect first.
+
+Twins, each laid over a local git clone of the checkout at 4d8a9eb04 (all branches as remote-tracking refs):
+
+  old-sha: Tests 2 failed | 2 passed (4). Test 1 fails at its expect:
+    "#17 (landed by #315): dd0172924a2bfbdfd0b8d8a39d966d84987c9d1a isn't on main's first-parent line from HEAD";
+    test 4 fails at its expect: #567's AC2 "#315: dd0172924a2b... isn't on main's first-parent line from HEAD, so
+    it never landed here" and AC3 fail.
+  other-merge: Tests 2 failed | 2 passed (4). Test 2 fails at its expect:
+    "#17 (landed by #315): 1d58a6e3068e... has tree 56b121afe6fc..., author time 1792872566, commit time
+    1792872566; the dd0172924a2b... it replaces has tree c4a097c4fcd9..., author time 1792874476, commit time
+    1792874476"; test 4 fails at its expect (#567's AC2: the merge doesn't name #315).
+  days-moved: Tests 2 failed | 2 passed (4). Test 3 fails at its expect: "docs/spine.json's start, landing and days
+    must be those 222153ffb recorded"; test 4 fails at its expect (#567's AC3).

@@ -1,0 +1,111 @@
+Base run of tests/acceptance/2387-redraft-ac3 at 4c315d9761237f04411d078fbd198b572d9c0f5d, 2026-12-14, on macOS arm64 (Node 24.22.0).
+Command: node node_modules/vitest/vitest.mjs run --root tests/acceptance/2387-redraft-ac3 index-hashes room same-bytes
+Result: 3 of 3 run fail, each on its own assertion: the base's index has no atlas field, its size refusal names 3 × 3 and not 9, and the tool's qualification names x64-linux, not arm64-linux. DEEP_2387_ARM64_LINUX_EXPORT was unset; same-bytes.test.ts failed before reaching its INCONCLUSIVE leg.
+
+Not run here: cache-hit.test.ts (starts a real hub through #3569's openHub, which needs packages/cli/dist built; hubs go through the coordinator, not this Mac). Not run either: the Linux arm64 side of same-bytes.test.ts, which needs a deep job export made there.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/2387-redraft-ac3
+
+ ❯ same-bytes.test.ts (1 test | 1 failed) 127ms
+   ❯ #2387.39df8a17 the same bytes on macOS arm64 and Linux arm64 (1)
+     × #2387.39df8a17 the atlas.pack tool claims the same bytes on macOS arm64 and Linux arm64, and the four packs' atlas and index bytes here are those a Linux arm64 hub's deep job export holds 126ms
+ ❯ room.test.ts (1 test | 1 failed) 156ms
+   ❯ #2387.39df8a17 a pack that needs more cells than its size holds (1)
+     × #2387.39df8a17 ten 16 px sprites with padding 1 and size 64, which holds 9 cells, are refused, naming 10 and 9 155ms
+ ❯ index-hashes.test.ts (1 test | 1 failed) 287ms
+   ❯ #2387.39df8a17 each index names its image and the index it kept (1)
+     × #2387.39df8a17 each of the four packs records its own atlas image's SHA-256 as atlas, and the second, third and fourth record as kept the SHA-256 of the index each kept 286ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  index-hashes.test.ts > #2387.39df8a17 each index names its image and the index it kept > #2387.39df8a17 each of the four packs records its own atlas image's SHA-256 as atlas, and the second, third and fourth record as kept the SHA-256 of the index each kept
+AssertionError: each index's atlas is the SHA-256 of the atlas image it was packed with: expected [ { pack: 1, atlas: undefined }, …(3) ] to deeply equal [ { pack: 1, …(1) }, …(3) ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "atlas": "1a5eb28e3b150cefeb623b00dd5fd21dd593110b6ee045d3833060f3b20f2bd1",
++     "atlas": undefined,
+      "pack": 1,
+    },
+    {
+-     "atlas": "7f1272b5a828e95982192786eeff115f38f95ff1a7a59c1e11edda461be7dc8f",
++     "atlas": undefined,
+      "pack": 2,
+    },
+    {
+-     "atlas": "d3d9f34faa11cc61dab7054134d8476e0ff86a72c11fe440bf6e7ae1c2cea55e",
++     "atlas": undefined,
+      "pack": 3,
+    },
+    {
+-     "atlas": "2c33766dd39fca2aa1669cfbe0e71758a6b837e5785c8c12e0ffae82f9254fc0",
++     "atlas": undefined,
+      "pack": 4,
+    },
+  ]
+
+ ❯ index-hashes.test.ts:9:96
+      7|     const packs = await packFourTimes();
+      8|     const atlases = packs.map((p, k) => ({ pack: k + 1, atlas: indexFi…
+      9|     expect(atlases, "each index's atlas is the SHA-256 of the atlas im…
+       |                                                                                                ^
+     10|     const kept = packs.slice(1).map((p, k) => ({ pack: k + 2, kept: in…
+     11|     expect(kept, "each later index's kept is the SHA-256 of the index …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  room.test.ts > #2387.39df8a17 a pack that needs more cells than its size holds > #2387.39df8a17 ten 16 px sprites with padding 1 and size 64, which holds 9 cells, are refused, naming 10 and 9
+AssertionError: the refusal names the 10 tiles and the 9 cells: atlas.pack: 10 tiles don't fit a 64 × 64 atlas of 16 × 16 cells with padding 1: it holds 3 × 3: expected { count: true, room: false } to deeply equal { count: true, room: true }
+
+- Expected
++ Received
+
+  {
+    "count": true,
+-   "room": true,
++   "room": false,
+  }
+
+ ❯ room.test.ts:14:133
+     12|     expect(r.refused, `the pack is refused, not packed: exit ${r.statu…
+     13|     const text = r.refused!;
+     14|     expect({ count: namesNumber(text, 10), room: namesNumber(text, 9) …
+       |                                                                                                                                     ^
+     15|   }, TIMEOUT);
+     16| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  same-bytes.test.ts > #2387.39df8a17 the same bytes on macOS arm64 and Linux arm64 > #2387.39df8a17 the atlas.pack tool claims the same bytes on macOS arm64 and Linux arm64, and the four packs' atlas and index bytes here are those a Linux arm64 hub's deep job export holds
+AssertionError: its claim names macOS arm64 and Linux arm64: {"same_bytes":true,"triples":["arm64-darwin","x64-linux"]}: expected [ 'arm64-darwin', 'x64-linux' ] to deeply equal ArrayContaining{…}
+
+- Expected
++ Received
+
+- ArrayContaining [
++ [
+    "arm64-darwin",
+-   "arm64-linux",
++   "x64-linux",
+  ]
+
+ ❯ same-bytes.test.ts:18:85
+     16|     const q = (await jobTool(KIND)).qualification;
+     17|     expect(q['same_bytes'], `the ${KIND} tool claims the same bytes on…
+     18|     expect(q['triples'], `its claim names macOS arm64 and Linux arm64:…
+       |                                                                                     ^
+     19|     const packs = await packFourTimes();
+     20|     writePackFolders(PROOF, packs);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  23:20:54
+   Duration  396ms (tests 77%, transform 15%, import 7%, worker 1%)
+

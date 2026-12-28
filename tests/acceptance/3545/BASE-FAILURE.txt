@@ -1,0 +1,67 @@
+Base run: 2bfff4c16 (origin/main), macOS, Node 24.22.0, 2026-11-29; 22 min 10 s wall clock.
+node --test --test-concurrency=1 tests/acceptance/3545/status.test.mjs tests/acceptance/3545/design.test.mjs tests/acceptance/3545/budget.test.mjs
+hub.test.mjs not run: no deep-hook is built here (it throws BLOCKED: no deep-hook is built ...).
+
+✔ #3545.3fdb0ab2 AC4: deep status --json is byte-equal on the newer record to the merge base's, so no read lost a row (3653.023292ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 1
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1330318.622625
+
+test at tests/acceptance/3545/budget.test.mjs:12:1
+✖ #3545.e9dfc29b AC6: record-append-20k and record-replay-100k name this criterion for the budget window, keep the merge base's command and margin, and run (139.563083ms)
+  AssertionError [ERR_ASSERTION]: the task record-append-20k of benchmarks/budgets.json does not name #3545.e9dfc29b in its criteria, so no budget window's record of it proves this criterion: it names ["#3440.e9dfc29b"]
+      at TestContext.<anonymous> (~/private/deepbuild-core/.claude/worktrees/issue-1894-transcript-readers-523253/tests/acceptance/3545/budget.test.mjs:33:12)
+
+test at tests/acceptance/3545/design.test.mjs:22:1
+✖ #3545.5ca0558c AC5: each row of Numbers version 0 has to hold that names 30 days of history also states twelve months, and the record's size row says what a year of heavy months holds (7.008334ms)
+  AssertionError [ERR_ASSERTION]: rows of ## Numbers version 0 has to hold that name 30 days of history and state nothing for twelve months:
+    The app: Inbox loaded in under 1 second, with 30 days of history
+    Record size: Under 1 GB for 30 days of heavy use, not counting evidence. The size is the log's file and its write-ahead file together
+    Memory: deep-hook under 10 MB peak; the hub under 150 MB resident and 0.5% of a core idle, with 30 days of history; the app under 300 MB with 30 sessions and 1% of a core idle; each Claude Code waiter under 5 MB and no CPU while it waits, one per session
+  + actual - expected
+  
+  + [
+  +   '  The app: Inbox loaded in under 1 second, with 30 days of history',
+  +   "  Record size: Under 1 GB for 30 days of heavy use, not counting evidence. The size is the log's file and its write-ahead file together",
+  +   '  Memory: deep-hook under 10 MB peak; the hub under 150 MB resident and 0.5% of a core idle, with 30 days of history; the app under 300 MB with 30 sessions and 1% of a core idle; each Claude Code waiter under 5 MB and no CPU while it waits, one per session'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (~/private/deepbuild-core/.claude/worktrees/issue-1894-transcript-readers-523253/tests/acceptance/3545/design.test.mjs:27:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+
+test at tests/acceptance/3545/status.test.mjs:19:1
+✖ #3545.327bd924 #3545.1313c980 AC1 and AC3: on the fixture pair, deep status with the hub down returns at most 1.1 times the rows on the older record that it returns on the newer, naming each statement that grew, its file and both counts (1323237.732833ms)
+  AssertionError [ERR_ASSERTION]: deep status returns 136766 rows on the older record and 11564 on the newer (11.83x; at most 1.1x). The statements that grew:
+    packages/hub/src/status.ts:458: 129024 rows on the older record, 10752 on the newer: SELECT a.data, a.ts, a.log_pos FROM events a WHERE a.session_id = '01K6VD4KK0000000000008JN20' AND a.kind = 'tool.after' AND a.log_pos > COALESCE((SELECT MAX(u.
+    packages/hub/src/status.ts:515: 2520 rows on the older record, 210 on the newer: SELECT session_id, data FROM events WHERE kind = 'session.start' AND session_id IS NOT NULL ORDER BY log_pos
+    packages/hub/src/status.ts:336: 2016 rows on the older record, 168 on the newer: SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, s.host, s.cause, st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen
+    packages/hub/src/status.ts:575: 2008 rows on the older record, 160 on the newer: SELECT session_id, kind, data, ts, log_pos FROM events WHERE kind IN ('promise.set', 'promise.due', 'promise.woken', 'promise.blocked', 'session.end') AND sessi
+    packages/hub/src/status.ts:364: 1012 rows on the older record, 88 on the newer: WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, COALESCE(json_extract(r.data, '$.code'), CASE WHEN json_extract(r.da
+      at TestContext.<anonymous> (~/private/deepbuild-core/.claude/worktrees/issue-1894-transcript-readers-523253/tests/acceptance/3545/status.test.mjs:28:10)
+
+test at tests/acceptance/3545/status.test.mjs:31:1
+✖ #3545.9a2cefe1 AC2: on the older record, deep with the hub down prints the same sentence and the same time as on the merge base, from statements whose plans search events and never scan it (2797.702667ms)
+  AssertionError [ERR_ASSERTION]: deep with the hub down reads events by a scan of the table, not a search:
+    packages/hub/src/list.ts:184: SELECT MAX(ts) AS ts, MAX(log_pos) AS log_pos FROM events
+      plan: SCAN events
+  + actual - expected
+  
+  + [
+  +   '  packages/hub/src/list.ts:184: SELECT MAX(ts) AS ts, MAX(log_pos) AS log_pos FROM events\n' +
+  +     '    plan: SCAN events'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (~/private/deepbuild-core/.claude/worktrees/issue-1894-transcript-readers-523253/tests/acceptance/3545/status.test.mjs:41:10)
+
+real	22m10.432s
+user	5m24.009s
+sys	3m24.016s
+EXIT 1
+Sun Nov 29 22:05:08 PST 2026

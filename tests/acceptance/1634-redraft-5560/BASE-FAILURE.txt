@@ -1,0 +1,17 @@
+Base 24996ee784, not run: the file's first hook builds deep-gpu with cargo (useGpu in tests/acceptance/1634/helpers.ts),
+and this job runs no cargo build. What the base gives instead:
+
+On this Linux machine the test stops at requireMetal before the gate:
+  INCONCLUSIVE: the GPU layer draws these pixels on macOS's Metal device; this is linux; this is not a pass
+
+On a Mac the gate's child process fails, because scripts/benchmark.mjs at the base has no judgeMachine
+(grep -c judgeMachine scripts/benchmark.mjs: 0). The same child script, run directly here:
+
+$ node --input-type=module -e "import * as b from '/var/tmp/blind-5560/1634/scripts/benchmark.mjs'; const out = await (async () => { return b.judgeMachine(); })(); process.stdout.write(JSON.stringify(out ?? null));"
+TypeError: b.judgeMachine is not a function
+exit=1
+
+so lane()'s check "scripts/benchmark.mjs ran" fails with that TypeError: a failure, never a pass.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1634-redraft-5560/tsconfig.json exits 0
+(typescript 5.9.3, the version package.json pins).

@@ -1,0 +1,12 @@
+{
+  "crates/deep-marks-render/src/raster/path_answer.rs": [
+    {
+      "find": [
+        "                            Some((p, angle)) => json!({\"point\": p, \"angle\": angle}),"
+      ],
+      "wrong": [
+        "                            Some((p, angle)) => json!({\"point\": [p[0], -p[1]], \"angle\": -angle}),"
+      ]
+    }
+  ]
+}

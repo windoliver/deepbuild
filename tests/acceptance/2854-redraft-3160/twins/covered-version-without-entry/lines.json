@@ -1,0 +1,21 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "      },",
+        "      {",
+        "        \"versions\": [",
+        "          \"0.166.0-alpha.5.1\"",
+        "        ],",
+        "        \"revision\": \"2025-06-18\",",
+        "        \"request\": \"adapters/corpus/codex/0.166.0-alpha.5.1/mcp-initialize.json\"",
+        "      }",
+        "    ]"
+      ],
+      "wrong": [
+        "      }",
+        "    ]"
+      ]
+    }
+  ]
+}

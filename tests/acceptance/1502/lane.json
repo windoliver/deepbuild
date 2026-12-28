@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each file starts hubs of its own on HOMEs under /tmp/dh1502-*, and ac4 and ac7 build deep-hook with a plant feature into target/<feature> with cargo", "slow": ["ac1-held.test.ts", "ac4-hub-down.test.ts", "ac7-host.test.ts"] }

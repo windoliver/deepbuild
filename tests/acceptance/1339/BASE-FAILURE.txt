@@ -1,0 +1,97 @@
+tests/acceptance/1339 at the merge base 7e0f5eeee (the blind job's tree, the suite's files over the base's packages, own npm ci and builds), run i1339a 2026-12-02T00:27Z on Linux: node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/1339
+
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/blind-1339
+ ❯ tests/acceptance/1339/ac3-linger.test.ts (4 tests | 2 failed) 18988ms
+   ❯ AC3 #1339.e868e82f The hub survives logout on Linux, and `deep doctor` fails on a planted unit without lingering, naming it (Linux only: lingering is systemd's) (4)
+     × AC3 #1339.e868e82f deep setup on Linux hands deepbuild-hub.service to the service manager and turns on lingering for the user through loginctl, so the service outlives logout, and deep doctor then reads it healthy 1285ms
+     × AC3 #1339.e868e82f deep doctor --json fails an item naming deepbuild-hub.service when lingering is off for a unit setup didn't write, exits 1, and fails nothing on lingering once it is on 1074ms
+     ✓ AC3 #1339.e868e82f (planted setup setup-skips-linger) a setup that leaves lingering off fails the setup check, naming lingering 15365ms
+     ✓ AC3 #1339.e868e82f (planted doctor linger-never-checked) a doctor that never reads lingering fails the doctor check, naming deepbuild-hub.service 1122ms
+ ❯ tests/acceptance/1339/ac1-signed-answers.test.ts (2 tests | 2 failed) 1151ms
+   ❯ AC1 #1339.3ba2d2fc On Linux, an answer signed by a paired device counts, and an unsigned one or one with a reused challenge doesn't, naming the reason (Linux only: the criterion is Linux's) (2)
+     × AC1 #1339.3ba2d2fc on a Linux hub where polkit can confirm nobody, an approval signed by a device paired at the console counts, an unsigned one is refused naming the signature it lacks, and one reusing a spent challenge is refused at /params/signature/signed/once; both stay open 542ms
+     × AC1 #1339.3ba2d2fc (planted hub answer-on-token) a hub that counts an unsigned answer from the CLI fails the same check, naming the unsigned answer 561ms
+ ❯ tests/acceptance/1339/ac2-console-pairing.test.ts (2 tests | 2 failed) 774ms
+   ❯ AC2 #1339.21ffdf6c A pairing attempted from anywhere but the host's console is refused (Linux only: the host nobody sits at is the Linux one) (2)
+     × AC2 #1339.21ffdf6c on a Linux hub nobody sits at, device.pair from an SSH session is refused naming the console though its code is valid, deep pair from an SSH session makes no code, and the same device pairs at the console 611ms
+     × AC2 #1339.21ffdf6c (planted hub pairs-off-console) a hub that pairs from wherever the code comes fails the same check, naming the pairing from an SSH session 104ms
+ ↓ tests/acceptance/1339/ac4-macos.test.ts (2 tests | 2 skipped)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/1339/ac1-signed-answers.test.ts > AC1 #1339.3ba2d2fc On Linux, an answer signed by a paired device counts, and an unsigned one or one with a reused challenge doesn't, naming the reason (Linux only: the criterion is Linux's) > AC1 #1339.3ba2d2fc on a Linux hub where polkit can confirm nobody, an approval signed by a device paired at the console counts, an unsigned one is refused naming the signature it lacks, and one reusing a spent challenge is refused at /params/signature/signed/once; both stay open
+AssertionError: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "#1339.3ba2d2fc deep pair at the console of a Linux host nobody sits at must make a one-time code: exit 2, stdout \"\", stderr \"Unsupported command \\\"pair\\\". Run deep --help for available commands.\\n\"",
++ ]
+ ❯ tests/acceptance/1339/ac1-signed-answers.test.ts:42:51
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+ FAIL  tests/acceptance/1339/ac1-signed-answers.test.ts > AC1 #1339.3ba2d2fc On Linux, an answer signed by a paired device counts, and an unsigned one or one with a reused challenge doesn't, naming the reason (Linux only: the criterion is Linux's) > AC1 #1339.3ba2d2fc (planted hub answer-on-token) a hub that counts an unsigned answer from the CLI fails the same check, naming the unsigned answer
+AssertionError: the check must fail on DEEP_HUB_PLANT=answer-on-token: ["#1339.3ba2d2fc deep pair at the console of a Linux host nobody sits at must make a one-time code: exit 2, stdout \"\", stderr \"Unsupported command \\\"pair\\\". Run deep --help for available commands.\\n\""]: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ tests/acceptance/1339/ac1-signed-answers.test.ts:48:168
+     46|     const h = await hostNobodySitsAt({ questions, plant: PLANT_ANSWER_…
+     47|     const problems = await signedUnsignedReusedProblems(h);
+     48|     expect(problems.some((p) => p.includes('unsigned answer counted'))…
+       |                                                                                                                                                                        ^
+     49|   }, 300_000);
+     50| });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+ FAIL  tests/acceptance/1339/ac2-console-pairing.test.ts > AC2 #1339.21ffdf6c A pairing attempted from anywhere but the host's console is refused (Linux only: the host nobody sits at is the Linux one) > AC2 #1339.21ffdf6c on a Linux hub nobody sits at, device.pair from an SSH session is refused naming the console though its code is valid, deep pair from an SSH session makes no code, and the same device pairs at the console
+AssertionError: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "#1339.21ffdf6c deep pair at the host's console must make a one-time code: exit 2, stdout \"\", stderr \"Unsupported command \\\"pair\\\". Run deep --help for available commands.\\n\"",
++ ]
+ ❯ tests/acceptance/1339/ac2-console-pairing.test.ts:39:41
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+ FAIL  tests/acceptance/1339/ac2-console-pairing.test.ts > AC2 #1339.21ffdf6c A pairing attempted from anywhere but the host's console is refused (Linux only: the host nobody sits at is the Linux one) > AC2 #1339.21ffdf6c (planted hub pairs-off-console) a hub that pairs from wherever the code comes fails the same check, naming the pairing from an SSH session
+Error: BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: file://~/deepbuild/.claude/worktrees/blind-1339/packages/hub/dist/plant.js:161
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+Error: DEEP_HUB_PLANT=pairs-off-console names no planted program
+    at plantOf (file://~/deepbuild/.claude/worktrees/blind-1339/packages/hub/dist/plant.js:161:15)
+    at Module.runHub (file://~/deepbuild/.claude/worktrees/blind-1339/packages/hub/dist/server.js:1558:19)
+    at hubCommand (file://~/deepbuild/.claude/worktrees/blind-1339/packages/hub/dist/hub-command.js:29:58)
+    at async file://~/deepbuild/.claude/worktrees/blind-1339/packages/cli/dist/main.js:451:24
+Node.js v24.22.0
+ ❯ startHub tests/acceptance/16/helpers.ts:249:11
+ ❯ startHost tests/acceptance/1339/helpers.ts:83:15
+ ❯ tests/acceptance/1339/ac2-console-pairing.test.ts:43:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+ FAIL  tests/acceptance/1339/ac3-linger.test.ts > AC3 #1339.e868e82f The hub survives logout on Linux, and `deep doctor` fails on a planted unit without lingering, naming it (Linux only: lingering is systemd's) > AC3 #1339.e868e82f deep setup on Linux hands deepbuild-hub.service to the service manager and turns on lingering for the user through loginctl, so the service outlives logout, and deep doctor then reads it healthy
+AssertionError: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "#1339.e868e82f deep setup left lingering off for <user>, so the hub's user service stops at logout: loginctl calls []",
++ ]
+ ❯ tests/acceptance/1339/ac3-linger.test.ts:68:55
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+ FAIL  tests/acceptance/1339/ac3-linger.test.ts > AC3 #1339.e868e82f The hub survives logout on Linux, and `deep doctor` fails on a planted unit without lingering, naming it (Linux only: lingering is systemd's) > AC3 #1339.e868e82f deep doctor --json fails an item naming deepbuild-hub.service when lingering is off for a unit setup didn't write, exits 1, and fails nothing on lingering once it is on
+AssertionError: expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "#1339.e868e82f deep doctor must fail on deepbuild-hub.service with lingering off: exit 1, stdout \"{\\\"item\\\":\\\"hub.socket\\\",\\\"agent\\\":\\\"deepbuild\\\",\\\"code\\\":\\\"hub_unreachable\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"no hub answers at unix:/tmp/dh26-oar3xf/h/.deepbuild/hub.sock\\\",\\\"fix\\\":\\\"Run `deep setup`, which adds the hooks and starts the hub at login.\\\"}\\n{\\\"item\\\":\\\"hub.polkit\\\",\\\"agent\\\":\\\"deepbuild\\\",\\\"code\\\":\\\"polkit_action_missing\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"polkit has no dev.deepbuild.confirm, so no answer, secret or confirmation of yours can count\\\",\\\"fix\\\":\\\"Run `sudo install -m 644 ~/deepbuild/.claude/worktrees/blind-1339/packages/hub/native/dev.deepbuild.confirm.policy /usr/share/polkit-1/actions/`.\\\"}\\n{\\\"item\\\":\\\"hub.disk\\\",\\\"agent\\\":\\\"deepbuild\\\",\\\"code\\\":\\\"healthy\\\",\\\"level\\\":\\\"ok\\\",\\\"evidence\\\":\\\"624.8 GB free where /tmp/dh26-oar3xf/h/.deepbuild lives\\\",\\\"fix\\\":\\\"Nothing to do.\\\"}\\n{\\\"item\\\":\\\"hub.service\\\",\\\"agent\\\":\\\"deepbuild\\\",\\\"code\\\":\\\"healthy\\\",\\\"level\\\":\\\"ok\\\",\\\"evidence\\\":\\\"the hub's login service runs a promoted build: /tmp/dh26-oar3xf/h/.deepbuild/versions/current/bin/deep\\\",\\\"fix\\\":\\\"Nothing to do.\\\"}\\n{\\\"item\\\":\\\"hub.ports\\\",\\\"agent\\\":\\\"deepbuild\\\",\\\"code\\\":\\\"healthy\\\",\\\"level\\\":\\\"ok\\\",\\\"evidence\\\":\\\"port 3000 is free on 127.0.0.1 for the next worktree's stack, leased from 3000 up\\\",\\\"fix\\\":\\\"Nothing to do.\\\"}\\n{\\\"item\\\":\\\"claude.hooks\\\",\\\"agent\\\":\\\"claude-code\\\",\\\"code\\\":\\\"hooks_missing\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh26-oar3xf/h/.claude/settings.json\\\",\\\"fix\\\":\\\"Run `deep setup`, which adds them beside yours.\\\"}\\n{\\\"item\\\":\\\"claude.mcp\\\",\\\"agent\\\":\\\"claude-code\\\",\\\"code\\\":\\\"mcp_unregistered\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"DeepBuild's MCP server isn't registered in ~/.claude.json, so sessions can't ask you or claim done\\\",\\\"fix\\\":\\\"Run `deep setup`.\\\"}\\n{\\\"item\\\":\\\"claude.statusline\\\",\\\"agent\\\":\\\"claude-code\\\",\\\"code\\\":\\\"statusline_missing\\\",\\\"level\\\":\\\"warn\\\",\\\"evidence\\\":\\\"/tmp/dh26-oar3xf/h/.claude/settings.json's statusLine isn't DeepBuild's forwarder, so the plan windows aren't read\\\",\\\"fix\\\":\\\"Run `deep setup`, which puts the forwarder in front of your own status line.\\\"}\\n{\\\"item\\\":\\\"claude.binary\\\",\\\"agent\\\":\\\"claude-code\\\",\\\"code\\\":\\\"version_uncovered\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"~/.local/bin/claude is Claude Code 2.1.317, not a version its facts cover (2.1.299, 2.1.304, 2.1.308): its hooks are recorded unverified, and its holds and every block but the floor are watch-only; its fail_closed guard entries still deny\\\",\\\"fix\\\":\\\"Install a version the facts cover, or update DeepBuild.\\\"}\\n{\\\"item\\\":\\\"claude.sign_in\\\",\\\"agent\\\":\\\"claude-code\\\",\\\"code\\\":\\\"signed_out\\\",\\\"level\\\":\\\"fail\\\",\\\"evidence\\\":\\\"claude auth status says you aren't signed in\\\",\\\"fix\", stderr \"\"",
++ ]
+ ❯ tests/acceptance/1339/ac3-linger.test.ts:72:62
+     70|
+     71|   it(`AC3 ${AC3} deep doctor --json fails an item naming ${UNIT} when …
+     72|     expect(plantedUnitProblems(await doctorOnPlantedUnit())).toEqual([…
+       |                                                              ^
+     73|   }, 1_200_000);
+     74|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+ Test Files  3 failed | 1 skipped (4)
+      Tests  6 failed | 2 passed | 2 skipped (10)
+   Start at  16:27:32
+   Duration  22.08s (tests 96%, transform 3%, import 1%)

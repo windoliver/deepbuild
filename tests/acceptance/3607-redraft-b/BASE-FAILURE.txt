@@ -1,0 +1,106 @@
+Base 2a831022ca: this redraft's own worktree at the base, before its commit. Command:
+PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3607-redraft-b --testTimeout=600000 --no-file-parallelism
+Every test fails at its assertion that deepbuild/circuit 2.1.0 is installed: the base has no packs/circuit-2.1.0 (and no packages/checks/circuit). The builds, circuit@2's reference library, the programs, the canvas core and deep-show run all ran up to that point.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3607-e8c54d/agent-a2209c93d89bb4eaa/tests/acceptance/3607-redraft-b
+
+ ❯ ac05-values.test.ts (2 tests | 2 failed) 512516ms
+   ❯ AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers (2)
+     × AC5 #3607.811d1cd9 each value label of the lamp's and the board's diagrams is a text@1 whose text is a bound value, honest numbers raises no number_unsourced, and the lamp's label reads the frame's solve 356714ms
+     × AC5 #3607.811d1cd9 typed_label: the lamp's value label broken out with its text typed as "0.26 A" fails honest numbers, naming the item 844ms
+ ❯ ac04-twins.test.ts (2 tests | 2 failed) 7418ms
+   ❯ AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what it drew wrong (2)
+     × AC4 #3607.b437c845 patched_wire: a derived wire patched to end on the switch's far port fails circuit.drawn.wire, naming the wire and the nodes live and lamp_in 7410ms
+     × AC4 #3607.b437c845 rebound_breaker and kept_arrow: the board's third breaker rebound to its reset control fails circuit.drawn.state at the step it trips, and an arrow kept on the opened second rung fails circuit.drawn.arrow at the step that breaker opens 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac04-twins.test.ts > AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what it drew wrong > AC4 #3607.b437c845 patched_wire: a derived wire patched to end on the switch's far port fails circuit.drawn.wire, naming the wire and the nodes live and lamp_in
+AssertionError: the canvas core reads deepbuild/circuit 2.1.0 installed: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ world.ts:80:104
+     78|     const listed = await core.call({ call: 'packs' }) as Obj;
+     79|     const row = ((listed['packs'] ?? []) as Obj[]).find((r) => r['pack…
+     80|     expect(row?.['state'], `the canvas core reads deepbuild/circuit 2.…
+       |                                                                                                        ^
+     81|     return { core, host: await loadCircuitCheck(core, docs), L, progra…
+     82|   })();
+ ❯ ac04-twins.test.ts:31:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac04-twins.test.ts > AC4 #3607.b437c845 circuit.drawn fails each planted diagram, naming what it drew wrong > AC4 #3607.b437c845 rebound_breaker and kept_arrow: the board's third breaker rebound to its reset control fails circuit.drawn.state at the step it trips, and an arrow kept on the opened second rung fails circuit.drawn.arrow at the step that breaker opens
+AssertionError: the canvas core reads deepbuild/circuit 2.1.0 installed: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+Expected: ""installed""
+Received: "undefined"
+
+ ❯ world.ts:80:104
+     78|     const listed = await core.call({ call: 'packs' }) as Obj;
+     79|     const row = ((listed['packs'] ?? []) as Obj[]).find((r) => r['pack…
+     80|     expect(row?.['state'], `the canvas core reads deepbuild/circuit 2.…
+       |                                                                                                        ^
+     81|     return { core, host: await loadCircuitCheck(core, docs), L, progra…
+     82|   })();
+ ❯ ac04-twins.test.ts:31:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac05-values.test.ts > AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 each value label of the lamp's and the board's diagrams is a text@1 whose text is a bound value, honest numbers raises no number_unsourced, and the lamp's label reads the frame's solve
+AssertionError: deep-show reads deepbuild/circuit 2.1.0 installed: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ shown ac05-values.test.ts:32:100
+     30|   const replies = runShow(binOf(), { ...scenario(s.ev, Object.keys(doc…
+     31|   const row = ((replies[0]!['packs'] ?? []) as JsonObject[]).find((r) …
+     32|   expect(row?.['state'], `deep-show reads deepbuild/circuit 2.1.0 inst…
+       |                                                                                                    ^
+     33|   return replies.slice(1);
+     34| }
+ ❯ ac05-values.test.ts:39:34
+ ❯ ../535/helpers.ts:97:35
+ ❯ ac05-values.test.ts:55:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac05-values.test.ts > AC5 #3607.811d1cd9 every value label is a bound value, and a typed one fails honest numbers > AC5 #3607.811d1cd9 typed_label: the lamp's value label broken out with its text typed as "0.26 A" fails honest numbers, naming the item
+AssertionError: deep-show reads deepbuild/circuit 2.1.0 installed: {"packs":[{"pack":"deepbuild/circuit","version":"","state":"refused","checks":0,"issues":[{"check":"document.validate","code":"ref_unresolved","severity":"error","ids":[],"path":"pack.json","actual":"pack.json","what":"can't read the pack file: No such file or directory (os error 2)","fix":"Name an ID the document holds, or remove the reference."}],"layouts":[],"named_by":0}],"counts":{"kits":0,"fields":0,"rewrites":0,"runs":0,"compiles":0},"core":"core@0.0.0","set_digest":"5f27c1398b4b2548dbb19d99325dc5c54ae5ee56b6572e11c7b484ff9e2e90e4"}: expected undefined to be 'installed' // Object.is equality
+
+- Expected:
+"installed"
+
++ Received:
+undefined
+
+ ❯ shown ac05-values.test.ts:32:100
+     30|   const replies = runShow(binOf(), { ...scenario(s.ev, Object.keys(doc…
+     31|   const row = ((replies[0]!['packs'] ?? []) as JsonObject[]).find((r) …
+     32|   expect(row?.['state'], `deep-show reads deepbuild/circuit 2.1.0 inst…
+       |                                                                                                    ^
+     33|   return replies.slice(1);
+     34| }
+ ❯ ac05-values.test.ts:39:34
+ ❯ ../535/helpers.ts:97:35
+ ❯ ac05-values.test.ts:72:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  23:36:32
+   Duration  520.97s (tests 100%)
+
+exit 1

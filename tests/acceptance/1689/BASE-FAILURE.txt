@@ -1,0 +1,262 @@
+Base 4743e9592 (origin/main), Node v24.22.0, macOS, packages/*/dist as built in the checkout, no target/ (no deep-hook; this job runs no cargo build).
+
+$ uptime
+load averages: 42.88 74.46 69.04
+
+$ node --test --test-concurrency=1 'tests/acceptance/1689/*.test.mjs'   # as the checkout is: no target/, so no deep-hook
+✔ #1689.00dadc56 AC1: the lint passes on the hub as it is and fails on a planted meta.agent === 'codex' in core.ts, a file whose branches the allowlist holds, naming the file and line (1961.371667ms)
+ℹ exit 0
+✔ the hub's branches on an agent's name are only those agent-name-branches.json lists (220.713084ms)
+✔ a planted branch on an agent's name fails, naming its file and line (302.52225ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 611.39975
+
+ℹ exit 1
+    [
+  +   "packages/hub/src/core.ts:2624,2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+  -   "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+    ]
+  
+      at TestContext.<anonymous> (file://<copy>/tests/agent-name-branches.test.mjs:88:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2624,2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✔ #1689.00dadc56 AC1: the lint passes on the hub as it is and fails on a planted meta.agent === 'codex' in a new hub file the allowlist has never named, naming the file and line (3494.927458ms)
+ℹ exit 0
+✔ the hub's branches on an agent's name are only those agent-name-branches.json lists (452.461166ms)
+✔ a planted branch on an agent's name fails, naming its file and line (599.117834ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1288.033834
+
+ℹ exit 1
+    [
+      "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+  +   "packages/hub/src/zorvanthic-route.ts:1 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+    ]
+  
+      at TestContext.<anonymous> (file://<copy>/tests/agent-name-branches.test.mjs:88:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/zorvanthic-route.ts:1 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    expected: [ "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts and caps (answerPermission true) has its PermissionRequest held and answered from a saved decision with the reply its own permissionReply part writes (1827.844125ms)
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts but answerPermission false has its PermissionRequest neither held nor answered, as pi's is, though a saved decision covers it (846.989417ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8513.351584
+
+✖ failing tests:
+
+test at tests/acceptance/1689/ac2-permission.test.mjs:7:1
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts and caps (answerPermission true) has its PermissionRequest held and answered from a saved decision with the reply its own permissionReply part writes (1827.844125ms)
+  Error: BLOCKED: the hub did not start: deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+      at deepHook (file://<checkout>/packages/hub/dist/paths.js:254:15)
+      at Object.guard (file://<checkout>/packages/hub/dist/core.js:434:75)
+      at Products.secure (file://<checkout>/packages/hub/dist/products.js:242:36)
+      at Products.open (file://<checkout>/packages/hub/dist/products.js:230:24)
+      at Core.openExecution (file://<checkout>/packages/hub/dist/core.js:905:29)
+      at async Core.init (file://<checkout>/packages/hub/dist/core.js:642:9)
+  
+      at startHub (file://<checkout>/tests/acceptance/1689/helpers.mjs:115:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689/ac2-permission.test.mjs:8:15)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests/acceptance/1689/ac2-permission.test.mjs:22:1
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts but answerPermission false has its PermissionRequest neither held nor answered, as pi's is, though a saved decision covers it (846.989417ms)
+  Error: BLOCKED: the hub did not start: deep hub: the core stopped: Error: no deep-hook is built under <checkout>/target; run cargo build -p deep-hook first
+      at deepHook (file://<checkout>/packages/hub/dist/paths.js:254:15)
+      at Object.guard (file://<checkout>/packages/hub/dist/core.js:434:75)
+      at Products.secure (file://<checkout>/packages/hub/dist/products.js:242:36)
+      at Products.open (file://<checkout>/packages/hub/dist/products.js:230:24)
+      at Core.openExecution (file://<checkout>/packages/hub/dist/core.js:905:29)
+      at async Core.init (file://<checkout>/packages/hub/dist/core.js:642:9)
+  
+      at startHub (file://<checkout>/tests/acceptance/1689/helpers.mjs:115:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689/ac2-permission.test.mjs:23:15)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+exit 1
+
+
+================ the same run with the deep-hook shim (README, At the base) ================
+$ PROTO_TARGET_REPO=<scratch>/fake/ NODE_OPTIONS="--import <scratch>/reg.mjs" node --test --test-concurrency=1 'tests/acceptance/1689/*.test.mjs'   # deep-hook shim, README
+✔ #1689.00dadc56 AC1: the lint passes on the hub as it is and fails on a planted meta.agent === 'codex' in core.ts, a file whose branches the allowlist holds, naming the file and line (1153.2515ms)
+ℹ exit 0
+✔ the hub's branches on an agent's name are only those agent-name-branches.json lists (163.238625ms)
+✔ a planted branch on an agent's name fails, naming its file and line (199.302458ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 517.394709
+
+ℹ exit 1
+    [
+  +   "packages/hub/src/core.ts:2624,2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+  -   "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+    ]
+  
+      at TestContext.<anonymous> (file://<copy>/tests/agent-name-branches.test.mjs:88:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2624,2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    expected: [ "packages/hub/src/core.ts:2626 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✔ #1689.00dadc56 AC1: the lint passes on the hub as it is and fails on a planted meta.agent === 'codex' in a new hub file the allowlist has never named, naming the file and line (892.096583ms)
+ℹ exit 0
+✔ the hub's branches on an agent's name are only those agent-name-branches.json lists (103.43125ms)
+✔ a planted branch on an agent's name fails, naming its file and line (143.1555ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 321.153
+
+ℹ exit 1
+    [
+      "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead",
+  +   "packages/hub/src/zorvanthic-route.ts:1 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead"
+    ]
+  
+      at TestContext.<anonymous> (file://<copy>/tests/agent-name-branches.test.mjs:88:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead", "packages/hub/src/zorvanthic-route.ts:1 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    expected: [ "packages/hub/src/core.ts:2625 branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead" ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts and caps (answerPermission true) has its PermissionRequest held and answered from a saved decision with the reply its own permissionReply part writes (3458.969959ms)
+ℹ claude-code: {"ack":{"v":1,"ack":"01M8NH9NJRXG0RPSB5QQMTF736","hold_until_ms":1796019125609},"reply":{"v":1,"exit":0,"stdout":"{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}","stderr":""}}
+ℹ zorvanthic: {"ack":{"v":1,"id":"01M8NH9NTNYX08C96BFVV3M678","error":{"code":"enum","retryable":false,"remediation":"No adapter maps zorvanthic; send one of claude-code, claude, codex, cursor, grok, pi, paseo.","path":"/agent","actual":"zorvanthic","evidence":[]}},"reply":null}
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts but answerPermission false has its PermissionRequest neither held nor answered, as pi's is, though a saved decision covers it (3889.479ms)
+ℹ claude-code: {"ack":{"v":1,"ack":"01M8NH9S32AQFMDBX3VES05VFQ","hold_until_ms":1796019129205},"reply":{"v":1,"exit":0,"stdout":"{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}","stderr":""}}
+ℹ pi: {"ack":{"v":1,"ack":"01M8NH9SJND0PYVRS3RT8M2S3Y","hold_until_ms":null},"reply":{"v":1,"exit":0,"stdout":"","stderr":""}}
+ℹ quorvelline: {"ack":{"v":1,"id":"01M8NH9SJS8A6GF32CJCQ5DBTZ","error":{"code":"enum","retryable":false,"remediation":"No adapter maps quorvelline; send one of claude-code, claude, codex, cursor, grok, pi, paseo.","path":"/agent","actual":"quorvelline","evidence":[]}},"reply":null}
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9580.818708
+
+✖ failing tests:
+
+test at tests/acceptance/1689/ac2-permission.test.mjs:7:1
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts and caps (answerPermission true) has its PermissionRequest held and answered from a saved decision with the reply its own permissionReply part writes (3458.969959ms)
+  AssertionError [ERR_ASSERTION]: the hub refused the hook of the fake adapter zorvanthic, registered through DEEP_HUB_TEST_FACTS: {"ack":{"v":1,"id":"01M8NH9NTNYX08C96BFVV3M678","error":{"code":"enum","retryable":false,"remediation":"No adapter maps zorvanthic; send one of claude-code, claude, codex, cursor, grok, pi, paseo.","path":"/agent","actual":"zorvanthic","evidence":[]}},"reply":null}
+  + actual - expected
+  
+  + {
+  +   actual: 'zorvanthic',
+  +   code: 'enum',
+  +   evidence: [],
+  +   path: '/agent',
+  +   remediation: 'No adapter maps zorvanthic; send one of claude-code, claude, codex, cursor, grok, pi, paseo.',
+  +   retryable: false
+  + }
+  - undefined
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689/ac2-permission.test.mjs:16:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { code: 'enum', retryable: false, remediation: 'No adapter maps zorvanthic; send one of claude-code, claude, codex, cursor, grok, pi, paseo.', path: '/agent', actual: 'zorvanthic', evidence: [] },
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1689/ac2-permission.test.mjs:22:1
+✖ #1689.a9974a50 AC2: a fake adapter with Claude Code's facts but answerPermission false has its PermissionRequest neither held nor answered, as pi's is, though a saved decision covers it (3889.479ms)
+  AssertionError [ERR_ASSERTION]: the hub refused the hook of the fake adapter quorvelline, registered through DEEP_HUB_TEST_FACTS: {"ack":{"v":1,"id":"01M8NH9SJS8A6GF32CJCQ5DBTZ","error":{"code":"enum","retryable":false,"remediation":"No adapter maps quorvelline; send one of claude-code, claude, codex, cursor, grok, pi, paseo.","path":"/agent","actual":"quorvelline","evidence":[]}},"reply":null}
+  + actual - expected
+  
+  + {
+  +   actual: 'quorvelline',
+  +   code: 'enum',
+  +   evidence: [],
+  +   path: '/agent',
+  +   remediation: 'No adapter maps quorvelline; send one of claude-code, claude, codex, cursor, grok, pi, paseo.',
+  +   retryable: false
+  + }
+  - undefined
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1689/ac2-permission.test.mjs:34:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { code: 'enum', retryable: false, remediation: 'No adapter maps quorvelline; send one of claude-code, claude, codex, cursor, grok, pi, paseo.', path: '/agent', actual: 'quorvelline', evidence: [] },
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1
+

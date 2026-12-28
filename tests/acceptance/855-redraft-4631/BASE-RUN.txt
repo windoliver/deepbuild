@@ -1,0 +1,34 @@
+Base run at 1a8197dbb (#4631): INCONCLUSIVE. The suite never reached a test, so this records no pass.
+
+Command, from the checkout root:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/855-redraft-4631 --testTimeout=600000
+
+What happened (Dec 5, machine load average about 117 on the shared Mac):
+
+1. Before the run, `cargo build --locked --bin deep-show` under a build grant finished in 18 m 52 s
+   ("Finished `dev` profile [unoptimized] target(s) in 18m 52s").
+2. A probe of that binary, outside the test: `deep-show run --costs crates/deep-canvas/costs.json` with the line
+   {"evidence": "<tmp>/ev", "calls": [{"call": "registry"}]} and HOME=<tmp> answered {"ok": true, "replies": [...]}
+   with 80 entries in replies[0].costs. text.shape's terms were {"ns_per_item":1,"ns_per_glyph":2815.24,
+   "ns_per_glyph_warm":2.15} and effects.glow's {"ns_per_px":0.1589,"bytes_per_px":11,"ns_per_pass":186420}, as the
+   file gives them. That is the reply shape release.test.ts reads. It is not a test result.
+3. The suite run under a test grant: beforeAll's own `cargo build --locked --bin deep-show` rebuilt deep-show instead
+   of finding it fresh, and took about 4 h 20 m. The hook failed when it ended:
+
+     ❯ tests/acceptance/855-redraft-4631/release.test.ts (4 tests | 4 skipped) 15700083ms
+     FAIL  tests/acceptance/855-redraft-4631/release.test.ts [ tests/acceptance/855-redraft-4631/release.test.ts ]
+     Error: Hook timed out in 3600000ms.
+      ❯ tests/acceptance/855-redraft-4631/release.test.ts:115:1
+     Test Files  1 failed (1)
+          Tests  4 skipped (4)
+       Duration  15700.22s (tests 100%)
+
+4. After that, a build to check that deep-show was fresh got no grant:
+     INCONCLUSIVE no grant: no build grant came within 120 min
+   By then this checkout's target/ was gone entirely, removed by something outside this job, so no binary was left
+   to run the four tests against.
+
+The hour allowed for testing was used up, so the run stopped there. Nothing ran the four tests at the base: not the
+two on the real program, and not the two planted twins. To run them, take one build grant on a quieter machine and
+run the command above once. That build is about 19 minutes with a grant.

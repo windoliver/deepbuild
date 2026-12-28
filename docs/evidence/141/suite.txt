@@ -1,0 +1,11 @@
+load at grant 91.61 on 18 cores (throttle reading, 2026-12-20T15:59:59Z); head bc8c007ed9 on merge base a98f272d5d; the importer 4.5-stable linked at ~/.deepbuild/import-oracle/importer
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-141-3c30b6/tests/acceptance/141
+
+
+ Test Files  9 passed (9)
+      Tests  16 passed (16)
+   Start at  08:01:31
+   Duration  128.19s (tests 100%)
+

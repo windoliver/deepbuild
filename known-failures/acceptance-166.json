@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/166/physics.test.ts › #166.59c5001c a wake behind a floating body reads the physics output; one behind a logic array is refused › #166.59c5001c a wake behind an item a logic array moves is refused at check, naming the item",
+      "note": "",
+      "reason": "retired by #3010's two blind redrafts of #166.59c5001c's logic clause: since #265 (PR #3026) a wake behind an item a logic array moves is read from the logic item's bake, and #3010 amended Material: water to say so and to refuse only a live drag, so the first draft, which expects that wake refused at check, fails on the work. tests/acceptance/166-redraft-3010-a/ (2 of 2) and tests/acceptance/166-redraft-3010-b/ (2 of 2), written blind from the issue and the design at 3568465da1, pass on the work at that base and at the merged head; each reads the logic-moved wake from the bake, sought equal to played and holding the oldest kept step where its span reaches before step 0, and refuses a dragged one naming the item, and their ten planted twins each fail them. It still runs and reads as LISTED.",
+      "approval": "#3010, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/166-redraft-3010-a/",
+      "retired": true
+    }
+  ]
+}

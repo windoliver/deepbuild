@@ -1,0 +1,22 @@
+C reference built with CFLAGS=-ffp-contract=off; OBJ_DIR = the oracle's copy of the upstream sample data at 9de78a281b
+== sample_data_vs_ours (ours vs C, C built with -ffp-contract=off)
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+running 7 tests
+test crangeract ... RESULT crangeract: objects=1 non_triangle_shapes=0 corners=56394 exact_equal=56394 xyz_equal=56394 w_equal=56394 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test cube ... RESULT cube: objects=1 non_triangle_shapes=0 corners=72 exact_equal=72 xyz_equal=72 w_equal=72 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test doomcone ... RESULT doomcone: objects=1 non_triangle_shapes=0 corners=1098 exact_equal=1098 xyz_equal=1098 w_equal=1098 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test doomcone_smooth ... RESULT doomcone_smooth: objects=1 non_triangle_shapes=0 corners=1098 exact_equal=1098 xyz_equal=1098 w_equal=1098 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test obliterated ... RESULT obliterated: objects=1 non_triangle_shapes=0 corners=27138 exact_equal=27138 xyz_equal=27138 w_equal=27138 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test rancid_geometry ... RESULT rancid_geometry: objects=1 non_triangle_shapes=90 corners=12579 exact_equal=12579 xyz_equal=12579 w_equal=12579 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test tangeract ... RESULT tangeract: objects=1 non_triangle_shapes=0 corners=56394 exact_equal=56394 xyz_equal=56394 w_equal=56394 differing=0 missing_in_reference=0 max_abs_diff=0e0 success_flags_agree=true (reference_failed=0 ours_failed=0)
+ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+exit=0

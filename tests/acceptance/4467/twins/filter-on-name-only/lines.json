@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/sources.ts": [
+    {
+      "find": [
+        "      const why = addresses.map((a) => unreachableWhy(a.address, loopback)).find((w) => w !== null);"
+      ],
+      "wrong": [
+        "      const why = unreachableWhy(hostname, loopback);"
+      ]
+    }
+  ]
+}

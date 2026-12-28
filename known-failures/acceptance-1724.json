@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1724/game.test.ts › #1724.c899d04b the game run reads BLOCKED naming #171 without logic, and PASS with it only on #1164's end state and the bot's replayed playtest runs › #1724.c899d04b with logic the game run reads PASS on #1164's board end state, its determinism and playtest runs each replayed",
+      "note": "",
+      "reason": "retired by #1724: the first draft's game.test.ts asks every run of game-determinism to name a replay in its finish and reads the planted end state as FAIL from a playtest input shape the design's Check input: playtest doesn't have, so with logic it fails on the work before its checks; tests/acceptance/1724-redraft-ac4a/ and tests/acceptance/1724-redraft-ac4b/ are its tests, and its test without logic still passes. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1724-redraft-ac4a and 1724-redraft-ac4b, 2026-12-11)",
+      "redraft": "tests/acceptance/1724-redraft-ac4a/ac4-game.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1724/game.test.ts › #1724.c899d04b the game run reads BLOCKED naming #171 without logic, and PASS with it only on #1164's end state and the bot's replayed playtest runs › #1724.c899d04b planted: with logic, a playtest expecting another end state reads FAIL, never PASS",
+      "note": "",
+      "reason": "retired by #1724: the first draft's game.test.ts asks every run of game-determinism to name a replay in its finish and reads the planted end state as FAIL from a playtest input shape the design's Check input: playtest doesn't have, so with logic it fails on the work before its checks; tests/acceptance/1724-redraft-ac4a/ and tests/acceptance/1724-redraft-ac4b/ are its tests, and its test without logic still passes. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1724-redraft-ac4a and 1724-redraft-ac4b, 2026-12-11)",
+      "redraft": "tests/acceptance/1724-redraft-ac4b/game.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1724/claim.test.ts › #1724.49880eed the claim's verdict is PASS from the three checks' runs alone › #1724.49880eed planted twin: the crate 0.2 m above the slab makes geometry.audit fail and the verdict FAIL, naming crate",
+      "note": "",
+      "reason": "retired by #1724: the first draft's twin floats the crate in revision 1, and the run's own patch then sets the crate's position to [0.75, 0.35, 1], resting on the slab, in revision 2, the revision the claim pins, so a right program's geometry.audit passes it; the twins of tests/acceptance/1724-redraft-ac2/ and tests/acceptance/1724-redraft-ac2b/ float the crate in the claim's revision and pass on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). Criterion 2's redrafts on the work: 1724-redraft-ac2 passes its twin and fails its PASS test, 1724-redraft-ac2b passes its twin and fails its PASS test (2026-12-11)",
+      "redraft": "tests/acceptance/1724-redraft-ac2/verdict.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1724-redraft-ac2/verdict.test.ts › #1724.49880eed the scene run's claim is judged by its three document checks alone › #1724.49880eed the resting scene's claim reads PASS from passed runs of document.validate, geometry.audit and document.determinism and no other check",
+      "note": "",
+      "reason": "retired by #1724: this redraft types a prompt, hands no definition and claims the prompt's task, and the design (technical-design, Timing and cost) keeps a claim made before its definition locks pending: nothing passes until the definition locks, and ask-tasks' planted spec-only-judges-early-claim is the wrong program that passes it. Its runs all pass on the work and its verdict stays pending; the PASS half of the criterion is tests/acceptance/1724/claim.test.ts's first test, which passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). Criterion 2's redrafts on the work: 1724-redraft-ac2 passes its twin and fails its PASS test, 1724-redraft-ac2b passes its twin and fails its PASS test (2026-12-11)",
+      "redraft": "tests/acceptance/1724/claim.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1724-redraft-ac2b/ac2.test.ts › #1724.49880eed the scene run's claim is judged by its three document checks' runs alone › #1724.49880eed with the crate moved along the slab, deep_run of each check passes and the claim's verdict is PASS from those three runs alone",
+      "note": "",
+      "reason": "retired by #1724: this redraft's handed requirements default to on_base fails, so each document check covering them is a fix that needs a failing run on the merge base, and the gate runs no document check there: the document doesn't exist at the base, so no run could fail on an assertion it names (technical-design, Proven on the base). Its three runs pass on the work and the verdict reads INVALID, has no run on the merge base; the PASS half of the criterion is tests/acceptance/1724/claim.test.ts's first test, which passes on the work. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that also fails on the work comes to you once, naming the criterion, the test and each redraft's outcome on the work; this entry and the PR's description are that ask, and merging is the answer (#3850). Criterion 2's redrafts on the work: 1724-redraft-ac2 passes its twin and fails its PASS test, 1724-redraft-ac2b passes its twin and fails its PASS test (2026-12-11)",
+      "redraft": "tests/acceptance/1724/claim.test.ts"
+    }
+  ]
+}

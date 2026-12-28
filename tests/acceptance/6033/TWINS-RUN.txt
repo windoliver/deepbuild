@@ -1,0 +1,42 @@
+Twin helper-stays-in-the-run-bin (#6033.1d317e84): a copy of the same checkout with its lines.json laid over scripts/lanes.mjs, the lane building deep-evidence into its run's own bin/ and never copying it into the checkout's target/debug/. The one line taken out:
+
+-                 for (const name of helpers.filter(unbuilt)) copyFileSync(join(binaries, 'bin', name), join(cwd, 'target', 'debug', name));
+
+$ cd <tmp>/blind-6033/twin-built && node scripts/throttle.mjs test --stall 60 -- node node_modules/vitest/vitest.mjs run --reporter=verbose tests/acceptance/6033/lane.test.ts
+Sat Dec 19 07:07:29 UTC 2026
+
+ RUN  v5.0.5 <tmp>/blind-6033/twin-built
+
+ × tests/acceptance/6033/lane.test.ts > a unit lane run in a checkout whose target/ holds no deep-evidence passes the scrub-by-field-name JSON test, with no cargo build before it #6033.1d317e84 153554ms
+   → expected [ Array(1) ] to deeply equal [ StringMatching /^PASS unit \(/ ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/6033/lane.test.ts > a unit lane run in a checkout whose target/ holds no deep-evidence passes the scrub-by-field-name JSON test, with no cargo build before it #6033.1d317e84
+AssertionError: expected [ Array(1) ] to deeply equal [ StringMatching /^PASS unit \(/ ]
+
+- Expected
++ Received
+
+  [
+-   StringMatching /^PASS unit \(/,
++   "FAIL unit: packages/evidence/test/evidence.test.ts › the scrub by field name › keeps JSON parseable, plain and escaped once, with every secret-named value masked and the rest unchanged: no deep-evidence is built under <tmp>/deep-6033-GK39Hz/checkout/target; run cargo build -p deep-evidence first",
+  ]
+
+ ❯ tests/acceptance/6033/lane.test.ts:40:33
+     38|   const output = `${lane.stdout}\n${lane.stderr}`.replace(/\u001b\[[\d…
+     39|   const verdicts = output.split('\n').filter((line) => /^(?:PASS|FAIL|…
+     40|   expect(verdicts, lane.stderr).toEqual([expect.stringMatching(/^PASS …
+       |                                 ^
+     41|   expect(output).toMatch(/Tests\s+1 passed/);
+     42| }, LANE_LIMIT_MS + 60_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  23:07:31
+   Duration  153.84s (tests 100%)
+
+exit 1

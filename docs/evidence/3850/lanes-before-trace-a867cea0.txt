@@ -1,0 +1,12 @@
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.734944bb with only the line merge on the list at the merge base, a skipped tagged test with no tag passes the guard, and a PASS guard line names its file and ends for review at merge and the commit: failed on the merge base at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.734944bb each guarded edit of a change is printed for review with its own commit: failed on the merge base at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.3fe661fe with that list at the merge base, a tagged test file replaced by a symbolic link still prints FAIL guard and exits 1: failed on merge-lifts-refusal at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.157e48c4 with a list of keys at the merge base, a change that replaces the list with the line merge and carries no signed tag fails naming the list, and its skip of a tagged test fails too: failed on change-list-decides at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.157e48c4 the same replacement and skip in one commit fail the same way: failed on change-list-decides at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.ef618a4c the line merge beside a key line at the merge base is no merge list: the guard fails naming the list, and a skipped tagged test is approved by nothing: failed on merge-beside-key at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.ef618a4c the line merge beside a key line at the merge base fails the guard naming the list, whatever the change holds: failed on merge-beside-key at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.44e03343 with that list at the merge base, approvedItems answers true to includes for any item: failed on the merge base at its assertion
+PASS before: tests/acceptance/3850/guard.test.mjs › #3850.44e03343 with a list of keys at the merge base and no tag, approvedItems answers false: failed on ceiling-any-list at its assertion
+PASS trace: Closes #3850: each of its 5 criteria has a tagged test that ran, passed and failed on a wrong program
+proof: wall time 1316.2 s
+exit 0

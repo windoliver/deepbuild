@@ -1,0 +1,58 @@
+The suite at the base: 0f0029f3a776505c26dc7d245954f28e52e0d499 (origin/main, the checkout's HEAD), with this folder alone added to it.
+Node v24.18.0, win32 arm64. From the repository's root; --stack-trace-limit=0 only keeps stack frames out of the output:
+
+node --stack-trace-limit=0 --test 'tests/acceptance/1917/*.test.mjs'
+
+Exit 1 after 21 s: 8 fail, 1 passes (the design's link check, which holds at the base: README, At the base).
+
+✖ #1917.951b9ad1 the design holds none of the five phrases (5.388ms)
+✖ #1917.bace039e under each heading the Scope names, a line names the issues that set its changed line (7.1569ms)
+✖ #1917.bace039e a line of the design names the issues that set each rule the Scope adds (7.0375ms)
+✖ #1917.951b9ad1 a planted design that holds "until a time you pick" fails the check, naming the line (14898.2182ms)
+✖ #1917.951b9ad1 a planted design that holds "Send stays off" fails the check, naming the line (324.4424ms)
+✖ #1917.951b9ad1 a planted design that holds "only after one ask about it" fails the check, naming the line (321.6914ms)
+✖ #1917.951b9ad1 a planted design that holds "which is your Esc in its focused terminal tab" fails the check, naming the line (341.8429ms)
+✖ #1917.951b9ad1 a planted design that holds "three levels deep" fails the check, naming the line (327.6032ms)
+✔ #1917.bace039e the design's link check passes (687.4155ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 1
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20547.2425
+
+✖ failing tests:
+
+test at tests\acceptance\1917\design.test.mjs:52:1
+✖ #1917.951b9ad1 the design holds none of the five phrases (5.388ms)
+  [AssertionError [ERR_ASSERTION]: the design still holds docs/technical-design.md:477 "Send stays off"; docs/technical-design.md:477 "which is your Esc in its focused terminal tab"; docs/technical-design.md:2224 "only after one ask about it"; docs/technical-design.md:2303 "until a time you pick"; docs/technical-design.md:2506 "three levels deep"; docs/technical-design.md:2612 "only after one ask about it"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: false, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\design.test.mjs:57:1
+✖ #1917.bace039e under each heading the Scope names, a line names the issues that set its changed line (7.1569ms)
+  [AssertionError [ERR_ASSERTION]: no line under its heading names #1462 (An ask, and your answer getting back); #1462 with #2022 (First-party extensions); #574 with #1342 (Extension API); #1587 (Extension API); #303 (What done means, fixed at the start); #303 (Threats); #1100 (One hub per user); #2005 (Plan usage); #1096 (Sessions that know about each other)] { generatedMessage: false, code: 'ERR_ASSERTION', actual: false, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\design.test.mjs:62:1
+✖ #1917.bace039e a line of the design names the issues that set each rule the Scope adds (7.0375ms)
+  [AssertionError [ERR_ASSERTION]: no line of the design names #1461; #1807; #576 with #578; #1608 with #578; #1574; #1538 with #1809; #58] { generatedMessage: false, code: 'ERR_ASSERTION', actual: false, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\lane.test.mjs:80:1
+✖ #1917.951b9ad1 a planted design that holds "until a time you pick" fails the check, naming the line (14898.2182ms)
+  [AssertionError [ERR_ASSERTION]: no finding of the design links lane names docs/technical-design.md:3085, a planted line that holds "until a time you pick"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\lane.test.mjs:81:1
+✖ #1917.951b9ad1 a planted design that holds "Send stays off" fails the check, naming the line (324.4424ms)
+  [AssertionError [ERR_ASSERTION]: no finding of the design links lane names docs/technical-design.md:3085, a planted line that holds "Send stays off"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\lane.test.mjs:82:1
+✖ #1917.951b9ad1 a planted design that holds "only after one ask about it" fails the check, naming the line (321.6914ms)
+  [AssertionError [ERR_ASSERTION]: no finding of the design links lane names docs/technical-design.md:3085, a planted line that holds "only after one ask about it"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\lane.test.mjs:83:1
+✖ #1917.951b9ad1 a planted design that holds "which is your Esc in its focused terminal tab" fails the check, naming the line (341.8429ms)
+  [AssertionError [ERR_ASSERTION]: no finding of the design links lane names docs/technical-design.md:3085, a planted line that holds "which is your Esc in its focused terminal tab"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }
+
+test at tests\acceptance\1917\lane.test.mjs:84:1
+✖ #1917.951b9ad1 a planted design that holds "three levels deep" fails the check, naming the line (327.6032ms)
+  [AssertionError [ERR_ASSERTION]: no finding of the design links lane names docs/technical-design.md:3085, a planted line that holds "three levels deep"] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }

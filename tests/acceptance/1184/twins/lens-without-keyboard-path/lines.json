@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/input/lens.rs": [
+    {
+      "find": [
+        "    let lensed = reading::texts(doc).into_iter().filter(|t| t.lensed);"
+      ],
+      "wrong": [
+        "    let lensed = reading::texts(doc).into_iter().filter(|t| t.lensed && t.item.is_empty());"
+      ]
+    }
+  ]
+}

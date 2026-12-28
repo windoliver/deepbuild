@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-physics build up to date with cargo and runs it from target/, and ac7 builds deep-gpu through scripts/lease and draws on the Metal device", "slow": ["ac1-refusals.test.ts", "ac2-start-pose.test.ts", "ac3-run.test.ts", "ac4-drive.test.ts", "ac5-t-pose.test.ts", "ac6-drop.test.ts", "ac7-taste.test.ts"] }

@@ -1,0 +1,25 @@
+Base commit: 2fabdd8157 (main 8afde86fe with this folder only), run in unit r3929rd2 on December 10, 2026: Linux
+aarch64, Node 24.22.0, deep-hook, deep-show and deep-physics built with cargo -j 1 --locked, workspaces built. Each
+file ran alone on cores 4-15, load about 9.
+
+Type check: npx tsc -p tests/acceptance/3929-redraft2-8afde86 reports no errors. repo-rules, wait-ratchet and
+comment-ratchet exit 0.
+
+flock.test.ts (npx vitest run tests/acceptance/3929-redraft2-8afde86/flock.test.ts): 1 failed, 1 passed, 37 s
+  "after the holding GPU kit is SIGKILLed, exactly one of two waiting kits holds a kernel flock on the lease within
+  30 s, and never both at once" fails at its assertion, for the bug (the base takes the file with no kernel lock):
+    AssertionError: a waiting kit (PIDs 938016, 938017) holds a FLOCK in /proc/locks on a file in
+    ~/.cache/deepbuild-gpu within 30 s of the holder's kill: expected 0 to be greater than 0
+  "planted twin: after the holding GPU kit is SIGKILLed, one of two waiting kits takes the file lease within 30 s, and
+  the lock reader sees flock(1) holding its file" passes.
+
+hub-down.test.ts (npx vitest run tests/acceptance/3929-redraft2-8afde86/hub-down.test.ts): 2 failed, 1 passed, 72 s
+  "a GPU kit started after the hub was SIGKILLed, while this test held the table's exclusive GPU lease, takes no file
+  lease within 90 s" fails at its assertion, for the bug:
+    AssertionError: no local file lease beside the hub table's exclusive GPU lease: expected 'the kit (PID 942643)
+    took the file le…' to be null
+  "a GPU kit started while the hub was frozen (SIGSTOP), while this test held the table's exclusive GPU lease, takes
+  no file lease within 120 s" fails at its assertion, for the bug:
+    AssertionError: no local file lease beside the hub table's exclusive GPU lease: expected 'the kit (PID 942795)
+    took the file le…' to be null
+  "planted twin: a GPU kit in a HOME where no hub ever ran takes the file lease within 120 s" passes.

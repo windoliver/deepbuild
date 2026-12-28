@@ -1,0 +1,13 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (func (export "init") (param $seed i64))
+  (func (export "step") (param $k i64)
+    (local $phase i32) (local $x i32)
+    (if (i32.load (i32.const 1032)) (then (return)))
+    (local.set $phase (i32.wrap_i64 (i64.rem_u (local.get $k) (i64.const 240))))
+    (local.set $x (select (local.get $phase) (i32.sub (i32.const 240) (local.get $phase)) (i32.lt_u (local.get $phase) (i32.const 120))))
+    (f64.store (i32.const 1024) (f64.convert_i32_s (i32.sub (local.get $x) (i32.const 120))))
+    (if (i32.and (i32.load (i32.const 0)) (i32.ge_u (local.get $x) (i32.const 114)))
+      (then (i32.store (i32.const 1032) (i32.const 1))))))

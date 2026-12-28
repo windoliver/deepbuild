@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/insert.rs": [
+    {
+      "find": ["            let (l, r) = curve.split(curve.solve(u).s);"],
+      "wrong": ["            let (l, r) = curve.split(u);"]
+    }
+  ]
+}

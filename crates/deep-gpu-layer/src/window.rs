@@ -7,11 +7,18 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(any(target_os = "macos", windows))]
+use std::time::Instant;
 
+#[cfg(any(target_os = "macos", windows))]
 use deep_gpu::ring::SlotState;
 use deep_gpu::view::Ui;
-use gpui_kit::*;
+use deep_shell::ui::*;
+
+pub use deep_app::gpu_view::{unwatch, watch};
+pub use deep_shell::ui::{HeadlessAppContext, RenderImage};
+pub use image::shell::frame;
 
 /// The shell's question card in its slot.
 #[derive(Clone, Debug)]
@@ -31,6 +38,9 @@ pub struct Paint {
     pub size: [u32; 2],
     /// The GPU-layer view, unless the call draws the page alone.
     pub ui: Option<Ui>,
+    /// The view presents through its HDR surface beneath the window, which leaves its region
+    /// clear (#177).
+    pub hdr: bool,
     pub card: Option<Card>,
     /// The planted UI thread that waits on the frame's `gpu_done` fence.
     pub waits_on_gpu: bool,
@@ -47,6 +57,9 @@ pub struct Paint {
     pub pairs_newest: bool,
     /// A plug-in's panel script view in its header strip, `[x, y, w, h]` (#380).
     pub panel: Option<(AnyView, [f32; 4])>,
+    /// Pictures over the whole window under the view and over it: GPUI's 2D writer layers and
+    /// the status marks, around a 2D layer on the GPU layer (#385).
+    pub pictures: [Vec<Arc<RenderImage>>; 2],
     /// The page as one picture, made once per page and window size.
     picture: Option<(PageKey, Arc<RenderImage>)>,
 }
@@ -83,7 +96,7 @@ fn page_picture(cell: u32, colors: &[[u8; 3]], size: [u32; 2]) -> Option<Arc<Ren
         }
     }
     let frame = image::RgbaImage::from_raw(size[0], size[1], bgra)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
 fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -104,8 +117,31 @@ fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
     }
 }
 
+pub fn headless_context(gpu: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
+    let mut cx = headless_context_with({
+        let gpu = gpu.clone();
+        move || {
+            let device = gpu.recover()?;
+            Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+        }
+    });
+    cx.rebuild_renderers_when(move || {
+        let device = gpu.device();
+        if device.is_lost() {
+            u64::MAX
+        } else {
+            device.epoch
+        }
+    });
+    cx.update(|cx| {
+        deep_app::init(cx);
+        cx.set_reduce_motion(false);
+    });
+    cx
+}
+
 /// The view's part of the frame, timed: the latch and the paint call (and, planted, the wait).
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn paint_view(p: &mut Paint, ui: &Ui, window: &mut Window) {
     let started = Instant::now();
     if p.waits_on_gpu {
@@ -123,7 +159,15 @@ fn paint_view(p: &mut Paint, ui: &Ui, window: &mut Window) {
         p.size[0] as f32,
         p.size[1] as f32,
     );
-    p.shown = deep_app::gpu_view::paint(ui, bounds, window);
+    #[cfg(target_os = "macos")]
+    let painted = if p.hdr {
+        deep_app::gpu_view::paint_clear(ui, bounds, window)
+    } else {
+        deep_app::gpu_view::paint(ui, bounds, window)
+    };
+    #[cfg(windows)]
+    let painted = deep_app::gpu_view::paint(ui, bounds, window);
+    p.shown = painted;
     p.ui_time += started.elapsed();
 }
 
@@ -164,11 +208,18 @@ impl Render for Root {
                     move |bounds, _, window, _| {
                         let mut p = state.borrow_mut();
                         paint_page(&mut p, bounds, window);
+                        for pic in &p.pictures[0] {
+                            let _ = window.paint_image(
+                                bounds,
+                                bounds,
+                                Corners::default(),
+                                pic.clone(),
+                                0,
+                                false,
+                            );
+                        }
                         if let Some(ui) = p.ui.clone() {
-                            #[cfg(target_os = "macos")]
                             paint_view(&mut p, &ui, window);
-                            #[cfg(not(target_os = "macos"))]
-                            let _ = ui;
                         }
                         let paired = if p.pairs_newest {
                             Some(p.current)
@@ -177,6 +228,16 @@ impl Render for Root {
                         };
                         if let Some(frame) = paired {
                             paint_overlays(&p, frame, window);
+                        }
+                        for pic in &p.pictures[1] {
+                            let _ = window.paint_image(
+                                bounds,
+                                bounds,
+                                Corners::default(),
+                                pic.clone(),
+                                0,
+                                false,
+                            );
                         }
                     },
                 )
@@ -200,6 +261,8 @@ impl Render for Root {
                     .top(px(y))
                     .w(px(w))
                     .h(px(h))
+                    // #177: the card stays in its slot; what doesn't fit is clipped there.
+                    .overflow_hidden()
                     .bg(rgb([250, 250, 247]))
                     .border_1()
                     .border_color(rgb([60, 60, 60]))
@@ -240,6 +303,7 @@ impl Win {
             view: [0, 0],
             size: [0, 0],
             ui: None,
+            hdr: false,
             card: None,
             waits_on_gpu: false,
             ui_time: Duration::ZERO,
@@ -248,6 +312,7 @@ impl Win {
             current: 0,
             pairs_newest: false,
             panel: None,
+            pictures: Default::default(),
             picture: None,
         }));
         let root = Root {
@@ -291,7 +356,7 @@ impl Win {
     pub fn update<T>(
         &self,
         cx: &mut HeadlessAppContext,
-        f: impl FnOnce(&mut Window, &mut gpui_kit::App) -> T,
+        f: impl FnOnce(&mut Window, &mut deep_shell::ui::App) -> T,
     ) -> Result<T, String> {
         cx.update_window(self.handle, |_, window, cx| f(window, cx))
             .map_err(|e| format!("no window: {e}"))
@@ -299,8 +364,12 @@ impl Win {
 
     /// The renderer's image of the whole window, RGBA.
     pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<image::RgbaImage, String> {
-        cx.capture_screenshot(self.handle)
-            .map_err(|e| format!("no capture: {e}"))
+        let shot = cx
+            .capture_screenshot(self.handle)
+            .map_err(|e| format!("no capture: {e}"))?;
+        let (w, h) = shot.dimensions();
+        image::RgbaImage::from_raw(w, h, shot.into_raw())
+            .ok_or_else(|| "no capture: its size".into())
     }
 
     pub fn close(self, cx: &mut HeadlessAppContext) {

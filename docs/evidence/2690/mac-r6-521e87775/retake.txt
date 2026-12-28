@@ -1,0 +1,15 @@
+=== needs-you
+deep-live: captured at settle frame 8
+deep-live: frame 8 at 1512.0x982.0, 190 nodes
+live docs/spikes/338/out/live/needs-you.json: 190 nodes, 0 canvas items
+=== needs-you exit=0
+=== sidebar
+deep-live: captured at settle frame 8
+deep-live: frame 8 at 1512.0x982.0, 190 nodes
+live docs/spikes/338/out/live/sidebar.json: 190 nodes, 0 canvas items
+=== sidebar exit=0
+=== session
+deep-live: captured at settle frame 8
+deep-live: frame 8 at 1512.0x982.0, 188 nodes
+live docs/spikes/338/out/live/session.json: 188 nodes, 3 canvas items
+=== session exit=0

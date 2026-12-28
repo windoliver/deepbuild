@@ -1,0 +1,98 @@
+[
+  {
+    "name": "edge-pan-after.png",
+    "bytes": 126941,
+    "sha256": "95f7d74622e76fbca7d2c4e1773d6641059420c72611a1e6ac4b5af4cfca2bb5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "edge-pan-before.png",
+    "bytes": 133662,
+    "sha256": "e7105bfa4aa73c6698d4884ab5036a1bb8d1f69d71ebdfd2f446c91d3e3c3dd6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "goto-arrived.png",
+    "bytes": 126988,
+    "sha256": "e448e6992852f6ea8115b6de984b3ea903e0ba2b3156c864084957bd230b8f95",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "goto-before.png",
+    "bytes": 133662,
+    "sha256": "e7105bfa4aa73c6698d4884ab5036a1bb8d1f69d71ebdfd2f446c91d3e3c3dd6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "goto-easing.png",
+    "bytes": 126941,
+    "sha256": "95f7d74622e76fbca7d2c4e1773d6641059420c72611a1e6ac4b5af4cfca2bb5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "goto-edge-pan-look.apng",
+    "bytes": 526551,
+    "sha256": "713b24d9a7fc15612c7027f56f2645ea16a593400e63fd74aaaf3e268df8c2dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-edge-1-before.png",
+    "bytes": 47658,
+    "sha256": "d64c946907144dd5cd6196b672d2af96e3e715ba6873d03e87f6cf005447731c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-edge-2-after-1s.png",
+    "bytes": 49035,
+    "sha256": "212d2e1d80abdd829f77d38d02bd027bb9404932eeea4c374a2442307e474355",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-edge-3-after-2s.png",
+    "bytes": 48327,
+    "sha256": "a4ff68e0edda0459ec9f6afa9ddad882a2bff0b5352c6deb970cfddd16c2ccb3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-edge-4-at-the-bound.png",
+    "bytes": 41407,
+    "sha256": "457bcce1a01f3c055907f8dddf0dc9e606b235e89ed5fb3f22e5481c28cee8b2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-edge.apng",
+    "bytes": 521087,
+    "sha256": "cc106a314272b44b3e101eeef4f56afb5dbb2c7bc4a4714d70ee9c522e7232f9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-goto-1-before.png",
+    "bytes": 47658,
+    "sha256": "d64c946907144dd5cd6196b672d2af96e3e715ba6873d03e87f6cf005447731c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-goto-2-easing.png",
+    "bytes": 54875,
+    "sha256": "13ce63c258b844ce2fcb3dbcbc8cd04d4a2799e8a3f4ab9d1876b7a5c143caa0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-goto-3-arrived.png",
+    "bytes": 57265,
+    "sha256": "d2d7ae82c6f46115ae343fd2fb5ad29133c6063ea17ce3f8180c5aefa87ec8dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-goto-and-edge-pan.mp4",
+    "bytes": 123323,
+    "sha256": "0d5b688d6c8d2caf56d84bbb67f67265e000ac4aafd1f3d6bdb3c229656102d3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "map-goto.apng",
+    "bytes": 530639,
+    "sha256": "37270255d193bb9dd8a53f17f2be22ea12cbb8c5c35c6e7b989d2ce9cf934b0f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

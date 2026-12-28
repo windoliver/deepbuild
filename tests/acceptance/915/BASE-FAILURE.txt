@@ -1,0 +1,396 @@
+The #915 suite at base 4fc6eee26, each file run once through the throttle:
+  PATH=/opt/homebrew/opt/rustup/bin:<node 24.22.0>:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/915 --no-file-parallelism --testTimeout=600000 <file>.test.ts
+deep-show (--no-default-features --features full) was built at the base beforehand, so each file's cargo build found it built.
+A first pass with a PATH that left out the cargo wrapper's sccache failed every file at the build (the runner's fault, not the suite's); this is the pass after it, PATH fixed, no file changed.
+Result: 8 files, 12 tests, all 12 fail at this suite's first assertion: packs/flow-1.0.0/pack.json is not in the checkout.
+
+===== layout.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ layout.test.ts (2 tests | 2 failed) 2589ms
+   ❯ #915.19b56d69 the lamp graph laid out by sankey (2)
+     × #915.19b56d69 one source (lamp input, 60 W) and two sinks (light 6 W, thermal 54 W) at 2 px per W lay out with bands 120, 12 and 108 px wide within 0.5 px, and the two bands leaving the source stack to its full 120 px height 6ms
+     × #915.19b56d69 the same graph twice gives the same bytes: its layout's rows and the path it draws, in two processes 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  layout.test.ts > #915.19b56d69 the lamp graph laid out by sankey > #915.19b56d69 one source (lamp input, 60 W) and two sinks (light 6 W, thermal 54 W) at 2 px per W lay out with bands 120, 12 and 108 px wide within 0.5 px, and the two bands leaving the source stack to its full 120 px height
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ graphItemOf helpers.ts:138:19
+ ❯ layout.test.ts:43:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  layout.test.ts > #915.19b56d69 the lamp graph laid out by sankey > #915.19b56d69 the same graph twice gives the same bytes: its layout's rows and the path it draws, in two processes
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ graphItemOf helpers.ts:138:19
+ ❯ layout.test.ts:57:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:07:56
+   Duration  2.72s (tests 98%, import 1%, transform 1%)
+
+===== slider.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ slider.test.ts (1 test | 1 failed) 1904ms
+   ❯ #915.2eea8075 the lamp graph bound to a slider (1)
+     × #915.2eea8075 the source bound to a slider from 0 W to 60 W, the light band 0.1 × the input and the thermal band 0.9 × it: at 30 samples a second each band is its value × 2 px within 0.5 px, the nodes keep their rank and order, and seeked or played gives the same evaluated data hash 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  slider.test.ts > #915.2eea8075 the lamp graph bound to a slider > #915.2eea8075 the source bound to a slider from 0 W to 60 W, the light band 0.1 × the input and the thermal band 0.9 × it: at 30 samples a second each band is its value × 2 px within 0.5 px, the nodes keep their rank and order, and seeked or played gives the same evaluated data hash
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ graphItemOf helpers.ts:138:19
+ ❯ slider.test.ts:29:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:08:09
+   Duration  2.04s (tests 98%, import 1%, transform 1%)
+
+===== balance.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ balance.test.ts (1 test | 1 failed) 1118ms
+   ❯ #915.19e06746 flow.balance holds every node to its outflow plus its store (1)
+     × #915.19e06746 a planted graph whose sinks read 6 W and 50 W fails flow.balance, INVALID, naming the source node, the sample time and the 4 W gap; with the source declaring a store of 4 W it passes 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  balance.test.ts > #915.19e06746 flow.balance holds every node to its outflow plus its store > #915.19e06746 a planted graph whose sinks read 6 W and 50 W fails flow.balance, INVALID, naming the source node, the sample time and the 4 W gap; with the source declaring a store of 4 W it passes
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ balance.test.ts:15:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:08:12
+   Duration  1.29s (tests 96%, import 2%, transform 1%)
+
+===== labels.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ labels.test.ts (3 tests | 3 failed) 1005ms
+   ❯ #915.3c1cd792 labels on the bands are bound values (3)
+     × #915.3c1cd792 a band label bound to the light edge reads "6 W", and honest numbers raise nothing on it 5ms
+     × #915.3c1cd792 a planted label typed as "6 W" fails honest numbers, naming the item 1ms
+     × #915.3c1cd792 a planted band whose width is typed in px instead of read from its value fails, naming the edge 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  labels.test.ts > #915.3c1cd792 labels on the bands are bound values > #915.3c1cd792 a band label bound to the light edge reads "6 W", and honest numbers raise nothing on it
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ labels.test.ts:19:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  labels.test.ts > #915.3c1cd792 labels on the bands are bound values > #915.3c1cd792 a planted label typed as "6 W" fails honest numbers, naming the item
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ labels.test.ts:27:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  labels.test.ts > #915.3c1cd792 labels on the bands are bound values > #915.3c1cd792 a planted band whose width is typed in px instead of read from its value fails, naming the edge
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ labels.test.ts:32:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:08:14
+   Duration  1.16s (tests 95%, import 3%, transform 2%)
+
+===== zero.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ zero.test.ts (2 tests | 2 failed) 1001ms
+   ❯ #915.ce4ec90a a value of 0 and a negative value (2)
+     × #915.ce4ec90a a value of 0 draws no band and no NaN anywhere in the evaluated data 5ms
+     × #915.ce4ec90a a negative value is INVALID, naming the edge 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  zero.test.ts > #915.ce4ec90a a value of 0 and a negative value > #915.ce4ec90a a value of 0 draws no band and no NaN anywhere in the evaluated data
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ graphItemOf helpers.ts:138:19
+ ❯ zero.test.ts:22:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  zero.test.ts > #915.ce4ec90a a value of 0 and a negative value > #915.ce4ec90a a negative value is INVALID, naming the edge
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ zero.test.ts:37:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:08:15
+   Duration  1.12s (tests 96%, import 2%, transform 1%)
+
+===== kit.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ kit.test.ts (1 test | 1 failed) 1415ms
+   ❯ #915.726c5f11 flow.sankey@1's kind kit (1)
+     × #915.726c5f11 the kind kit passes: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  kit.test.ts > #915.726c5f11 flow.sankey@1's kind kit > #915.726c5f11 the kind kit passes: every example builds to the same bytes twice, every clean example passes, and each rule's planted twin fails with that rule's code
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ listed kit.test.ts:16:21
+ ❯ kit.test.ts:54:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:08:23
+   Duration  1.58s (tests 97%, import 2%, transform 1%)
+
+===== budgets.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ budgets.test.ts (1 test | 1 failed) 1777ms
+   ❯ #915.46c63c3a the sankey layout's budgets (1)
+     × #915.46c63c3a a sankey graph of 200 nodes and 400 edges lays out in under 50 ms and a change of values alone relays out in under 5 ms, measured on a reference Mac against the merge base; unmeasured is never PASS 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #915.46c63c3a the sankey layout's budgets > #915.46c63c3a a sankey graph of 200 nodes and 400 edges lays out in under 50 ms and a change of values alone relays out in under 5 ms, measured on a reference Mac against the merge base; unmeasured is never PASS
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ graphItemOf helpers.ts:138:19
+ ❯ budgets.test.ts:50:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:08:27
+   Duration  1.91s (tests 97%, import 2%, transform 1%)
+
+===== taste.test.ts
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/915
+
+ ❯ taste.test.ts (1 test | 1 failed) 1832ms
+   ❯ #915.1b6d99d8 the pictures of the lamp and the one taste call on them (1)
+     × #915.1b6d99d8 the check run takes screenshots of the lamp with its 120, 12 and 108 px bands and its labels, and a recording of the slider moving the bands, from the canvas's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  taste.test.ts > #915.1b6d99d8 the pictures of the lamp and the one taste call on them > #915.1b6d99d8 the check run takes screenshots of the lamp with its 120, 12 and 108 px bands and its labels, and a recording of the slider moving the bands, from the canvas's own frames; one recorded taste call on exactly those passes, and with none the run is INCONCLUSIVE, never PASS
+AssertionError: the first-party flow pack is in the checkout at packs/flow-1.0.0/pack.json (README: The flow pack): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ flowManifest helpers.ts:35:130
+     33| export function flowManifest(): JsonObject {
+     34|   const path = join(FLOW.dir, 'pack.json');
+     35|   expect(existsSync(path), 'the first-party flow pack is in the checko…
+       |                                                                                                                                  ^
+     36|   return obj(JSON.parse(readFileSync(path, 'utf8')) as JsonValue, 'pac…
+     37| }
+ ❯ flowRun helpers.ts:40:3
+ ❯ taste.test.ts:34:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  02:08:29
+   Duration  1.97s (tests 97%, import 1%, transform 1%)

@@ -1,0 +1,69 @@
+{
+ "format": 1,
+ "id": "shot-sheet-film-5244",
+ "profile": "figure",
+ "title": "A shot on its own paper",
+ "description": "The #5244 redraft fixture: nothing on the page but paper, seen through a 2D camera that one shot holds for 2 s; the shot names its own drawing look.",
+ "size": [
+  480,
+  270
+ ],
+ "seed": 5244,
+ "camera": "cam",
+ "transport": {
+  "span": "2s",
+  "frame_rate": [
+   4,
+   1
+  ]
+ },
+ "requires": {
+  "modules": {
+   "effects": "^1",
+   "motion": "^1"
+  }
+ },
+ "budget": {
+  "class": "figure"
+ },
+ "layers": {
+  "main": {
+   "writer": "agent-a",
+   "title": "Main",
+   "order": "a1"
+  }
+ },
+ "shots": {
+  "sheet": {
+   "start": "0s",
+   "end": "2s",
+   "camera": "cam",
+   "move": "hold",
+   "target": [
+    240,
+    135,
+    0
+   ],
+   "view_width": 480,
+   "look": "shot-sheet-5244"
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "kind": "camera@1",
+   "layer": "main",
+   "name": "cam",
+   "order": "a0",
+   "params": {
+    "projection": "orthographic",
+    "target": [
+     240,
+     135,
+     0
+    ],
+    "view_width": 480
+   }
+  }
+ }
+}

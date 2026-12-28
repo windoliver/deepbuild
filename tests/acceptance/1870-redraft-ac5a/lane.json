@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; clean-render-back.test.ts builds deep-show with cargo and draws two 3D frames on the machine's Metal device, and its pixel hashes are compared with the merge base's record, so no other suite may draw beside it", "timed": [], "slow": ["clean-render-back.test.ts"] }

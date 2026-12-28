@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, since each file opens the app's window and draws 3D frames on the Metal device under the machine's GPU lease, counts the window's frames against the display's refresh, starts hubs of its own and builds the app, deep-show and deep-hook with cargo" }

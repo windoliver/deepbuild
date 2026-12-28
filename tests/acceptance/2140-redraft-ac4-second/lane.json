@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts deep-canvas-render session, which draws on the GPU through the offscreen Metal renderer and, for the movie named by its hash, decodes on the hardware decoder; a run without DEEP_BIN_DIR builds deep-canvas-render with cargo into this checkout's target/" }

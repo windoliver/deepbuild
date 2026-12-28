@@ -10,9 +10,10 @@
     "development": "./src/index.ts",
     "default": "./dist/index.js"
   },
-  "scripts": { "build": "tsc -p tsconfig.json && node build-helper.mjs" },
+  "scripts": { "build": "tsc -p tsconfig.json && node build-helper.mjs && node ../../scripts/built-escapes.mjs dist" },
   "dependencies": {
     "@deepbuild/asks": "0.0.0",
+    "@deepbuild/contracts": "0.0.0",
     "@deepbuild/leases": "0.0.0",
     "@deepbuild/record": "0.0.0"
   }

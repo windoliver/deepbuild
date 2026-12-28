@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the disk and the perf lane's record tasks: status.test.mjs and hub.test.mjs each build a pair of records, 50 MB and 590 MB, in a temp folder, hub.test.mjs starts a hub on each, which runs deep-hook from this checkout's target/, and budget.test.mjs runs record-append-20k and record-replay-100k" }

@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/bars.rs": [
+    {
+      "find": ["    fill_of(bar, u).is_some_and(|f| f < bar.hide_at || units.selected.contains(&u.id))"],
+      "wrong": ["    fill_of(bar, u).is_some_and(|f| f >= bar.hide_at || units.selected.contains(&u.id))"]
+    }
+  ]
+}

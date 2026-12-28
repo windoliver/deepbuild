@@ -1,0 +1,16 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/45/baseline.test.ts › AC1 the pilot baseline is recomputed › #45.3f3734f8 AC1 the real pilot baseline, named by DEEP_PILOT_BASELINE (private, never committed), recomputes or reads missing",
+      "note": "BLOCKED: the private pilot baseline is yours; DEEP_PILOT_BASELINE names its manifest (README, Outside inputs)",
+      "reason": "BLOCKED by design: the private pilot baseline is the owner's, and DEEP_PILOT_BASELINE names it",
+      "approval": "#1115, section 10a answer 1(a)"
+    },
+    {
+      "id": "tests/acceptance/45/classify.test.ts › AC4 classifying readings are checked against your labels › #45.7492072d AC4 the real classifier against your real labelled sample, named by DEEP_LABELLED_SAMPLE, passes the threshold fixed with the measures",
+      "note": "BLOCKED: only you can label the sample; DEEP_LABELLED_SAMPLE names it (README, Outside inputs)",
+      "reason": "BLOCKED by design: only the owner can label the sample, and DEEP_LABELLED_SAMPLE names it",
+      "approval": "#1115, section 10a answer 1(a)"
+    }
+  ]
+}

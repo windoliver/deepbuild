@@ -1,0 +1,65 @@
+The suite at its base commit e678f7a3c (origin/main), run once with nothing of #1584 in the tree.
+Date 2026-12-01 15:55 UTC; macOS (Darwin 27.2.0, arm64); Node v24.22.0; load averages 110.97 79.26 60.85 at the start.
+target/debug/deep-hook built from the base (the hub refuses to start without it). Home folders written as ~.
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/1584 --no-file-parallelism
+ Test Files  5 failed (5)
+      Tests  7 failed | 1 passed (8)
+
+card.test.ts
+  x AC1 #1584.2c6a64be: killing the process behind a permission ask turns its card's controls off within 5 s, the card staying up and naming when its session ended
+    AssertionError: AC1 #1584.2c6a64be: the permission ask ask:01M8S52QHVDYATC1WASJKT5CCF of session 2f13ce9c-16e1-4fd6-9e43-0c106319dada,
+    its asker's process (pid 98061) killed, must close within 5000 ms; 5190 ms on inbox.read holds it
+    {"status":"shown","outcome":"unanswered","closed_at":null} (load 98.3 78.0 60.7): expected null not to be null
+  x AC1 #1584.2c6a64be: (wrong program) a planted card that stays live once its asker is killed (DEEP_HUB_PLANT=gone-card-stays-live in the app) fails, naming the ask
+    AssertionError: AC1 #1584.2c6a64be: the permission ask ask:01M8S530SP852PMCQB42CYKM2X of session 3a49ec46-7551-487f-9c36-afef783ebe42,
+    its asker's process (pid 98992) killed, must close within 5000 ms; 5140 ms on inbox.read holds it
+    {"status":"shown","outcome":"unanswered","closed_at":null} (load 94.5 77.6 60.7): expected null not to be null
+    (Both stop at the hub's half of the reading; the replica's side, acceptance_1584_app, isn't reached.)
+
+refused.test.ts
+  x AC2 #1584.d6f7e82e: a signed answer to the permission ask whose asker was killed is refused, naming the ended session, and the ask ends as unanswerable
+    AssertionError: AC2 #1584.d6f7e82e: ask ask:01M8S53SSN7QA43KV2EYP4FNW6 of session 5e2e6cf7-6d84-434d-89f4-73024bab664a, its asker's
+    process killed 5059 ms before, answered approve with the OS confirming you: the answer must be refused; deep inbox answer exit 0,
+    stdout "ask:01M8S53SSN7QA43KV2EYP4FNW6 answered approve, saved as a decision for session:5e2e6cf76d84434d89f473024bab664a\n",
+    stderr "": expected +0 not to be +0
+
+child.test.ts
+  ✓ AC3 #1584.3afc3d52: a stopped child's ask with its lead still running stays answerable: it stays open past 5 s and your answer counts
+    (Passes: nothing at the base closes the child's ask. Its wrong program is twin child-ask-unanswerable, twins.json.)
+  x AC3 #1584.3afc3d52: (wrong program) a planted hub that closes a stopped child's ask as unanswerable though its lead lives (DEEP_HUB_PLANT=child-ask-unanswerable) fails, naming the ask
+    AssertionError: the hub plants no wrong program child-ask-unanswerable (DEEP_HUB_PLANT, listed in packages/hub/src/plant.ts):
+    file://~/private/deepbuild-core/.claude/worktrees/issue-1584-unanswerable-14e4f9/packages/hub/dist/plant.js:158
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+
+count.test.ts
+  x AC4 #1584.6eea455b: with the asker killed, the count drops within 5 s and no row under Needs you has its controls off
+    AssertionError: AC4 #1584.6eea455b: with the asker of ask:01M8S53HR3X3HBV6KSBRY65A6N (session 9f1253eb-7ee7-454a-877f-7437d0108a14)
+    killed, the count must drop to 0 within 5000 ms; the count read 1 before and 1 5173 ms on (load 95.7 78.9 61.5):
+      no repo
+        Use the Bash tool to run: touch closed.txt  claude-code  needs you · interrupted: its process exited mid-turn while it ran
+        `touch closed.txt`. Resume it to pick up where it stopped. · an ask open, 8s
+      Needs you
+        Allow the agent to run touch closed.txt?  needs you  no repo, 8s
+      1 session
+      1 ask needs you
+    : expected 1 to be +0
+    (The text is from an earlier single-file run of the same test; the full run's message reads the same with its own IDs.)
+  x AC4 #1584.6eea455b: (wrong program) a planted row that stays under Needs you once its asker is killed (DEEP_HUB_PLANT=gone-ask-row-stays) fails, naming the count
+    AssertionError: the hub plants no wrong program gone-ask-row-stays (DEEP_HUB_PLANT, listed in packages/hub/src/plant.ts):
+    file://~/private/deepbuild-core/.claude/worktrees/issue-1584-unanswerable-14e4f9/packages/hub/dist/plant.js:158
+
+shown.test.ts
+  x AC5 #1584.d06b63e9: shown to you: the check run takes the card before and after its asker is killed from the real app, and reads INCONCLUSIVE unless one recorded taste call on exactly these pictures says it reads well
+    Error: BLOCKED: the real app doesn't build here: cargo build --locked -q -p deep-app --bin deep-app: Command failed:
+    error: cannot update the lock file ~/private/deepbuild-core/.claude/worktrees/issue-1584-unanswerable-14e4f9/Cargo.lock because
+    --locked was passed to prevent this
+    (This checkout inherits a stale ~/private/deepbuild-core/.cargo/config.toml patch, so no --locked build of deep-app runs here; the
+    probe's Accessibility and Screen Recording checks passed. No picture was taken.)
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/1584/tsconfig.json
+exit 0, no errors.
+
+$ node scripts/repo-rules.mjs
+No finding names tests/acceptance/1584. Its failures are the base's own (secrets: home paths in
+packages/record/test/fixtures/older*/projection.json; physics-build: the same --locked refusal as above).

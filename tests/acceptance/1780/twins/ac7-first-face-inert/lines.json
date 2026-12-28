@@ -1,0 +1,22 @@
+{
+  "packages/jobs/engine/tangents/run.mjs": [
+    {
+      "find": [
+        "const PLANTED = process.env.DEEP_1780_PLANT;"
+      ],
+      "wrong": [
+        "const PLANTED = process.env.DEEP_1780_PLANT === 'first-face' ? undefined : process.env.DEEP_1780_PLANT;"
+      ]
+    }
+  ],
+  "packages/jobs/engine/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:a18b8154c151df63a452b483ee330fffdc2ee8b35176c3b5b74017927924972d\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:9c731de00fe11b7833f6ae01a887078f0b46421f11860c93515d639c7a528242\","
+      ]
+    }
+  ]
+}

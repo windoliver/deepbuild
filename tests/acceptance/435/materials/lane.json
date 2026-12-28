@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the GPU; every file builds deep-gpu into the tree's target folder and draws on the Metal device; a sibling's cargo build rewrites the binary under it and its draws share the one GPU",
+  "timed": [],
+  "slow": ["lobe-textures.test.ts", "cap.test.ts", "taste.test.ts", "variants.test.ts", "vertex-color-iridescence.test.ts"]
+}

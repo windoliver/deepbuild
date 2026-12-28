@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: deep env up against the repo's own start of the same server, and deep env down, five runs each on a dev hub, plus the perf lane's env-up and env-down tasks", "timed": ["budgets.test.ts"] }

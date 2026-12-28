@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: older-hub.test.ts and scope.test.ts build deep-app with cargo into this checkout's target/ when no DEEP_BIN_DIR is given and run target/debug/deep-app, so a sibling's cargo build rewriting it mid-run would break them", "slow": ["older-hub.test.ts", "scope.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "packages/config-eval/src/index.ts": [
+    {
+      "find": [
+        "  const after = compareReplay({ plan, runs });"
+      ],
+      "wrong": [
+        "  const after = compareReplay({ plan, runs }, plan.tasks.filter((t) => !calls.some((c) => c.task === t && !c.answered)));"
+      ]
+    }
+  ]
+}

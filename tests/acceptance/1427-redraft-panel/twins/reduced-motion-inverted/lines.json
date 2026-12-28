@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "            if self.reduced {"
+      ],
+      "wrong": [
+        "            if !self.reduced {"
+      ]
+    }
+  ]
+}

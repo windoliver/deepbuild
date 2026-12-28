@@ -1,0 +1,9 @@
+{
+  "issue": 1806,
+  "criterion": "AC12",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "No call yet: a person (or the owner's delegation, AGENTS.md) records looks_right or looks_wrong here on exactly the files one run of shown.test.ts wrote, by SHA-256."
+}

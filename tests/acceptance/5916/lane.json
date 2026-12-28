@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-show build up to date with cargo through scripts/lease in this tree's target, then runs it twice; no criterion names a time, so nothing is timed", "slow": ["outline-driver.test.mjs"] }

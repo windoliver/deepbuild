@@ -1,0 +1,8 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": ["const hardware = ['model', 'chip', 'memoryBytes'];"],
+      "wrong": ["const hardware = ['model'];"]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the OS temp folder's disk, since the cut-back test copies the whole checkout but .git and target/ there (node_modules included) and runs node scripts/corpus.mjs check in the copy, once before the cut and once per revision the facts name" }

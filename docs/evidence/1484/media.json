@@ -1,0 +1,20 @@
+[
+  {
+    "name": "weight-400.png",
+    "bytes": 48486,
+    "sha256": "7ef70ba80736225c27b05afa6e7516d79b2812a6e26073db12c78ab528c94422",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "weight-450.png",
+    "bytes": 48811,
+    "sha256": "6f037855428c61d818922aa2f0989d121beeec66df9cb2abbaa2ffcf3300c4dc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "weight-500.png",
+    "bytes": 48578,
+    "sha256": "8ac4cf5439504c768ca0b50a3d5da792f81c5d3222cb19dc115df14269cbc0a0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

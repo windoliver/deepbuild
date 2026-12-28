@@ -1,0 +1,65 @@
+#4382 planted twins at the base 17595a62f, Mac17,10 (M5 Max), CARGO_TARGET_DIR this worktree's target/.
+Command: node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 --test-name-pattern=planted removed platforms budgets hover card (tests/acceptance/4382/*.test.mjs)
+Expected at the base: the reader twins (AC1 lock/vendor/config, AC2 cold start/idle CPU/RSS, AC5 handoff shaders) pass, each catching its wrong program. The AC3 hover-invalidates-root and AC4 panel-over-card-band plants live in deep-replica's env-plants build, which the implementation adds; at the base deep-replica has no --rows or --cover, so both twins fail on "unknown argument", not on their plant.
+AC6 has no planted twin: its unchanged check is a git diff against the base.
+
+✔ #4382 AC2 planted: a program that reports its first frame after 300 ms reads over 150 ms cold start (438.49525ms)
+✔ #4382 AC2 planted: a program that redraws every 16 ms while still reads over 0.05% idle CPU (6013.380125ms)
+✔ #4382 AC2 planted: a program holding 64 MB while still reads over 40 MB resident (3021.761958ms)
+✖ #4382 AC4 planted: a panel layer that overrides the question card's z-band fails (2971.644333ms)
+✖ #4382 AC3 planted: a shell that invalidates the root on hover fails, its repaints naming views beyond the two rows (2391.086041ms)
+✔ #4382 AC5 planted: the base tree is found holding the Metal and HLSL handoff shaders and deep-gpu's IOSurface/DXGI handoff (3934.055208ms)
+✔ #4382 AC1 planted: the base commit's Cargo.lock, vendor/ and .cargo/config.toml are found holding the retired crates and forks (46.69675ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 5
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19409.907208
+
+✖ failing tests:
+
+test at tests/acceptance/4382/card.test.mjs:35:1
+✖ #4382 AC4 planted: a panel layer that overrides the question card's z-band fails (2971.644333ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view needs-you --cover panel exited 2: deep-replica: unknown argument --cover
+  
+  
+  2 !== 0
+  
+      at layersUnder (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:12:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/card.test.mjs:36:33)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4382/hover.test.mjs:43:1
+✖ #4382 AC3 planted: a shell that invalidates the root on hover fails, its repaints naming views beyond the two rows (2391.086041ms)
+  AssertionError [ERR_ASSERTION]: deep-replica --view sidebar --rows 1000 --hover 0..40 exited 2: deep-replica: unknown argument --rows
+  
+  
+  2 !== 0
+  
+      at hoverReport (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:14:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4382-b42cca/agent-aaa05b769822bb7c6/tests/acceptance/4382/hover.test.mjs:44:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1

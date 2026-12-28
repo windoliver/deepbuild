@@ -1,0 +1,20 @@
+journey: ambiguous-click
+feature: steps
+depth: journey
+masks: []
+steps:
+  - id: open
+    deadline: 10000
+    goto: /errors
+  - id: press
+    deadline: 5000
+    click: { role: button }
+    timeout: 2000
+  - id: after
+    deadline: 5000
+    click: { role: button, name: Two }
+end_state:
+  - id: page-shown
+    oracle: code
+    locator: { role: heading, name: Steps }
+    visible: true

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the taste file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device", "slow": ["ac2-taste.test.ts"] }

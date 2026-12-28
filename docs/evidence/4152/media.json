@@ -1,0 +1,14 @@
+[
+  {
+    "name": "first-screen-after.png",
+    "bytes": 32161,
+    "sha256": "0ceea2b5ecd1897fabb1e5ebbc0a3b6e7cf3a7eca0a5baf6c8d824a56a0bf57f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "first-screen-before.png",
+    "bytes": 15136,
+    "sha256": "6584edca04720668638af08f4b5890251d14e43ca1529831468fe95b14eea73b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

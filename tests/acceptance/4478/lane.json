@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checkout's target/ folder, where packs.test.ts builds the canvas core (deep-show) the hub runs and panel.test.ts builds deep-app with panel-check and deep-panel-host, and panel.test.ts times the app's answers in ms while it kills and restarts panel hosts", "timed": ["panel.test.ts"], "slow": ["packs.test.ts", "panel.test.ts"] }

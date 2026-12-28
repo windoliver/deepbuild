@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: lint.test.ts runs scripts/canvas-lint.mjs on the checkout, which runs cargo clippy over every canvas scope crate in the checkout's own target; lists.test.ts reads two JSON lists", "slow": ["lint.test.ts"] }

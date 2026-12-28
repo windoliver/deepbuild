@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/descriptions.rs": [
+    {
+      "find": ["        \"mark.bar@1\" => \"a bar over each unit of a logic-fed instancer, filled from a logic column, hidden when full unless the unit is selected\","],
+      "wrong": ["        \"mark.bar@1\" => \"mark.bar@1\","]
+    }
+  ]
+}

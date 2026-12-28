@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "    return { task_ref: task, left: left.map((r) => ({ id: r.id, text: r.criterion ? `${r.criterion}, \"${r.text}\"` : `\"${r.text}\"` })), locked: true };"
+      ],
+      "wrong": [
+        "    return { task_ref: task, left: left.filter((r) => r.check === null).map((r) => ({ id: r.id, text: r.criterion ? `${r.criterion}, \"${r.text}\"` : `\"${r.text}\"` })), locked: true };"
+      ]
+    }
+  ]
+}

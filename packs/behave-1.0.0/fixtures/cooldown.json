@@ -1,0 +1,67 @@
+{
+  "name": "cooldown",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "40bd18017c3820b2feb2d7fdf751cd487abaa22134bfadb4342d9d7371828102",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 120,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 481,
+  "expect": {
+    "arrays": {
+      "0": {
+        "leaf": [
+          1
+        ]
+      },
+      "1": {
+        "leaf": [
+          -1
+        ]
+      },
+      "120": {
+        "leaf": [
+          -1
+        ]
+      },
+      "239": {
+        "leaf": [
+          -1
+        ]
+      },
+      "240": {
+        "leaf": [
+          1
+        ]
+      },
+      "480": {
+        "leaf": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "leaf": "agent"
+    }
+  },
+  "answer": "A 2.0 s cooldown over a leaf that always succeeds, at 120 Hz: round(2.0 × 120) = 240 steps, so the leaf (node 1) runs at steps 0, 240 and 480 and nothing runs between; a cooldown counted as 60 steps a second would run it at step 120."
+}

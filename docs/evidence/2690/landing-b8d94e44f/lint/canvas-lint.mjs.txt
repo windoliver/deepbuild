@@ -1,0 +1,94 @@
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:438:40 the env! macro, the building machine's environment compiled into the check
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:439:33 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:450:25 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-cells/src/recording.rs:452:41 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs:23:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-effects/src/fx.rs:15:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-effects/src/graph.rs:1184:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:373:23 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:375:37 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:375:57 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:378:37 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:378:56 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:381:42 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:381:65 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:385:66 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:386:17 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-input/src/track.rs:389:9 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-canvas-marks/src/check.rs:450:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/check.rs:451:9 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:1541:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:3971:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/scene.rs:3973:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/story.rs:554:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/story.rs:555:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:1035:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:374:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/vector_field.rs:383:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:868:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:883:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-marks/src/warp.rs:884:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/heard/mod.rs:37:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/heard/normalizer.rs:47:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-media/src/lib.rs:103:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-sandbox/src/check.rs:123:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/geom.rs:631:9 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:339:28 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:349:13 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:350:13 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/look.rs:356:24 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/sets.rs:146:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/shore.rs:610:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas-scene3d/src/terrain.rs:277:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/craft.rs:31:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:476:9 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:486:19 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/check.rs:515:5 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/document/packs.rs:3083:27 include_str! of a file the lint can't read: outside the crate, or not a literal path
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:267:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:268:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/gauge.rs:47:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-canvas/src/schedule/tests.rs:233:9 the thread module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:1:17 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:1:23 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:24:20 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:28:25 use of a disallowed type `std::path::Path` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:32:51 use of a disallowed type `std::path::PathBuf` (clippy::disallowed_types)
+FAIL canvas-lint: crates/deep-canvas/src/stored.rs:36:17 the fs module, ambient input a check never reads
+FAIL canvas-lint: crates/deep-text/src/cache.rs:154:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:181:15 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:182:21 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:185:40 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:186:45 the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:340:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:342:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/cache.rs:343:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:140:15 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:148:19 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:155:5 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:282:24 a raw pointer (ptr::), an address that differs per process and target
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:63:16 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:69:11 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:70:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:78:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:79:1 a macro definition, whose expansion the scan never reads
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:85:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:86:1 a static item, state a check could carry between runs
+FAIL canvas-lint: crates/deep-text/src/fonts.rs:91:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/lib.rs:19:7 a target predicate (target_arch), code that computes differently per platform
+FAIL canvas-lint: crates/deep-text/src/lib.rs:32:17 a build predicate (feature), code that computes differently per build
+FAIL canvas-lint: crates/deep-text/src/vertical.rs:90:1 a static item, state a check could carry between runs
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/ablation.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/ledger.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/refusal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/textures.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/1397/transfer.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/ablation.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/base_pixels.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/ledger_rows.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/pixels.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-effects compiles ../../tests/acceptance/3799/release.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-sandbox compiles ../../tests/acceptance/2662/check_allocations.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: deep-canvas-test-modules compiles ../../tests/acceptance/3023/seal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory
+FAIL canvas-lint: embedded-io is resolved at 0.4.0 for postcard and 0.6.1 for postcard, but the listing audits one version
+  Fix: Route the math through the ops module on pinned libm in f64, take time from the input track, draw from the document seed through hash@1, iterate a BTreeMap or a sorted Vec, and keep state out of statics. Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate. Pin every crate in scope to the one listed version of the dependency.

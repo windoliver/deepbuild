@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/status.ts": [
+    {
+      "find": ["export function decide(f: SessionFacts, now: number): Reading {"],
+      "wrong": ["export const holdsOnPi = (agent: string): boolean => agent === 'pi';", "", "export function decide(f: SessionFacts, now: number): Reading {"]
+    }
+  ]
+}

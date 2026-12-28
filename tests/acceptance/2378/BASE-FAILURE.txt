@@ -1,0 +1,471 @@
+Base 24996ee784 (24996ee784c06b729f3fd7d01988ed98e7567186), Dec 12, one run on macOS arm64 (Mac18,1), the test grant
+taken in the wait, node v24.22.0, vitest 5.0.5:
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2378
+
+ Test Files  7 failed (7)
+      Tests  19 failed (19)
+
+Every test fails, none passes, each for the expected reason, the feature missing: the base's sprite import (#516)
+refuses a visible layer that blends other than normally (sprite_blend, the stack's multiply layer mul) and a tilemap
+layer (sprite_tilemap, ground); writes every frame apart, linked or not; writes no palette and no dropped output; reads
+no pixel ratio; and reads no DEEP_2378_PLANT; and benchmarks/ has no task naming #2378.b22f914a. No test failed at the
+harness: every import ran and exited 0 with one JSON answer.
+
+Failing line of each test:
+AC1 #2378.608e3e02 with merge, the four probes ...: the sprite import of stack.aseprite with layers: merge isn't refused: expected 'sprite_blend: the layer "mul" blends ...' to be null
+AC1 #2378.608e3e02 planted merges_hidden ...: the same refusal (sprite_blend), planted merges_hidden
+AC1 #2378.608e3e02 planted multiply_as_normal ...: the same refusal (sprite_blend), planted multiply_as_normal
+AC2 #2378.38f8e152 with each, ...: the sprite import of stack.aseprite with layers: each isn't refused: sprite_blend
+AC2 #2378.38f8e152 planted fragment_top_to_bottom ...: the same refusal with layers: each
+AC2 #2378.38f8e152 the fragment drawn ... on the reference Mac ...: the same refusal with layers: each (before its INCONCLUSIVE)
+AC3 #2378.a5e2c465 the linked fixture's frames 1 and 2 ...: "3 frame image assets (frame.0, frame.1, frame.2), where the fixture's 3 frames, 2 of them linked, make 2" and "the outputs hold the linked frames' bytes 2 times, where the store holds them once"
+AC3 #2378.a5e2c465 planted writes_linked_apart ...: the base is that wrong importer, so the plant's assertions hold and the right-importer check fails with the same two lines
+AC4 #2378.fa4fa0a8 the 16-color indexed fixture ...: the palette asset holds the file's 16 colors in order: "... wrote no output palette ..." (its first assertion, the merged frames pixel for pixel, passed: the base already clears the transparent index above a background layer)
+AC4 #2378.fa4fa0a8 planted index_drawn_above ...: the planted importer draws the upper layer's index 3 at (5, 4) as the palette's color 3: expected [107, 45, 42, 255] to equal [230, 40, 160, 255] (no plant read)
+AC4 #2378.fa4fa0a8 planted background_index_cleared ...: the planted importer clears the background's index 3 at (0, 0): expected 255 to be 0 (no plant read)
+AC5 #2378.ae8ae663 groups don't composite ...: the sprite import of stack-groups-apart.aseprite isn't refused: sprite_blend
+AC5 #2378.ae8ae663 layers hold no opacity ...: the sprite import of stack-no-opacity.aseprite isn't refused: sprite_blend
+AC5 #2378.ae8ae663 planted group_opacity_always ...: the same refusal, stack-groups-apart
+AC5 #2378.ae8ae663 planted layer_opacity_always ...: the same refusal, stack-no-opacity
+AC6 #2378.34d26dfa tile layer, user data, profile ...: the sprite import of dropping.aseprite isn't refused: expected 'sprite_tilemap: the layer "ground" is ...' to be null
+AC6 #2378.34d26dfa 2:1 refused with sprite.pixel_ratio ...: expected 'not refused; it wrote frame.0, clips, ...' to match /^sprite\.pixel_ratio\b.../
+AC6 #2378.34d26dfa planted drops_tile_layer_silently ...: the same sprite_tilemap refusal
+AC7 #2378.b22f914a budgets ...: INCONCLUSIVE: no budget task sprite-import-layers or canvas-no-import-show names #2378.b22f914a yet
+
+The run's output, whole:
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/2378
+
+ ❯ ac7-budget.test.ts (1 test | 1 failed) 23ms
+   ❯ AC7 #2378.b22f914a budgets (1)
+     × AC7 #2378.b22f914a budget tasks sprite-import-layers (the layered fixture imports in under 1 s) and canvas-no-import-show (a document with no import gains no work against the merge base) name the criterion; the verdict is the reference Mac's in the local preflight, never a reading here 23ms
+stdout | ac1-merge.test.ts > AC1 #2378.608e3e02 merge draws the visible image layers by their opacity and mode > AC1 #2378.608e3e02 with merge, the four probes of the stack's frame 1 (base; hidden; reference guide; half at 50%; shade/mul multiply inside shade at 80%) equal within one code a channel the values computed in f64 from the layers' colors by the formulas groups use
+the fixture states: probe 1 (1, 1) 200.000,160.000,80.000,255.000; probe 2 (5, 2) 119.686,139.922,150.275,255.000; probe 3 (13, 2) 120.314,132.392,32.063,255.000; probe 4 (5, 12) 119.686,139.922,150.275,255.000
+
+ ❯ ac2-each.test.ts (3 tests | 3 failed) 110ms
+   ❯ AC2 #2378.38f8e152 each gives a flipbook a visible image layer and a fragment of groups that draws what merge gives (3)
+     × AC2 #2378.38f8e152 with each, the stack gives one flipbook per visible image layer, base, half and shade/mul in the file's order, none for hidden or guide, each in a group with its opacity and blend, and the fragment drawn from its groups at frame 1 equals the merge frame within one code a channel at every pixel 38ms
+     × AC2 #2378.38f8e152 planted fragment_top_to_bottom writes the groups shade/mul, half, base, and the fragment drawn differs from merge at the probes, so the check fails 37ms
+     × AC2 #2378.38f8e152 the fragment drawn at frame 1 by a render on the reference Mac equals the merge frame within one code a channel at every pixel; that render is the reference Mac's, so here it is INCONCLUSIVE, never PASS 34ms
+ ❯ ac1-merge.test.ts (3 tests | 3 failed) 110ms
+   ❯ AC1 #2378.608e3e02 merge draws the visible image layers by their opacity and mode (3)
+     × AC1 #2378.608e3e02 with merge, the four probes of the stack's frame 1 (base; hidden; reference guide; half at 50%; shade/mul multiply inside shade at 80%) equal within one code a channel the values computed in f64 from the layers' colors by the formulas groups use 42ms
+     × AC1 #2378.608e3e02 planted merges_hidden changes the first probe to the hidden layer's color, and the probe check fails naming the layer hidden 34ms
+     × AC1 #2378.608e3e02 planted multiply_as_normal changes the third probe to mul drawn normally, and the probe check fails naming the mode multiply 34ms
+ ❯ ac6-dropped.test.ts (3 tests | 3 failed) 111ms
+   ❯ AC6 #2378.34d26dfa what the import doesn't read is named, and a pixel ratio other than 1:1 is refused (3)
+     × AC6 #2378.34d26dfa a file holding the tile layer ground, user data on the layer art and an embedded profile that isn't sRGB imports its image layers and returns dropped with three entries naming each 39ms
+     × AC6 #2378.34d26dfa a file whose pixels are 2:1 is refused with sprite.pixel_ratio, naming the ratio, and writes nothing 36ms
+     × AC6 #2378.34d26dfa planted drops_tile_layer_silently skips the tile layer and returns an empty dropped list, and the check fails naming the layer ground 35ms
+stdout | ac3-linked.test.ts > AC3 #2378.a5e2c465 linked cels name one image asset > AC3 #2378.a5e2c465 planted writes_linked_apart writes frames 1 and 2 as two outputs of the same bytes, 3 frame image assets, and fails the fixture's count of 2
+the asset count of planted writes_linked_apart: 3 frame image assets (frame.0, frame.1, frame.2), where the fixture's 3 frames, 2 of them linked, make 2
+
+ ❯ ac3-linked.test.ts (2 tests | 2 failed) 123ms
+   ❯ AC3 #2378.a5e2c465 linked cels name one image asset (2)
+     × AC3 #2378.a5e2c465 the linked fixture's frames 1 and 2, whose cels are linked, name one image asset hash, frame 3 another, and the outputs hold the linked frames' bytes once: 2 frame image assets 45ms
+     × AC3 #2378.a5e2c465 planted writes_linked_apart writes frames 1 and 2 as two outputs of the same bytes, 3 frame image assets, and fails the fixture's count of 2 77ms
+ ❯ ac4-indexed.test.ts (3 tests | 3 failed) 121ms
+   ❯ AC4 #2378.fa4fa0a8 an indexed file merges by its palette and gives a palette asset (3)
+     × AC4 #2378.fa4fa0a8 the 16-color indexed fixture, transparent index 3, merges to frames whose upper layer's index-3 pixels show the background under them and whose background's index-3 pixels show the palette's own color; its palette asset holds the file's 16 colors in order, and pixel.grid passes every frame against that asset by ID with nothing set by hand 42ms
+     × AC4 #2378.fa4fa0a8 planted index_drawn_above draws the upper layer's index 3 as its color, hiding what lies under it, and the check fails naming the first such pixel 42ms
+     × AC4 #2378.fa4fa0a8 planted background_index_cleared clears index 3 on the background layer, leaving a hole at (0, 0), and the check fails 36ms
+ ❯ ac5-header.test.ts (4 tests | 4 failed) 144ms
+   ❯ AC5 #2378.ae8ae663 the header says whether layers hold an opacity and whether groups composite (4)
+     × AC5 #2378.ae8ae663 the first criterion's layers in a file whose header says groups don't composite merge as if the group weren't there: its 80% applies to nothing, and probe 3 is the probe that changes 40ms
+     × AC5 #2378.ae8ae663 in a file whose header says layers hold no opacity, the 50% layer half draws fully opaque 36ms
+     × AC5 #2378.ae8ae663 planted group_opacity_always applies the group's 80% where the header says groups don't composite, and the probe check fails at probe 3 36ms
+     × AC5 #2378.ae8ae663 planted layer_opacity_always reads half's 50% where the header says layers hold no opacity, and the probe check fails at probe 2 naming half 31ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-merge.test.ts > AC1 #2378.608e3e02 merge draws the visible image layers by their opacity and mode > AC1 #2378.608e3e02 with merge, the four probes of the stack's frame 1 (base; hidden; reference guide; half at 50%; shade/mul multiply inside shade at 80%) equal within one code a channel the values computed in f64 from the layers' colors by the formulas groups use
+AssertionError: the sprite import of stack.aseprite with layers: merge isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac1-merge.test.ts:12:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/19]⎯
+
+ FAIL  ac1-merge.test.ts > AC1 #2378.608e3e02 merge draws the visible image layers by their opacity and mode > AC1 #2378.608e3e02 planted merges_hidden changes the first probe to the hidden layer's color, and the probe check fails naming the layer hidden
+AssertionError: the sprite import of stack.aseprite with layers: merge planted merges_hidden isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac1-merge.test.ts:16:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/19]⎯
+
+ FAIL  ac1-merge.test.ts > AC1 #2378.608e3e02 merge draws the visible image layers by their opacity and mode > AC1 #2378.608e3e02 planted multiply_as_normal changes the third probe to mul drawn normally, and the probe check fails naming the mode multiply
+AssertionError: the sprite import of stack.aseprite with layers: merge planted multiply_as_normal isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac1-merge.test.ts:25:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/19]⎯
+
+ FAIL  ac2-each.test.ts > AC2 #2378.38f8e152 each gives a flipbook a visible image layer and a fragment of groups that draws what merge gives > AC2 #2378.38f8e152 with each, the stack gives one flipbook per visible image layer, base, half and shade/mul in the file's order, none for hidden or guide, each in a group with its opacity and blend, and the fragment drawn from its groups at frame 1 equals the merge frame within one code a channel at every pixel
+AssertionError: the sprite import of stack.aseprite with layers: each isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac2-each.test.ts:40:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/19]⎯
+
+ FAIL  ac2-each.test.ts > AC2 #2378.38f8e152 each gives a flipbook a visible image layer and a fragment of groups that draws what merge gives > AC2 #2378.38f8e152 planted fragment_top_to_bottom writes the groups shade/mul, half, base, and the fragment drawn differs from merge at the probes, so the check fails
+AssertionError: the sprite import of stack.aseprite with layers: each planted fragment_top_to_bottom isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac2-each.test.ts:49:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/19]⎯
+
+ FAIL  ac2-each.test.ts > AC2 #2378.38f8e152 each gives a flipbook a visible image layer and a fragment of groups that draws what merge gives > AC2 #2378.38f8e152 the fragment drawn at frame 1 by a render on the reference Mac equals the merge frame within one code a channel at every pixel; that render is the reference Mac's, so here it is INCONCLUSIVE, never PASS
+AssertionError: the sprite import of stack.aseprite with layers: each isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac2-each.test.ts:57:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/19]⎯
+
+ FAIL  ac3-linked.test.ts > AC3 #2378.a5e2c465 linked cels name one image asset > AC3 #2378.a5e2c465 the linked fixture's frames 1 and 2, whose cels are linked, name one image asset hash, frame 3 another, and the outputs hold the linked frames' bytes once: 2 frame image assets
+AssertionError: the linked frames name one stored asset: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "3 frame image assets (frame.0, frame.1, frame.2), where the fixture's 3 frames, 2 of them linked, make 2",
++   "the outputs hold the linked frames' bytes 2 times, where the store holds them once",
++ ]
+
+ ❯ none helpers.ts:193:23
+    191|
+    192| export function none(lines: string[], what: string): void {
+    193|   expect(lines, what).toEqual([]);
+       |                       ^
+    194| }
+    195| export function namedIn(lines: string[], patterns: RegExp[], what: str…
+ ❯ ac3-linked.test.ts:29:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/19]⎯
+
+ FAIL  ac3-linked.test.ts > AC3 #2378.a5e2c465 linked cels name one image asset > AC3 #2378.a5e2c465 planted writes_linked_apart writes frames 1 and 2 as two outputs of the same bytes, 3 frame image assets, and fails the fixture's count of 2
+AssertionError: the right importer passes the check the planted one fails: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "3 frame image assets (frame.0, frame.1, frame.2), where the fixture's 3 frames, 2 of them linked, make 2",
++   "the outputs hold the linked frames' bytes 2 times, where the store holds them once",
++ ]
+
+ ❯ none helpers.ts:193:23
+    191|
+    192| export function none(lines: string[], what: string): void {
+    193|   expect(lines, what).toEqual([]);
+       |                       ^
+    194| }
+    195| export function namedIn(lines: string[], patterns: RegExp[], what: str…
+ ❯ ac3-linked.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/19]⎯
+
+ FAIL  ac4-indexed.test.ts > AC4 #2378.fa4fa0a8 an indexed file merges by its palette and gives a palette asset > AC4 #2378.fa4fa0a8 the 16-color indexed fixture, transparent index 3, merges to frames whose upper layer's index-3 pixels show the background under them and whose background's index-3 pixels show the palette's own color; its palette asset holds the file's 16 colors in order, and pixel.grid passes every frame against that asset by ID with nothing set by hand
+AssertionError: the palette asset holds the file's 16 colors in order: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the sprite import of indexed.aseprite with layers: merge wrote no output palette; it wrote frame.0, frame.1, clips, plays, slices, anchors, ground, atlas, fragment",
++ ]
+
+ ❯ none helpers.ts:193:23
+    191|
+    192| export function none(lines: string[], what: string): void {
+    193|   expect(lines, what).toEqual([]);
+       |                       ^
+    194| }
+    195| export function namedIn(lines: string[], patterns: RegExp[], what: str…
+ ❯ ac4-indexed.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/19]⎯
+
+ FAIL  ac4-indexed.test.ts > AC4 #2378.fa4fa0a8 an indexed file merges by its palette and gives a palette asset > AC4 #2378.fa4fa0a8 planted index_drawn_above draws the upper layer's index 3 as its color, hiding what lies under it, and the check fails naming the first such pixel
+AssertionError: the planted importer draws the upper layer's index 3 at (5, 4) as the palette's color 3: expected [ 107, 45, 42, 255 ] to deeply equal [ 230, 40, 160, 255 ]
+
+- Expected
++ Received
+
+  [
+-   230,
+-   40,
+-   160,
++   107,
++   45,
++   42,
+    255,
+  ]
+
+ ❯ ac4-indexed.test.ts:42:138
+     40|     const [x, y] = firstTopClearOverColor(INDEXED, 0);
+     41|     const planted = imported(INDEXED, 'merge', 'index_drawn_above');
+     42|     expect(pixelAtFrame(planted, x, y), `the planted importer draws th…
+       |                                                                                                                                          ^
+     43|     const lines = mergeProblems(planted);
+     44|     namedIn(lines.slice(0, 1), [new RegExp(`^frame 1's pixel \\(${x}, …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/19]⎯
+
+ FAIL  ac4-indexed.test.ts > AC4 #2378.fa4fa0a8 an indexed file merges by its palette and gives a palette asset > AC4 #2378.fa4fa0a8 planted background_index_cleared clears index 3 on the background layer, leaving a hole at (0, 0), and the check fails
+AssertionError: the planted importer clears the background's index 3 at (0, 0): expected 255 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 255
+
+ ❯ ac4-indexed.test.ts:50:111
+     48|   it('AC4 #2378.fa4fa0a8 planted background_index_cleared clears index…
+     49|     const planted = imported(INDEXED, 'merge', 'background_index_clear…
+     50|     expect(pixelAtFrame(planted, 0, 0)[3], 'the planted importer clear…
+       |                                                                                                               ^
+     51|     namedIn(mergeProblems(planted).slice(0, 1), [/^frame 1's pixel \(0…
+     52|     none(mergeProblems(imported(INDEXED, 'merge')), 'the right importe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/19]⎯
+
+ FAIL  ac5-header.test.ts > AC5 #2378.ae8ae663 the header says whether layers hold an opacity and whether groups composite > AC5 #2378.ae8ae663 the first criterion's layers in a file whose header says groups don't composite merge as if the group weren't there: its 80% applies to nothing, and probe 3 is the probe that changes
+AssertionError: the sprite import of stack-groups-apart.aseprite with layers: merge isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ merged ac5-header.test.ts:9:99
+ ❯ ac5-header.test.ts:15:44
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/19]⎯
+
+ FAIL  ac5-header.test.ts > AC5 #2378.ae8ae663 the header says whether layers hold an opacity and whether groups composite > AC5 #2378.ae8ae663 in a file whose header says layers hold no opacity, the 50% layer half draws fully opaque
+AssertionError: the sprite import of stack-no-opacity.aseprite with layers: merge isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ merged ac5-header.test.ts:9:99
+ ❯ ac5-header.test.ts:21:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/19]⎯
+
+ FAIL  ac5-header.test.ts > AC5 #2378.ae8ae663 the header says whether layers hold an opacity and whether groups composite > AC5 #2378.ae8ae663 planted group_opacity_always applies the group's 80% where the header says groups don't composite, and the probe check fails at probe 3
+AssertionError: the sprite import of stack-groups-apart.aseprite with layers: merge planted group_opacity_always isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ merged ac5-header.test.ts:9:99
+ ❯ ac5-header.test.ts:25:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/19]⎯
+
+ FAIL  ac5-header.test.ts > AC5 #2378.ae8ae663 the header says whether layers hold an opacity and whether groups composite > AC5 #2378.ae8ae663 planted layer_opacity_always reads half's 50% where the header says layers hold no opacity, and the probe check fails at probe 2 naming half
+AssertionError: the sprite import of stack-no-opacity.aseprite with layers: merge planted layer_opacity_always isn't refused: expected 'sprite_blend: the layer "mul" blends …' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_blend: the layer \"mul\" blends by multiply, and the import merges layers that blend normally"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ merged ac5-header.test.ts:9:99
+ ❯ ac5-header.test.ts:32:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/19]⎯
+
+ FAIL  ac6-dropped.test.ts > AC6 #2378.34d26dfa what the import doesn't read is named, and a pixel ratio other than 1:1 is refused > AC6 #2378.34d26dfa a file holding the tile layer ground, user data on the layer art and an embedded profile that isn't sRGB imports its image layers and returns dropped with three entries naming each
+AssertionError: the sprite import of dropping.aseprite with layers: merge isn't refused: expected 'sprite_tilemap: the layer "ground" is…' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_tilemap: the layer \"ground\" is a tilemap layer, which the sprite import doesn't read"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac6-dropped.test.ts:24:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/19]⎯
+
+ FAIL  ac6-dropped.test.ts > AC6 #2378.34d26dfa what the import doesn't read is named, and a pixel ratio other than 1:1 is refused > AC6 #2378.34d26dfa a file whose pixels are 2:1 is refused with sprite.pixel_ratio, naming the ratio, and writes nothing
+AssertionError: refused with sprite.pixel_ratio naming 2:1: expected 'not refused; it wrote frame.0, clips,…' to match /^sprite\.pixel_ratio\b(?=.*\b…/]\s*1\b)
+
+- Expected:
+/^sprite\.pixel_ratio\b(?=.*\b2\s*[:×x/]\s*1\b)/s
+
++ Received:
+"not refused; it wrote frame.0, clips, plays, slices, anchors, ground, atlas, fragment"
+
+ ❯ ac6-dropped.test.ts:32:137
+     30|     expect(WIDE.ratio, 'the fixture: the header\'s pixel width 2 and h…
+     31|     const ran = runImport(WIDE, 'merge');
+     32|     expect(ran.refused ?? `not refused; it wrote ${Object.keys(ran.out…
+       |                                                                                                                                         ^
+     33|     expect(Object.keys(ran.outputs), 'the refused import writes nothin…
+     34|   }, TIMEOUT);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/19]⎯
+
+ FAIL  ac6-dropped.test.ts > AC6 #2378.34d26dfa what the import doesn't read is named, and a pixel ratio other than 1:1 is refused > AC6 #2378.34d26dfa planted drops_tile_layer_silently skips the tile layer and returns an empty dropped list, and the check fails naming the layer ground
+AssertionError: the sprite import of dropping.aseprite with layers: merge planted drops_tile_layer_silently isn't refused: expected 'sprite_tilemap: the layer "ground" is…' to be null
+
+- Expected:
+null
+
++ Received:
+"sprite_tilemap: the layer \"ground\" is a tilemap layer, which the sprite import doesn't read"
+
+ ❯ imported helpers.ts:46:52
+     44| export function imported(s: Sprite, layers: Layers, plant?: Plant): Ra…
+     45|   const ran = runImport(s, layers, plant);
+     46|   expect(ran.refused, `${ran.what} isn't refused`).toBeNull();
+       |                                                    ^
+     47|   return ran;
+     48| }
+ ❯ ac6-dropped.test.ts:37:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/19]⎯
+
+ FAIL  ac7-budget.test.ts > AC7 #2378.b22f914a budgets > AC7 #2378.b22f914a budget tasks sprite-import-layers (the layered fixture imports in under 1 s) and canvas-no-import-show (a document with no import gains no work against the merge base) name the criterion; the verdict is the reference Mac's in the local preflight, never a reading here
+AssertionError: INCONCLUSIVE: no budget task sprite-import-layers or canvas-no-import-show names #2378.b22f914a yet (README: AC7, the budget tasks); the tasks naming it are []; this is not a pass
+ ❯ ac7-budget.test.ts:17:32
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/19]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  19 failed (19)
+   Start at  23:36:21
+   Duration  246ms (tests 73%, transform 17%, import 9%, worker 1%)
+

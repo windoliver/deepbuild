@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build deep-logic and #416's assembler with cargo into target/ and run the navigate tool by Node (#183's helpers), as #925's do", "slow": ["ac1-clearance.test.ts"] }

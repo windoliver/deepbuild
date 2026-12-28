@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-physics/src/ring.rs": [
+    {
+      "find": [
+        "            self.spacing *= 2;"
+      ],
+      "wrong": [
+        "            self.spacing *= 3;"
+      ]
+    }
+  ]
+}

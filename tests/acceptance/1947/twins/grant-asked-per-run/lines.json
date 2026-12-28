@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/hosts.ts": [
+    {
+      "find": [
+        "    if (grants().includes(host)) return;"
+      ],
+      "wrong": [
+        "    void grants;"
+      ]
+    }
+  ]
+}

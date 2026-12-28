@@ -1,0 +1,1 @@
+PASS slots: 17 slots from the published API, each with one row, a frozen interface, a kit and a planted fill it refuses

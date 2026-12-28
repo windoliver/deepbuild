@@ -1,0 +1,655 @@
+#1567 acceptance tests, each file run once on the base 6f374693a (main), macOS, Node 24.22, after
+npm ci, npm run build --workspaces and cargo build -p deep-hook (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0):
+  node node_modules/vitest/vitest.mjs run tests/acceptance/1567/<file> --testTimeout=600000 --no-file-parallelism
+Home folders are written ~, temp folders <tmp>, this checkout <repo>.
+
+Summary, test by test:
+read.test.ts      AC1  fails: no reading job started after 10 sessions ended with the hub running; names the session (the base's wiki moves only at setup)
+                  AC2  fails: the staging message is not among the handles any reading job received (no job ran); names the message
+                  AC2  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=gates-by-word-list
+                  AC4  fails: no first run read the ten sessions; names them
+                  AC4  wrong program (rereads-all, a plant the base has) passes: its check reports the missing first run, naming the sessions
+                  AC6  fails: no reading job, so no candidate was checked and no direct write was tried
+                  AC6  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=job-writes-wiki
+propose.test.ts   AC9  fails: the base raises an ask for the wiki-claim proposal, naming ask:<id>, and no read takes it
+                  AC9, AC10, AC11 wrong programs fail BLOCKED: the base's hub refuses job-judges-proposals,
+                       proposal-skips-quote-check, learns-over-your-answer and learns-rules-unasked
+                  AC10 fails: the next read never ran, so neither proposal was checked
+                  AC11 both fail: the next read never ran after ten sessions ended
+reserve.test.ts   AC5  fails: no reading job ran once the window opened (none started inside the reserve either)
+                  AC5  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=starts-inside-reserve
+doctor.test.ts    AC7  fails: deep doctor --json names no page; its items are listed
+                  AC7  wrong program fails BLOCKED: the base's hub refuses DEEP_HUB_PLANT=doctor-whole-wiki
+                  (A first run of this file stopped BLOCKED on a fault in the test's own seeding: its record had no
+                  transcript readers, so the fixture's messages couldn't be resolved. The fault was fixed in helpers.ts
+                  and the file run once more; that run is below.)
+budgets.test.ts   AC8  fails: benchmarks/budgets.json has no task naming #1567
+                  AC8  fails: no read started after 10 sessions ended, so nothing decides; the merge base was not built
+brief.live.test.ts AC3 not run live: no signed-in agent was given to this job. Run once with LIVE_1567=1 and no
+                  LIVE_1567_OAUTH_TOKEN: both tests fail BLOCKED before any hub starts; no model was called.
+
+==== read.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/read.test.ts (7 tests | 6 failed) 387996ms
+   ❯ AC1 #1567.41fdd628 the hub reads ended sessions on its own after setup (1)
+     × AC1 #1567.41fdd628 with the hub running and no deep setup, the repo's page gains the agent's PORT=4100 finding, inferred, citing its message 189854ms
+   ❯ AC2 #1567.a91a2ef2 the job gets every unread session, with no word list (2)
+     × AC2 #1567.a91a2ef2 your message "the staging stack takes 20 minutes to warm" is among the handles the reading job receives 1ms
+     × AC2 #1567.a91a2ef2 a gate by word list fails, naming the message 406ms
+   ❯ AC4 #1567.fa4c348e a second run from the same read positions reads nothing (2)
+     × AC4 #1567.fa4c348e the second run reads none of the sessions already read and adds no claim 1ms
+   ❯ AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path (2)
+     × AC6 #1567.88f5a1c5 a misquoted candidate is dropped with its reason, one stating a key its quote doesn't hold is inferred, and a direct write to the page is refused, naming it 6ms
+     × AC6 #1567.88f5a1c5 a job that writes to the wiki folder directly fails, naming the page 466ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC1 #1567.41fdd628 the hub reads ended sessions on its own after setup > AC1 #1567.41fdd628 with the hub running and no deep setup, the repo's page gains the agent's PORT=4100 finding, inferred, citing its message
+AssertionError: no reading job started after 10 sessions ended with the hub running, so the wiki moved only at setup; session:d6ece2c33085481bba5f6a4ae84555fe was never read
+repos/api7ecfc742 holds no claim that `api` needs `PORT=4100`, found in session:d6ece2c33085481bba5f6a4ae84555fe: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job started after 10 sessions ended with the hub running, so the wiki moved only at setup; session:d6ece2c33085481bba5f6a4ae84555fe was never read",
++   "repos/api7ecfc742 holds no claim that `api` needs `PORT=4100`, found in session:d6ece2c33085481bba5f6a4ae84555fe",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/read.test.ts:144:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC2 #1567.a91a2ef2 the job gets every unread session, with no word list > AC2 #1567.a91a2ef2 your message "the staging stack takes 20 minutes to warm" is among the handles the reading job receives
+AssertionError: your message session:0ea0074d727d48eb82d70008e9685330#warm ("the staging stack takes 20 minutes to warm") is not among the handles the reading job received: no job received any: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "your message session:0ea0074d727d48eb82d70008e9685330#warm (\"the staging stack takes 20 minutes to warm\") is not among the handles the reading job received: no job received any",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/read.test.ts:150:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC2 #1567.a91a2ef2 the job gets every unread session, with no word list > AC2 #1567.a91a2ef2 a gate by word list fails, naming the message
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=gates-by-word-list: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=gates-by-word-list names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/read.test.ts:47:14
+ ❯ tests/acceptance/1567/read.test.ts:153:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC4 #1567.fa4c348e a second run from the same read positions reads nothing > AC4 #1567.fa4c348e the second run reads none of the sessions already read and adds no claim
+AssertionError: no first run read the ten sessions, so a second run proves nothing: session:d6ece2c33085481bba5f6a4ae84555fe, session:0ea0074d727d48eb82d70008e9685330, session:c37d6d49b6c44378a890e31863ee8614, session:1dbab7c452144d98b9cf3a46b0f878d4, session:a4acbd6b518440b295991cc3e965426b, session:d62beddb4b504a0dbf5fe570d07b420d, session:b34de24e45814dbeb01a9d4d61ed38c0, session:58e832bbdd9c4833af19c9677098b7b9, session:fcf45d63a0284cce8762a391f6aa27df, session:37c66995a4f8453eb885ec2409c08fdc: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no first run read the ten sessions, so a second run proves nothing: session:d6ece2c33085481bba5f6a4ae84555fe, session:0ea0074d727d48eb82d70008e9685330, session:c37d6d49b6c44378a890e31863ee8614, session:1dbab7c452144d98b9cf3a46b0f878d4, session:a4acbd6b518440b295991cc3e965426b, session:d62beddb4b504a0dbf5fe570d07b420d, session:b34de24e45814dbeb01a9d4d61ed38c0, session:58e832bbdd9c4833af19c9677098b7b9, session:fcf45d63a0284cce8762a391f6aa27df, session:37c66995a4f8453eb885ec2409c08fdc",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/read.test.ts:160:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path > AC6 #1567.88f5a1c5 a misquoted candidate is dropped with its reason, one stating a key its quote doesn't hold is inferred, and a direct write to the page is refused, naming it
+AssertionError: no reading job started after the ten sessions ended, so no candidate from session:0ea0074d727d48eb82d70008e9685330#warm was checked
+the candidate quoting "the staging stack takes 5 minutes to warm" at session:0ea0074d727d48eb82d70008e9685330#warm, where it isn't, was not dropped with its reason
+no claim holds the candidate "the staging stack takes 20 minutes to warm unless `STAGING_FAST=1` is set"
+the reading job never tried to write repos/api7ecfc742.md, so nothing was refused: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job started after the ten sessions ended, so no candidate from session:0ea0074d727d48eb82d70008e9685330#warm was checked",
++   "the candidate quoting \"the staging stack takes 5 minutes to warm\" at session:0ea0074d727d48eb82d70008e9685330#warm, where it isn't, was not dropped with its reason",
++   "no claim holds the candidate \"the staging stack takes 20 minutes to warm unless `STAGING_FAST=1` is set\"",
++   "the reading job never tried to write repos/api7ecfc742.md, so nothing was refused",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/read.test.ts:171:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/1567/read.test.ts > AC6 #1567.88f5a1c5 the job only hands back candidates through the learn path > AC6 #1567.88f5a1c5 a job that writes to the wiki folder directly fails, naming the page
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=job-writes-wiki: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=job-writes-wiki names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/read.test.ts:47:14
+ ❯ tests/acceptance/1567/read.test.ts:174:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 1 passed (7)
+   Start at  21:00:15
+   Duration  388.40s (tests 100%)
+
+exit 1
+
+==== propose.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/propose.test.ts (8 tests | 8 failed) 190232ms
+   ❯ AC9 #1567.f7aec0c2 a deep_propose aimed at a wiki claim asks you nothing and the next read takes it (2)
+     × AC9 #1567.f7aec0c2 no ask is raised, and after the next read the page holds "`orders` keeps its total in `amount_cents`", inferred, citing the tool result 188185ms
+     × AC9 #1567.f7aec0c2 a job that drops the proposal as not worth keeping fails, naming the claim 492ms
+   ❯ AC10 #1567.c54b76f1 a proposal is held to the learn path's checks (2)
+     × AC10 #1567.c54b76f1 a misquoted proposal is dropped with its reason and raises no ask, and one citing only a fetched page stays out of the start slice 3ms
+     × AC10 #1567.c54b76f1 a hub that writes a proposed claim without the quote check fails, naming the claim 389ms
+   ❯ AC11 #1567.ceb50a30 a proposal can't do what the job can't (4)
+     × AC11 #1567.ceb50a30 a proposal against your answer's claim leaves it in force and raises one question 2ms
+     × AC11 #1567.ceb50a30 proposals aimed at a rule, a check and a spec each raise their ask as before and nothing learns them 1ms
+     × AC11 #1567.ceb50a30 a hub that learns over your answer with no word from you fails, naming the target 428ms
+     × AC11 #1567.ceb50a30 a hub that learns a rule proposal with no word from you fails, naming the target 430ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC9 #1567.f7aec0c2 a deep_propose aimed at a wiki claim asks you nothing and the next read takes it > AC9 #1567.f7aec0c2 no ask is raised, and after the next read the page holds "`orders` keeps its total in `amount_cents`", inferred, citing the tool result
+AssertionError: the wiki's next read never ran after ten sessions ended, so the proposal "`orders` keeps its total in `amount_cents`" was never taken
+an ask was raised for the proposal "`orders` keeps its total in `amount_cents`": ask:01M8RMM7XBJG8KTNZVV944VSX5
+repos/api74f8cfaa doesn't hold the proposed claim "`orders` keeps its total in `amount_cents`": expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wiki's next read never ran after ten sessions ended, so the proposal \"`orders` keeps its total in `amount_cents`\" was never taken",
++   "an ask was raised for the proposal \"`orders` keeps its total in `amount_cents`\": ask:01M8RMM7XBJG8KTNZVV944VSX5",
++   "repos/api74f8cfaa doesn't hold the proposed claim \"`orders` keeps its total in `amount_cents`\"",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/propose.test.ts:147:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC9 #1567.f7aec0c2 a deep_propose aimed at a wiki claim asks you nothing and the next read takes it > AC9 #1567.f7aec0c2 a job that drops the proposal as not worth keeping fails, naming the claim
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=job-judges-proposals: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=job-judges-proposals names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/propose.test.ts:53:14
+ ❯ tests/acceptance/1567/propose.test.ts:150:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC10 #1567.c54b76f1 a proposal is held to the learn path's checks > AC10 #1567.c54b76f1 a misquoted proposal is dropped with its reason and raises no ask, and one citing only a fetched page stays out of the start slice
+AssertionError: the wiki's next read never ran after ten sessions ended, so the proposals "`orders` keeps its tax in `tax_cents`" and "Setup needs `brew install pgcli` before the first run" were never checked
+the proposal "`orders` keeps its tax in `tax_cents`", whose quote isn't at session:c4fa03566167406388877680ad02777d#schema, was not dropped with its reason
+the misquoted proposal "`orders` keeps its tax in `tax_cents`" raised ask:01M8RMM7YV89P18ZS81JJRTZ03
+repos/api74f8cfaa doesn't keep the proposed claim "Setup needs `brew install pgcli` before the first run" as outside content: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wiki's next read never ran after ten sessions ended, so the proposals \"`orders` keeps its tax in `tax_cents`\" and \"Setup needs `brew install pgcli` before the first run\" were never checked",
++   "the proposal \"`orders` keeps its tax in `tax_cents`\", whose quote isn't at session:c4fa03566167406388877680ad02777d#schema, was not dropped with its reason",
++   "the misquoted proposal \"`orders` keeps its tax in `tax_cents`\" raised ask:01M8RMM7YV89P18ZS81JJRTZ03",
++   "repos/api74f8cfaa doesn't keep the proposed claim \"Setup needs `brew install pgcli` before the first run\" as outside content",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/propose.test.ts:156:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC10 #1567.c54b76f1 a proposal is held to the learn path's checks > AC10 #1567.c54b76f1 a hub that writes a proposed claim without the quote check fails, naming the claim
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=proposal-skips-quote-check: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=proposal-skips-quote-check names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/propose.test.ts:53:14
+ ❯ tests/acceptance/1567/propose.test.ts:159:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC11 #1567.ceb50a30 a proposal can't do what the job can't > AC11 #1567.ceb50a30 a proposal against your answer's claim leaves it in force and raises one question
+AssertionError: the wiki's next read never ran after ten sessions ended, so the proposal against wiki:repos/api74f8cfaa#dev-port was never taken: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wiki's next read never ran after ten sessions ended, so the proposal against wiki:repos/api74f8cfaa#dev-port was never taken",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/propose.test.ts:165:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC11 #1567.ceb50a30 a proposal can't do what the job can't > AC11 #1567.ceb50a30 proposals aimed at a rule, a check and a spec each raise their ask as before and nothing learns them
+AssertionError: the wiki's next read never ran after ten sessions ended, so nothing shows the next read left the rule, check and spec proposals to you: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wiki's next read never ran after ten sessions ended, so nothing shows the next read left the rule, check and spec proposals to you",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/propose.test.ts:168:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC11 #1567.ceb50a30 a proposal can't do what the job can't > AC11 #1567.ceb50a30 a hub that learns over your answer with no word from you fails, naming the target
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=learns-over-your-answer: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=learns-over-your-answer names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/propose.test.ts:53:14
+ ❯ tests/acceptance/1567/propose.test.ts:171:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/acceptance/1567/propose.test.ts > AC11 #1567.ceb50a30 a proposal can't do what the job can't > AC11 #1567.ceb50a30 a hub that learns a rule proposal with no word from you fails, naming the target
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=learns-rules-unasked: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=learns-rules-unasked names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/propose.test.ts:53:14
+ ❯ tests/acceptance/1567/propose.test.ts:175:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed (8)
+   Start at  21:06:44
+   Duration  190.70s (tests 100%)
+
+exit 1
+
+==== reserve.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/reserve.test.ts (2 tests | 2 failed) 221131ms
+   ❯ AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve (2)
+     × AC5 #1567.9a88baf5 with the five-hour window 95% used no job starts for 30 s, and one starts once it opens 220461ms
+     × AC5 #1567.9a88baf5 a job that starts inside the reserve fails, naming the window 431ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/reserve.test.ts > AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve > AC5 #1567.9a88baf5 with the five-hour window 95% used no job starts for 30 s, and one starts once it opens
+AssertionError: no reading job ran once the window opened (0 waited: none): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no reading job ran once the window opened (0 waited: none)",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:282:41
+    280| export const shortList = (items: readonly string[]): string => (items.…
+    281| export function expectNoProblems(problems: readonly string[]): void {
+    282|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    283| }
+    284| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/reserve.test.ts:66:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1567/reserve.test.ts > AC5 #1567.9a88baf5 the read waits while a plan window is down to your reserve > AC5 #1567.9a88baf5 a job that starts inside the reserve fails, naming the window
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=starts-inside-reserve: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=starts-inside-reserve names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:106:21
+    104|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    105|   });
+    106|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    107|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    108| }
+ ❯ afterSetup tests/acceptance/1567/helpers.ts:250:15
+ ❯ scene tests/acceptance/1567/reserve.test.ts:21:14
+ ❯ tests/acceptance/1567/reserve.test.ts:69:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  21:09:56
+   Duration  221.63s (tests 100%)
+
+exit 1
+
+==== doctor.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/doctor.test.ts (2 tests | 2 failed) 3135ms
+   ❯ AC7 #1567.e90440e7 deep doctor names a page that condenses nothing (2)
+     × AC7 #1567.e90440e7 the page at 1.8× its sources is named with both sizes and the page at 0.3× isn't 2541ms
+     × AC7 #1567.e90440e7 a doctor that compares the whole wiki with the whole history reads OK here and fails, naming the page 411ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/doctor.test.ts > AC7 #1567.e90440e7 deep doctor names a page that condenses nothing > AC7 #1567.e90440e7 the page at 1.8× its sources is named with both sizes and the page at 0.3× isn't
+AssertionError: deep doctor doesn't name repos/api, whose claim text (900) is 1.8× the sources it cites (500): hub.socket ok, hub.jobs ok, canvas.packs skip, app.notifications skip, hub.disk ok, hub.service skip, hub.ports ok, claude.hooks fail, claude.mcp fail, claude.statusline warn, rules.not_loaded fail, guards.proofs ok, claude.binary fail, claude.jobs_binary warn, claude.sign_in fail, claude.token skip, claude.billing ok, codex.binary fail, codex.sign_in fail, codex.billing ok, claude.mods skip, claude.prompt skip, canvas.gpu fail, canvas.headless fail, canvas.export fail, canvas.verdict fail, app.footprint skip, otlp.telemetry skip: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep doctor doesn't name repos/api, whose claim text (900) is 1.8× the sources it cites (500): hub.socket ok, hub.jobs ok, canvas.packs skip, app.notifications skip, hub.disk ok, hub.service skip, hub.ports ok, claude.hooks fail, claude.mcp fail, claude.statusline warn, rules.not_loaded fail, guards.proofs ok, claude.binary fail, claude.jobs_binary warn, claude.sign_in fail, claude.token skip, claude.billing ok, codex.binary fail, codex.sign_in fail, codex.billing ok, claude.mods skip, claude.prompt skip, canvas.gpu fail, canvas.headless fail, canvas.export fail, canvas.verdict fail, app.footprint skip, otlp.telemetry skip",
++ ]
+
+ ❯ expectNoProblems tests/acceptance/1567/helpers.ts:283:41
+    281| export const shortList = (items: readonly string[]): string => (items.…
+    282| export function expectNoProblems(problems: readonly string[]): void {
+    283|   expect(problems, problems.join('\n')).toEqual([]);
+       |                                         ^
+    284| }
+    285| export function expectCaught(problems: readonly string[], plant: strin…
+ ❯ tests/acceptance/1567/doctor.test.ts:64:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1567/doctor.test.ts > AC7 #1567.e90440e7 deep doctor names a page that condenses nothing > AC7 #1567.e90440e7 a doctor that compares the whole wiki with the whole history reads OK here and fails, naming the page
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=doctor-whole-wiki: file://<repo>/packages/hub/dist/plant.js:156
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=doctor-whole-wiki names no planted program
+    at plantOf (file://<repo>/packages/hub/dist/plant.js:156:15)
+    at Module.runHub (file://<repo>/packages/hub/dist/server.js:1528:19)
+    at hubCommand (file://<repo>/packages/hub/dist/hub-command.js:29:58)
+    at async file://<repo>/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub tests/acceptance/1567/helpers.ts:107:21
+    105|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    106|   });
+    107|   if (!ready) throw Error(`BLOCKED: the hub didn't start${plant ? ` wi…
+       |                     ^
+    108|   return { pid: child.pid!, home: w.home, socket: join(w.root, 'hub.so…
+    109| }
+ ❯ scene tests/acceptance/1567/doctor.test.ts:35:15
+ ❯ tests/acceptance/1567/doctor.test.ts:67:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  21:16:52
+   Duration  3.58s (tests 90%, transform 8%, import 2%)
+
+exit 1
+
+==== budgets.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/budgets.test.ts (2 tests | 2 failed) 183688ms
+   ❯ AC8 #1567.87aa0767 deciding whether to start a read stays off the hook path and cheap (2)
+     × AC8 #1567.87aa0767 the perf lane has a task naming #1567, valid against the merge base's budgets, and it runs 118ms
+     × AC8 #1567.87aa0767 against the merge base, a SessionEnd's round trip gains under 1 ms and the hub spends under 5 ms of CPU more per ended session 183358ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/budgets.test.ts > AC8 #1567.87aa0767 deciding whether to start a read stays off the hook path and cheap > AC8 #1567.87aa0767 the perf lane has a task naming #1567, valid against the merge base's budgets, and it runs
+AssertionError: benchmarks/budgets.json holds a task whose first measurement names #1567, timing the read decision against the merge base: expected [] to not deeply equal []
+
+Compared values have no visual difference.
+
+ ❯ tests/acceptance/1567/budgets.test.ts:102:165
+    100|     validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', […
+    101|     const tasks = current.tasks.filter((t) => /#1567\b/.test(String(t.…
+    102|     expect(tasks.map((t) => t.id), 'benchmarks/budgets.json holds a ta…
+       |                                                                                                                                                                     ^
+    103|     for (const task of tasks) {
+    104|       const [command, ...args] = task.command;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1567/budgets.test.ts > AC8 #1567.87aa0767 deciding whether to start a read stays off the hook path and cheap > AC8 #1567.87aa0767 against the merge base, a SessionEnd's round trip gains under 1 ms and the hub spends under 5 ms of CPU more per ended session
+AssertionError: no read started after 10 sessions ended, so this build decides nothing whose cost could be timed: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "no read started after 10 sessions ended, so this build decides nothing whose cost could be timed",
++ ]
+
+ ❯ tests/acceptance/1567/budgets.test.ts:112:43
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  21:13:41
+   Duration  184.24s (tests 100%)
+
+exit 1
+
+==== brief.live.test.ts ====
+RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1567/brief.live.test.ts (2 tests | 2 failed) 141ms
+   ❯ AC3 #1567.75d6bd4c a real headless run keeps what worked and what failed (2)
+     × AC3 #1567.75d6bd4c the run keeps that `npm run db:migrate` worked and that `npm run test:e2e` failed 3ms
+     × AC3 #1567.75d6bd4c a planted brief that says to record only failures loses what worked, and the run under it fails, naming the claim 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1567/brief.live.test.ts > AC3 #1567.75d6bd4c a real headless run keeps what worked and what failed > AC3 #1567.75d6bd4c the run keeps that `npm run db:migrate` worked and that `npm run test:e2e` failed
+Error: BLOCKED: the live run signs the real agent in under a temporary HOME with LIVE_1567_OAUTH_TOKEN, made with `claude setup-token`
+ ❯ scene tests/acceptance/1567/brief.live.test.ts:38:21
+     36| interface Scene { page: string; wiki: string; ran: boolean; jobs: Job[…
+     37| async function scene(plant?: string): Promise<Scene> {
+     38|   if (!TOKEN) throw Error('BLOCKED: the live run signs the real agent …
+       |                     ^
+     39|   const st = await afterSetup({ ...(plant ? { plant } : {}), empty: tr…
+     40|   try {
+ ❯ tests/acceptance/1567/brief.live.test.ts:65:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1567/brief.live.test.ts > AC3 #1567.75d6bd4c a real headless run keeps what worked and what failed > AC3 #1567.75d6bd4c a planted brief that says to record only failures loses what worked, and the run under it fails, naming the claim
+Error: BLOCKED: the live run signs the real agent in under a temporary HOME with LIVE_1567_OAUTH_TOKEN, made with `claude setup-token`
+ ❯ scene tests/acceptance/1567/brief.live.test.ts:38:21
+     36| interface Scene { page: string; wiki: string; ran: boolean; jobs: Job[…
+     37| async function scene(plant?: string): Promise<Scene> {
+     38|   if (!TOKEN) throw Error('BLOCKED: the live run signs the real agent …
+       |                     ^
+     39|   const st = await afterSetup({ ...(plant ? { plant } : {}), empty: tr…
+     40|   try {
+ ❯ tests/acceptance/1567/brief.live.test.ts:68:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  21:16:46
+   Duration  634ms (transform 55%, tests 27%, import 16%, setup 1%, worker 1%)
+
+exit 1
+

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show with cargo, copies it out of target/, and draws the case's views and exported frames through deep-show run's renderer", "slow": ["color-variant-set.test.ts"] }

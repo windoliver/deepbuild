@@ -1,0 +1,26 @@
+The #3978 suite run at the base (worktree at e6669b4ff; no implementation of #3978), on macOS 27.2 arm64 (Mac17,10,
+rustc 1.99.1, Node 26.14.0, vitest 5.0.5), 1-minute load 30 to 35 at the start (other sessions' builds and suites), with
+`PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node
+scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3978
+--testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism`.
+
+Whole suite, 155.8 s (builds included): 5 tests, 5 failed, none passed, BLOCKED or INCONCLUSIVE. Every failure is an
+assertion on the program's reply, for the expected reason: the base's `physics.world@1` has no `parallel_islands`.
+
+- ac1-identical-bits, criterion 1 `#3978.b7788ebb` (2 tests): both fail on the 1-thread reference bake: "the 10,000-body
+  world on 1 thread is baked: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field",…,
+  "path":"parallel_islands","actual":true,…,"what":"parallel_islands is not a field here; …"}]}: expected false to be
+  true". The 2- and 4-thread bakes and the wasm32 leg aren't reached.
+- ac1-identical-bits, criterion 4 `#3978.7216ac01` (1 test): fails on the same reference bake, before the twin runs.
+  Checked apart from the run with the same debug build: `deep-physics --planted island_occurrences_in_finish_order`
+  answers `{"ok":false,"code":"bad_input"}` and exits 2, so the twin itself can't run at the base either.
+- ac2-step-time, criterion 2 `#3978.010ad454` (1 test): the release build succeeded; the warm-up `time` call fails:
+  "time on 4 threads answers: {"ok":false,"issues":[{…"code":"unknown_field",…"path":"parallel_islands"…}]}". No
+  timing reading was taken.
+- ac3-merge-split, criterion 3 `#3978.ab238341` (1 test): "the colliding stacks on 1 thread is baked:
+  {"ok":false,"issues":[{…"code":"unknown_field",…"path":"parallel_islands"…}]}: expected false to be true".
+
+Before the run, the two worlds were checked once at the base with `parallel_islands` left out and a debug deep-physics,
+through a scratch script outside the checkout (not committed): both check clean and bake; see the README's calibration
+paragraph. The base answers no `threads`, `threads_used` or `islands`, so by the tests' code (not run) with the field removed every test would still
+fail, on `threads_used` (ac1) or the reply's `threads` (ac2, ac3).

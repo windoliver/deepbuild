@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: parity.test.ts builds deep-canvas-render in release with cargo and runs it from a copy, and lockfile.test.mjs runs repo-rules.mjs, which starts cargo metadata, on a copy of the checkout", "slow": ["parity.test.ts", "lockfile.test.mjs"] }

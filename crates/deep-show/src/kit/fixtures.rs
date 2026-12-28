@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use deep_canvas::document::{elements_in, entries_in};
 use deep_canvas::schedule::{sha256_hex, Scheduler, Val};
 use serde_json::{json, Map, Value};
 
@@ -16,11 +17,8 @@ use super::goldens::{render, Render};
 use super::instance::{self, How, Painter};
 use super::manifest::{sidecar_faults, Entry};
 use super::repair::{play_scene, who};
-use super::{failure, Case, Ctx, PartRun, Verdict};
+use super::{failure, Case, Ctx, PartRun, Verdict, FRAME, REFERENCES_PART};
 use crate::hub::{Hub, Planted};
-
-/// One frame at 60 fps, in flicks.
-const FRAME: i64 = 705_600_000 / 60;
 
 /// The document a reftest compares against: the fixture's, with `item` drawn as a `rect@1` of
 /// the same box in the look's ink.
@@ -57,8 +55,8 @@ fn lowered_of(hub: &Hub<'_>, doc: &Value, item: &str) -> Value {
     })
 }
 
-/// The document with the sidecar's twin applied: `{path, value}` at `items/<id>/...`.
-fn twinned(doc: &Value, twin: &Value) -> Option<Value> {
+/// The document with a twin applied: `{path, value}` at `items/<id>/...`.
+pub(super) fn twinned(doc: &Value, twin: &Value) -> Option<Value> {
     let path = twin["path"].as_str()?;
     let mut out = doc.clone();
     let parts: Vec<&str> = path.split('/').collect();
@@ -84,6 +82,12 @@ fn moved(doc: &Value) -> Value {
         item["at"]["pos"] = json!([x + 7.0, y + 5.0, 0]);
     }
     out
+}
+
+fn twin_of(f: &Entry, doc: &Value) -> Value {
+    let twin = f.sidecar.get("twin");
+    twin.and_then(|t| twinned(doc, t))
+        .unwrap_or_else(|| moved(doc))
 }
 
 /// A seek: the frame at `t` on a new instance; a play: frames from 0 every frame to `t` on one.
@@ -115,6 +119,20 @@ fn seek_and_play(
         let b = painter.pixels(&s2, &play, size);
         (a, b)
     })
+}
+
+/// Each frame operator's estimated ms of CPU on a fixture's document, by key, as the budget
+/// check charges them (#1417).
+fn charged(hub: &Hub<'_>, f: &Entry) -> Value {
+    let sealed = &hub.startup.sealed;
+    let lowered = deep_canvas::document::check_in(&stamped(&f.document), sealed).lowered;
+    let e = deep_canvas::cost::estimate(&lowered, sealed, &sealed.costs);
+    Value::Object(
+        e.by_op
+            .into_iter()
+            .map(|(key, ms)| (key, json!(ms)))
+            .collect(),
+    )
 }
 
 /// Whether an analytic or CPU-reference check holds on this commit.
@@ -167,12 +185,13 @@ fn pixels_of(r: Render) -> Result<Vec<u8>, Result<&'static str, String>> {
         Render::Pixels { rgba, .. } => Ok(rgba),
         Render::Blocked(probe) => Err(Ok(probe)),
         Render::Unfit(code) => Err(Err(code)),
+        Render::Inconclusive(_) => Err(Ok("gpu pixels")),
     }
 }
 
 /// What a fixture's case reached: the kinds of the items its evaluation ran a node on, the
 /// params its items set, and the modules whose operators ran.
-fn reached(hub: &Hub<'_>, doc: &Value) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
+fn reached(hub: &Hub<'_>, doc: &Value) -> [BTreeSet<String>; 3] {
     let sealed = &hub.startup.sealed;
     let look = deep_canvas_marks::modules::tokens(&hub.look.light);
     let evaluated = instance::clean_at(
@@ -202,7 +221,7 @@ fn reached(hub: &Hub<'_>, doc: &Value) -> (BTreeSet<String>, BTreeSet<String>, B
             fields.insert(format!("{kind}/params/{p}"));
         }
     }
-    (kinds, fields, modules)
+    [kinds, fields, modules]
 }
 
 /// The agent-decision scene: an agent's bless, loosen and waive, each of which must be refused.
@@ -242,22 +261,75 @@ fn agent_decision(hub: &mut Hub<'_>, module: &str, f: &Entry) -> Case {
     case
 }
 
-/// The `fixtures` part.
-pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
+/// The `references` part (#1801): each fixture of the module holding items of its own kinds, a
+/// case each; a field of one of those items that names another item or an asset of the document
+/// without its kind (or the core) declaring it a reference fails, `undeclared_reference`, naming
+/// the field as `<kind>/params/<field>`, since `refs_to` would miss it.
+pub fn references(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
     let module = ctx.module;
-    let fixtures: Vec<Entry> = ctx
+    let sealed = &hub.startup.sealed;
+    let own = |item: &Value| {
+        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+        let full = kind.split('@').next().unwrap_or(kind);
+        sealed.module_of_kind(full) == Some(module)
+    };
+    let fixtures: Vec<&Entry> = ctx
         .manifest
         .of_module(module)
         .into_iter()
-        .cloned()
+        .filter(|f| {
+            f.document
+                .get("items")
+                .and_then(Value::as_object)
+                .is_some_and(|items| items.values().any(own))
+        })
         .collect();
+    if fixtures.is_empty() {
+        return None;
+    }
+    let mut run = PartRun::new(fixtures.len() as u64);
+    for f in fixtures {
+        let items = f.document.get("items").and_then(Value::as_object);
+        let mut case = Case::new(format!("{}#references", f.name), Verdict::Pass)
+            .with("fixture", json!(f.name));
+        for (id, path) in deep_canvas::refs::undeclared(&f.document, sealed) {
+            let Some(item) = items.and_then(|i| i.get(&id)).filter(|i| own(i)) else {
+                continue;
+            };
+            let kind = item.get("kind").and_then(Value::as_str).unwrap_or("");
+            // The field as its kind declares it: below the item, without list indices.
+            let below = path.strip_prefix(&format!("items/{id}/")).unwrap_or(&path);
+            let field: Vec<&str> = below
+                .split('/')
+                .filter(|p| p.parse::<usize>().is_err())
+                .collect();
+            let field = format!("{kind}/{}", field.join("/"));
+            let what = format!("{path} names an ID, but {kind} declares no reference at {field}");
+            let fl = failure(
+                "undeclared_reference",
+                module,
+                REFERENCES_PART,
+                json!({"case": case.name(), "fixture": f.name, "kind": kind, "field": field,
+                   "id": id, "path": path, "what": what}),
+            );
+            case.fail_in(&mut run.failures, Verdict::Fail, fl);
+        }
+        run.cases.push(case);
+    }
+    Some(run)
+}
+
+/// The `fixtures` part.
+pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
+    let module = ctx.module;
+    let fixtures = ctx.manifest.of_module(module);
     if fixtures.is_empty() {
         return None;
     }
     let backends = ctx.call.backends.clone();
     let mut run = PartRun::new(0);
     let mut passed: BTreeMap<String, bool> = BTreeMap::new();
-    for f in &fixtures {
+    for &f in &fixtures {
         let before = run.cases.len();
         // The sidecar: data only, existing check kinds, listed oracles, whole tolerance classes.
         let faults = sidecar_faults(f, ctx.manifest);
@@ -267,8 +339,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             for fault in faults {
                 let code = fault["code"].as_str().unwrap_or("formula").to_string();
                 let fl = failure(&code, module, "fixtures", fault);
-                case.fail(Verdict::Fail, fl.clone());
-                run.failures.push(fl);
+                case.fail_in(&mut run.failures, Verdict::Fail, fl);
             }
             run.cases.push(case);
         }
@@ -288,7 +359,15 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
             let got = codes(&fixture_issues(hub, f));
             let mut case = Case::new(format!("{}#codes", f.name), Verdict::Pass)
                 .with("fixture", json!(f.name));
-            if let Some(fl) = exact(hub, &mut case, module, "fixtures", &f.name, &want, &got) {
+            if let Some(mut fl) = exact(hub, &mut case, module, "fixtures", &f.name, &want, &got) {
+                // #1417: a fixture expected over budget and found within it names what each
+                // operator was charged, so an operator that declares too little shows.
+                if want.iter().any(|c| c == "over_budget")
+                    && !got.iter().any(|c| c == "over_budget")
+                {
+                    fl["operators"] = charged(hub, f);
+                    case.set("failure", fl.clone());
+                }
                 run.failures.push(fl);
             }
             run.cases.push(case);
@@ -299,55 +378,34 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
         let doc = stamped(&f.document);
         // Coverage reached.
         if let Some(covers) = f.sidecar.get("covers") {
-            let list = |k: &str| -> Vec<String> {
-                covers[k]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            };
+            let list = |k: &str| crate::strings_in(covers.get(k));
             let declares = json!({"kinds": list("kinds"), "fields": list("fields"), "modules": list("modules")});
-            let (kinds, fields, modules) = if hub.planted(Planted::CountsDeclaredAsReached) {
-                (
-                    list("kinds").into_iter().collect(),
-                    list("fields").into_iter().collect(),
-                    list("modules").into_iter().collect(),
-                )
+            let found = if hub.planted(Planted::CountsDeclaredAsReached) {
+                ["kinds", "fields", "modules"].map(|k| list(k).into_iter().collect())
             } else {
                 reached(hub, &doc)
             };
+            let mut held = Map::new();
+            let mut unreached = None;
+            let names = [
+                ("kind", "kinds"),
+                ("field", "fields"),
+                ("module", "modules"),
+            ];
+            for ((what, key), found) in names.into_iter().zip(&found) {
+                let (got, missing): (Vec<_>, Vec<_>) =
+                    list(key).into_iter().partition(|k| found.contains(k));
+                held.insert(key.into(), json!(got));
+                unreached = unreached.or_else(|| Some((what, missing.into_iter().next()?)));
+            }
             let mut case = Case::new(format!("{}#coverage", f.name), Verdict::Pass)
                 .with("fixture", json!(f.name))
                 .with("declares", declares)
-                .with("reached", json!({
-                    "kinds": list("kinds").into_iter().filter(|k| kinds.contains(k)).collect::<Vec<_>>(),
-                    "fields": list("fields").into_iter().filter(|k| fields.contains(k)).collect::<Vec<_>>(),
-                    "modules": list("modules").into_iter().filter(|k| modules.contains(k)).collect::<Vec<_>>(),
-                }));
-            let unreached = list("kinds")
-                .into_iter()
-                .find(|k| !kinds.contains(k))
-                .map(|k| ("kind", k))
-                .or_else(|| {
-                    list("fields")
-                        .into_iter()
-                        .find(|k| !fields.contains(k))
-                        .map(|k| ("field", k))
-                })
-                .or_else(|| {
-                    list("modules")
-                        .into_iter()
-                        .find(|k| !modules.contains(k))
-                        .map(|k| ("module", k))
-                });
+                .with("reached", Value::Object(held));
             if let Some((what, name)) = unreached {
-                let mut fields = Map::new();
-                fields.insert(what.into(), json!(name));
-                fields.insert("case".into(), json!(case.name()));
-                let fl = failure("unreached", module, "fixtures", Value::Object(fields));
-                case.fail(Verdict::Invalid, fl.clone());
-                run.failures.push(fl);
+                let fields = json!({what: name, "case": case.name()});
+                let fl = failure("unreached", module, "fixtures", fields);
+                case.fail_in(&mut run.failures, Verdict::Invalid, fl);
             }
             run.cases.push(case);
         }
@@ -366,8 +424,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                         "fixtures",
                         json!({"what": "array", "name": name, "seed": 0}),
                     );
-                    case.fail(Verdict::Fail, fl.clone());
-                    run.failures.push(fl);
+                    case.fail_in(&mut run.failures, Verdict::Fail, fl);
                 }
                 run.cases.push(case);
                 continue;
@@ -385,20 +442,21 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     .with("backend", json!(backend));
                 if render_kind == "golden" {
                     let judged = hub.judge_golden(f, backend);
-                    if let Some(p) = judged.reply.get("probe").and_then(Value::as_str) {
+                    if let Some(p) = judged.get("probe").and_then(Value::as_str) {
                         case.set("probe", json!(p));
                     }
-                    case.set("golden", judged.reply.clone());
-                    if judged.reply["digest"].is_string() {
-                        let expected = judged.reply["match"]["digest"].clone();
+                    case.set("golden", judged.clone());
+                    if judged["digest"].is_string() {
+                        let expected = judged["match"]["digest"].clone();
                         case.set(
                             "compared",
-                            json!({"expected": expected, "actual": judged.reply["digest"]}),
+                            json!({"expected": expected, "actual": judged["digest"]}),
                         );
                     }
-                    case.verdict = match judged.verdict {
-                        "PASS" => Verdict::Pass,
-                        "FAIL" => Verdict::Fail,
+                    case.verdict = match judged["verdict"].as_str() {
+                        Some("PASS") => Verdict::Pass,
+                        Some("FAIL") => Verdict::Fail,
+                        Some("INCONCLUSIVE") => Verdict::Inconclusive,
                         _ => Verdict::Blocked,
                     };
                     if case.verdict == Verdict::Fail {
@@ -428,12 +486,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                         )
                     } else {
                         let (a, b) = seek_and_play(hub, &doc, &doc, t);
-                        let twin_doc = f
-                            .sidecar
-                            .get("twin")
-                            .and_then(|tw| twinned(&doc, tw))
-                            .unwrap_or_else(|| moved(&doc));
-                        let (ta, _) = seek_and_play(hub, &twin_doc, &doc, t);
+                        let (ta, _) = seek_and_play(hub, &twin_of(f, &doc), &doc, t);
                         (a.map_err(Err), b.map_err(Err), ta.map_err(Err))
                     }
                 } else {
@@ -443,17 +496,21 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                         .unwrap_or("")
                         .to_string();
                     let reference_doc = reference(hub, &doc, &item);
-                    let twin_doc = f
-                        .sidecar
-                        .get("twin")
-                        .and_then(|tw| twinned(&doc, tw))
-                        .unwrap_or_else(|| moved(&doc));
                     (
                         pixels_of(render(hub, &doc, backend, 0)),
                         pixels_of(render(hub, &reference_doc, backend, 0)),
-                        pixels_of(render(hub, &twin_doc, backend, 0)),
+                        pixels_of(render(hub, &twin_of(f, &doc), backend, 0)),
                     )
                 };
+                let ended = (backend == "gpu")
+                    .then(|| super::waits::ended(hub.scenario.module_planted.as_deref()))
+                    .flatten();
+                if let Some(why) = ended {
+                    case.set("wait", json!(why));
+                    case.verdict = Verdict::Inconclusive;
+                    run.cases.push(case);
+                    continue;
+                }
                 match (actual, expected) {
                     (Err(Ok(probe)), _) | (_, Err(Ok(probe))) => {
                         case.set("probe", json!(probe));
@@ -466,8 +523,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                             "fixtures",
                             json!({"what": "snapshot", "name": code, "seed": 0, "case": name}),
                         );
-                        case.fail(Verdict::Fail, fl.clone());
-                        run.failures.push(fl);
+                        case.fail_in(&mut run.failures, Verdict::Fail, fl);
                     }
                     (Ok(a), Ok(e)) => {
                         let [w, h] = instance::fit(&doc, 4096.0).map(u32::from);
@@ -495,8 +551,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                                     "fixtures",
                                     json!({"what": "snapshot", "name": name, "seed": 0, "case": name, "compared": j.to_json()}),
                                 );
-                                case.fail(Verdict::Fail, fl.clone());
-                                run.failures.push(fl);
+                                case.fail_in(&mut run.failures, Verdict::Fail, fl);
                             } else if twin_pass {
                                 let fl = failure(
                                     "twin_passed",
@@ -504,8 +559,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                                     "fixtures",
                                     json!({"case": name}),
                                 );
-                                case.fail(Verdict::Invalid, fl.clone());
-                                run.failures.push(fl);
+                                case.fail_in(&mut run.failures, Verdict::Invalid, fl);
                             }
                         }
                     }
@@ -526,25 +580,21 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
 /// The module's interface standing and the criteria its fixtures prove: a kind is covered only
 /// by a fixture whose expected value was set outside the implementation and whose cases passed;
 /// a criterion such a fixture lists is proved, and one only other fixtures list stays open.
-fn standing(hub: &Hub<'_>, ctx: &mut Ctx<'_>, fixtures: &[Entry], passed: &BTreeMap<String, bool>) {
+fn standing(
+    hub: &Hub<'_>,
+    ctx: &mut Ctx<'_>,
+    fixtures: &[&Entry],
+    passed: &BTreeMap<String, bool>,
+) {
     let outside = |f: &Entry| {
         f.sidecar.get("expected_from").is_some() && passed.get(&f.name).copied().unwrap_or(false)
     };
-    if let Some(m) = hub
-        .startup
-        .sealed
-        .modules
-        .iter()
-        .find(|m| m.name == ctx.module)
-    {
+    if let Some(m) = hub.startup.sealed.module(ctx.module) {
         let mut missing = Vec::new();
         for k in &m.shapes.kinds {
             let kind = format!("{}@{}", k.entry.full_name(), k.entry.current().major);
             let covered = fixtures.iter().filter(|f| outside(f)).any(|f| {
-                f.document["items"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
+                entries_in(f.document.get("items"))
                     .any(|(_, i)| i["kind"].as_str() == Some(kind.as_str()))
             });
             if !covered {
@@ -566,12 +616,7 @@ fn standing(hub: &Hub<'_>, ctx: &mut Ctx<'_>, fixtures: &[Entry], passed: &BTree
         }
     }
     for f in fixtures {
-        for c in f.sidecar["criteria"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
+        for c in elements_in(f.sidecar.get("criteria")).filter_map(Value::as_str) {
             let e = ctx.criteria.entry(c.to_string()).or_insert("open");
             if outside(f) {
                 *e = "proved";

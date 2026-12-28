@@ -1,0 +1,18 @@
+{
+  "crates/deep-gpu/src/view.rs": [
+    {
+      "find": [
+        "                let Some(at) = self.plan.iter().position(|n| *n == name) else {",
+        "                    lock(&self.ui.ring).abandon(slot);",
+        "                    return Err(format!(",
+        "                        \"undeclared_pass: `{name}` isn't one of {}'s passes\",",
+        "                        self.module.name()",
+        "                    ));",
+        "                };"
+      ],
+      "wrong": [
+        "                let at = (self.plan.iter().position(|n| *n == name)).unwrap_or(self.plan.len());"
+      ]
+    }
+  ]
+}

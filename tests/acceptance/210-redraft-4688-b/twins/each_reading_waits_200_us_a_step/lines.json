@@ -1,0 +1,13 @@
+{
+  "crates/deep-logic/src/world/world_impl.rs": [
+    {
+      "find": [
+        "                q.extend(fresh);"
+      ],
+      "wrong": [
+        "                q.extend(fresh);",
+        "                std::thread::sleep(std::time::Duration::from_micros(200));"
+      ]
+    }
+  ]
+}

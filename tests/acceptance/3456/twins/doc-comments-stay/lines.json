@@ -1,0 +1,12 @@
+{
+  "scripts/comment-ratchet.mjs": [
+    {
+      "find": [
+        "    if (LICENSE.test(body) || MARKERS.some(([marker, read]) => marker.test(body) && read(path, coded.has(first)))) kept.push([first, last]);"
+      ],
+      "wrong": [
+        "    if (LICENSE.test(body) || /^(?:\\/\\/[\\/!]|\\/\\*\\*)/.test(body) || MARKERS.some(([marker, read]) => marker.test(body) && read(path, coded.has(first)))) kept.push([first, last]);"
+      ]
+    }
+  ]
+}

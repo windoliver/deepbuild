@@ -1,0 +1,334 @@
+#3224's acceptance tests at the base
+
+Base: eebfcf019790cb491bf5bee9ca193d74eaf94223, a checkout detached at that commit whose only change is this folder.
+Host: Mac17,10, 18 cores, shared and loaded; the 1-minute load was 30.6 at the runs' start and 30.4 at their end.
+Binary: target/debug/deep-show, sha256 75266e6720728808eb677f2bb9711e0e5a3207387704016bb65328e34ccab101, built by
+`CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-show` (default features).
+Runs: 2026-11-30 20:15:21 to 20:15:36, Vitest 5.0.5, each file once from the checkout's root, DEEP_BIN_DIR and
+CARGO_TARGET_DIR unset:
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3224 --no-file-parallelism <file>
+
+`node node_modules/typescript/bin/tsc -p tests/acceptance/3224/tsconfig.json` exited 0 just before.
+The checkout's path is written <checkout>. Nothing else is cut.
+
+## Summary
+
+No test passes at the base. Every failure is an AssertionError of vitest's expect, raised in helpers.ts `none`
+(line 22) from the test's own line, on the test's first judgement of a `document.changes` row. No module registers
+the kind, so the row is BLOCKED with {code: "module_missing", kind: "document.changes", ids: []} and holds no
+lists, no issue and no timing. Each test's fixture guards before that line passed.
+
+| File | Criterion | At the base | Test line | Exit | Test time |
+|---|---|---|---|---|---|
+| ac1-door.test.ts | #3224.f73b817c | FAIL at its assertion: the door-only revision's row is BLOCKED, not PASS | :39 | 1 | 794 ms |
+| ac2-material.test.ts | #3224.39754967 | FAIL at its assertion: the darkened material's row is BLOCKED, not FAIL | :24 | 1 | 412 ms |
+| ac3-driver.test.ts | #3224.c6133bf9 | FAIL at its assertion: the turned door's row is BLOCKED, not PASS | :29 | 1 | 613 ms |
+| ac4-twin.test.ts | #3224.6f766a21 | FAIL at its assertion: the twin's row is BLOCKED, not PASS | :34 | 1 | 456 ms |
+| ac5-removed-created.test.ts | #3224.8a59e92a | FAIL at its assertion: the removed rug's row is BLOCKED, not FAIL | :30 | 1 | 563 ms |
+| ac6-history-bound.test.ts | #3224.5e138a09 | FAIL at its assertion: with the since revision still stored, the row is BLOCKED, not PASS | :32 | 1 | 445 ms |
+| ac7-budget.test.ts | #3224.0a5393b3 | FAIL at its assertion: the 10,000-tile board's row is BLOCKED, not PASS; no timing was taken | :31, from :21 | 1 | 7725 ms |
+
+Not reached at the base, since each test stops at its first failure: the lowered window, both fixes, the created
+door_handle, the lost revision, the bound the working agent's session edited, the planted checks' assertions, and
+any timing.
+
+## ac1-door.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac1-door.test.ts (1 test | 1 failed) 795ms
+   × #3224.f73b817c on a house of 40 items a whole revision that changes only door's material passes within [door], listing 1 changed and 39 unchanged; with window_2 also lowered by 0.04 m it fails document.changed_outside, naming window_2 and the path of its position; the fix applied gives a revision whose window_2 hashes as at since, and the check passes; a planted check that compares only which IDs are present passes the lowered window and fails this test 794ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-door.test.ts > #3224.f73b817c on a house of 40 items a whole revision that changes only door's material passes within [door], listing 1 changed and 39 unchanged; with window_2 also lowered by 0.04 m it fails document.changed_outside, naming window_2 and the path of its position; the fix applied gives a revision whose window_2 hashes as at since, and the check passes; a planted check that compares only which IDs are present passes the lowered window and fails this test
+AssertionError: the revision that changes only door's material:
+  the revision that changes only door's material is BLOCKED, not PASS: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the revision that changes only door's material: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the revision that changes only door's material is BLOCKED, not PASS: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the revision that changes only door's material: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac1-door.test.ts:39:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:22
+   Duration  951ms (tests 96%, import 2%, transform 2%)
+
+
+## ac2-material.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac2-material.test.ts (1 test | 1 failed) 413ms
+   × #3224.39754967 a revision that darkens the material 12 walls name fails within [door], naming the material once and no wall; a planted check that compares evaluated colors names the walls and fails, naming the first 412ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-material.test.ts > #3224.39754967 a revision that darkens the material 12 walls name fails within [door], naming the material once and no wall; a planted check that compares evaluated colors names the walls and fails, naming the first
+AssertionError: the revision that darkens the material the 12 walls name:
+  the revision that darkens the material the 12 walls name is BLOCKED, not FAIL: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the revision that darkens the material the 12 walls name: document.changed_outside names wall_paint 0 times, not once
+  the revision that darkens the material the 12 walls name: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the revision that darkens the material the 12 walls name is BLOCKED, not FAIL: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the revision that darkens the material the 12 walls name: document.changed_outside names wall_paint 0 times, not once",
++   "the revision that darkens the material the 12 walls name: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac2-material.test.ts:24:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:23
+   Duration  548ms (tests 94%, import 3%, transform 3%, worker 1%)
+
+
+## ac3-driver.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac3-driver.test.ts (1 test | 1 failed) 614ms
+   × #3224.c6133bf9 with door inside the bound and a driver on lamp that reads the door's angle, a revision that turns the door passes: lamp is unchanged though it draws differently at every checked time 613ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-driver.test.ts > #3224.c6133bf9 with door inside the bound and a driver on lamp that reads the door's angle, a revision that turns the door passes: lamp is unchanged though it draws differently at every checked time
+AssertionError: the revision that turns the door 75°:
+  the revision that turns the door 75° is BLOCKED, not PASS: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the revision that turns the door 75°: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the revision that turns the door 75° is BLOCKED, not PASS: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the revision that turns the door 75°: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac3-driver.test.ts:29:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:24
+   Duration  799ms (tests 96%, import 2%, transform 1%, worker 1%)
+
+
+## ac4-twin.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac4-twin.test.ts (1 test | 1 failed) 457ms
+   × #3224.6f766a21 the same content written with its keys in another order, a param written at its default and a float written with more digits than it needs reads 0 changed; a planted check that compares the files' text reports a change and fails 456ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-twin.test.ts > #3224.6f766a21 the same content written with its keys in another order, a param written at its default and a float written with more digits than it needs reads 0 changed; a planted check that compares the files' text reports a change and fails
+AssertionError: the house written with its keys in another order, a param at its default and a float with more digits than it needs:
+  the house written with its keys in another order, a param at its default and a float with more digits than it needs is BLOCKED, not PASS: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the house written with its keys in another order, a param at its default and a float with more digits than it needs: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the house written with its keys in another order, a param at its default and a float with more digits than it needs is BLOCKED, not PASS: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the house written with its keys in another order, a param at its default and a float with more digits than it needs: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac4-twin.test.ts:34:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:25
+   Duration  592ms (tests 94%, import 3%, transform 2%, worker 1%)
+
+
+## ac5-removed-created.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac5-removed-created.test.ts (1 test | 1 failed) 564ms
+   × #3224.8a59e92a an item removed outside the bound fails though removes names it; a created door_handle passes under created: allow and fails under refuse, and that fix removes it 563ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac5-removed-created.test.ts > #3224.8a59e92a an item removed outside the bound fails though removes names it; a created door_handle passes under created: allow and fails under refuse, and that fix removes it
+AssertionError: the revision that leaves rug out and names it in removes:
+  the revision that leaves rug out and names it in removes is BLOCKED, not FAIL: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the revision that leaves rug out and names it in removes: document.changed_outside names rug 0 times, not once
+  the revision that leaves rug out and names it in removes: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the revision that leaves rug out and names it in removes is BLOCKED, not FAIL: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the revision that leaves rug out and names it in removes: document.changed_outside names rug 0 times, not once",
++   "the revision that leaves rug out and names it in removes: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac5-removed-created.test.ts:30:38
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:26
+   Duration  703ms (tests 95%, transform 2%, import 2%, worker 1%)
+
+
+## ac6-history-bound.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac6-history-bound.test.ts (1 test | 1 failed) 446ms
+   × #3224.5e138a09 a requirement whose since the history can't rebuild reads BLOCKED, naming the revision; a run in which the working agent's session edited within is refused, as any change to a check is 445ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-history-bound.test.ts > #3224.5e138a09 a requirement whose since the history can't rebuild reads BLOCKED, naming the revision; a run in which the working agent's session edited within is refused, as any change to a check is
+AssertionError: the requirement while the evidence store holds the revision since names:
+  the requirement while the evidence store holds the revision since names is BLOCKED, not PASS: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the requirement while the evidence store holds the revision since names: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the requirement while the evidence store holds the revision since names is BLOCKED, not PASS: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the requirement while the evidence store holds the revision since names: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ ac6-history-bound.test.ts:32:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:27
+   Duration  629ms (tests 89%, transform 6%, import 4%, worker 1%)
+
+
+## ac7-budget.test.ts
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3224
+
+ ❯ ac7-budget.test.ts (1 test | 1 failed) 7726ms
+   × #3224.0a5393b3 budget, drafted, on the reference Mac: the check on a 10,000-item document takes under 50 ms, inside the cheap checks' bound 7725ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac7-budget.test.ts > #3224.0a5393b3 budget, drafted, on the reference Mac: the check on a 10,000-item document takes under 50 ms, inside the cheap checks' bound
+AssertionError: the check on the 10000-item document reads 1 changed and 9999 unchanged:
+  the check on the 10000-item document is BLOCKED, not PASS: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}
+  the check on the 10000-item document: the result lists no changed, created, removed and unchanged IDs: {"id":"req:01JB3224Q00000000000000001","kind":"document.changes","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"document.changes","ids":[]}]}: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the check on the 10000-item document is BLOCKED, not PASS: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++   "the check on the 10000-item document: the result lists no changed, created, removed and unchanged IDs: {\"id\":\"req:01JB3224Q00000000000000001\",\"kind\":\"document.changes\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"document.changes\",\"ids\":[]}]}",
++ ]
+
+ ❯ none helpers.ts:22:56
+     20| export function none(failures: readonly string[], what: string): void {
+     21|   const listed = failures.length > 12 ? [...failures.slice(0, 12), `… …
+     22|   expect(listed, `${what}:\n  ${listed.join('\n  ')}`).toEqual([]);
+       |                                                        ^
+     23| }
+     24| export function inconclusive(reason: string): never {
+ ❯ reading ac7-budget.test.ts:21:3
+ ❯ ac7-budget.test.ts:31:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:15:28
+   Duration  7.90s (tests 99%)
+
+

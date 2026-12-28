@@ -1,0 +1,29 @@
+The blind suite tests/acceptance/294 on the change, each file run once, and a file again only after the code it covers changed, on a Mac17,10 with 18 cores, 2026-11-30. DEEP_BIN_DIR held the debug deep-show built from the change. Each line gives the 1-minute, 5-minute and 15-minute load when the run was asked for.
+
+run1 truncated: asked 11:02:21 load { 66.04 55.23 52.82 }
+run1 truncated: exit 0 11:02:35   Tests 2 passed (2)
+run3 formats: asked 11:39:30 load { 72.44 28.65 28.13 }
+run3 formats: exit 0 11:51:28   Tests 3 passed (3)
+run3 cap: asked 11:51:35 load { 9.45 58.42 62.44 }
+run3 cap: exit 0 11:52:18   Tests 4 passed (4)
+run3 opus: asked 11:52:23 load { 19.22 53.40 60.34 }
+run3 opus: exit 0 11:52:49   Tests 4 passed (4)
+run3 budgets: asked 11:52:55 load { 18.77 50.08 58.90 }
+run3 budgets: exit 0 11:53:27   Tests 4 passed (4)
+run3 ready: asked 11:53:32 load { 15.06 45.71 56.95 }
+run3 ready: exit 0 11:53:55   Tests 3 passed (3)
+run3 stems: asked 11:54:00 load { 12.04 42.07 55.24 }
+run3 stems: exit 0 11:55:25   Tests 3 passed (3)
+run3 frame-load: asked 11:55:32 load { 4.93 31.87 49.98 }
+run3 frame-load: exit 0 11:56:56   Tests 2 passed (2)
+run3 readings: asked 11:57:04 load { 4.44 24.28 45.12 }
+run3 readings: exit 0 11:58:52   Tests 1 passed (1)
+
+formats.test.ts ran twice before run3 and failed 1 of 3 each time (a 2 s WAV effect ships as it is and plays), on the change's own fault: the worklet read the sound module's memory before a call that grew it, so the mix stopped after 33 blocks. It passed once that was fixed. truncated.test.ts ran on the build before that fix, which changed nothing an export does.
+
+After main (af92a2df9) was merged and the sound module and deep-show were built again on the merge, the two files that read both builds of the decoders and the mix ran once more:
+
+run4 opus: asked 12:17:34 load { 38.22 37.88 36.96 }
+run4 opus: exit 0 12:17:52   Tests 4 passed (4)
+run4 stems: asked 12:17:52 load { 38.08 37.87 36.97 }
+run4 stems: exit 0 12:18:36   Tests 3 passed (3)

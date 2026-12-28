@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device in several deep-gpu processes", "timed": [], "slow": ["contact-at-the-cube-and-open-floor.test.ts"] }

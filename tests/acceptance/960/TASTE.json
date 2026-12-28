@@ -1,0 +1,21 @@
+{
+  "issue": 960,
+  "criterion": "#960.31c47fa0",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-24T21:06:18Z",
+  "screenshots": {
+    "field-3000m-1080p.png": "9d1e8232d616ca0ad47ad631823b74be6ca94f03d9dcb0b0417b686652fb30af",
+    "field-3000m-4k.png": "3c7a23d4801900f533a1f3507a735b308f358f98b37422bdaff2cbc61bc37414",
+    "field-50m-1080p.png": "bc4ad11e9e4cebf916e5f3bbd80fb65b7c0eb4e20d15da255adea8f89b421061",
+    "field-50m-4k.png": "230b39aa867651bac436fa1169bfab01f8a805b9b26bc0256b6dfd189588a020",
+    "zoom-3000m-to-50m.apng": "398f2175369aa0bdaf321bba4124c4088d26103eb2b8a2971487ce79c8a19e9e"
+  },
+  "note": "Called again for PR #6299. The four field pictures keep their approved bytes, and the recording differs in one of its 30 frames, the one in which icons and meshes blend. There a pixel now goes to the icon or to the mesh by its place in the picture, where the unit's number had a say in it, so a film's frame and the same frame drawn alone agree. The share of pixels is the same. An agent that saw no captions and no older picture read stills of the recording as red and blue marks with health bars that turn into gray blocks as the camera comes down. Enlarged, the blend's frame looked like static to it, blocks mixed with colored dots: that is the half-way point, as in the approved recording. It also noticed that the blocks no longer show their side's color and that only some units have a bar: a unit's mesh is gray and only damaged units have bars, as before.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-6",
+      "session": "8299c2fc-36d5-4de1-9aaa-584fe2ea2edf"
+    }
+  }
+}

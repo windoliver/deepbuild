@@ -1,6 +1,6 @@
 //! The operator check (canvas primitives: Compile, validate and cache; Operator cost and limits;
 //! Determinism class), in order: closed ops, types, a DAG, fixed repeat counts, the rules for its
-//! kind, limits, determinism and cost. Nothing reaches the emitter, let alone the GPU, before it
+//! kind, limits, determinism, values and cost. Nothing reaches the emitter, let alone the GPU, before it
 //! passes; each refusal names its step, field or output.
 
 // A refusal is the check's whole answer, made once per refused operator, so its size never matters.
@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::graph::{
-    self, Arg, Body, Class, Count, From, Issue, Kind, Operator, Origin, Sc, Step, Tex, Ty,
+    self, pick_lane, Arg, Body, Class, Count, Fallback, From, Issue, Kind, Operator, Origin, Sc,
+    Step, Tex, Ty,
 };
 use crate::table::{self, Def};
 
@@ -25,6 +26,9 @@ pub const MAX_NEST: usize = 2;
 pub const MAX_TRIPS: u32 = 256;
 pub const MAX_TEXTURES: usize = 8;
 pub const MAX_ELEMENTS: u32 = 1_048_576;
+/// A texture3d output's side, at most (structural steps), and a 2D texture output's.
+pub const MAX_TEXTURE3D: u32 = 256;
+pub const MAX_TEXTURE2D: u32 = 8192;
 
 /// Fetches per invocation, by kind.
 pub fn max_fetches(kind: Kind) -> u32 {
@@ -35,9 +39,12 @@ pub fn max_fetches(kind: Kind) -> u32 {
     }
 }
 
-/// ns per unit of op weight and per fetch, on the reference Mac (estimates until calibrated).
-pub const NS_PER_UNIT: f64 = 0.0002;
-pub const NS_PER_FETCH: f64 = 0.003;
+/// ns on the reference Mac per op weight unit, fetch, byte a pass writes and compute element run.
+pub const NS_PER_UNIT: f64 = 0.000002;
+pub const NS_PER_FETCH: f64 = 0.00235;
+pub const NS_PER_BYTE: f64 = 0.00148;
+pub const PASS_BYTES_PER_PX: f64 = 8.0;
+pub const NS_PER_ELEMENT_RUN: f64 = 0.0143;
 
 /// An operator that passed: its steps in evaluation order with every value's type, its class
 /// and its estimate.
@@ -58,7 +65,31 @@ pub struct Checked {
     pub textures: Vec<String>,
     /// The storage inputs, in binding order, after the textures.
     pub storage_inputs: Vec<String>,
+    /// Each `iterate@1` step's body, checked as a pass of its own (#483); the step itself is an
+    /// input of `op`, the texture its last run writes.
+    pub iterates: Vec<Iterated>,
+    /// A material's light responses (#485), each checked as a material operator of its own.
+    pub responses: BTreeMap<String, Checked>,
+    pub values: crate::values::Verdict,
+    pub hit: AtHit,
 }
+
+/// An iterate step as the check passed it: its body a pass whose inputs are those of the
+/// operator it reads, `prev` and its index.
+#[derive(Clone, Debug)]
+pub struct Iterated {
+    pub step: String,
+    pub count: u32,
+    pub index: String,
+    pub format: String,
+    pub size: graph::Size,
+    pub body: Box<Checked>,
+}
+
+/// Iterate's limits (structural steps): at most 16 runs, never nested.
+pub const MAX_ITERATE: u64 = 16;
+/// The formats a ping-pong target may take.
+pub const PING_PONG: &[&str] = &["rgba16float", "rgba8unorm"];
 
 /// A value's name in the type map.
 pub fn key(step: &str, port: Option<&str>) -> String {
@@ -74,12 +105,59 @@ pub fn acc_key(name: &str) -> String {
     format!("acc:{name}")
 }
 
+/// What keeps an operator from being exact: a step, or an input by its path.
+#[derive(Clone, Debug)]
+pub enum Why {
+    Step(String, String),
+    Input(String, String),
+}
+
+/// The check's planted wrong programs, each named by its issue's criteria, all off in real builds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CheckOptions {
+    /// Takes the declared class instead of the computed one.
+    pub declared_class: bool,
+    /// An op table that marks f32 compares exact.
+    pub exact_f32_compares: bool,
+    /// An op table that marks f32 floor exact.
+    pub exact_f32_floor: bool,
+    /// Trusts a compute write's index.
+    pub trusts_index: bool,
+    /// An op table whose noise octave weight is halved.
+    pub noise_weight_halved: bool,
+    /// A check without the rule that refuses an implicit derivative where pixels may diverge
+    /// (#431's planted check): the graph goes on to naga.
+    pub no_divergence_rule: bool,
+    /// The showpiece and export classes, where a material operator may take its 17th to 32nd
+    /// fetches (Operator cost and limits).
+    pub wide_fetches: bool,
+    /// #252's planted class: a stepped operator's carried state computes as exact.
+    pub carried_exact: bool,
+    /// #1993's planted check: a stepped operator's stability bound is never computed.
+    pub skips_bound: bool,
+    pub unit_float_textures: bool,
+    pub mul_two_corners: bool,
+    pub skips_integer_steps: bool,
+    pub flattening: Flattening,
+    pub source: crate::source::Plants,
+    pub table: Option<&'static crate::table::Override>,
+}
+
 struct Ctx<'a> {
     op: &'a Operator,
     types: BTreeMap<String, Ty>,
-    exact: bool,
+    /// The first step or input that keeps the operator from being exact, if any.
+    inexact: Option<Why>,
+    /// Each integer value that is an affine function `scale × element + offset` of the
+    /// invocation's element index, by its name in the type map: what a compute write's index
+    /// must be for each invocation to write only its own slots.
+    affine: BTreeMap<String, (u64, u64)>,
+    /// Steps whose value is the same in every invocation.
+    uniform: BTreeSet<String>,
+    options: CheckOptions,
     weight: f64,
     fetches: u32,
+    beside: hit::Beside,
     body_order: BTreeMap<String, Vec<String>>,
     /// The accumulators in scope, innermost repeat last.
     accs: Vec<BTreeSet<String>>,
@@ -188,8 +266,104 @@ pub fn const_type(step: &Step) -> Result<Ty, String> {
         .ok_or_else(|| format!("{value} is not a literal of a step type"))
 }
 
-fn pick_lane(c: char) -> Option<u8> {
-    "xyzw".find(c).or_else(|| "rgba".find(c)).map(|i| i as u8)
+/// A seeded step's literal fields (`noise@1`, `fbm@1`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seeded {
+    /// Per axis of p, 0 for none: the noise repeats every `period` lattice cells along it.
+    pub period: [u32; 3],
+    pub octaves: u32,
+    pub lacunarity: f64,
+    pub gain: f64,
+}
+
+/// Periods above this many cells are refused.
+pub const MAX_PERIOD: u32 = 65_536;
+
+/// A seeded step's fields, defaulted: no period, 4 octaves, lacunarity 2, gain 0.5; fbm with a
+/// period takes a whole-number lacunarity, since each octave must repeat within it.
+pub fn seeded_fields(s: &Step) -> Result<Seeded, String> {
+    let num = |k: &str, or: f64| -> Result<f64, String> {
+        match s.fields.get(k) {
+            None => Ok(or),
+            Some(v) => v
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| format!("{k} is a number")),
+        }
+    };
+    // One whole number of cells for every axis, or a list, one per axis of p (#431).
+    let bad_period = || {
+        format!(
+            "period is a whole number of cells, 0 to {MAX_PERIOD}, or a list of them, one per axis"
+        )
+    };
+    let whole = |v: &Value| {
+        v.as_f64()
+            .filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x <= f64::from(MAX_PERIOD))
+    };
+    match s.fields.get("period") {
+        None => {}
+        Some(Value::Array(a)) if (1..=3).contains(&a.len()) => {
+            if a.iter().any(|v| whole(v).is_none()) {
+                return Err(bad_period());
+            }
+        }
+        Some(v) if whole(v).is_some() => {}
+        Some(_) => return Err(bad_period()),
+    }
+    let period = deep_canvas::steps::period_of(s.fields.get("period"));
+    let octaves = num("octaves", 4.0)?;
+    if !(1.0..=8.0).contains(&octaves) || octaves.fract() != 0.0 {
+        return Err("octaves is 1 to 8".into());
+    }
+    let lacunarity = num("lacunarity", 2.0)?;
+    if !(1.0..=8.0).contains(&lacunarity) {
+        return Err("lacunarity is 1 to 8".into());
+    }
+    if period.iter().any(|p| *p > 0) && lacunarity.fract() != 0.0 {
+        return Err(format!(
+            "fbm with a period takes a whole-number lacunarity, not {lacunarity}: each octave must repeat within the period"
+        ));
+    }
+    let gain = num("gain", 0.5)?;
+    if !(0.0..=1.0).contains(&gain) {
+        return Err("gain is 0 to 1".into());
+    }
+    Ok(Seeded {
+        period,
+        octaves: octaves as u32,
+        lacunarity,
+        gain,
+    })
+}
+
+/// Whether a step takes implicit derivatives: `ddx`, `ddy`, `fwidth`, `triplanar` and a `sample`
+/// with no `lod` (Step and the closed step list).
+pub fn implicit_derivative(s: &Step) -> bool {
+    matches!(
+        s.op.as_str(),
+        "ddx@1" | "ddy@1" | "fwidth@1" | "triplanar@1"
+    ) || (s.op == "sample@1" && !s.args.contains_key("lod"))
+}
+
+/// A `cells@1`'s own fields: `jitter` from 0 to 1 (1 by default) and its metric (euclidean by
+/// default).
+pub fn cell_fields(s: &Step) -> Result<(f64, deep_canvas::steps::Metric), String> {
+    let jitter = match s.fields.get("jitter") {
+        None => 1.0,
+        Some(v) => v
+            .as_f64()
+            .filter(|j| (0.0..=1.0).contains(j))
+            .ok_or("jitter is 0 to 1")?,
+    };
+    let metric = match s.fields.get("metric") {
+        None => deep_canvas::steps::Metric::Euclidean,
+        Some(v) => v
+            .as_str()
+            .and_then(deep_canvas::steps::Metric::named)
+            .ok_or("metric is euclidean, manhattan or chebyshev")?,
+    };
+    Ok((jitter, metric))
 }
 
 impl Ctx<'_> {
@@ -267,22 +441,31 @@ impl Ctx<'_> {
                 "when guards a compute write only",
             ));
         }
-        let derivative = matches!(s.op.as_str(), "ddx@1" | "ddy@1" | "fwidth@1")
-            || (s.op == "sample@1" && !s.args.contains_key("lod"));
-        if derivative && (divergent || s.when.is_some()) {
-            return Err(Issue::at_step(
-                "operator_kind_rule",
-                id,
-                "derivative_in_divergent_flow: a derivative under a when or in a repeat with a stop_if",
-            ));
+        if implicit_derivative(s)
+            && (divergent || s.when.is_some())
+            && !self.options.no_divergence_rule
+        {
+            return Err(Issue {
+                reason: Some("derivative_in_divergent_flow"),
+                ..Issue::at_step(
+                    "operator_kind_rule",
+                    id,
+                    format!("{} takes implicit derivatives, which need every pixel of a quad to run it together: not under a when or in a repeat with a stop_if; use sample_grad with gradients taken before the loop, or sample with a lod", s.op),
+                )
+            });
         }
         let name = s.op.split('@').next().unwrap_or("");
         if name == "repeat" {
             return self.repeat(id, s, scope, depth, trips);
         }
-        if name == "write" {
-            self.write(id, s, scope)?;
-            self.cost(def, &BTreeMap::new(), &Ty::U32, trips);
+        if name == "store" {
+            self.store(id, s, scope)?;
+            self.cost(id, def, &BTreeMap::new(), &Ty::U32, trips);
+            return Ok(Vec::new());
+        }
+        if name == "write" || name.starts_with("atomic_") {
+            self.write(id, s, scope, name != "write")?;
+            self.cost(id, def, &BTreeMap::new(), &Ty::U32, trips);
             return Ok(Vec::new());
         }
         let mut args: BTreeMap<&str, Ty> = BTreeMap::new();
@@ -305,6 +488,9 @@ impl Ctx<'_> {
                 )),
             }
         };
+        if let Some(r) = self.procedural(id, s, def, &args, trips) {
+            return r;
+        }
         let out: Ty = match name {
             "const" => const_type(s).map_err(bad)?,
             "convert" | "bitcast" => {
@@ -314,10 +500,23 @@ impl Ctx<'_> {
                     .and_then(Value::as_str)
                     .and_then(Ty::parse)
                     .ok_or_else(|| bad(format!("{} takes to: a type", s.op)))?;
-                let x = concrete(need("x")?);
+                let x = need("x")?;
+                if s.is_socket() {
+                    let widens = x == to || unify(&to, &x).map(concrete).as_ref() == Ok(&to);
+                    return if widens {
+                        Ok(vec![(None, to)])
+                    } else {
+                        Err(s.refused_socket(&x, &to))
+                    };
+                }
+                let x = concrete(x);
                 match (lanes(&x), lanes(&to)) {
+                    // A scalar's bits splat into every lane.
                     (Some((xs, a)), Some((ts, b)))
-                        if name == "bitcast" && a == b && xs != Sc::Bool && ts != Sc::Bool =>
+                        if name == "bitcast"
+                            && (a == b || a == 1)
+                            && xs != Sc::Bool
+                            && ts != Sc::Bool =>
                     {
                         to
                     }
@@ -362,7 +561,7 @@ impl Ctx<'_> {
                 }
                 for c in pick.chars() {
                     match pick_lane(c) {
-                        Some(l) if l < n => {}
+                        Some(l) if l < usize::from(n) => {}
                         _ => {
                             return Err(Issue::at_step(
                                 "operator_limit",
@@ -478,6 +677,67 @@ impl Ctx<'_> {
                 }
                 Ty::U32
             }
+            "noise" | "fbm" => {
+                if float(&need("p")?).map_err(bad)? != Ty::V(Sc::F32, 2) {
+                    return Err(bad(format!("{}'s p is a vec2<f32>", s.op)));
+                }
+                match need("seed")? {
+                    Ty::Int | Ty::V(Sc::U32, 1) => {}
+                    t => return Err(bad(format!("{} takes a u32 seed, not {}", s.op, t.wgsl()))),
+                }
+                seeded_fields(s).map_err(bad)?;
+                Ty::F32
+            }
+            "spline" => {
+                if float(&need("x")?).map_err(bad)? != Ty::F32 {
+                    return Err(bad("spline's x is an f32".into()));
+                }
+                let points = s.fields.get("points").unwrap_or(&Value::Null);
+                if let Err(m) = deep_canvas::steps::spline_points(points) {
+                    let code = match points.as_array() {
+                        Some(a) if a.len() > deep_canvas::steps::SPLINE_POINTS => "operator_limit",
+                        _ => "operator_type",
+                    };
+                    return Err(Issue::at_step(code, id, m));
+                }
+                Ty::F32
+            }
+            "homography" => {
+                match s.fields.get("quad") {
+                    Some(q) => {
+                        quad_of(q).map_err(bad)?;
+                    }
+                    None => match need("quad")? {
+                        Ty::Arr(Sc::F32, 2, 4) => {}
+                        t => {
+                            return Err(bad(format!(
+                                "homography's quad is four [x, y] corners, not {}",
+                                t.wgsl()
+                            )))
+                        }
+                    },
+                }
+                Ty::Mat(3)
+            }
+            "to_hsl" | "from_hsl" | "adjust" => {
+                let port = def.ports[0];
+                if float(&need(port)?).map_err(bad)? != Ty::V(Sc::F32, 3) {
+                    return Err(bad(format!("{}'s {port} is a vec3", s.op)));
+                }
+                if name == "adjust" {
+                    let mode = s.fields.get("mode").and_then(Value::as_str).unwrap_or("");
+                    if !deep_canvas::steps::ADJUST_MODES.contains(&mode) {
+                        return Err(bad(format!(
+                            "adjust takes a mode: one of {}",
+                            deep_canvas::steps::ADJUST_MODES.join(", ")
+                        )));
+                    }
+                    if float(&need("x")?).map_err(bad)? != Ty::F32 {
+                        return Err(bad("adjust's x is an f32".into()));
+                    }
+                }
+                Ty::V(Sc::F32, 3)
+            }
             "rand" => {
                 match need("key")? {
                     Ty::Int | Ty::V(Sc::U32, 1) => {}
@@ -500,6 +760,44 @@ impl Ctx<'_> {
                     ))
                 }
             },
+            "role" => {
+                let name = s.fields.get("name").and_then(Value::as_str).unwrap_or("");
+                if deep_canvas::document::STATUS_STATES.contains(&name) {
+                    return Err(Issue::at_step(
+                        "operator_status_color",
+                        id,
+                        format!("role {name} is a status color: no operator reads or writes one (status colors are reachable only through a binding)"),
+                    ));
+                }
+                if name.is_empty() {
+                    return Err(bad("role names a look role".into()));
+                }
+                Ty::V(Sc::F32, 3)
+            }
+            "normal" => match s.fields.get("space").and_then(Value::as_str) {
+                Some("object" | "world" | "view") => Ty::V(Sc::F32, 3),
+                _ => return Err(bad("normal takes space: object, world or view".into())),
+            },
+            "position" => match s.fields.get("space").and_then(Value::as_str) {
+                Some("world") => Ty::V(Sc::F32, 3),
+                _ => return Err(bad("position takes space: world".into())),
+            },
+            "tangent" => Ty::V(Sc::F32, 4),
+            "uv0" => Ty::V(Sc::F32, 2),
+            "blend" => {
+                let mode = s.fields.get("mode").and_then(Value::as_str);
+                if mode.and_then(deep_canvas::blend::step_mode).is_none() {
+                    return Err(bad(
+                        "blend takes a mode: a group's blend modes but dissolve".into(),
+                    ));
+                }
+                for port in ["base", "over"] {
+                    if float(&need(port)?).map_err(bad)? != Ty::V(Sc::F32, 3) {
+                        return Err(bad(format!("blend's {port} is a vec3")));
+                    }
+                }
+                Ty::V(Sc::F32, 3)
+            }
             "luminance" => {
                 match float(&need("rgb")?).map_err(bad)? {
                     Ty::V(Sc::F32, 3) => {}
@@ -508,6 +806,7 @@ impl Ctx<'_> {
                 Ty::F32
             }
             "sample" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 match need("tex")? {
                     Ty::Tex(Tex::Float) => {}
                     t => {
@@ -525,7 +824,36 @@ impl Ctx<'_> {
                 }
                 Ty::V(Sc::F32, 4)
             }
+            // The level from the gradients given, never from the quad's.
+            "sample_grad" => {
+                self.layer_rule(s, &args).map_err(bad)?;
+                match need("tex")? {
+                    Ty::Tex(Tex::Float) => {}
+                    t => {
+                        return Err(bad(format!(
+                            "sample_grad reads a float texture, not {}",
+                            t.wgsl()
+                        )))
+                    }
+                }
+                for p in ["uv", "dx", "dy"] {
+                    if float(&need(p)?).map_err(bad)? != Ty::V(Sc::F32, 2) {
+                        return Err(bad(format!("sample_grad's {p} is a vec2")));
+                    }
+                }
+                Ty::V(Sc::F32, 4)
+            }
+            "backdrop" => {
+                if float(&need("uv")?).map_err(bad)? != Ty::V(Sc::F32, 2) {
+                    return Err(bad("backdrop's uv is a vec2".into()));
+                }
+                if float(&need("lod")?).map_err(bad)? != Ty::F32 {
+                    return Err(bad("backdrop's lod is an f32".into()));
+                }
+                Ty::V(Sc::F32, 4)
+            }
             "load" => {
+                self.layer_rule(s, &args).map_err(bad)?;
                 let tex = need("tex")?;
                 match lanes(&need("ixy")?) {
                     Some((sc, 2)) if sc.is_int() => {}
@@ -562,6 +890,116 @@ impl Ctx<'_> {
                 int_of("i")?;
                 Ty::V(sc, l)
             }
+            "load3d" => {
+                match lanes(&need("ixyz")?) {
+                    Some((sc, 3)) if sc.is_int() => {}
+                    _ => return Err(bad("load3d's ixyz is a vec3 of integers".into())),
+                }
+                match need("tex")? {
+                    Ty::Tex3(Tex::Uint) => Ty::U32,
+                    Ty::Tex3(_) => Ty::V(Sc::F32, 4),
+                    t => return Err(bad(format!("load3d reads a texture3d, not {}", t.wgsl()))),
+                }
+            }
+            "sample3d" => {
+                if float(&need("uvw")?).map_err(bad)? != Ty::V(Sc::F32, 3) {
+                    return Err(bad("sample3d's uvw is a vec3".into()));
+                }
+                match need("tex")? {
+                    Ty::Tex3(Tex::Float) => Ty::V(Sc::F32, 4),
+                    t => {
+                        return Err(bad(format!(
+                            "sample3d reads a float texture3d, not {}",
+                            t.wgsl()
+                        )))
+                    }
+                }
+            }
+            "with" => {
+                let (sc, l, n) = match need("a")? {
+                    Ty::Arr(sc, l, n) => (sc, l, n),
+                    t => return Err(bad(format!("with copies an array, not {}", t.wgsl()))),
+                };
+                int_of("i")?;
+                let v = need("v")?;
+                if concrete(unify(&Ty::V(sc, l), &v).map_err(bad)?) != Ty::V(sc, l) {
+                    return Err(bad(format!(
+                        "with puts a {} into an array of them, not a {}",
+                        Ty::V(sc, l).wgsl(),
+                        v.wgsl()
+                    )));
+                }
+                Ty::Arr(sc, l, n)
+            }
+            "sort_by_key" | "scan" | "compact" => {
+                let storage = |p: &str| -> Result<(Sc, u32), Issue> {
+                    match need(p)? {
+                        Ty::Storage(sc, n) => Ok((sc, n)),
+                        t => Err(bad(format!(
+                            "{} reads storage at {p}, not {}",
+                            s.op,
+                            t.wgsl()
+                        ))),
+                    }
+                };
+                let count = |len: u32| -> Result<u32, Issue> {
+                    let c = match s.args.get("count") {
+                        Some(Arg::Lit(v)) => v
+                            .as_u64()
+                            .ok_or_else(|| bad("count is a whole number".into()))?,
+                        None if name == "scan" => u64::from(len),
+                        _ => return Err(bad(format!("{}'s count is a literal", s.op))),
+                    };
+                    if c == 0 || c > u64::from(MAX_ELEMENTS) || (len > 0 && c > u64::from(len)) {
+                        return Err(Issue::at_step(
+                            "operator_limit",
+                            id,
+                            format!("{} runs over 1 to {MAX_ELEMENTS} elements, at most its storage's {len}; not {c}", s.op),
+                        ));
+                    }
+                    Ok(c as u32)
+                };
+                let ports = match name {
+                    "sort_by_key" => {
+                        let (k, nk) = storage("keys")?;
+                        let (v, nv) = storage("values")?;
+                        if k != Sc::U32 || v != Sc::U32 {
+                            return Err(bad("sort_by_key sorts u32 values by u32 keys".into()));
+                        }
+                        vec![(None, Ty::Storage(Sc::U32, count(nk.min(nv))?))]
+                    }
+                    "scan" => {
+                        let (sc, n) = storage("in")?;
+                        if !sc.is_int() {
+                            return Err(bad("scan adds u32 or i32 values".into()));
+                        }
+                        if s.fields.get("op").and_then(Value::as_str) != Some("add") {
+                            return Err(bad("scan's op is add".into()));
+                        }
+                        vec![(None, Ty::Storage(sc, count(n)?))]
+                    }
+                    _ => {
+                        let (sc, n) = storage("in")?;
+                        let (f, nf) = storage("flag")?;
+                        if !matches!(f, Sc::Bool | Sc::U32) {
+                            return Err(bad("compact's flag is storage of bools".into()));
+                        }
+                        let c = count(n.min(nf))?;
+                        vec![
+                            (Some("out".to_string()), Ty::Storage(sc, c)),
+                            (Some("count".to_string()), Ty::Storage(Sc::U32, 1)),
+                        ]
+                    }
+                };
+                let elements = match &ports[0].1 {
+                    Ty::Storage(_, n) => *n,
+                    _ => 1,
+                };
+                // Its weight is per element; the operator's estimate is per element too.
+                let _ = elements;
+                self.cost(id, def, &args, &Ty::U32, trips);
+                return Ok(ports);
+            }
             "read" => {
                 let (sc, n) = match need("buf")? {
                     Ty::Storage(sc, n) => (sc, n),
@@ -577,7 +1015,9 @@ impl Ctx<'_> {
                     }
                 }
                 int_of("i")?;
-                Ty::V(sc, 1)
+                // An attribute reads whole elements at its packed stride.
+                let lanes = self.input_of(s, "buf").map_or(1, |i| i.from.lanes());
+                Ty::V(sc, lanes)
             }
             "discard_if" => {
                 match need("cond")? {
@@ -595,13 +1035,108 @@ impl Ctx<'_> {
             }
         };
         let out = concrete(out);
-        self.cost(def, &args, &out, trips);
+        // fbm's weight is per octave.
+        let octaves = if name == "fbm" {
+            seeded_fields(s).map_or(1, |f| f.octaves)
+        } else {
+            1
+        };
+        let def = self.costed(name, s, def);
+        if !s.is_socket() {
+            self.cost(id, &def, &args, &out, trips * octaves);
+        }
+        self.track_affine(id, name, s);
         Ok(vec![(None, out)])
     }
 
-    /// `write(buf, i, v)`: `buf` names one of the operator's storage outputs, and a constant
-    /// index past its declared count is refused.
-    fn write(&mut self, id: &str, s: &Step, scope: &BTreeSet<String>) -> Result<(), Issue> {
+    /// Records an integer step that is an affine function of the element index, `k × element +
+    /// j` plus any value the same in every invocation (a param, say).
+    fn track_affine(&mut self, id: &str, name: &str, s: &Step) {
+        // The same in every invocation: a literal, a value input, or pure arithmetic on them.
+        let uniform = |a: &Arg| match a {
+            Arg::Lit(_) => true,
+            Arg::Ref(n, None) => {
+                self.uniform.contains(n)
+                    || self.op.inputs.get(n).is_some_and(|i| {
+                        !matches!(i.ty, Ty::Tex(_) | Ty::Tex3(_) | Ty::Storage(..))
+                    })
+            }
+            Arg::Ref(..) => false,
+        };
+        let pure = matches!(
+            name,
+            "const"
+                | "convert"
+                | "bitcast"
+                | "add"
+                | "sub"
+                | "mul"
+                | "div"
+                | "rem"
+                | "min"
+                | "max"
+                | "and"
+                | "or"
+                | "xor"
+                | "shl"
+                | "shr"
+                | "select"
+                | "hash"
+        );
+        let is_uniform = pure && s.args.values().all(uniform);
+        let of = |a: Option<&Arg>| -> Option<(u64, u64)> {
+            match a? {
+                Arg::Lit(v) => Some((0, v.as_u64()?)),
+                Arg::Ref(n, None) => self.affine.get(n).copied(),
+                Arg::Ref(..) => None,
+            }
+        };
+        let either = |a: Option<&Arg>, b: Option<&Arg>| match (a, b) {
+            (Some(x), Some(y)) if uniform(y) => of(Some(x)),
+            (Some(x), Some(y)) if uniform(x) => of(Some(y)),
+            _ => None,
+        };
+        let got = match name {
+            "element" => Some((1, 0)),
+            "const" => s
+                .fields
+                .get("value")
+                .and_then(Value::as_u64)
+                .map(|c| (0, c)),
+            "convert" | "bitcast" => of(s.args.get("x")),
+            "add" => match (of(s.args.get("a")), of(s.args.get("b"))) {
+                (Some((a, b)), Some((c, d))) => a.checked_add(c).zip(b.checked_add(d)),
+                // A uniform shift moves every invocation's slots alike.
+                _ => either(s.args.get("a"), s.args.get("b")),
+            },
+            "mul" => match (of(s.args.get("a")), of(s.args.get("b"))) {
+                (Some((a, b)), Some((0, k))) | (Some((0, k)), Some((a, b))) => {
+                    a.checked_mul(k).zip(b.checked_mul(k))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        if is_uniform {
+            self.uniform.insert(id.to_string());
+        }
+        if let Some(g) = got {
+            self.affine.insert(id.to_string(), g);
+        }
+    }
+
+    /// `write(buf, i, v)` and the atomics: `buf` names one of the operator's storage outputs, and
+    /// a constant index past its declared count is refused. A write lands only in the
+    /// invocation's own slots, an index `k × element + j` with `j < k` (or any index in a
+    /// dispatch of one element); an atomic statement, whose result is never read, may land
+    /// anywhere.
+    fn write(
+        &mut self,
+        id: &str,
+        s: &Step,
+        scope: &BTreeSet<String>,
+        atomic: bool,
+    ) -> Result<(), Issue> {
         let bad = |m: String| Issue::at_step("operator_type", id, m);
         let out = match s.args.get("buf") {
             Some(Arg::Ref(name, None)) => self
@@ -633,6 +1168,28 @@ impl Ctx<'_> {
             },
             None => return Err(bad("write takes i".into())),
         }
+        if !atomic && !self.options.trusts_index && self.op.elements > 1 {
+            let own = match s.args.get("i") {
+                Some(Arg::Ref(n, None)) => {
+                    self.affine.get(n).is_some_and(|(k, j)| *k >= 1 && j < k)
+                }
+                _ => false,
+            };
+            if !own {
+                return Err(Issue::at_step(
+                    "operator_kind_rule",
+                    id,
+                    "a compute operator writes storage only at its own element's index (k × element + j, j < k); add into a shared slot with an atomic statement instead",
+                ));
+            }
+        }
+        if atomic && !out.sc.is_int() {
+            return Err(bad(format!(
+                "{} adds into integer storage, not {}",
+                s.op,
+                out.sc.wgsl()
+            )));
+        }
         let v = self.ty_of(
             scope,
             s.args.get("v").ok_or_else(|| bad("write takes v".into()))?,
@@ -656,26 +1213,44 @@ impl Ctx<'_> {
         Ok(())
     }
 
-    fn cost(&mut self, def: &Def, args: &BTreeMap<&str, Ty>, out: &Ty, trips: u32) {
-        let lanes_of = |t: &Ty| match t {
-            Ty::V(_, n) => f64::from(*n),
-            Ty::Mat(n) => f64::from(*n) * f64::from(*n),
-            _ => 1.0,
+    /// `store {tex, ixy, v}` (#483): a texel of one of the operator's texture outputs, at an
+    /// integer index of its dimension, a value of its format.
+    fn store(&mut self, id: &str, s: &Step, scope: &BTreeSet<String>) -> Result<(), Issue> {
+        let bad = |m: String| Issue::at_step("operator_type", id, m);
+        let out = match s.args.get("tex") {
+            Some(Arg::Ref(t, None)) => self
+                .op
+                .textures
+                .get(t)
+                .ok_or_else(|| bad(format!("store writes a texture output; {t} is none")))?,
+            _ => return Err(bad("store names its texture output at tex".into())),
         };
-        self.weight += def.weight * lanes_of(out) * f64::from(trips);
-        self.fetches += def.fetches * trips;
-        let floats = |t: &Ty| {
-            matches!(
-                t,
-                Ty::V(Sc::F32, _)
-                    | Ty::Mat(_)
-                    | Ty::Tex(Tex::Float | Tex::Depth)
-                    | Ty::Storage(Sc::F32, _)
-            )
-        };
-        if !def.exact || floats(out) || args.values().any(floats) {
-            self.exact = false;
+        let dims = if out.dim3 { 3 } else { 2 };
+        let at = s
+            .args
+            .get("ixy")
+            .ok_or_else(|| bad("store needs ixy".into()))?;
+        match lanes(&concrete(self.ty_of(scope, at, id)?)) {
+            Some((sc, n)) if sc.is_int() && n == dims => {}
+            _ => return Err(bad(format!("store's ixy is a vec{dims} of integers"))),
         }
+        let v = s.args.get("v").ok_or_else(|| bad("store needs v".into()))?;
+        let vt = self.ty_of(scope, v, id)?;
+        let want = out.value();
+        if concrete(unify(&want, &vt).map_err(bad)?) != want {
+            return Err(bad(format!(
+                "a {} texel holds a {}, not a {}",
+                out.format,
+                want.wgsl(),
+                vt.wgsl()
+            )));
+        }
+        if let Some(w) = &s.when {
+            if self.ty_of(scope, &Arg::Ref(w.clone(), None), id)? != Ty::BOOL {
+                return Err(bad("when names a bool step".into()));
+            }
+        }
+        Ok(())
     }
 
     fn repeat(
@@ -813,13 +1388,6 @@ impl Ctx<'_> {
         trips: u32,
         divergent: bool,
     ) -> Result<Vec<String>, Issue> {
-        if steps.len() > MAX_STEPS {
-            return Err(Issue::at_path(
-                "operator_limit",
-                "steps",
-                format!("{} steps, past {MAX_STEPS}", steps.len()),
-            ));
-        }
         let accs = self.accs.last().cloned().unwrap_or_default();
         // What a step reads among these steps: an accumulator's name means the accumulator.
         let reads = |s: &Step| -> BTreeSet<String> {
@@ -906,215 +1474,57 @@ impl Ctx<'_> {
 
 fn input_class(from: &From) -> Class {
     match from {
-        From::Target { .. } | From::Time | From::Phase(_) | From::Channel(_) => Class::SameMachine,
+        // A target the GPU rasterized is same machine, and so is time.
+        From::Target { .. } | From::Time | From::Phase(_) => Class::SameMachine,
+        // What the light loop hands a response comes from the GPU's own shading (#485).
+        From::Port => Class::SameMachine,
         // Storage carries its writer's bits; an operator's class over them is its own.
-        From::Param(_) | From::Seed | From::Role(_) | From::Storage { .. } => Class::Exact,
+        From::Param(_)
+        | From::Channel(_)
+        | From::Texture3d { .. }
+        | From::Previous { .. }
+        | From::Seed
+        | From::Step
+        | From::Role(_)
+        | From::Spline(_)
+        | From::Asset(_)
+        | From::Storage { .. }
+        | From::Column { .. }
+        | From::Attribute { .. }
+        | From::Array { .. }
+        | From::Bind(_)
+        | From::Bone { .. }
+        | From::Layers(_) => Class::Exact,
     }
 }
 
 /// Checks an operator: Ok with what the emitter and the interpreter need, or every refusal.
 pub fn check(op: &Operator) -> Result<Checked, Vec<Issue>> {
-    if op.source.is_some() {
-        return Err(vec![Issue::at_path(
-            "operator_source",
-            "source",
-            "a WGSL-subset source reaches the check only once the front end has lowered it to steps",
-        )]);
-    }
-    let mut ctx = Ctx {
-        op,
-        types: BTreeMap::new(),
-        exact: true,
-        weight: 0.0,
-        fetches: 0,
-        body_order: BTreeMap::new(),
-        accs: Vec::new(),
-    };
-    let mut issues = Vec::new();
-    let mut textures = Vec::new();
-    let mut storage_inputs = Vec::new();
-    for (name, input) in &op.inputs {
-        let path = format!("inputs/{name}");
-        if op.steps.contains_key(name) {
-            issues.push(Issue::at_path(
-                "operator_type",
-                &path,
-                "an input and a step share a name",
-            ));
-        }
-        if matches!(input.ty, Ty::Tex(_)) != matches!(input.from, From::Target { .. }) {
-            issues.push(Issue::at_path(
-                "operator_type",
-                &path,
-                "a texture input reads a target, and only a texture input does",
-            ));
-        }
-        match input.ty {
-            Ty::Tex(_) => textures.push(name.clone()),
-            Ty::Storage(..) => storage_inputs.push(name.clone()),
-            _ => {}
-        }
-        if input_class(&input.from) != Class::Exact
-            || matches!(input.ty, Ty::V(Sc::F32, _) | Ty::Mat(_))
-        {
-            ctx.exact = false;
-        }
-        ctx.types.insert(name.clone(), input.ty.clone());
-    }
-    if textures.len() > MAX_TEXTURES {
-        issues.push(Issue::at_path(
-            "operator_limit",
-            "inputs",
-            format!("{} textures, past {MAX_TEXTURES}", textures.len()),
-        ));
-    }
-    if op.kind == Kind::Compute {
-        if op.elements == 0 || op.elements > MAX_ELEMENTS {
-            issues.push(Issue::at_path(
-                "operator_limit",
-                "elements",
-                format!("elements is 1 to {MAX_ELEMENTS}"),
-            ));
-        }
-        if ![64, 128, 256].contains(&op.workgroup) {
-            issues.push(Issue::at_path(
-                "operator_type",
-                "workgroup",
-                "workgroup is 64, 128 or 256",
-            ));
-        }
-        if op.storage.is_empty() {
-            issues.push(Issue::at_path(
-                "operator_type",
-                "outputs",
-                "a compute operator writes storage",
-            ));
-        }
-    }
-    if !issues.is_empty() {
-        return Err(issues);
-    }
-    let mut scope = BTreeSet::new();
-    let order = ctx
-        .graph(&op.steps, &mut scope, 0, 1, false)
-        .map_err(|e| vec![e])?;
-    let total: usize = order.len() + ctx.body_order.values().map(Vec::len).sum::<usize>();
-    if total > 2048 {
-        return Err(vec![Issue::at_path(
-            "operator_limit",
-            "steps",
-            format!("{total} steps inlined, past 2,048"),
-        )]);
-    }
-    if ctx.fetches > max_fetches(op.kind) {
-        return Err(vec![Issue::at_path(
-            "operator_limit",
-            "steps",
-            format!(
-                "{} fetches per invocation, past {} in a {} operator",
-                ctx.fetches,
-                max_fetches(op.kind),
-                op.kind.name()
-            ),
-        )]);
-    }
-    for (name, a) in &op.outputs {
-        let path = format!("outputs/{name}");
-        let want = match (op.kind, name.as_str()) {
-            (Kind::Pass, "color") => Ty::V(Sc::F32, 4),
-            (Kind::Pass, "coverage") => Ty::F32,
-            (Kind::Material, "base_color" | "emission") => Ty::V(Sc::F32, 3),
-            (Kind::Material, "alpha" | "metallic" | "roughness") => Ty::F32,
-            _ => {
-                issues.push(Issue::at_path(
-                    "operator_type",
-                    &path,
-                    format!("a {} operator has no output {name}", op.kind.name()),
-                ));
-                continue;
-            }
-        };
-        match ctx.ty_of(&scope, a, name) {
-            Ok(t) if unify(&want, &t).map(concrete).as_ref() == Ok(&want) => {}
-            Ok(t) => issues.push(Issue::at_path(
-                "operator_type",
-                &path,
-                format!("{name} is {}, not {}", t.wgsl(), want.wgsl()),
-            )),
-            Err(mut e) => {
-                e.step = None;
-                e.path = Some(path);
-                issues.push(e);
-            }
-        }
-    }
-    if op.kind == Kind::Pass && !op.outputs.contains_key("color") {
-        issues.push(Issue::at_path(
-            "operator_type",
-            "outputs/color",
-            "a pass writes color",
-        ));
-    }
-    if !issues.is_empty() {
-        return Err(issues);
-    }
-    let class = if ctx.exact {
-        Class::Exact
-    } else {
-        Class::SameMachine
-    };
-    if let Some(d) = op.declared {
-        if d < class {
-            return Err(vec![Issue::at_path(
-                "not_exact",
-                "determinism",
-                format!(
-                    "declared {}, but its steps and inputs make it {}",
-                    d.name(),
-                    class.name()
-                ),
-            )]);
-        }
-    }
-    let estimate = ctx.weight * NS_PER_UNIT + f64::from(ctx.fetches) * NS_PER_FETCH;
-    match op.cost {
-        None if op.origin != Origin::Shipped => {
-            return Err(vec![Issue::at_path(
-                "operator_type",
-                "cost",
-                "a composed operator declares its cost",
-            )]);
-        }
-        Some(c) if !(c.is_finite() && c >= 0.0) => {
-            return Err(vec![Issue::at_path(
-                "operator_type",
-                "cost",
-                "cost is a finite number ≥ 0",
-            )]);
-        }
-        Some(c) if estimate > c * 1.25 => {
-            return Err(vec![Issue::at_path(
-                "cost_understated",
-                "cost",
-                format!("estimated {estimate:.4} ns, more than 25% over the declared {c}"),
-            )]);
-        }
-        _ => {}
-    }
-    Ok(Checked {
-        op: op.clone(),
-        order,
-        body_order: ctx.body_order,
-        types: ctx.types,
-        class: op.declared.map_or(class, |d| d.max(class)),
-        estimate,
-        fetches: ctx.fetches,
-        textures,
-        storage_inputs,
-    })
+    check_with(op, CheckOptions::default())
 }
+
+mod first_iterate;
+use first_iterate::first_iterate;
+mod flattening;
+pub use flattening::{Flattening, FLATTENING_PLANTED};
+pub(crate) mod hit;
+pub use hit::*;
+mod inner;
+pub use inner::*;
+mod layers;
+mod procedural;
+mod quad;
+pub use quad::quad_of;
 
 /// Reads and checks an operator's JSON.
 pub fn read_and_check(v: &Value) -> Result<Checked, Vec<Issue>> {
     check(&graph::read(v)?)
 }
+
+/// [`read_and_check`] under planted wrong programs.
+pub fn read_and_check_with(v: &Value, options: CheckOptions) -> Result<Checked, Vec<Issue>> {
+    check_with(&graph::read(v)?, options)
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,78 @@
+Base b12478e071, run once on Mac17,10 under the throttle:
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2430-redraft-b --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Result: 2 failed, 1 passed.
+- The criterion test fails on its warm-up run because the base has no motion: the drawing kind refuses its params
+  ("/motion unlisted_field"), so no POST /v1/draw reached the provider, no clip was downloaded and no flipbook was made.
+- The twin test fails BLOCKED: the base hub has no planted program clip-key-slow, so its world never starts.
+- The world test passes: through the Codex-named client with tool_timeout_sec 900, a mesh run its provider held
+  60 s (Retry-After 60) was answered done after more than 55 s (the file took 72.3 s, of which 5.6 s and 0.3 s are
+  the two failed tests). The reporter hides a passing test's console line, so the plain client's reply is not shown.
+
+---- the run ----
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/tests/acceptance/2430-redraft-b
+
+ ❯ ac6-clip-budget.test.ts (3 tests | 2 failed) 72323ms
+   ❯ AC6 #2430.45a194d1 budget on the reference Mac: keying and registering a 145-frame clip of 720 px takes under 60 s off the UI thread, judged by scripts/benchmark.mjs judgeLimit (3)
+     × AC6 #2430.45a194d1 a drawing with motion whose provider delivers a 145-frame 720 × 720 H.264 clip stores its flipbook under 60 s from the clip's last byte to deep_job's reply, five runs after a warm-up 5613ms
+     × AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s after keying each frame, reads FAIL against the 60 s budget 309ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-clip-budget.test.ts > AC6 #2430.45a194d1 budget on the reference Mac: keying and registering a 145-frame clip of 720 px takes under 60 s off the UI thread, judged by scripts/benchmark.mjs judgeLimit > AC6 #2430.45a194d1 a drawing with motion whose provider delivers a 145-frame 720 × 720 H.264 clip stores its flipbook under 60 s from the clip's last byte to deep_job's reply, five runs after a warm-up
+AssertionError: take 0: the drawing with motion on a 740 × 640 still, delivered a 145-frame 720 px clip:
+  the provider got 0 POST /v1/draw, not one asking the motion "sways from side to side with a small hop on each step, staying where it stands": {}
+  the provider's clip was downloaded 0 times, not once
+  the run isn't done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the provider got 0 POST /v1/draw, not one asking the motion \"sways from side to side with a small hop on each step, staying where it stands\": {}",
++   "the provider's clip was downloaded 0 times, not once",
++   "the run isn't done: {\"status\":\"refused\",\"reason\":\"drawing's params: the params don't hold to the kind's params schema: /motion unlisted_field\"}",
++ ]
+
+ ❯ none ../125/jobs/helpers.ts:508:60
+    506|
+    507| export function none(failures: readonly string[], what: string): void {
+    508|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+    509| }
+    510| export function failsNaming(failures: readonly string[], pattern: RegE…
+ ❯ secondsFromClipToFlipbook helpers.ts:154:3
+ ❯ judgedClipSeconds helpers.ts:175:3
+ ❯ ac6-clip-budget.test.ts:24:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac6-clip-budget.test.ts > AC6 #2430.45a194d1 budget on the reference Mac: keying and registering a 145-frame clip of 720 px takes under 60 s off the UI thread, judged by scripts/benchmark.mjs judgeLimit > AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s after keying each frame, reads FAIL against the 60 s budget
+Error: BLOCKED: the hub didn't start with DEEP_HUB_PLANT=clip-key-slow:  file://~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/packages/hub/dist/plant.js:186
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=clip-key-slow names no planted program
+    at plantOf (file://~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/packages/hub/dist/plant.js:186:15)
+    at Module.runHub (file://~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/packages/hub/dist/server.js:1579:19)
+    at hubCommand (file://~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/packages/hub/dist/hub-command.js:35:50)
+    at async file://~/dev/claude-worktrees/github-issue-2430-fb9746/agent-a781112b54fa94e53/packages/cli/dist/main.js:453:24
+
+Node.js v26.14.0
+
+ ❯ startHub ../125/jobs/helpers.ts:176:36
+
+ ❯ openWorld ../125/jobs/helpers.ts:253:15
+ ❯ judgedClipSeconds helpers.ts:170:13
+ ❯ ac6-clip-budget.test.ts:30:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  02:35:53
+   Duration  72.89s (tests 99%, transform 1%)
+

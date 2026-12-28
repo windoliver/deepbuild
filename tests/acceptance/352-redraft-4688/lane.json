@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary and timing: each test starts its own hub, built CLI and target/debug/deep-hook, and the hub's timing check reruns on readings the test pins; the first test waits 60 s for the cart's time, so the file is slow", "timed": ["rerun-alone.test.mjs"], "slow": ["rerun-alone.test.mjs"]}

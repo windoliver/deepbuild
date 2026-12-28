@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A crate the arrangement sets on a floor",
+  "description": "A red crate written floating a metre and a half above a green floor, and an arrangement that sets it on the floor, under a blue sky: a #3807 acceptance fixture for an arrangement.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1", "motion": "^1" } },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [0, 2.5, 8], "target": [0, 0.8, 0], "fov": 40, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.1, 0.2, 0.5, 1], "low": [0.1, 0.2, 0.5, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "grass": {
+      "id": "grass", "name": "grass", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.1, 0.5, 0.1, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "red": {
+      "id": "red", "name": "red", "order": "a003", "kind": "material@1",
+      "params": { "base_color": [0.8, 0.05, 0.05, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "floor": {
+      "id": "floor", "name": "floor", "order": "a004", "kind": "mark.box@1",
+      "params": { "size": [6, 0.2, 4] }, "at": { "pos": [0, -0.1, 0] }, "material": "grass"
+    },
+    "crate": {
+      "id": "crate", "name": "crate", "order": "a005", "kind": "mark.box@1",
+      "params": { "size": [1, 1, 1] }, "at": { "pos": [0.5, 2, 0] }, "material": "red"
+    },
+    "arrangement": {
+      "id": "arrangement", "name": "arrangement", "order": "a006", "kind": "arrange@1",
+      "params": { "items": ["crate"], "relations": [{ "a": "crate", "rel": "on", "b": "floor" }] }
+    }
+  }
+}

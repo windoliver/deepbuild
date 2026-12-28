@@ -1,0 +1,13 @@
+[package]
+name = "deep-js-list"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+oxc_allocator = "0.161"
+oxc_ast = "0.161"
+oxc_parser = { version = "0.161", default-features = false }
+oxc_span = "0.161"
+memchr = "2"

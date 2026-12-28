@@ -7,6 +7,8 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use crate::kinds::parse_part;
+
 /// `major.minor.patch`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Semver {
@@ -24,19 +26,19 @@ impl Semver {
     /// The version and how many of its parts were written (1 to 3), which a tilde range reads.
     fn parse_parts(text: &str) -> Option<(Semver, u8)> {
         let mut parts = text.trim().split('.');
-        let major = part(parts.next()?)?;
+        let major = parse_part(parts.next()?)?;
         let mut written = 1;
         let minor = match parts.next() {
             Some(p) => {
                 written += 1;
-                part(p)?
+                parse_part(p)?
             }
             None => 0,
         };
         let patch = match parts.next() {
             Some(p) => {
                 written += 1;
-                part(p)?
+                parse_part(p)?
             }
             None => 0,
         };
@@ -49,15 +51,6 @@ impl Semver {
             written,
         ))
     }
-}
-
-/// A version part: digits with no sign and no leading zero, so one version has one spelling.
-fn part(s: &str) -> Option<u64> {
-    if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) || (s.len() > 1 && s.starts_with('0'))
-    {
-        return None;
-    }
-    s.parse().ok()
 }
 
 impl fmt::Display for Semver {
@@ -151,6 +144,23 @@ impl Range {
             }
         })
     }
+
+    pub(super) fn admits_major(&self, major: u64) -> bool {
+        let first = Semver {
+            major,
+            minor: 0,
+            patch: 0,
+        };
+        let starts = self.bounds.iter().filter_map(|bound| match *bound {
+            Bound::Exact(v) | Bound::AtLeast(v) | Bound::Tilde(v, _) | Bound::Caret(v, _) => {
+                Some(v)
+            }
+            Bound::Any | Bound::Below(_) => None,
+        });
+        std::iter::once(first)
+            .chain(starts)
+            .any(|v| v.major == major && self.matches(v))
+    }
 }
 
 impl fmt::Display for Range {
@@ -213,5 +223,41 @@ mod tests {
         assert!(Range::parse("=1.0.0").unwrap().matches(v("1.0.0")));
         assert!(!Range::parse("=1.0.0").unwrap().matches(v("1.0.1")));
         assert!(Range::parse("").is_none() && Range::parse(">x").is_none());
+    }
+
+    #[test]
+    fn a_range_admits_a_major_when_one_of_its_versions_matches() {
+        let ranges = [
+            "*",
+            "^1",
+            "^1.2",
+            "~1",
+            "~1.4",
+            "=1.3.0",
+            "=2.0.0",
+            ">=1.1.0, <2.0.0",
+            ">=1.5.0, <1.5.0",
+            ">=1.2.3, <1.2.4",
+            ">=0.9.0",
+            ">=3.0.0",
+            "<1.0.0",
+            "^0.3.1",
+            "0.0.1",
+        ];
+        for text in ranges {
+            let range = Range::parse(text).unwrap();
+            for major in 0..4 {
+                let matched = (0..10).any(|minor| {
+                    (0..10).any(|patch| {
+                        range.matches(Semver {
+                            major,
+                            minor,
+                            patch,
+                        })
+                    })
+                });
+                assert_eq!(range.admits_major(major), matched, "{text}, major {major}");
+            }
+        }
     }
 }

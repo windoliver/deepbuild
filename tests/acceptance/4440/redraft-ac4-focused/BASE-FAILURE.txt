@@ -1,0 +1,33 @@
+#4440's AC4 focused redraft at the base, d80cb4477 (Merge pull request #5053) plus the first draft's tests (e81aece20),
+2026-12-07, macOS (Darwin 27.2), Node 26.14.0. Builds: `npm ci --ignore-scripts && npm run build --workspaces` and
+`cargo build --locked -q -p deep-replica --bin deep-drive --features env-plants`, each under scripts/lease; the test's
+own builds (../helpers.ts) into this checkout's target/.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/4440/redraft-ac4-focused \
+    --testTimeout=1800000 --reporter=verbose
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4440-3909f1/<worktree>/tests/acceptance/4440/redraft-ac4-focused
+
+ × #4440.1406c8ef focused replica on the Needs you list: asks from two sessions come due and no OS banner posts 45077ms
+   → OS banners posted for the asks while the focused window showed the list: expected [ { t: 705600000, …(4) }, …(1) ] to deeply equal []
+ × #4440.1406c8ef focused replica on one session's page: the other session's ask comes due and no OS banner posts 1977ms
+   → OS banners posted while the focused window showed Cart totals's page, ask:01M9989R7QHY9SY9AYN50506AP from the other session among the asks: expected [ { t: 705600000, …(4) } ] to deeply equal []
+ ✓ #4440.1406c8ef wrong program: a notifier that posts an OS banner in a focused replica on the list (banner-while-focused) fails 3673ms
+ ✓ #4440.1406c8ef replica launched without focused on one session's page: the other session's ask still posts its OS banner 2224ms
+
+The list test's received banners:
+  { "ask": "ask:01M9989R7QHR2640J1XPCD341Y", "session": "e324b87c-…", "sound": null, "t": 705600000,
+    "text": "shop · Cart totals\n! needs you — Which store keeps the cart totals? If you don't answer: SQLite, at tomorrow 03:29." }
+  { "ask": "ask:01M9989R7QHY9SY9AYN50506AP", "session": "b89f993d-…", "sound": null, "t": 705600000,
+    "text": "docs · Release notes\n! needs you — Which heading opens the release notes? If you don't answer: A short heading, at tomorrow 03:29." }
+The session-page test's received banner: the second of these, Release notes' ask, the page showing Cart totals.
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Duration  54.01s
+ exit 1
+
+The expected reasons: the base drive ignores `launch.focused`, so a focused replica keeps the base's rule, posting the
+banner of each ask outside the page shown. The twin passes, a plant nothing reads being the base program. The unfocused
+test passes: the base replica posts the other session's banner, as the ruling keeps.

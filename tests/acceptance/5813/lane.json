@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-app, deep-show, deep-replica and deep-canvas-render at head and deep-canvas-render and deep-show at the merge base, bundles DeepBuild.app, and plays three web bundles in headless Chrome with WebGPU; the disk, every core and the GPU are held", "slow": ["bytes.test.ts", "outlines.test.ts", "bundle.test.ts"] }

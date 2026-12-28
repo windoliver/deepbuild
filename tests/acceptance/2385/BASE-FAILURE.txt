@@ -1,0 +1,42 @@
+#2385 acceptance suite at its base commit 850a2d2bf1 (the suite's own commit on top, no implementation)
+Run: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2385 --testTimeout=600000 --no-file-parallelism
+Machine: an M-series MacBook on battery, thermal state fair, load about 38 (not a reference Mac at rest).
+
+Test Files  8 failed (8)
+Tests  15 failed | 2 passed (17)
+
+Passed at the base (guards of behaviour the base already has, README: What the base does on a square grid):
+- ac2-precedence.test.ts > AC2 #2385.e0c7adad with precedence [water, grass] every grass cell takes grass with water to its right and every water cell plain water; with [grass, water] every water cell takes water with grass to its left and every grass cell plain grass
+- ac6-plain-tiles.test.ts > AC6 #2385.c207c065 a 6 × 5 floor of four unlabelled grass tiles passes, spreads over more than one, and keeps every cell's tile when a cell is added at (6, 2), (-1, 0) or (3, 5)
+
+Failed at the base, each with its first assertion:
+- ac1-label-order.test.ts > AC1 #2385.e886dcf6 the center takes the tile whose labels run clockwise from above and never the one listing them counterclockwise from the right, under sides, corners and corners_and_sides, with every cell on a tile of its labels
+    AssertionError: corners_and_sides with grass corner neighbours: every cell takes a tile of its terrain with the labels it wants: cell (0, 1): tile 11's labels [left, above, left, left, left, left, left, below], wanted [left, above, left, below, left, left, left, left]: expected [ Array(1) ] to deeply equal []
+- ac1-label-order.test.ts > AC1 #2385.e886dcf6 planted terrain_labels_counterclockwise takes the other tile and fails, naming cell (1, 1)
+    AssertionError: sides planted passes the check: none {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- ac1-label-order.test.ts > AC1 #2385.e886dcf6 a tile with 5 labels under sides is refused, naming the tile and the count
+    AssertionError: a tile with 5 labels under sides is refused at check: [{"instance":"floor","derived":{"floor.tiles":{"kind":"marks@1","params":{"mark":"image","atlas":{"asset":"2fad33534ce9ca0fd00b1a1c5f84a70f4c6f6c06b9724f9a8d17df0614f2122f","cell":[16,16],"padding":1},"grid":{"shape":"square","cell":[16,16]},"n":9,"columns":{"cx":[0,0,0,1,1,1,2,2,2],"cy":[0,1,2,0,1,2,0,1,2],"tile":[0,3,6,1,4,7,2,5,8]}},"layer":"mai …
+- ac2-precedence.test.ts > AC2 #2385.e0c7adad planted terrain_square_no_precedence is refused on the first fixture, naming cell (1, 0) and the labels [water, water, water, grass] it wanted
+    AssertionError: the first fixture with no precedence: the refusal is an error issue: {"ok":false,"code":"bad_input"}: expected 0 to be greater than 0
+- ac3-no-fit.test.ts > AC3 #2385.496842dd each fixture is refused at check with ref_unresolved, naming cell (0, 0), grass and the labels [grass, water, grass, grass]
+    AssertionError: grass with sand to its right in place of the third tile is refused at check: [{"instance":"floor","derived":{"floor.tiles":{"kind":"marks@1","params":{"mark":"image","atlas":{"asset":"2fad33534ce9ca0fd00b1a1c5f84a70f4c6f6c06b9724f9a8d17df0614f2122f","cell":[16,16],"padding":1},"grid":{"shape":"square","cell":[16,16]},"n":128,"columns":{"cx":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, …
+- ac3-no-fit.test.ts > AC3 #2385.496842dd planted terrain_square_any_tile passes both fixtures, which fails the refusal
+    AssertionError: grass with sand to its right in place of the third tile, planted passes the check: none {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- ac4-three-terrains.test.ts > AC4 #2385.e4cda72a grass between water and sand is refused naming cell (1, 0) and the labels [grass, sand, grass, water], and with a tile of those labels added every grass cell takes it
+    AssertionError: grass between water and sand is refused at check: [{"instance":"floor","derived":{"floor.tiles":{"kind":"marks@1","params":{"mark":"image","atlas":{"asset":"2fad33534ce9ca0fd00b1a1c5f84a70f4c6f6c06b9724f9a8d17df0614f2122f","cell":[16,16],"padding":1},"grid":{"shape":"square","cell":[16,16]},"n":192,"columns":{"cx":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 …
+- ac5-corners.test.ts > AC5 #2385.19556b95 around a 2 × 1 pond the ten cells that touch it take the tiles with water below, above, at one side or at one corner, and the other 18 grass cells the plain tile
+    AssertionError: each of the 28 grass cells takes the tile the criterion names: expected [ …(4) ] to deeply equal []
+- ac5-corners.test.ts > AC5 #2385.19556b95 planted terrain_square_every_corner finds no tile at four cells, is refused and fails, naming (2, 1)
+    AssertionError: the pond field reading every corner: the refusal is an error issue: {"ok":false,"code":"bad_input"}: expected 0 to be greater than 0
+- ac6-plain-tiles.test.ts > AC6 #2385.c207c065 grass and stone that precedence doesn't order pass on their own plain tiles, and a third tile, grass with stone above, is refused naming the tile and stone
+    AssertionError: the field with grass with stone above is refused at check: [{"instance":"floor","derived":{"floor.tiles":{"kind":"marks@1","params":{"mark":"image","atlas":{"asset":"2fad33534ce9ca0fd00b1a1c5f84a70f4c6f6c06b9724f9a8d17df0614f2122f","cell":[16,16],"padding":1},"grid":{"shape":"square","cell":[16,16]},"n":30,"columns":{"cx":[0,0,0,0,0,1,1,1,1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,4,5,5,5,5,5],"cy":[0,1,2,3,4,0, …
+- ac6-plain-tiles.test.ts > AC6 #2385.c207c065 planted terrain_square_keeps_unreachable_tile passes the field with grass with stone above, which fails the refusal
+    AssertionError: the field with grass with stone above, planted passes the check: none {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- ac7-transitions.test.ts > AC7 #2385.7c39e356 sides for [grass, water] writes 16 grass tiles with four labels each, each label the class whose base fills that side's midpoint, and the job's own checks pass
+    AssertionError: 16 grass tiles with four labels each: expected [ 'grass undefined', …(15) ] to deeply equal [ 'grass 4', 'grass 4', …(14) ]
+- ac7-transitions.test.ts > AC7 #2385.7c39e356 the second criterion's first fixture, given only those tiles packed by atlas.pack, the water base tile and precedence [water, grass], finds a tile for every cell
+    AssertionError: every grass cell takes the job's grass tile with water to its right and every water cell the water base tile: expected [ …(99) ] to deeply equal []
+- ac8-budget.test.ts > AC8 #2385.d81cc81d a 256 × 256 square map of three terrains under corners_and_sides expands in under 50 ms on one core
+    AssertionError: check with timing: true answers timing.expand_ms.floor, the expansion's milliseconds; timing is {"rank_ms":0}: expected 'undefined' to be 'number' // Object.is equality
+- ac8-budget.test.ts > AC8 #2385.d81cc81d a 256 × 256 hex recipe's expansion gains no time against the merge base
+    AssertionError: INCONCLUSIVE: the hex expansion is compared with the merge base only on a reference Mac at rest (one reading here, the whole check 183 ms for 53 tiles at load 38.53): a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): power (mains) is "batter …

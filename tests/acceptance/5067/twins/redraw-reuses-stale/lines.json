@@ -1,0 +1,8 @@
+{
+  "crates/deep-shell/src/ui/window.rs": [
+    {
+      "find": ["        self.reusable.remove(&view);", "        self.dirty_views.insert(view);"],
+      "wrong": ["        self.dirty_views.insert(view);"]
+    }
+  ]
+}

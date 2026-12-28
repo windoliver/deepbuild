@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: a Rust integration test of deep-canvas-scene3d, its own cargo test binary built in the shared target dir; on a wrong rig it leaves a spinning thread until the binary exits, so it shares no process; no file here is a vitest file" }

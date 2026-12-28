@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["        if (from === 'unknown' && !foreign && this.options.plant === 'unplaced-is-person') from = 'person';"],
+      "wrong": []
+    }
+  ]
+}

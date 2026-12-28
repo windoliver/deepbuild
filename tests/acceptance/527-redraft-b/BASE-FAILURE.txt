@@ -1,0 +1,11 @@
+#527 blind redraft b (criteria 4 and 6): the run at the base commit 2f549b7ecb, on macOS 27.2 (Apple silicon, Metal), Dec 18 2026.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/527-redraft-b --testTimeout=600000 --no-file-parallelism
+Result: NOT RUN. The throttle gave no test grant within its 60-minute wait, so vitest never started, nothing was built and no test ran; the suite was not run bare. Its whole output:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+What did run, without the binaries: `node node_modules/typescript/bin/tsc -p tests/acceptance/527-redraft-b/tsconfig.json` (clean), and the fixtures' own f64 premises: the walk and the from_clip stop, with the item at the clips' summed root travel, have no foot under 3 cm moving faster than 5 cm/s at 30 fps; the travel ends at 5.995 m on the 6 m curve; an item at a constant 1.4 m/s through the stop slides foot_r under 3 cm at rates 1, 2.13 and 4.25; the arm's wrist is at (0.3000000086, 0.2499999914, 0) m at 1 s and (0.55, 0, 0) m in the bind pose.
+
+Expected at the base, read from its code and not run, so not proven: the skeleton mode is on deep_show's closed list but undrawn (crates/deep-show/src/modes.rs, `UNDRAWN`), so both AC6 tests should fail on a refused mode reply; the base has no `root: along`, so the AC4 arc-length test should fail where the stop starts again from its own root rather than continuing the walk's (or on a refused placement field), and the contacts test should fail on the walker's row or on the twin's.

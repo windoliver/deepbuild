@@ -1,0 +1,70 @@
+The hub isn't answering; set this home up with deep setup. `cargo check --locked -p deep-shell --target x86_64-pc-windows-msvc --message-format=short` runs with no lease.
+warning: patch `citationberg v0.7.0 (https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2)` was not used in the crate graph
+warning: patch `mitex-spec v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/mitex-spec-gen)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling thiserror v2.0.21
+   Compiling serde v1.0.229
+   Compiling naga v30.0.1
+    Checking digest v0.11.3
+   Compiling crc32fast v1.5.2
+    Checking sha2 v0.11.1
+    Checking simd-adler32 v0.3.10
+    Checking naga-types v30.0.1
+    Checking gpu-allocator v0.28.0
+    Checking wgpu-types v30.0.1
+    Checking deep-canvas v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas)
+    Checking vello_common v0.3.0
+    Checking glifo v0.4.0
+    Checking vello_cpu v0.3.0
+    Checking miniz_oxide v0.9.1
+    Checking flate2 v1.1.10
+vendor/tiny-skia/src/wide/mod.rs:32:9: warning: unused import: `tiny_skia_path::f32x2`
+vendor/tiny-skia/src/edge_builder.rs:244:24: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:186:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:194:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:482:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:527:32: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:538:29: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/shaders/pattern.rs:87:10: warning: hiding a lifetime that's named elsewhere is confusing: the same lifetime is hidden here
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+    Checking usvg v0.45.1
+    Checking wgpu-naga-bridge v30.0.1
+    Checking wgpu-hal v30.0.1
+    Checking deep-canvas-seams v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-seams)
+    Checking deep-canvas-drawn v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-drawn)
+    Checking deep-text v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-text)
+    Checking deep-fonts v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-fonts)
+    Checking wgpu-core-deps-windows-linux-android v30.0.1
+    Checking deep-canvas-marks v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-marks)
+    Checking wgpu-core v30.0.1
+    Checking wgpu v30.0.1
+    Checking deep-gpu v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-gpu)
+    Checking deep-shell v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-shell)
+crates/deep-shell/src/ui/access_adapter.rs:9:10: warning: enum `AccessRequest` is never used
+crates/deep-shell/src/ui/access_adapter.rs:16:12: warning: struct `AccessEvent` is never constructed
+crates/deep-shell/src/ui/access_adapter.rs:22:8: warning: struct `Handler` is never constructed
+crates/deep-shell/src/ui/access_adapter.rs:28:8: warning: method `send` is never used
+crates/deep-shell/src/ui/access_adapter.rs:55:12: warning: struct `Adapter` is never constructed
+crates/deep-shell/src/ui/access_adapter.rs:60:12: warning: associated items `new`, `update_if_active`, `set_focused`, and `set_bounds` are never used
+crates/deep-shell/src/ui/access_adapter.rs:137:23: warning: struct `Adapter` is never constructed
+crates/deep-shell/src/ui/access_adapter.rs:142:23: warning: associated items `new`, `update_if_active`, `set_focused`, and `set_bounds` are never used
+crates/deep-shell/src/ui/frame_link.rs:23:8: warning: static `PAUSED` is never used
+crates/deep-shell/src/ui/frame_link.rs:33:4: warning: function `planted` is never used
+crates/deep-shell/src/ui/frame_link.rs:54:15: warning: function `never_stops` is never used
+crates/deep-shell/src/ui/frame_link.rs:58:15: warning: function `ignores_schedule_frame` is never used
+crates/deep-shell/src/ui/frame_link.rs:62:4: warning: function `paused` is never used
+crates/deep-shell/src/ui/frame_link.rs:66:15: warning: function `sits_out` is never used
+crates/deep-shell/src/ui/frame_link.rs:74:15: warning: function `take_present` is never used
+crates/deep-shell/src/ui/menu.rs:167:15: warning: function `menu_keystroke` is never used
+crates/deep-shell/src/ui/presentation.rs:23:4: warning: function `hook` is never used
+crates/deep-shell/src/ui/presentation.rs:27:15: warning: function `reporting` is never used
+crates/deep-shell/src/ui/system_notifications.rs:67:14: warning: field `0` is never read
+crates/deep-shell/src/ui/system_notifications.rs:68:17: warning: field `0` is never read
+crates/deep-shell/src/ui/window.rs:939:19: warning: method `wants_next_frame` is never used
+warning: `deep-shell` (lib) generated 21 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.50s
+exit 0

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-gpu through scripts/lease and draws on the machine's Metal device", "slow": ["ac2-once-per-time.test.ts"] }

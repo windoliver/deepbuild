@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hub-check.test.ts builds deep-app with cargo into this checkout's target/ when no DEEP_BIN_DIR is given, and starts a real hub with deep hub run, which runs deep-hook from this checkout's target/", "slow": ["hub-check.test.ts"] }

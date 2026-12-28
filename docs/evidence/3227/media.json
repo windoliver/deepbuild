@@ -1,0 +1,14 @@
+[
+  {
+    "name": "456-redraft-id-view.png",
+    "bytes": 5309,
+    "sha256": "dba1c9424327c4b5c684627843a6fc59ceb20ff2a7324d21abfbf7fe880f01ef",
+    "commit": "0056e386fdcdff2b6d48e312a00061dca06af7fb"
+  },
+  {
+    "name": "456-redraft-snapshot.png",
+    "bytes": 21069,
+    "sha256": "2020d4a327ae0b4393bad9650140153d9a767cb65ca763fef4ebab76cc057798",
+    "commit": "321bbfa064ce8b474f5f7094a1ef3f571e87754a"
+  }
+]

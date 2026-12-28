@@ -1,0 +1,14 @@
+{
+  "issue": 1362,
+  "criterion": "#1362.7b270be7",
+  "verdict": "looks_right",
+  "who": "The owner, in the implementing session on 2026-12-21, after seeing the pictures on PR 6163: \"seam is fine, record looks_right and close it\"; written down by the implementing agent",
+  "when": "2026-12-21T07:30:00Z",
+  "screenshots": {
+    "line-albers.png": "8eb3099e890ccbeae4d90e8eb0626b2efd7116815a12f8f9dae2d44580aee278",
+    "line-equirectangular.png": "46d92ddf7b0782055dc7e6012a0e45322756f61d57170d1ae5f28a72d1175280",
+    "dateline-box.png": "38b7325b9d9f2d2eeb4c9bc4dc667ea90ed67b7ef5154ce2dc1d8e253535fef7"
+  },
+  "note": "Pictures from Spark run i1362a. The line is an open stroke on the great circle on both projections, almost straight on Albers. The date-line box draws as two pieces with a stroked seam at ±180°, where main drew one box; the owner was told of the seam and accepts it.",
+  "maker": {"agent":{"model":"Fable 5.2","session":null}}
+}

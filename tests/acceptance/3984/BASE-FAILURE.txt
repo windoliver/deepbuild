@@ -1,0 +1,97 @@
+#3984 at the base, cf8c2e466 ("Merge pull request #4397 from windoliver/issue-1491-panel-signals"), in the blind job's
+worktree (a checkout of the base with only this folder added, untracked).
+
+Status: all four files ran at the base once and fail, each at its first serve call's presentation of the piece:
+net.server@1.0 does not define `visibility` (and, for AC2, `interest`), so the piece is refused before serve runs. No
+file reached its judgement; ac4 never reached its planted run.
+
+The run: 2026-12-02, 19:51:17Z to 19:54:21Z. macOS arm64, 18 cores, Node v24, cargo 1.99.1, vitest 5.0.5. The
+1-minute load was 31.22 (5 and 15 min: 22.46, 23.55) before the run and 17.41 after it, shared with other sessions.
+The lease script found no `deep` on PATH and no built CLI, so the command ran under the throttle's build grant alone.
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 120 -- sh scripts/lease \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3984
+
+What this run doesn't show: since the piece is refused, the base's lack of a `wire` capture, of the
+net.visibility_leak check and of the planted name isn't reached; each would fail next.
+
+Exit 1. Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/3984/tsconfig.json, exit 0.
+
+The output, with blank lines dropped and every home folder written as ~:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/3984` runs under the throttle's grant with no lease
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/3984/blind/tests/acceptance/3984
+ ❯ ac3-team-fog.test.ts (1 test | 1 failed) 181007ms
+   ❯ AC3 #3984.523fd58e team-scoped fog of war (1)
+     × AC3 #3984.523fd58e each of fog.seen's cells reaches both sockets of its own team and neither socket of the other team, and net.visibility_leak passes 5537ms
+ ❯ ac4-planted-full-state.test.ts (1 test | 1 failed) 182046ms
+   ❯ AC4 #3984.44ef9de0 a server that broadcasts full state fails criterion 1 on the socket capture (1)
+     × AC4 #3984.44ef9de0 the shipped server passes criterion 1's judgement, and the planted server_broadcasts_full_state fails it with net.visibility_leak naming player 1, hand.cards and another player's index 5573ms
+ ❯ ac2-interest-radius.test.ts (1 test | 1 failed) 182231ms
+   ❯ AC2 #3984.95f59adb a 16-player arena with interest radius 50 m (1)
+     × AC2 #3984.95f59adb player 1's socket carries no update of the 14 players stationed at 80 m, none of player 2 while it is 50 m or more away, and player 2's updates from step 154, the step it crosses inside 50 m, on every step after 5571ms
+ ❯ ac1-secret-hands.test.ts (1 test | 1 failed) 182264ms
+   ❯ AC1 #3984.5f9f7838 owner-scoped hands never cross another player's socket (1)
+     × AC1 #3984.5f9f7838 over 1,000 steps of four secret hands, player 1's socket carries 0 of players 2, 3 and 4's card IDs, carries its own, and net.visibility_leak passes 5605ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-secret-hands.test.ts > AC1 #3984.5f9f7838 owner-scoped hands never cross another player's socket > AC1 #3984.5f9f7838 over 1,000 steps of four secret hands, player 1's socket carries 0 of players 2, 3 and 4's card IDs, carries its own, and net.visibility_leak passes
+AssertionError: AC1 four secret hands: the server piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/visibility","actual":{"hand.cards":"owner","hand.owner":"all"},"what":"net.server@1.0 does not define `visibility`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveCaptured helpers.ts:48:3
+ ❯ ac1-secret-hands.test.ts:10:20
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+ FAIL  ac2-interest-radius.test.ts > AC2 #3984.95f59adb a 16-player arena with interest radius 50 m > AC2 #3984.95f59adb player 1's socket carries no update of the 14 players stationed at 80 m, none of player 2 while it is 50 m or more away, and player 2's updates from step 154, the step it crosses inside 50 m, on every step after
+AssertionError: AC2 arena: the server piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/interest","actual":{"cell_size":25,"radius":50},"what":"net.server@1.0 does not define `interest`","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/visibility","actual":{"arena.beacon":"spatial","arena.pos":"spatial","arena.owner":"all"},"what":"net.server@1.0 does not define `visibility`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveCaptured helpers.ts:48:3
+ ❯ ac2-interest-radius.test.ts:15:20
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+ FAIL  ac3-team-fog.test.ts > AC3 #3984.523fd58e team-scoped fog of war > AC3 #3984.523fd58e each of fog.seen's cells reaches both sockets of its own team and neither socket of the other team, and net.visibility_leak passes
+AssertionError: AC3 two teams under fog: the server piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/visibility","actual":{"fog.seen":"team","fog.team":"all","fog.player_team":"all"},"what":"net.server@1.0 does not define `visibility`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveCaptured helpers.ts:48:3
+ ❯ ac3-team-fog.test.ts:13:20
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+ FAIL  ac4-planted-full-state.test.ts > AC4 #3984.44ef9de0 a server that broadcasts full state fails criterion 1 on the socket capture > AC4 #3984.44ef9de0 the shipped server passes criterion 1's judgement, and the planted server_broadcasts_full_state fails it with net.visibility_leak naming player 1, hand.cards and another player's index
+AssertionError: AC4 shipped server: the server piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/visibility","actual":{"hand.cards":"owner","hand.owner":"all"},"what":"net.server@1.0 does not define `visibility`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveCaptured helpers.ts:48:3
+ ❯ ac4-planted-full-state.test.ts:11:21
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+ Test Files  4 failed (4)
+      Tests  4 failed (4)
+   Start at  11:51:19
+   Duration  182.70s (tests 100%)

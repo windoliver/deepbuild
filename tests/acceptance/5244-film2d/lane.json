@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-gpu and deep-show with cargo and draws on the Metal GPU through deep-gpu run film2d (a window) and deep-show run", "slow": ["shot-look-film2d.test.ts"] }

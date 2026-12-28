@@ -1,0 +1,20 @@
+[
+  {
+    "name": "after-pan.png",
+    "bytes": 638019,
+    "sha256": "581f4c79e32418fcc5b400d24e294481dae29e574bc9b03542ff8eb86e662542",
+    "commit": "d9e50259e5d04c2da1ea6e8f302f2ff298878ace"
+  },
+  {
+    "name": "after-zoom.png",
+    "bytes": 431567,
+    "sha256": "d146c85008276619dd92c3dfe0724fb36d9ea6f5c952e256f56bd6fb70a200bc",
+    "commit": "d9e50259e5d04c2da1ea6e8f302f2ff298878ace"
+  },
+  {
+    "name": "before.png",
+    "bytes": 772442,
+    "sha256": "a44021329fb275f00e9a58e64c7602623a5831aef27190450021ce3684c458bc",
+    "commit": "d9e50259e5d04c2da1ea6e8f302f2ff298878ace"
+  }
+]

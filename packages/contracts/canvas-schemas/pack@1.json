@@ -1,0 +1,401 @@
+{
+  "$comment": "The pack format (#306) as a contract entry (#200; canvas primitives: Pack): a pack version's manifest, its recipes, steps and inputs, and the entries it fills into registries. The pack check in crates/deep-canvas/src/document/packs.rs refuses any other key, and its tests keep these keys and lists equal to the ones it reads.",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string" },
+    "owner": { "type": "string" },
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "license": { "type": "string" },
+    "description": { "type": "string" },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "core": { "type": "string" },
+        "modules": { "type": "object", "additionalProperties": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "recipes": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/recipe" }
+    },
+    "aliases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "target": { "type": "string" },
+          "conversion": { "type": "string" },
+          "renamed_from": { "type": "string" }
+        },
+        "required": ["target", "conversion"],
+        "additionalProperties": false
+      }
+    },
+    "census": {
+      "description": "A familiar-names pack's census (#1493), its file's name in the folder or the census read in its place: each public name of its reference, and each parameter of a name it maps, mapped, refused with a reason or open.",
+      "type": ["string", "object"],
+      "properties": {
+        "reference": { "type": "object" },
+        "scope": { "type": "string" },
+        "names": { "type": "array", "items": { "$ref": "#/$defs/census_row" } },
+        "params": { "type": "array", "items": { "$ref": "#/$defs/census_row" } },
+        "totals": { "type": "object" }
+      },
+      "required": ["names"]
+    },
+    "assets": { "type": "array", "description": "Files the pack's programs and entries read (#238)." },
+    "providers": { "type": "object", "description": "Programs the sandbox module admits and runs (#238)." },
+    "layouts": { "type": "object", "description": "Layouts whose validators are sandbox programs (#238)." },
+    "entries": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": { "name": { "type": "string" } },
+          "required": ["name"]
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "url": { "type": "string" },
+          "sha256": { "type": "string" },
+          "size": { "type": "integer", "minimum": 0 },
+          "license": {},
+          "upstream": { "type": "object" }
+        },
+        "required": ["path", "sha256", "size"]
+      }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "program": { "type": "string" },
+          "params": {},
+          "out": { "type": "object" }
+        },
+        "required": ["program", "out"]
+      }
+    },
+    "kinds": {
+      "$comment": "#202: kinds backed by a recipe, by <pack>.<name>@<major>; the recipe's inputs are the kind's schema.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/kind" }
+    },
+    "corpus": {
+      "$comment": "#1956: fixture documents for every major the pack's kinds shipped, by major, each an asset's sha256.",
+      "type": "object",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "moved": {
+      "$comment": "#1962: each kind the version moved, <pack>.<kind>@<major>, to the kind it became, <pack>/<kind>@<major>, in this pack or one requires.packs lists.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "removed": {
+      "$comment": "#1962: each kind the version removed, <pack>.<kind>@<major>, with its reason.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "libs": {
+      "$comment": "#190: each WebAssembly library, name@version, kept as data until a logic item links it (Logic: linked libraries); #416: the interfaces it implements.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "asset": { "type": "string" },
+          "exports": { "type": "array", "items": { "type": "string" } },
+          "fixtures": { "type": "array", "items": { "type": "string" } },
+          "needs": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "asset": { "type": "string" } }, "required": ["name", "asset"] } },
+          "implements": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["asset", "exports"]
+      }
+    },
+    "interfaces": {
+      "$comment": "#416: each library interface, name@major, with its exports, state layout, fixtures, planted libraries and digest (Logic: library interfaces).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "exports": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "params": { "type": "array", "items": { "type": "string" } }, "results": { "type": "array", "items": { "type": "string" } } }, "required": ["name", "params", "results"] } },
+          "layout": { "type": ["string", "null"] },
+          "fixtures": { "type": "array", "items": { "type": "string" } },
+          "planted": { "type": "array", "items": { "type": "string" } },
+          "digest": { "type": "string" },
+          "twins": { "type": "array", "items": { "type": "object", "properties": { "planted": { "type": "string" }, "example": { "type": "string" }, "expect": { "type": "string" } }, "required": ["planted", "example", "expect"] } }
+        },
+        "required": ["exports", "fixtures", "planted", "digest"]
+      }
+    },
+    "programs": {
+      "$comment": "#413: each whole logic program, name@version, carried as data and admitted once its fixtures pass (Pack: programs).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "asset": { "type": "string" },
+          "links": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "asset": { "type": "string" } }, "required": ["name", "asset"] } },
+          "reads": { "type": "object", "additionalProperties": { "type": "string", "enum": ["control", "array"], "x-closure": { "closed": "record", "reopens_if": "a program reads something other than a control or a logic array", "mark": "exhaustive" } } },
+          "writes": { "type": "object" },
+          "emits": { "type": "object" },
+          "budget": { "type": "object" },
+          "fixtures": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["asset", "fixtures"]
+      }
+    },
+    "layouts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "validator": { "type": "string" },
+          "max_bytes": { "type": "integer", "minimum": 0 },
+          "twins": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "doc": { "type": "string", "maxLength": 2000 }
+        },
+        "required": ["validator", "max_bytes", "twins", "doc"]
+      }
+    }
+  },
+  "required": ["id", "name", "version", "license", "description"],
+  "additionalProperties": false,
+  "$defs": {
+    "census_row": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "param": { "type": "string" },
+        "state": { "type": "string", "description": "mapped, refused or open." },
+        "target": { "type": "string" },
+        "reason": { "type": "string", "description": "A refused row's: imperative, renderer, superseded or no_counterpart." }
+      },
+      "required": ["name", "state"],
+      "additionalProperties": false
+    },
+    "kind": {
+      "type": "object",
+      "properties": {
+        "minor": { "type": "integer", "minimum": 0 },
+        "recipe": { "type": "string" },
+        "children": { "type": "array", "items": { "type": "string" } },
+        "capabilities": {
+          "type": "object",
+          "properties": { "pickable": { "type": "boolean" }, "snap": { "type": "boolean" } },
+          "additionalProperties": false
+        },
+        "rules": {
+          "$comment": "#202: a pack kind's rules, read by the core's kind_rules check at rest, at each of a list of times (flicks, or seconds such as 1.5s) or bounded over a sweep.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "expr": { "type": "string" },
+              "at": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": ["rest", "sweep"],
+                    "x-closure": {
+                      "closed": "record",
+                      "reopens_if": "a kind rule that reads its instance some other way than at rest, at times or over a sweep",
+                      "mark": "exhaustive"
+                    }
+                  },
+                  { "type": "array", "minItems": 1, "items": { "type": ["integer", "string"] } }
+                ]
+              },
+              "fix": { "type": "string" }
+            },
+            "required": ["code", "expr", "at"]
+          }
+        },
+        "twins": {
+          "$comment": "#202: the kind kit's planted twin per rule: an example by hash that must fail the rule its expect names.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "example": { "type": "string" }, "expect": { "type": "string" } },
+            "required": ["example", "expect"]
+          }
+        },
+        "migrate": {
+          "$comment": "#1956: one step a major, by the major it starts from; set expressions come from the closed function list over the old params, written old.<param>.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "rename": { "type": "object", "additionalProperties": { "type": "string" } },
+              "set": { "type": "object", "additionalProperties": { "type": "string" } },
+              "drop": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "examples": { "type": "array", "items": { "type": "string" } },
+        "cost": {
+          "type": "object",
+          "properties": {
+            "class": { "type": "string" },
+            "at_defaults": {
+              "type": "object",
+              "properties": {
+                "cpu_ms": { "type": "number", "minimum": 0 },
+                "gpu_ms": { "type": "number", "minimum": 0 },
+                "items": { "type": "number", "minimum": 0 }
+              },
+              "required": ["cpu_ms", "gpu_ms", "items"]
+            }
+          },
+          "required": ["class", "at_defaults"]
+        },
+        "feature.response": {
+          "$comment": "#1399: the kind kit removes the recipe step `ablate` at the kind's defaults and at each example, and the change in `measure` must lie in `band`, [min, max] inclusive.",
+          "type": "object",
+          "properties": {
+            "ablate": { "type": "string" },
+            "measure": {
+              "type": "string",
+              "enum": ["items"],
+              "x-closure": {
+                "closed": "record",
+                "reopens_if": "a feature.response that measures what an instance makes other than its item count",
+                "mark": "exhaustive"
+              }
+            },
+            "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+          },
+          "required": ["ablate", "measure", "band"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["recipe", "cost"],
+      "additionalProperties": false
+    },
+    "recipe": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "string" },
+        "title": { "type": "string" },
+        "catalog": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "license": { "type": "string" },
+        "author": { "type": "string" },
+        "description": { "type": "string" },
+        "preview": {},
+        "inputs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/input" } },
+        "let": { "type": "object" },
+        "steps": { "type": "object", "additionalProperties": { "$ref": "#/$defs/step" } },
+        "outputs": {},
+        "channels": { "type": "object" },
+        "rules": {
+          "$comment": "#490: kind rules the core's kind_rules check reads at rest, each an expression of the closed function list over the recipe's inputs.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "expr": { "type": "string" },
+              "at": {
+                "type": "string",
+                "enum": ["rest"],
+                "x-closure": {
+                  "closed": "record",
+                  "reopens_if": "a kind rule that reads its instance at a time, not at rest",
+                  "mark": "exhaustive"
+                }
+              },
+              "fix": { "type": "string" }
+            },
+            "required": ["code", "expr", "at"]
+          }
+        },
+        "twins": {
+          "$comment": "#490: the kind kit's planted twin per rule: an instance's params that must fail the rule its expect names.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "params": { "type": "object" }, "expect": { "type": "string" } },
+            "required": ["params", "expect"]
+          }
+        },
+        "refuses": {
+          "$comment": "#233: each parameter the recipe's reference takes that no primitive behind it can honor, mapped to its fix; an instance that writes one is refused by name, never dropped.",
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      },
+      "required": ["version", "steps"],
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records", "record", "word", "recipe"],
+          "x-closure": {
+            "closed": "record",
+            "reopens_if": "a recipe input needs a value type the document envelope adds",
+            "mark": "exhaustive"
+          }
+        },
+        "default": {},
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "signature": {
+          "$comment": "#1930: a recipe input's signature, the names a step that makes the passed recipe sets, each with its input type.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "required": ["type"]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": ["mark", "item", "builder", "recipe", "cue", "shot", "marker", "strip", "transition", "driver", "place", "value", "control", "logic"],
+          "x-closure": {
+            "closed": "record",
+            "reopens_if": "a core release that adds a map the document holds",
+            "mark": "exhaustive"
+          }
+        },
+        "kind": { "type": "string" },
+        "params": {},
+        "at": {},
+        "material": { "type": "string" },
+        "repeat": {},
+        "let": { "type": "object" },
+        "when": {},
+        "channels": { "type": "object" },
+        "parent": {},
+        "adjust": {},
+        "drivers": { "type": "object" },
+        "program": { "type": "string" },
+        "reads": { "type": "object", "additionalProperties": { "type": "string" } },
+        "step_rate": { "type": "number" },
+        "clock": { "type": "string", "enum": ["fixed", "on_input"], "x-closure": { "closed": "determinism", "reopens_if": "never: a logic item steps on a fixed clock or on input, so a replay steps it the same", "mark": "exhaustive" } }
+      },
+      "required": ["op"],
+      "additionalProperties": false
+    }
+  },
+  "x-since": "R2",
+  "x-stability": "stable"
+}

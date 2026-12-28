@@ -1,0 +1,16 @@
+{
+  "crates/deep-app/src/question/undo.rs": [
+    {
+      "find": [
+        "        let mut params = serde_json::json!({ \"ask\": self.model.ask });",
+        "        if let Some(view) = crate::record::with_view(|view| view.log_pos) {",
+        "            params[\"view\"] = view.into();",
+        "        }",
+        "        params"
+      ],
+      "wrong": [
+        "        serde_json::json!({ \"ask\": self.model.ask })"
+      ]
+    }
+  ]
+}

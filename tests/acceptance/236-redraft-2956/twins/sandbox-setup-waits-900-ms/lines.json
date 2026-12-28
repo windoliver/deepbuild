@@ -1,0 +1,13 @@
+{
+  "packages/supervisor/src/supervisor.ts": [
+    {
+      "find": [
+        "    if (sandboxed) await this.warming;"
+      ],
+      "wrong": [
+        "    if (sandboxed) await this.warming;",
+        "    if (sandboxed) await new Promise((resolve) => setTimeout(resolve, 900));"
+      ]
+    }
+  ]
+}

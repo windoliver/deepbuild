@@ -1,0 +1,52 @@
+Base: fc90b9d43d978a41e7c6547ce0a740e0584d0b97 (2f549b7ecb, main, plus the first blind suite tests/acceptance/475/)
+Machine: Mac17,10 (Apple M5 Max), macOS 27.2, the upstream renderer's app 5.3.0 in /Applications, shared with other
+sessions' builds and proofs. deep-gpu built with the test seam into this worktree's target/ through scripts/lease.
+
+1. Type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/475-oracle/tsconfig.json
+(no output)
+exit 0
+
+2. The suite at the base: run, every test fails.
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/475-oracle \
+    --testTimeout=600000 --hookTimeout=7200000 --no-file-parallelism
+
+ ❯ analytic-shadow.test.ts (2 tests | 2 failed) 2222ms
+   ❯ AC1 #475.67d6b2d6 the rect light's ray-traced shadow against the closed-form illuminance of an analytic scene (2)
+     × AC1 #475.67d6b2d6 a 0.3 × 0.3 m rect light 2 m up at 256 samples of 4 shadow rays: the shadow's illuminance at 20 points matches the closed form over the light's unblocked part within 3%, and the penumbra widens at least 3 times as the box rises from 0.05 m to 0.3 m 1187ms
+     × AC1 #475.67d6b2d6 the planted program whose shadow rays all aim at the light's centre casts a hard edge and fails, naming the penumbra 11ms
+ ❯ upstream-occlusion.test.ts (2 tests | 2 failed) 5355ms
+   ❯ AC2 #475.e2ed9af3 ray-traced ambient occlusion out to its length against the upstream renderer's CPU render (2)
+     × AC2 #475.e2ed9af3 at the foot of a box on a floor our occlusion matches the upstream renderer's CPU render within 3% at 10 points, and reads 1 where it reads 1, farther than 1 m from every surface 1117ms
+     × AC2 #475.e2ed9af3 the planted program whose occlusion rays run past their length darkens the floor farther than 1 m and fails, naming those pixels 11ms
+
+Each of the four fails at its first deep-gpu run, in 475's runGpu:
+
+ FAIL  analytic-shadow.test.ts > … > AC1 #475.67d6b2d6 a 0.3 × 0.3 m rect light 2 m up …
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-475-rCriM2/verdicts-yes-no.json exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+ FAIL  analytic-shadow.test.ts > … > AC1 #475.67d6b2d6 the planted program whose shadow rays all aim at the light's centre …
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-475-8Ws2HR/verdicts-yes-no.json --planted shadow_rays_to_centre exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+ FAIL  upstream-occlusion.test.ts > … > AC2 #475.e2ed9af3 at the foot of a box on a floor …
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-475-AOoLtv/verdicts-yes-no.json exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+ FAIL  upstream-occlusion.test.ts > … > AC2 #475.e2ed9af3 the planted program whose occlusion rays run past their length …
+AssertionError: deep-gpu run --ray-verdicts <tmp>/deep-475-LJ22wc/verdicts-yes-no.json --planted ao_rays_unbounded exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  02:20:16
+   Duration  7.90s (tests 99%, transform 1%)
+exit 1
+
+The upstream renderer's reference rendered at the base: upstream-occlusion.test.ts reads it, and checks it drew on its
+CPU device at 512 samples over 960 × 480 px, before its first deep-gpu run, so both AC2 failures are our draw's, not
+the reference's. It took about 4 of the file's 5.4 s.

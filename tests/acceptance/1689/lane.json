@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-permission.test.mjs starts two real hubs (deep hub run), which need deep-hook built under target/ and each bind the OTLP port, and drives the CLI's deep inbox save through the OS-confirmation stub", "slow": ["ac2-permission.test.mjs"] }

@@ -1,0 +1,4 @@
+deep-replica: first frame drawn
+deep-replica phases: context and init 75ms, window 123ms, first frame 126ms, frames 128ms, screenshot 141ms, written 173ms
+replica needs-you: 190 nodes, 0 canvas items, 3024x1964 screenshot
+usage: deep-live --view <id> --out <file>

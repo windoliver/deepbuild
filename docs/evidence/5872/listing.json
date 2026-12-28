@@ -1,0 +1,12 @@
+{
+  "files": [
+    {
+      "path": "deep-relay-linux-x64",
+      "sha256": "1d0e0482dbf967aefeae1ad567d8bcc6fac3dd53116d232eca52843b857a9314"
+    },
+    {
+      "path": "deep-relay-linux-arm64",
+      "sha256": "6cb5c9fb2caa356bfa2c6a2ff60e3fcf3fbbbb341a86c5f1e02d89aaea052ab9"
+    }
+  ]
+}

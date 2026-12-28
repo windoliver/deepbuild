@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "        && now - stop.ts < CONTINUE_WINDOW && !this.continuedSince(stop)) {"
+      ],
+      "wrong": [
+        "        && now - stop.ts < CONTINUE_WINDOW && (!this.continuedSince(stop) || stop.ts > 0)) {"
+      ]
+    }
+  ]
+}

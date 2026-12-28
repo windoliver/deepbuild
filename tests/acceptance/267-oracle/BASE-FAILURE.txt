@@ -1,0 +1,50 @@
+The #267 Oracle lane at base commit d63e9cdf0 ("Merge pull request #3881 …"; no implementation of #267), on an 18-core
+arm64 Mac (macOS, Node 24.22.0, vitest 5.0.5), through the throttle, with NO_COLOR=1 and Homebrew's rustup and Node
+first on PATH:
+`node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/267-oracle --testTimeout=600000 --no-file-parallelism <file>`
+The checkout's path is written `<checkout>`. The base's debug deep-gpu was built just before, so the file's own cargo
+build was a no-op. The file ran once when it was written and once more after the #267 suite's helpers.ts last changed;
+the output below is that last run, and the first failed at the same assertion.
+
+The one test fails at an assertion, not in the harness. Its first step holds at the base: the inverse transpose of the
+stored matrix's upper 3 × 3 equals the stored normal matrix within 1e-12. Then `view3d` draws the sphere, and the
+frame's `particles.streak` holds no `mesh`: the base reports no transform for a mesh particle and applies no stretch.
+
+The type-check, `node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/267-oracle/tsconfig.json`, exits 0.
+The names check prints nothing for the folder.
+
+==== normal-matrix.test.ts ====
+
+RUN  v5.0.5 <checkout>/tests/acceptance/267-oracle
+
+ ❯ normal-matrix.test.ts (1 test | 1 failed) 4106ms
+   ❯ AC6 #267.d7ff2799 oracle: the upstream normal-matrix test, held against the stretched sphere our program draws (1)
+     × AC6 #267.d7ff2799 oracle: the inverse transpose of the upper 3 × 3 gives the upstream test's stored normal matrix from its stored matrix, and, from the transform our program reports for the stretched sphere, the normals its radiance is proportional to within 1% at 16 points 3088ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  normal-matrix.test.ts > AC6 #267.d7ff2799 oracle: the upstream normal-matrix test, held against the stretched sphere our program draws > AC6 #267.d7ff2799 oracle: the inverse transpose of the upper 3 × 3 gives the upstream test's stored normal matrix from its stored matrix, and, from the transform our program reports for the stretched sphere, the normals its radiance is proportional to within 1% at 16 points
+AssertionError: the stretched sphere: frame 15: particles.streak.mesh (README: view3d's mesh rows) is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../449/helpers.ts:60:67
+     58| }
+     59| export function arr(v: JsonValue | undefined, what: string): JsonValue…
+     60|   expect(Array.isArray(v), `${what} is an array, got ${show(v)}`).toBe…
+       |                                                                   ^
+     61|   return v as JsonValue[];
+     62| }
+ ❯ meshRows ../267/helpers.ts:181:10
+ ❯ normal-matrix.test.ts:53:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:00:02
+   Duration  4.24s (tests 99%, transform 1%)

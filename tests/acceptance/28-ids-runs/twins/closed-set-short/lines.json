@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/conduct.ts": [
+    {"find": ["  if (RUN_OUTCOMES.includes(outcome as RunOutcome)) return { outcome: outcome as RunOutcome, conforms: true, reason: null };"], "wrong": ["  if (RUN_OUTCOMES.includes(outcome as RunOutcome) && outcome !== 'uncounted') return { outcome: outcome as RunOutcome, conforms: true, reason: null };"]}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "canvas-patch-apply",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "patch-apply"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #96 first measurement: the merge base has no shared documents. One process plays 200 of an agent's patches on a 1,000-item board through `deep-show run` and reads the result, so p50 includes Node's and the binary's start; the issue's 2 ms a patch stays in tests/acceptance/96/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

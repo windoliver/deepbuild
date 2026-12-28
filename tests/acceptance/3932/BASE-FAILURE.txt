@@ -1,0 +1,67 @@
+Base commit: af92a2df9 (Merge pull request #3871 from windoliver/claude/issue-1854-pi-heavy-lease), origin/main
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run --config <scratch>/vitest.base.config.mjs tests/acceptance/3932
+  The config, kept outside the checkout, holds what the repo's vitest.config.ts gives this folder and nothing else:
+    export default { root: '<checkout>', test: { include: ['tests/acceptance/3932/**/*.test.ts'], setupFiles: ['<checkout>/tests/vitest-setup.ts'] } };
+  The checkout had node_modules and no workspace build, and the repo's vitest.config.ts does not load without one (it
+  fails to resolve @deepbuild/config-eval's dist). Only packages/evidence was built (npm run build in that workspace),
+  for dist/patterns.json, which the gate runner's imports read when they load. No cargo, no hub, no process started.
+Date: 2026-11-30  Node v24.22.0  darwin  (1-minute load 19 at the time)
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/3932/tsconfig.json exits 0 at the base.
+Wait ratchet: node scripts/wait-ratchet.mjs prints no line for tests/acceptance/3932. Comment ratchet: PASS.
+
+Both tests fail at an assertion, for the reason the criterion names: b's newer snapshot is put behind c's, and a session
+that stops again each time another queues gets no run in 8 freed slots, the issue's own trace
+(a1 c1 a2 c3 a4 c5 a6 c7 a8). Run three times with the same result.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-2221-pack-kind-rules-b7109a
+
+ ❯ tests/acceptance/3932/place.test.ts (2 tests | 2 failed) 261ms
+   ❯ #3932.1bedaf51 a newer snapshot keeps its session's place in the slow lane's queue (2)
+     × #3932.1bedaf51 b's newer snapshot starts ahead of c's, whose session queued after b and before b stopped again 57ms
+     × #3932.1bedaf51 a session that stops again each time another session queues is not passed over: its run starts at the first slot to free 149ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3932/place.test.ts > #3932.1bedaf51 a newer snapshot keeps its session's place in the slow lane's queue > #3932.1bedaf51 b's newer snapshot starts ahead of c's, whose session queued after b and before b stopped again
+AssertionError: the snapshot whose run starts once a's run ends: b2 has the place b1 had, ahead of c1; started, in order: a1 c1: expected 'c1' to be 'b2' // Object.is equality
+
+Expected: "b2"
+Received: "c1"
+
+ ❯ tests/acceptance/3932/place.test.ts:16:151
+     14|     expect([w.started, w.gate.slowUnstarted(b2)], "b's newer snapshot …
+     15|     const first = await w.end('a1');
+     16|     expect(first, `the snapshot whose run starts once a's run ends: b2…
+       |                                                                                                                                                       ^
+     17|     const second = await w.end('b2');
+     18|     expect(second, `the snapshot whose run starts once b's run ends; s…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3932/place.test.ts > #3932.1bedaf51 a newer snapshot keeps its session's place in the slow lane's queue > #3932.1bedaf51 a session that stops again each time another session queues is not passed over: its run starts at the first slot to free
+AssertionError: runs started on a snapshot of b, which queued second and stopped again before each slot freed, 8 slots at most; started, in order: a1 c1 a2 c3 a4 c5 a6 c7 a8: expected [] to deeply equal [ 'b2' ]
+
+- Expected
++ Received
+
+- [
+-   "b2",
+- ]
++ []
+
+ ❯ tests/acceptance/3932/place.test.ts:34:184
+     32|       going = await w.end(going);
+     33|     }
+     34|     expect(onB(), `runs started on a snapshot of b, which queued secon…
+       |                                                                                                                                                                                        ^
+     35|     expect(w.started, 'every run that started, in order').toEqual(['a1…
+     36|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  12:26:23
+   Duration  458ms (tests 66%, import 19%, transform 14%, setup 1%)

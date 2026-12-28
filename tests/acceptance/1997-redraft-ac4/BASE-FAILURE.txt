@@ -1,0 +1,48 @@
+#1997.027a3102 (criterion 4, the blind redraft) at the base 762da65bf, on this Mac, 2026-12-02.
+Paths: <checkout> is the worktree root; ~ is the home folder. Toolchain rustc 1.99.1 (58cf8f9c3 2026-10-13). The machine
+has 18 cores, with load averages 24.27 24.90 33.42 after the runs.
+
+Setup: the two [[test]] entries from README.md (Run them) were added to the two crates' Cargo.toml for the runs and
+removed afterwards. Each cargo call ran under one grant from `node scripts/throttle.mjs build --wait 60`, which gave the
+grant at once, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUST_BACKTRACE=0. The build printed no warnings.
+
+In short: zero_direction.rs fails at the base for the criterion's reason. The check raises no error for a shadowed
+light whose direction has zero length at 1 s, and its clean twin checks clean. axis_fit.rs passes at the base, whose
+light_frame and local_map already turn their helper axis for a light shining along y. With the twin fit-helper-lost
+laid over the base, axis_fit.rs fails, naming sun-shining-down and sun-shining-up.
+
+=== zero_direction.rs at the base: FAILS
+$ cargo test --locked -p deep-canvas-scene3d --test acceptance_1997_redraft_ac4_zero_direction -- --nocapture
+    Finished `test` profile [unoptimized] target(s) in 34.91s
+running 1 test
+thread 'a_shadow_casting_light_whose_direction_has_zero_length_at_one_second_is_refused_at_check_naming_the_light_and_the_time' panicked at crates/deep-canvas-scene3d/../../tests/acceptance/1997-redraft-ac4/zero_direction.rs:103:5:
+#1997.027a3102:
+light.spot@1 lamp, whose direction has zero length at 1 s (705600000 flicks), is not refused at check by an error naming lamp and 1 s; the check's errors: []
+light.sun@1 key, whose direction has zero length at 1 s (705600000 flicks), is not refused at check by an error naming key and 1 s; the check's errors: []
+test a_shadow_casting_light_whose_direction_has_zero_length_at_one_second_is_refused_at_check_naming_the_light_and_the_time ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+(The preconditions held for both lights: dir is unit at 0 s and has length exactly 0 at 1 s. The clean version, with
+z scale 0.5 at 1 s, raised no error, so no line for it was printed.)
+
+=== axis_fit.rs at the base: PASSES (the base already fits these lights; the planted twin is its wrong program)
+$ cargo test --locked -p deep-scene3d-render --test acceptance_1997_redraft_ac4_axis_fit -- --nocapture
+running 1 test
+test shadow_lights_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_matrix ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+=== axis_fit.rs with twins/fit-helper-lost laid over the base's shadow.rs: FAILS, naming the lights
+(Its one edit's find lines matched once. The base's shadow.rs was restored byte for byte afterwards.)
+$ cargo test --locked -p deep-scene3d-render --test acceptance_1997_redraft_ac4_axis_fit -- --nocapture
+    Finished `test` profile [unoptimized] target(s) in 14.58s
+running 1 test
+thread 'shadow_lights_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_matrix' panicked at crates/deep-scene3d-render/../../tests/acceptance/1997-redraft-ac4/axis_fit.rs:84:5:
+#1997.027a3102: lights shining straight down and along each world axis fit non-finite matrices:
+sun-shining-down: cascade 0's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+sun-shining-down: cascade 1's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+sun-shining-down: cascade 2's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+sun-shining-up: cascade 0's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+sun-shining-up: cascade 1's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+sun-shining-up: cascade 2's clip holds [0] = NaN, [1] = NaN, [4] = NaN, [5] = NaN, [8] = NaN, [9] = NaN, [12] = NaN, [13] = NaN
+test shadow_lights_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_matrix ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

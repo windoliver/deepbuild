@@ -1,0 +1,8 @@
+{
+  "crates/deep-hook/src/heavy.rs": [
+    {
+      "find": ["    if runs.iter().any(leased) {"],
+      "wrong": ["    if runs.iter().any(leased) || !command.is_empty() {"]
+    }
+  ]
+}

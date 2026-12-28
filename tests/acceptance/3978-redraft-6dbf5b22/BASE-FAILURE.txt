@@ -1,0 +1,37 @@
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3978-ded920/agent-a3e4f4732c29b6561/tests/acceptance/3978-redraft-6dbf5b22
+
+ ❯ step-time.test.ts (1 test | 1 failed) 892ms
+   ❯ #3978.6dbf5b22 on a reference Mac the 4,000-active-body fixture steps at p95 under 5.0 ms on 4 threads and in at most 0.45x its 1-thread wall time (1)
+     × #3978.6dbf5b22 one release reading after a warm-up: p95 under 5.0 ms on 4 threads and 4-thread wall time at most 0.45x 1-thread 323ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  step-time.test.ts > #3978.6dbf5b22 on a reference Mac the 4,000-active-body fixture steps at p95 under 5.0 ms on 4 threads and in at most 0.45x its 1-thread wall time > #3978.6dbf5b22 one release reading after a warm-up: p95 under 5.0 ms on 4 threads and 4-thread wall time at most 0.45x 1-thread
+AssertionError: time on 4 threads answers: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"parallel_islands","actual":true,"t":null,"what":"parallel_islands is not a field here; the fields are kind, dimensions, step_rate, substeps, span, gravity, seed, mode, capacity, solver, combine, defaults, contact_materials, collision_groups, checkpoint, budget, backend, shapes, bodies, joints, forces, inputs, outputs, balance, solve, soft, breakables","fix":"Remove the field, or require the kind's minor that defines it."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ timed helpers.ts:124:83
+    122|   const r = timeOnce(bin, w, threads);
+    123|   const idle = b.idleSince(mark);
+    124|   expect(r['ok'], `time on ${threads} threads answers: ${show(r).slice…
+       |                                                                                   ^
+    125|   expect(r['threads'], `time's reply names the ${threads} threads it s…
+    126|   const ms = arr(r['ms'], 'time: ms').map((x, i) => num(x, `ms[${i}]`)…
+ ❯ step-time.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:07:22
+   Duration  1.26s (tests 83%, transform 15%, import 1%)
+
+
+[exited with code 1]

@@ -2,7 +2,7 @@
 //! all or nothing, re-checked incrementally, refused when it adds an error to what its writer
 //! holds, with its achieved counts, its undo and its revision hash; a dry run returns what the
 //! commit would and commits nothing. Every step is the core's own function (`apply_ops`,
-//! `recheck`, `Patched::undo`, order keys between the base's neighbors), composed as the hub
+//! `recheck_with`, `Patched::undo`, order keys between the base's neighbors), composed as the hub
 //! composes them; the planted twins of Patch's laws are reachable only through `planted`.
 //!
 //! The patch fuzzer draws random valid and invalid patches over every kind and op from a seed.
@@ -11,8 +11,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{
-    apply_ops, canonical_in, check_in, recheck, recheck_skipping_referrers, writer_layer, Issue,
-    Patched, Writing,
+    apply_ops, canonical_in, check_in, entries_in, recheck_with, writer_layer, Issue, Packs,
+    Patched, Referrers, Writing,
 };
 use deep_canvas::kinds::{lookup, Lookup, ParamType, Registry};
 use deep_canvas::registry::Sealed;
@@ -83,16 +83,24 @@ impl Engine<'_> {
     /// needs that.
     pub fn incremental(
         &self,
-        doc: &Value,
+        doc: &mut Value,
         prev: &[Issue],
         changed: &BTreeSet<String>,
     ) -> Vec<Issue> {
-        let incremental = if self.is(Planted::IncrementalCheckSkipsReferrers) {
-            recheck_skipping_referrers(doc, prev, changed, self.sealed)
+        let referrers = if self.is(Planted::IncrementalCheckSkipsReferrers) {
+            Referrers::default()
         } else {
-            recheck(doc, prev, changed, self.sealed)
+            Referrers::of(doc)
         };
-        incremental.unwrap_or_else(|| self.full(doc))
+        recheck_with(
+            doc,
+            prev,
+            changed,
+            self.sealed,
+            &referrers,
+            &Packs::default(),
+        )
+        .unwrap_or_else(|| self.full(doc))
     }
 
     /// `patch` as `writer` on `doc`, whose issues are `prev`; `base` is the revision the patch
@@ -144,6 +152,7 @@ impl Engine<'_> {
             you: writer.starts_with("you:"),
             base,
             knows: &knows,
+            packs: None,
         };
         let doc_id = doc["id"].as_str().unwrap_or_default().to_string();
         let mut working = doc.clone();
@@ -161,8 +170,8 @@ impl Engine<'_> {
             out.changed = changed;
             return out;
         }
-        let after = self.incremental(&working, prev, &changed);
-        let refusals = blocking(&after, prev, &working, &layer, &changed);
+        let after = self.incremental(&mut working, prev, &changed);
+        let refusals = blocking(&after, prev, &working, &layer, &changed, None);
         if !refusals.is_empty() {
             let kept = if self.is(Planted::RefusedPatchWrites) {
                 Cow::Owned(working)
@@ -200,11 +209,11 @@ impl Engine<'_> {
             minted_orders(&mut doc, &out.doc);
         }
         let changed = put.changed(&doc);
-        let after = self.incremental(&doc, &out.after, &changed);
+        let after = self.incremental(&mut doc, &out.after, &changed);
         // It may put back an issue its base held.
         let mut allowed = out.after.clone();
         allowed.extend(base.iter().cloned());
-        let refusals = blocking(&after, &allowed, &doc, &layer, &changed);
+        let refusals = blocking(&after, &allowed, &doc, &layer, &changed, None);
         if refusals.is_empty() {
             Ok(doc)
         } else {
@@ -234,10 +243,7 @@ fn minted_orders(doc: &mut Value, reordered: &Value) {
             .unwrap_or("")
             .to_string();
         let parent = doc["items"][&id].get("parent").cloned();
-        let siblings: Vec<String> = doc["items"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let siblings: Vec<String> = entries_in(doc.get("items"))
             .filter(|(k, v)| **k != id && v.get("parent").cloned() == parent)
             .filter_map(|(_, v)| v["order"].as_str().map(str::to_string))
             .collect();
@@ -286,11 +292,6 @@ pub fn fuzz_doc(sealed: &Sealed, fixture: &Value) -> Value {
         doc["requires"]["modules"] = Value::Object(modules);
     }
     doc
-}
-
-/// The kinds the fuzzer draws: every kind the build draws.
-pub fn kinds(sealed: &Sealed) -> Vec<String> {
-    super::manifest::Manifest::kinds_of(sealed)
 }
 
 /// The ops the fuzzer draws.
@@ -360,14 +361,9 @@ pub fn draw_patch(
             }
             "unset" => {
                 let item = doc["items"].get(&target).unwrap_or(&Value::Null);
-                let fields: Vec<String> = item["params"]
-                    .as_object()
-                    .map(|p| {
-                        p.keys()
-                            .map(|k| format!("items/{target}/params/{k}"))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let fields: Vec<String> = entries_in(item.get("params"))
+                    .map(|(k, _)| format!("items/{target}/params/{k}"))
+                    .collect();
                 let path = rng
                     .pick(&fields)
                     .cloned()
@@ -478,7 +474,7 @@ pub fn param_value(p: &deep_canvas::kinds::Param, rng: &mut Rng, invalid: bool) 
                 json!(format!("s{}", rng.below(100)))
             }
         }
-        ParamType::Json => {
+        ParamType::Json(_) => {
             if p.name == "box" {
                 json!([
                     rng.range(0.0, 100.0).round(),

@@ -1,0 +1,1588 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Logic: a paint stamp that claims its cells in rings",
+  "description": "The logic guide's paint stamp split across steps: it claims the cells within its radius in rings, nearest the centre first, ties by row then column, a fixed number a step that fits the smallest step ceiling of its hosts, so its cells and their order are the same on every host, at any step rate and whatever step its entry lands in. Its source is paint-stamp.wat.",
+  "size": [
+    320,
+    320
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "2s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1",
+      "marks2d": "^1"
+    }
+  },
+  "controls": {
+    "stamp": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Stamp at",
+      "role": "slider",
+      "range": [
+        0,
+        9215
+      ],
+      "default": 0,
+      "increment": 1
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          160,
+          160,
+          0
+        ],
+        "view_width": 320
+      }
+    },
+    "stamp": {
+      "id": "stamp",
+      "kind": "logic@1",
+      "name": "Stamp",
+      "order": "a9",
+      "params": {
+        "program": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+        "step_rate": 60,
+        "reads": [
+          "stamp"
+        ],
+        "writes": {
+          "grid": {
+            "type": "i32",
+            "count": 9216
+          },
+          "claimed": {
+            "type": "i32"
+          },
+          "done": {
+            "type": "i32"
+          }
+        },
+        "budget": {
+          "fuel": 10000000
+        }
+      }
+    },
+    "stage": {
+      "id": "stage",
+      "kind": "rect@1",
+      "name": "Stage",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          320
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.3
+      }
+    },
+    "board": {
+      "id": "board",
+      "kind": "rect@1",
+      "name": "Grid, 96 by 96",
+      "order": "a02",
+      "params": {
+        "box": [
+          16,
+          16,
+          288,
+          288
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.08
+      }
+    },
+    "c0000": {
+      "id": "c0000",
+      "kind": "rect@1",
+      "name": "Cell 24, 24",
+      "order": "bc0000",
+      "params": {
+        "box": [
+          76,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0001": {
+      "id": "c0001",
+      "kind": "rect@1",
+      "name": "Cell 32, 24",
+      "order": "bc0001",
+      "params": {
+        "box": [
+          100,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0002": {
+      "id": "c0002",
+      "kind": "rect@1",
+      "name": "Cell 40, 24",
+      "order": "bc0002",
+      "params": {
+        "box": [
+          124,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0003": {
+      "id": "c0003",
+      "kind": "rect@1",
+      "name": "Cell 48, 24",
+      "order": "bc0003",
+      "params": {
+        "box": [
+          148,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0004": {
+      "id": "c0004",
+      "kind": "rect@1",
+      "name": "Cell 56, 24",
+      "order": "bc0004",
+      "params": {
+        "box": [
+          172,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0005": {
+      "id": "c0005",
+      "kind": "rect@1",
+      "name": "Cell 64, 24",
+      "order": "bc0005",
+      "params": {
+        "box": [
+          196,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0006": {
+      "id": "c0006",
+      "kind": "rect@1",
+      "name": "Cell 72, 24",
+      "order": "bc0006",
+      "params": {
+        "box": [
+          220,
+          76,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0100": {
+      "id": "c0100",
+      "kind": "rect@1",
+      "name": "Cell 24, 32",
+      "order": "bc0100",
+      "params": {
+        "box": [
+          76,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0101": {
+      "id": "c0101",
+      "kind": "rect@1",
+      "name": "Cell 32, 32",
+      "order": "bc0101",
+      "params": {
+        "box": [
+          100,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0102": {
+      "id": "c0102",
+      "kind": "rect@1",
+      "name": "Cell 40, 32",
+      "order": "bc0102",
+      "params": {
+        "box": [
+          124,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0103": {
+      "id": "c0103",
+      "kind": "rect@1",
+      "name": "Cell 48, 32",
+      "order": "bc0103",
+      "params": {
+        "box": [
+          148,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0104": {
+      "id": "c0104",
+      "kind": "rect@1",
+      "name": "Cell 56, 32",
+      "order": "bc0104",
+      "params": {
+        "box": [
+          172,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0105": {
+      "id": "c0105",
+      "kind": "rect@1",
+      "name": "Cell 64, 32",
+      "order": "bc0105",
+      "params": {
+        "box": [
+          196,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0106": {
+      "id": "c0106",
+      "kind": "rect@1",
+      "name": "Cell 72, 32",
+      "order": "bc0106",
+      "params": {
+        "box": [
+          220,
+          100,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0200": {
+      "id": "c0200",
+      "kind": "rect@1",
+      "name": "Cell 24, 40",
+      "order": "bc0200",
+      "params": {
+        "box": [
+          76,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0201": {
+      "id": "c0201",
+      "kind": "rect@1",
+      "name": "Cell 32, 40",
+      "order": "bc0201",
+      "params": {
+        "box": [
+          100,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0202": {
+      "id": "c0202",
+      "kind": "rect@1",
+      "name": "Cell 40, 40",
+      "order": "bc0202",
+      "params": {
+        "box": [
+          124,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0203": {
+      "id": "c0203",
+      "kind": "rect@1",
+      "name": "Cell 48, 40",
+      "order": "bc0203",
+      "params": {
+        "box": [
+          148,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0204": {
+      "id": "c0204",
+      "kind": "rect@1",
+      "name": "Cell 56, 40",
+      "order": "bc0204",
+      "params": {
+        "box": [
+          172,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0205": {
+      "id": "c0205",
+      "kind": "rect@1",
+      "name": "Cell 64, 40",
+      "order": "bc0205",
+      "params": {
+        "box": [
+          196,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0206": {
+      "id": "c0206",
+      "kind": "rect@1",
+      "name": "Cell 72, 40",
+      "order": "bc0206",
+      "params": {
+        "box": [
+          220,
+          124,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0300": {
+      "id": "c0300",
+      "kind": "rect@1",
+      "name": "Cell 24, 48",
+      "order": "bc0300",
+      "params": {
+        "box": [
+          76,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0301": {
+      "id": "c0301",
+      "kind": "rect@1",
+      "name": "Cell 32, 48",
+      "order": "bc0301",
+      "params": {
+        "box": [
+          100,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0302": {
+      "id": "c0302",
+      "kind": "rect@1",
+      "name": "Cell 40, 48",
+      "order": "bc0302",
+      "params": {
+        "box": [
+          124,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0303": {
+      "id": "c0303",
+      "kind": "rect@1",
+      "name": "Cell 48, 48",
+      "order": "bc0303",
+      "params": {
+        "box": [
+          148,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0304": {
+      "id": "c0304",
+      "kind": "rect@1",
+      "name": "Cell 56, 48",
+      "order": "bc0304",
+      "params": {
+        "box": [
+          172,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0305": {
+      "id": "c0305",
+      "kind": "rect@1",
+      "name": "Cell 64, 48",
+      "order": "bc0305",
+      "params": {
+        "box": [
+          196,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0306": {
+      "id": "c0306",
+      "kind": "rect@1",
+      "name": "Cell 72, 48",
+      "order": "bc0306",
+      "params": {
+        "box": [
+          220,
+          148,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0400": {
+      "id": "c0400",
+      "kind": "rect@1",
+      "name": "Cell 24, 56",
+      "order": "bc0400",
+      "params": {
+        "box": [
+          76,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0401": {
+      "id": "c0401",
+      "kind": "rect@1",
+      "name": "Cell 32, 56",
+      "order": "bc0401",
+      "params": {
+        "box": [
+          100,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0402": {
+      "id": "c0402",
+      "kind": "rect@1",
+      "name": "Cell 40, 56",
+      "order": "bc0402",
+      "params": {
+        "box": [
+          124,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0403": {
+      "id": "c0403",
+      "kind": "rect@1",
+      "name": "Cell 48, 56",
+      "order": "bc0403",
+      "params": {
+        "box": [
+          148,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0404": {
+      "id": "c0404",
+      "kind": "rect@1",
+      "name": "Cell 56, 56",
+      "order": "bc0404",
+      "params": {
+        "box": [
+          172,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0405": {
+      "id": "c0405",
+      "kind": "rect@1",
+      "name": "Cell 64, 56",
+      "order": "bc0405",
+      "params": {
+        "box": [
+          196,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0406": {
+      "id": "c0406",
+      "kind": "rect@1",
+      "name": "Cell 72, 56",
+      "order": "bc0406",
+      "params": {
+        "box": [
+          220,
+          172,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0500": {
+      "id": "c0500",
+      "kind": "rect@1",
+      "name": "Cell 24, 64",
+      "order": "bc0500",
+      "params": {
+        "box": [
+          76,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0501": {
+      "id": "c0501",
+      "kind": "rect@1",
+      "name": "Cell 32, 64",
+      "order": "bc0501",
+      "params": {
+        "box": [
+          100,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0502": {
+      "id": "c0502",
+      "kind": "rect@1",
+      "name": "Cell 40, 64",
+      "order": "bc0502",
+      "params": {
+        "box": [
+          124,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0503": {
+      "id": "c0503",
+      "kind": "rect@1",
+      "name": "Cell 48, 64",
+      "order": "bc0503",
+      "params": {
+        "box": [
+          148,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0504": {
+      "id": "c0504",
+      "kind": "rect@1",
+      "name": "Cell 56, 64",
+      "order": "bc0504",
+      "params": {
+        "box": [
+          172,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0505": {
+      "id": "c0505",
+      "kind": "rect@1",
+      "name": "Cell 64, 64",
+      "order": "bc0505",
+      "params": {
+        "box": [
+          196,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0506": {
+      "id": "c0506",
+      "kind": "rect@1",
+      "name": "Cell 72, 64",
+      "order": "bc0506",
+      "params": {
+        "box": [
+          220,
+          196,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0600": {
+      "id": "c0600",
+      "kind": "rect@1",
+      "name": "Cell 24, 72",
+      "order": "bc0600",
+      "params": {
+        "box": [
+          76,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0601": {
+      "id": "c0601",
+      "kind": "rect@1",
+      "name": "Cell 32, 72",
+      "order": "bc0601",
+      "params": {
+        "box": [
+          100,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0602": {
+      "id": "c0602",
+      "kind": "rect@1",
+      "name": "Cell 40, 72",
+      "order": "bc0602",
+      "params": {
+        "box": [
+          124,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0603": {
+      "id": "c0603",
+      "kind": "rect@1",
+      "name": "Cell 48, 72",
+      "order": "bc0603",
+      "params": {
+        "box": [
+          148,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0604": {
+      "id": "c0604",
+      "kind": "rect@1",
+      "name": "Cell 56, 72",
+      "order": "bc0604",
+      "params": {
+        "box": [
+          172,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0605": {
+      "id": "c0605",
+      "kind": "rect@1",
+      "name": "Cell 64, 72",
+      "order": "bc0605",
+      "params": {
+        "box": [
+          196,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "c0606": {
+      "id": "c0606",
+      "kind": "rect@1",
+      "name": "Cell 72, 72",
+      "order": "bc0606",
+      "params": {
+        "box": [
+          220,
+          220,
+          23,
+          23
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.06
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          16,
+          305,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 9,
+        "box": {
+          "w": 288,
+          "h": 13
+        },
+        "text": "Every eighth cell round the centre; the darker, the earlier its claim."
+      }
+    }
+  },
+  "assets": {
+    "stamp_program": {
+      "sha256": "f1f9fa61689eceb9bb0924642f8629bf1681130a4386833fc0253e51df1fc51a",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  },
+  "drivers": {
+    "c0000": {
+      "target": "items/c0000/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2328]"
+      }
+    },
+    "c0001": {
+      "target": "items/c0001/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2336]"
+      }
+    },
+    "c0002": {
+      "target": "items/c0002/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2344]"
+      }
+    },
+    "c0003": {
+      "target": "items/c0003/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2352]"
+      }
+    },
+    "c0004": {
+      "target": "items/c0004/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2360]"
+      }
+    },
+    "c0005": {
+      "target": "items/c0005/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2368]"
+      }
+    },
+    "c0006": {
+      "target": "items/c0006/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[2376]"
+      }
+    },
+    "c0100": {
+      "target": "items/c0100/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3096]"
+      }
+    },
+    "c0101": {
+      "target": "items/c0101/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3104]"
+      }
+    },
+    "c0102": {
+      "target": "items/c0102/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3112]"
+      }
+    },
+    "c0103": {
+      "target": "items/c0103/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3120]"
+      }
+    },
+    "c0104": {
+      "target": "items/c0104/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3128]"
+      }
+    },
+    "c0105": {
+      "target": "items/c0105/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3136]"
+      }
+    },
+    "c0106": {
+      "target": "items/c0106/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3144]"
+      }
+    },
+    "c0200": {
+      "target": "items/c0200/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3864]"
+      }
+    },
+    "c0201": {
+      "target": "items/c0201/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3872]"
+      }
+    },
+    "c0202": {
+      "target": "items/c0202/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3880]"
+      }
+    },
+    "c0203": {
+      "target": "items/c0203/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3888]"
+      }
+    },
+    "c0204": {
+      "target": "items/c0204/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3896]"
+      }
+    },
+    "c0205": {
+      "target": "items/c0205/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3904]"
+      }
+    },
+    "c0206": {
+      "target": "items/c0206/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[3912]"
+      }
+    },
+    "c0300": {
+      "target": "items/c0300/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4632]"
+      }
+    },
+    "c0301": {
+      "target": "items/c0301/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4640]"
+      }
+    },
+    "c0302": {
+      "target": "items/c0302/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4648]"
+      }
+    },
+    "c0303": {
+      "target": "items/c0303/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4656]"
+      }
+    },
+    "c0304": {
+      "target": "items/c0304/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4664]"
+      }
+    },
+    "c0305": {
+      "target": "items/c0305/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4672]"
+      }
+    },
+    "c0306": {
+      "target": "items/c0306/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[4680]"
+      }
+    },
+    "c0400": {
+      "target": "items/c0400/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5400]"
+      }
+    },
+    "c0401": {
+      "target": "items/c0401/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5408]"
+      }
+    },
+    "c0402": {
+      "target": "items/c0402/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5416]"
+      }
+    },
+    "c0403": {
+      "target": "items/c0403/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5424]"
+      }
+    },
+    "c0404": {
+      "target": "items/c0404/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5432]"
+      }
+    },
+    "c0405": {
+      "target": "items/c0405/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5440]"
+      }
+    },
+    "c0406": {
+      "target": "items/c0406/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[5448]"
+      }
+    },
+    "c0500": {
+      "target": "items/c0500/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6168]"
+      }
+    },
+    "c0501": {
+      "target": "items/c0501/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6176]"
+      }
+    },
+    "c0502": {
+      "target": "items/c0502/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6184]"
+      }
+    },
+    "c0503": {
+      "target": "items/c0503/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6192]"
+      }
+    },
+    "c0504": {
+      "target": "items/c0504/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6200]"
+      }
+    },
+    "c0505": {
+      "target": "items/c0505/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6208]"
+      }
+    },
+    "c0506": {
+      "target": "items/c0506/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6216]"
+      }
+    },
+    "c0600": {
+      "target": "items/c0600/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6936]"
+      }
+    },
+    "c0601": {
+      "target": "items/c0601/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6944]"
+      }
+    },
+    "c0602": {
+      "target": "items/c0602/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6952]"
+      }
+    },
+    "c0603": {
+      "target": "items/c0603/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6960]"
+      }
+    },
+    "c0604": {
+      "target": "items/c0604/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6968]"
+      }
+    },
+    "c0605": {
+      "target": "items/c0605/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6976]"
+      }
+    },
+    "c0606": {
+      "target": "items/c0606/adjust/opacity",
+      "expr": "g > 0 ? 0.95 - 0.75 * min(g, 3500) / 3500 : 0.06",
+      "vars": {
+        "g": "stamp.grid[6984]"
+      }
+    }
+  }
+}

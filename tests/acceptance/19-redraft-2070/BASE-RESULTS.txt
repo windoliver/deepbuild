@@ -1,0 +1,81 @@
+Base commit 1c55869618feab0f3be243530e77e1e0ed6185f5, on branch redraft-19-2070, with nothing changed but this new
+folder. December 11, 2026, PST. Node 26.14.0, Vitest 5.0.5, macOS, on a Mac shared with other sessions. `npm ci` and
+`npm run build --workspaces` ran once under scripts/lease. deep-hook, then deep-evidence and deep-js-list, were built
+with `scripts/lease cargo build --locked -q -p <crate>` into this checkout's own target/; each time the lease said the
+hub isn't answering and ran cargo with no lease, as it does in a home with no hub set up. #19's helper ran
+`cargo build --locked -q -p deep-hook` again before each setup, a no-op by then.
+
+Commands, from the checkout's root (written <repo> below):
+
+  node scripts/throttle.mjs test --wait 240 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/19-redraft-2070 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000 --reporter=verbose
+  node node_modules/typescript/bin/tsc -p tests/acceptance/19-redraft-2070/tsconfig.json
+
+Three runs, each under the throttle, each once.
+
+- Run 1, queued 03:00, granted 04:12 (1-minute load 18.7 when queued, 8.7 when it ended), 4.3 s: both tests BLOCKED
+  at deep_run, with no deep-evidence built: "no deep-evidence is built under <repo>/target; run cargo build -p
+  deep-evidence first" (code unavailable). Not a result of the redraft or the hub: an unbuilt helper of the run.
+  Before it, in both tests, deep_claim was recorded: the session's deep mcp, reaching the hub's own socket, bound.
+- Run 2, the kept run, below: after `cargo build --locked -q -p deep-evidence -p deep-js-list`.
+- Run 3, the first draft as it is (`--root tests/acceptance/19-redraft-2073`, the same command otherwise), once, at the
+  same base, to check the dispute: both tests BLOCKED at the claim, as the dispute says, below.
+
+Per test, run 2 (queued 04:13, granted 04:22, 8.3 s; 1-minute load 10.6 when queued, 10.5 when it ended):
+
+  FAIL  AC6 #19.3cfcabc5 straight after deep setup, a session that claims done and fails the drafted check stops
+        unheld and unblocked, its next calls go through, and its pkill -f vite is denied with the hub up and down
+        (redraft 2070)                                                                                     5.5 s
+        At AC6's own check, "the hub held the Stop of session <id> (hold_until_ms ...)". Setup ran, the hub
+        answered, the trust record outlived setup, deep_claim was recorded, not refused unbound (the stand-in's own
+        deep mcp, connected straight to the hub's socket; whether it bound at its hello or by the call's stamp was
+        not traced), and deep_run of `node checks/unit.mjs` came back failed.
+        Then, with the address setting at the forwarder, the hub acknowledged the session's Stop with a hold about
+        60 s on (hold_until_ms 04:23:50 for a Stop sent at about 04:22:50). Nothing after that check ran. This job
+        did not trace which of holdFor's conditions held it.
+  PASS  AC6 #19.3cfcabc5 (wrong program) a hub that gates a repo's drafted checks before you approve them
+        (gates-before-approval) fails this test, naming the stop (redraft 2070)                            2.6 s
+        The claim bound and the run failed as in the first test; the plant's hub held the Stop, and the check
+        failed naming the session.
+
+None ended BLOCKED or INCONCLUSIVE. On this base the hub without the plant fails the stop check as the plant does,
+so the second test's pass doesn't tell the two apart here; it shows the twin reaches AC6's check and that the check
+names the stop. The redraft's passing side, a hub that leaves this stop unheld, is unverified: none exists here.
+
+Per test, run 3, the first draft (queued 04:13, granted 04:23, 5.3 s):
+
+  BLOCKED  ... (redraft 2073), first test     2.7 s
+  BLOCKED  ... (redraft 2073), wrong program   2.2 s
+        Both: "BLOCKED: deep_claim wasn't recorded, so there is no verdict to probe:
+        {"code":"unbound","retryable":false,"remediation":"This deep_claim call binds to no session: no PreToolUse
+        stamped for it is unspent.","path":"/params/arguments","actual":"deep_claim","evidence":[]}". The same
+        checkout, binaries and base as run 2; the only difference between the files' scenarios is where the address
+        setting points while the session's deep mcp connects.
+
+After each run no folder under /tmp/dh19s-* was left and no process a test started was running. Vitest's cache,
+left in each --root folder's node_modules/.vite, was deleted.
+
+Type check: clean (exit 0, no output).
+
+Lint, read for lines naming this folder only: scripts/repo-rules.mjs (secrets PASS; its exit 1 is a "BLOCKED
+physics-build" for an unbuilt deep-physics, which names no file here), scripts/comment-ratchet.mjs (PASS) and
+scripts/wait-ratchet.mjs (no line names this folder; its one FAIL is crates/deep-show/tests/canvas_beside_panic.rs).
+
+==== Run 2 (the checkout written <repo>)
+
+ RUN  v5.0.5 <repo>/tests/acceptance/19-redraft-2070
+
+ × watchonly.test.ts > AC6 #19.3cfcabc5 Right after install, no stop is held and no verdict blocks until the user approves a repo's checks, while the fast safety rules apply from the start > AC6 #19.3cfcabc5 straight after deep setup, a session that claims done and fails the drafted check stops unheld and unblocked, its next calls go through, and its pkill -f vite is denied with the hub up and down (redraft 2070) 5464ms
+   → AC6 right after install the hub held the Stop of session 0a574a90-79d0-4f54-8507-705f1972014d (hold_until_ms 1796991830161) in a repo whose checks you haven't approved: the hooks start watch-only, so no stop is held until you approve something
+ ✓ watchonly.test.ts > AC6 #19.3cfcabc5 Right after install, no stop is held and no verdict blocks until the user approves a repo's checks, while the fast safety rules apply from the start > AC6 #19.3cfcabc5 (wrong program) a hub that gates a repo's drafted checks before you approve them (gates-before-approval) fails this test, naming the stop (redraft 2070) 2630ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  watchonly.test.ts > AC6 #19.3cfcabc5 Right after install, no stop is held and no verdict blocks until the user approves a repo's checks, while the fast safety rules apply from the start > AC6 #19.3cfcabc5 straight after deep setup, a session that claims done and fails the drafted check stops unheld and unblocked, its next calls go through, and its pkill -f vite is denied with the hub up and down (redraft 2070)
+AssertionError: AC6 right after install the hub held the Stop of session 0a574a90-79d0-4f54-8507-705f1972014d (hold_until_ms 1796991830161) in a repo whose checks you haven't approved: the hooks start watch-only, so no stop is held until you approve something
+ ❯ stopGoesThrough watchonly.test.ts:69:12
+ ❯ watchonly.test.ts:94:5
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  04:22:44
+   Duration  8.34s (tests 100%)

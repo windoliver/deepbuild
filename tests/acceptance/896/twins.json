@@ -1,0 +1,13 @@
+{
+  "#896.b89e4aff": [
+    "session-spins-per-item",
+    "session-ignores-reloads-revision"
+  ],
+  "#896.18600d21": [
+    "session-spins-per-item",
+    "frame-ignores-rebuilds-draw-list"
+  ],
+  "#896.6987c701": [
+    "view-ignores-repaints-every-mark"
+  ]
+}

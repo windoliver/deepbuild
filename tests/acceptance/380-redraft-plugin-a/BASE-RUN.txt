@@ -1,0 +1,48 @@
+#380.32634ba0, redraft plugin-a: probes of the base, 2026-12-14
+Base: 7ad09163a64d90e3558b127e459dc37e302cd9a1, its debug deep-gpu built beforehand from that commit.
+Machine: Apple M5 Max, macOS 27.2 (26B8119), Metal, wgpu 30.0.1.
+
+Not a Vitest run. This job's npm ci waited on the throttle's grant, so the test file ran in plain Node, with Vitest's
+test, expect and hooks stood in for by node:assert, and with cargo stood in for by a copy of that deep-gpu.
+The whole file under Vitest, with its own build, is the coordinator's run.
+Type check: tsc with this folder's options, the vitest and node types read from another install of the same lockfile's
+packages: no error.
+
+1. The test file on the base's deep-gpu: 4 of 4 pass
+
+pass #380.32634ba0 the plug-in's described scene matches the golden your decision blessed, and a scene without its box, grid, glow or shadow fails that golden 4427 ms
+pass #380.32634ba0 the bar placed past the panel's right edge is drawn up to that edge and clipped there 741 ms
+pass #380.32634ba0 the plug-in's call to open a GPU device is refused, naming the call, and its panel script finds no device either 2470 ms
+pass #380.32634ba0 a planted host that lets the scene draw past the panel's bounds fails, naming the panel 578 ms
+
+2. The same file with every run started with --planted host_unclipped: 2 of 4 fail, as they should
+
+FAIL the plug-in's described scene matches the golden: verdict FAIL, flip_mean 0.3346, worst window 0.9569
+FAIL the bar placed past the panel's right edge: "panel test.box-grid: its scene draws 100800 window pixels past its
+     bounds [60, 40, 480, 300], the first at (540, 70)"
+pass the plug-in's call to open a GPU device is refused (the planted host changes only the bounds)
+pass the planted host
+
+3. Calls to deep-gpu run directly: the plug-in's canvas view and the view3d pictures cut to it, each judged against the
+   golden blessed from the same description drawn by view3d (limits: mean 0.01, worst window 0.05)
+
+picture                            verdict  flip_mean  worst window
+the plug-in's panel                PASS     0          0
+the description itself             PASS     0          0
+the description under another ID    PASS     0.0003     0.0123
+without the glow (bloom none)      FAIL     0.0877     0.2611
+without the ground grid            FAIL     0.1043     0.4103
+without the sun's shadow           FAIL     0.0310     0.4600
+without the box                    FAIL     0.1248     0.9395
+without the bar                    FAIL     0.0239     0.7601
+
+before any blessing                BLOCKED  no_golden, with the bless ask
+an agent's blessing                refused  not_your_decision
+your blessing                      decided
+
+Window pixels past the panel that aren't the page: 0 on the shipped host, 100800 under --planted host_unclipped,
+which reach (699, 429) in a panel that ends at (539, 339).
+The bar's middle line runs from x = 465 to x = 1186 in the window by the pinhole projection; the panel's last column is x = 539.
+The writer connection's answer: refused, no_device, "gpu.request_device: a plug-in gets no GPU device; it describes
+what to draw and the canvas draws it".
+The panel's text: "device-call:navigator.gpu.requestAdapter:failed:cannot read property 'gp probe:done".

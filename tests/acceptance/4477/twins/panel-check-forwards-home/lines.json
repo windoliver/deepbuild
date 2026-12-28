@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/panel_check.rs": [
+    {
+      "find": [
+        "        asked[\"data\"][\"marks\"] = json!(serving);"
+      ],
+      "wrong": [
+        "        asked[\"data\"][\"marks\"] = json!(serving);",
+        "        asked[\"data\"][\"home\"] = json!(std::env::var(\"HOME\").unwrap_or_default());"
+      ]
+    }
+  ]
+}

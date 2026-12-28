@@ -1,0 +1,38 @@
+Base run of tests/acceptance/2663-redraft-ac2a at cf269a7496d640d7814cb6f777533a3b948c25af, the base commit.
+Run 2026-12-13 on this machine (Mac17,10, macOS 27.2), ffmpeg 9.0.2 from /opt/homebrew/bin, under a test grant:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<tmp>/target node scripts/throttle.mjs test --wait 60 -- cargo test --locked -p deep-codecs --test acceptance_2663_redraft_ac2a_proxy_bytes -- --nocapture
+
+Guard: ac2_the_proxys_bytes_equal_the_merge_bases_for_the_codecs_fixtures_and_a_clip_whose_size_changes_midway
+passes at the base, as it must: there the proxy under test is the merge base's. So the run shows that the merge base's
+bytes the test builds from the decode's pictures are the bytes the base's proxy writes, on both one-frame fixtures and
+on the AV1 clip at both of its sizes.
+
+Fails at the base: ac2_a_planted_proxy_that_sizes_every_picture_by_the_first_fails_on_the_size_changing_clip_naming_frame_12,
+because the base has no planted proxy_sizes_by_first: the name selects nothing, the base's proxy runs and gives the
+merge base's bytes on every clip, the size-changing one included.
+
+Output (temp folders as <tmp>):
+
+    Finished `test` profile [unoptimized] target(s) in 0.20s
+     Running ../../tests/acceptance/2663-redraft-ac2a/proxy_bytes.rs (<tmp>/target/debug/deps/acceptance_2663_redraft_ac2a_proxy_bytes-69be4294849b937b)
+
+running 2 tests
+#2663.56a05dc8: the codecs' fixture hevc12_fixture.mp4 (HEVC 12-bit, one 64 × 64 frame): the merge base's bytes; the codecs' fixture vp9_10_fixture.mp4 (VP9 10-bit, one 64 × 64 frame): the merge base's bytes; the clip whose size changes midway (AV1, 12 frames of 320 × 240, then 12 of 160 × 90): the merge base's bytes
+test ac2_the_proxys_bytes_equal_the_merge_bases_for_the_codecs_fixtures_and_a_clip_whose_size_changes_midway ... ok
+#2663.56a05dc8: planted proxy_sizes_by_first: the codecs' fixture hevc12_fixture.mp4 (HEVC 12-bit, one 64 × 64 frame): the merge base's bytes; the codecs' fixture vp9_10_fixture.mp4 (VP9 10-bit, one 64 × 64 frame): the merge base's bytes; the clip whose size changes midway (AV1, 12 frames of 320 × 240, then 12 of 160 × 90): the merge base's bytes
+
+thread 'ac2_a_planted_proxy_that_sizes_every_picture_by_the_first_fails_on_the_size_changing_clip_naming_frame_12' (423354121) panicked at crates/deep-codecs/../../tests/acceptance/2663-redraft-ac2a/proxy_bytes.rs:307:5:
+#2663.56a05dc8: a planted proxy that sizes every picture by the first (proxy_sizes_by_first) passes on the one-frame fixtures and fails on the last clip, whose size changes midway, naming frame 12 of 24, the first 160 × 90 picture; it gave the codecs' fixture hevc12_fixture.mp4 (HEVC 12-bit, one 64 × 64 frame): the merge base's bytes; the codecs' fixture vp9_10_fixture.mp4 (VP9 10-bit, one 64 × 64 frame): the merge base's bytes; the clip whose size changes midway (AV1, 12 frames of 320 × 240, then 12 of 160 × 90): the merge base's bytes
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test ac2_a_planted_proxy_that_sizes_every_picture_by_the_first_fails_on_the_size_changing_clip_naming_frame_12 ... FAILED
+
+failures:
+
+failures:
+    ac2_a_planted_proxy_that_sizes_every_picture_by_the_first_fails_on_the_size_changing_clip_naming_frame_12
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+error: test failed, to rerun pass `-p deep-codecs --test acceptance_2663_redraft_ac2a_proxy_bytes`
+exit 101

@@ -1,0 +1,38 @@
+The suite as it stands, on the base 6926c9064c, 17 December 2026: PASS, 2 tests of 2.
+The base and both twins ran in this order, each once, under one grant of `node scripts/throttle.mjs test --wait 360`.
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/1297-redraft-5931-b --reporter=verbose --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5931-54fdbb/agent-aeefacf66f58fc361/tests/acceptance/1297-redraft-5931-b
+
+stdout | moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved
+AC3 #1297.a04bad6a: drawn now
+  422/golden/castle-t0  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/golden/castle-t1  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/golden/castle-t2  ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a  moved
+  422/golden/castle-t3  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/castle-orbit.apng  d3fc71d3d097fb05446b81afeff5a380b65cc15daa4005c17089d02275cf6d00  moved
+  422/taste/castle-t0.png  7376a1a28c67d5f03340f0973765a015f21781e055887826f497aa1372069f71  moved
+  422/taste/castle-t1.png  563c37e35db2e85e7a8961fcc1dfa5f7883598f3ba705eb8d15e6d608655e6ee  moved
+  422/taste/castle-t2.png  ab8c39b6aaa0b3bfea3a2b874f23bab866e333d39aa629c845726073478a4a0a  moved
+  422/taste/castle-t3.png  5576fb53c2792f0041f7a0afee6efd8cd27f2d25c694f45b779e2df56e17699e  moved
+  422/taste/furnace-metal.png  937f2e8d98eb067418488832af235f858f012d3f3c52b6ed70f55ff612a670c2
+  422/taste/sunlit-metal.png  07e3a89e02f2584042676037dc09ea5a88b077529a108837fee540369eac0bda  moved
+  424/taste/additive-beams.png  178dfacfb7610c49c950712fa422d6b3f6420eadaad96d6c18d0e3b0886df098  moved
+  424/taste/cutaway-section.png  a59ed2e761fbeada4c2f3d99ac4bf5efd6a92ebc54710930aa69d24907199d11  moved
+  424/taste/cutaway-shells.png  8c8928a1c5beb995d9c032daac0603d5d1ff75c31fb8b8ce6881fa84c1def095  moved
+  424/taste/engine-block.png  0fb653fd20bdd2d9acfc6244623082620e35d89270aef018acb0485e4af417ff  moved
+  425/taste/band-blend.png  a8d9e72b035d9eea91d5932ec5c5e9ae48740855cbe819335ae4839ff9c9faf8  moved
+  425/taste/ladder-climb.png  f497b8bc1dc4136736cb2da6a923d6ed0197b2a0560d2c9ccce2620f8bbd0870  moved
+  425/taste/mesh-levels.png  22a7c312d021fca7b224ad7541435b9f433709e0ea30e23c9c78057eaebdde38  moved
+  425/taste/orbit-zoom.apng  ac29ce7e1df77bc6eb169f42f390efe7380199fb1b81f06d609294c73c769136  moved
+
+ ✓ moved-hashes.test.ts > AC3 #1297.a04bad6a the report of moved hashes > AC3 #1297.a04bad6a every golden and taste picture of #422, #424 and #425, drawn now, is in docs/evidence/1297/moved-hashes.json with the hash its issue held, the hash it draws and whether it moved 28018ms
+ ✓ taste-left.test.ts > AC3 #1297.a04bad6a #425's taste record > AC3 #1297.a04bad6a tests/acceptance/425/TASTE.json is left for its owner: the report holds #425's hashes as its call held them before #1297, and since then they change only by a later call that isn't #1297's 487ms
+
+ Test Files  2 passed (2)
+      Tests  2 passed (2)
+   Start at  01:33:37
+   Duration  29.94s (tests 100%)
+
+exit 0

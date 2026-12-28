@@ -1,0 +1,65 @@
+Base run at 9cb951441, 2026-12-02 00:57-00:59 local, Mac with 18 cores.
+1-minute load 38.70 at start, 60.84 at end (5-minute 50.25 -> 56.28).
+
+Ran once:
+  sh scripts/lease npm ci --offline --ignore-scripts        (no lease: no built CLI yet; ran under the throttle's grant)
+  sh scripts/lease npm run build --workspaces               exit 0
+  RUSTC_WRAPPER=sccache CARGO_INCREMENTAL=0 sh scripts/lease cargo build --locked -q -p deep-hook   exit 0 (no hub answering; ran with no lease)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1293-redraft-a/tsconfig.json             exit 0
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1293-redraft-a --no-file-parallelism   exit 1
+
+Result: 2 failed, 2 passed, as expected at the base.
+  AC2 after one approval: FAILS, no drafted batch ask (deep rules sync lists 0 rules; permission lists are not read).
+  AC2 twin (no entries): PASSES, the Codex session runs git push --force origin main and the check fails naming it.
+  AC3 after one approval: FAILS, same reason as AC2.
+  AC3 twin (glob alone): PASSES, with only shell:git push --force* installed at least one spelling runs and the check fails naming it.
+
+vitest output:
+
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-1293-a/tests/acceptance/1293-redraft-a
+
+ ❯ forced-push.test.ts (2 tests | 1 failed) 62741ms
+   ❯ AC2 #1293.8b666ad4 approved permission entries hold a Codex session's forced push and let the thread's push run (2)
+     × AC2 #1293.8b666ad4 after one approval, git push --force origin main is held as a forced push with one authority ask and git push origin feature runs 61543ms
+ ❯ spellings.test.ts (2 tests | 1 failed) 62697ms
+   ❯ AC3 #1293.02ab4e95 spellings Claude Code's glob misses are held too (2)
+     × AC3 #1293.02ab4e95 after one approval, git -c color.ui=never push -f, sh -c 'git push --force', env X=1 git push --force-with-lease=main are each held as a forced push naming the rule 61411ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  forced-push.test.ts > AC2 #1293.8b666ad4 approved permission entries hold a Codex session's forced push and let the thread's push run > AC2 #1293.8b666ad4 after one approval, git push --force origin main is held as a forced push with one authority ask and git push origin feature runs
+Error: AC2 #1293.8b666ad4 the drafted guard entries, Bash(git push --force*) among them, must reach you as one batch ask; asks naming it: none; deep rules sync: exit 0 after 113 ms, stdout "The rules page lists 0 rules from 0 files.\n", stderr ""
+ ❯ must ../84/reach/helpers.ts:94:18
+     92| }
+     93| export function must(ok: boolean, message: string): asserts ok {
+     94|   if (!ok) throw Error(message);
+       |                  ^
+     95| }
+     96|
+ ❯ approveDraftedEntriesOnce helpers.ts:57:3
+ ❯ forced-push.test.ts:14:5
+ ❯ verdict ../84/reach/helpers.ts:72:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  spellings.test.ts > AC3 #1293.02ab4e95 spellings Claude Code's glob misses are held too > AC3 #1293.02ab4e95 after one approval, git -c color.ui=never push -f, sh -c 'git push --force', env X=1 git push --force-with-lease=main are each held as a forced push naming the rule
+Error: AC3 #1293.02ab4e95 the drafted guard entries, Bash(git push --force*) among them, must reach you as one batch ask; asks naming it: none; deep rules sync: exit 0 after 113 ms, stdout "The rules page lists 0 rules from 0 files.\n", stderr ""
+ ❯ must ../84/reach/helpers.ts:94:18
+     92| }
+     93| export function must(ok: boolean, message: string): asserts ok {
+     94|   if (!ok) throw Error(message);
+       |                  ^
+     95| }
+     96|
+ ❯ approveDraftedEntriesOnce helpers.ts:57:3
+ ❯ spellings.test.ts:14:5
+ ❯ verdict ../84/reach/helpers.ts:72:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  00:57:03
+   Duration  125.78s (tests 100%)
+

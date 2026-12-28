@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-show --test acceptance_2658_motion_program › ac2_939846fe_a_host_that_keeps_the_first_sizes_program_for_the_second_fails_naming_the_shot",
+      "note": "",
+      "reason": "retired by #2658's two blind redrafts: the first draft's planted test can't fail on any program. Its two sizes, 256 x 144 and 144 x 256, are one size turned on its side, and a shot's fit (crates/deep-canvas-motion/src/shots.rs, fit) reads only the safe frame's shorter side and the frame's longer side, with the shot placed at the centre, so a program kept from 256 x 144 poses the camera at 144 x 256 exactly as that size's own program does, and the block's box matches a fresh process's. On the work the planted run fails on its compile counts instead, not naming the shot. tests/acceptance/2658-redraft-ac2a/ (2 of 2, 640 x 360 then 360 x 360) and tests/acceptance/2658-redraft-ac2b/ (2 of 2, 384 x 216 then 216 x 576) pick sizes whose fits differ and pass on the work; both fail at the base on the missing count call and planted host. The first draft's count test still runs and passes",
+      "approval": "#2658, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/2658-redraft-ac2a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2658/ac5.test.mjs › AC5 #2658.cc340abe tests/acceptance/806/ passes unchanged",
+      "note": "",
+      "reason": "retired by the owner's call on #2658's AC5 806 clause: the first draft runs every file of tests/acceptance/806/ through runSuite, the by-hand unbound.test.ts and the three replay384 tests retired in known-failures/acceptance-806.json among them, so no program passes it while the lanes leave those out. Redraft tests/acceptance/2658-redraft-ac5-806a/ runs the files the merge base's lane rules take, closed, replay384, replay393 and sessions, alone, reads the run as the lanes do, and passes on the work at d87a41245a: 19 passed and 3 retired to a redraft, at load 18.6. The first draft's 393 and instruction-budget tests still run and pass",
+      "approval": "the owner, in the #2658 session on 2026-12-16, asked which draft's reading decides AC5's 806 clause when the three drafts disagree on the work, chose redraft a's lanes reading (\"按 lanes 读法 (a)\", by the lanes' reading, a)",
+      "redraft": "tests/acceptance/2658-redraft-ac5-806a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2658-redraft-ac5-806b/ac5-806.test.ts › AC5 #2658.cc340abe tests/acceptance/806/ passes unchanged: its files are the merge base's, and every test of the files the lanes run of it passes",
+      "note": "",
+      "reason": "retired by the owner's call on #2658's AC5 806 clause: redraft b runs replay384.test.ts and counts its three tests whatever their retirement in known-failures/acceptance-806.json, so no program passes it while those tests exist (19 of 22 on main and on the work). Redraft tests/acceptance/2658-redraft-ac5-806a/ runs the files the merge base's lane rules take, closed, replay384, replay393 and sessions, alone, reads the run as the lanes do, and passes on the work at d87a41245a: 19 passed and 3 retired to a redraft, at load 18.6",
+      "approval": "the owner, in the #2658 session on 2026-12-16, asked which draft's reading decides AC5's 806 clause when the three drafts disagree on the work, chose redraft a's lanes reading (\"按 lanes 读法 (a)\", by the lanes' reading, a)",
+      "redraft": "tests/acceptance/2658-redraft-ac5-806a/",
+      "retired": true
+    }
+  ]
+}

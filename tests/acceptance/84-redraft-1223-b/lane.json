@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: the test starts a real hub whose claims run in the platform sandbox, with deep-hook, deep-show, deep-evidence and deep-js-list from target/debug", "slow": ["authority-offers.test.ts"]}

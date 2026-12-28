@@ -1,0 +1,1256 @@
+[
+  {
+    "kind": "obj",
+    "file": "0b1458ccfa7cbb21",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "c3c8d91271dffd86",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "be868ba16e2354f0",
+    "want": {
+      "fails": false,
+      "triangles": 4649
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4649,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "33c91c0dfdd9be69",
+    "want": {
+      "fails": false,
+      "triangles": 4649
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4649,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "8292a105d63aabd8",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "9b5cb4b3e35ccef0",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "0ef73de346fce383",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "b9302560e95da4ee",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "b9302560e95da4ee",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "f359ca6047f60e70",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "ec324226cee6cc67",
+    "want": {
+      "fails": false,
+      "triangles": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "1a05e98f68dfb892",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "cb6989527e6e1fab",
+    "want": {
+      "fails": false,
+      "triangles": 13
+    },
+    "converted": true,
+    "got": {
+      "triangles": 13,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "12e2f30749f80784",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "72bbf515e18c9b05",
+    "want": {
+      "fails": false,
+      "triangles": 36
+    },
+    "converted": true,
+    "got": {
+      "triangles": 36,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "8bdb5a593a7a52bd",
+    "want": {
+      "fails": false,
+      "triangles": 36
+    },
+    "converted": true,
+    "got": {
+      "triangles": 36,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "2df7c175d2a119c2",
+    "want": {
+      "fails": false,
+      "triangles": 72
+    },
+    "converted": true,
+    "got": {
+      "triangles": 72,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "d63fe559dc062c1f",
+    "want": {
+      "fails": false,
+      "triangles": 26
+    },
+    "converted": true,
+    "got": {
+      "triangles": 26,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "b43a646d32b32dcd",
+    "want": {
+      "fails": false,
+      "triangles": 48
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "27b5e83877e10794",
+    "want": {
+      "fails": false,
+      "triangles": 48
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "45b0ed2d6c874785",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "5e0b83116d84700d",
+    "want": {
+      "fails": false,
+      "triangles": 17
+    },
+    "converted": true,
+    "got": {
+      "triangles": 17,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "99ddfaf2ec444575",
+    "want": {
+      "fails": false,
+      "triangles": 14
+    },
+    "converted": true,
+    "got": {
+      "triangles": 14,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "818308f168728682",
+    "want": {
+      "fails": false,
+      "triangles": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "c8627feaaea25e12",
+    "want": {
+      "fails": false,
+      "triangles": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "37d58400e2e8259d",
+    "want": {
+      "fails": false,
+      "triangles": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "95619dff4268ab22",
+    "want": {
+      "fails": false,
+      "triangles": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "b83206ecf203bae6",
+    "want": {
+      "fails": false,
+      "triangles": 28632
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the material library <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "920acb1fafa91e3a",
+    "want": {
+      "fails": false,
+      "triangles": 180
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "6c89ed324e2952dc",
+    "want": {
+      "fails": false,
+      "triangles": 14
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "6119e89bcf3e88a5",
+    "want": {
+      "fails": false,
+      "triangles": 24
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "fbe5a6ae70a846c2",
+    "want": {
+      "fails": false,
+      "triangles": 24
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the image <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "793528493956f703",
+    "want": {
+      "fails": false,
+      "triangles": 252
+    },
+    "converted": true,
+    "got": {
+      "triangles": 252,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "077cd98962aac174",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "7830f94918238f0a",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "902ded226f33f33b",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the material library <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "d9de69a68da521ce",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "e094e024083a7cb5",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "638893b7762835eb",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "f9448e88d2249b40",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "40e249ae4baba4f4",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "d7a10eef1f2eb16d",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "efdf58483b3e712b",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "62adaa9463889b6b",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "417128124d6055e6",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "obj",
+    "file": "0d67a2087ed0058b",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the material library <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "b2098b5b7ee2b8ac",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the material library <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "kind": "obj",
+    "file": "a5077e6584138a91",
+    "want": {
+      "fails": false,
+      "triangles": 18
+    },
+    "converted": true,
+    "got": {
+      "triangles": 18,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "a5077e6584138a91",
+    "want": {
+      "fails": false,
+      "triangles": 18
+    },
+    "converted": true,
+    "got": {
+      "triangles": 18,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "a5077e6584138a91",
+    "want": {
+      "fails": false,
+      "triangles": 18
+    },
+    "converted": true,
+    "got": {
+      "triangles": 18,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "a5077e6584138a91",
+    "want": {
+      "fails": false,
+      "triangles": 18
+    },
+    "converted": true,
+    "got": {
+      "triangles": 18,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "a57759d4a0f2ece1",
+    "want": {
+      "fails": false,
+      "triangles": 968
+    },
+    "converted": true,
+    "got": {
+      "triangles": 968,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "18610a9d731c8c3d",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "obj",
+    "file": "f2b22f92191ce2c7",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "stl",
+    "file": "cf67411638b8a499",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "stl",
+    "file": "7d0aa3e0de9d8da9",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "stl",
+    "file": "ae593fea25ed8866",
+    "want": {
+      "fails": false,
+      "triangles": 36
+    },
+    "converted": true,
+    "got": {
+      "triangles": 36,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "stl",
+    "file": "683c4fcabcc4a5b9",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "stl",
+    "file": "fdfb95d5b5ae113b",
+    "want": {
+      "fails": false,
+      "triangles": 252
+    },
+    "converted": true,
+    "got": {
+      "triangles": 252,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "79b18f0d75abb5b9",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "ply",
+    "file": "342764ec854a6cd3",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "be5fca422db9b5cc",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "26ad5e60c7a3ef35",
+    "want": {
+      "fails": false,
+      "triangles": 1000
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1000,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "c502f9f50342a3d7",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "0ee6fe2476b7a3a3",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "50ddb881b6071432",
+    "want": {
+      "fails": false,
+      "triangles": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "c556c7e415bfc15f",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  },
+  {
+    "kind": "ply",
+    "file": "6e14b2176f6de2fa",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "9637e80b61ad15e7",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "e629429fc437fb8a",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "881e4598a45061ed",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "c96244c6bceb9e29",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "e22b968c7e3f3695",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "496a4131319d7221",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "5f41e252fc5e8782",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "fae6fc43d9757296",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "e7e315a32f179a5b",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "447f75138e721897",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "f6f7b1f3f205c8b6",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "88f95449b395c9a3",
+    "want": {
+      "fails": false,
+      "triangles": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "7d4e6a6013f4274e",
+    "want": {
+      "fails": false,
+      "triangles": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "cc0e70f0d646cd9f",
+    "want": {
+      "fails": false,
+      "triangles": 3524
+    },
+    "converted": true,
+    "got": {
+      "triangles": 3524,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "8f9a59ecc8b8cd6c",
+    "want": {
+      "fails": true
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "can't read <file>: Error: PLY Importer: failed importing position_not_full_a: Vertex positions are not present in the file"
+  },
+  {
+    "kind": "ply",
+    "file": "6a0c22b1fe6e93f2",
+    "want": {
+      "fails": true
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "can't read <file>: Error: PLY Importer: failed importing position_not_full_b: Vertex positions are not present in the file"
+  },
+  {
+    "kind": "ply",
+    "file": "7017a4fc0129004f",
+    "want": {
+      "fails": false,
+      "triangles": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "31b7956cf425fb7e",
+    "want": {
+      "fails": false,
+      "triangles": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 4,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "1d20c5449c326e10",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "b10acf20a89b3b98",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "dd623dcdaca5def5",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "6e89c79a353c2bdf",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "403d5cd19641ba8d",
+    "want": {
+      "fails": false,
+      "triangles": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "errors": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "kind": "ply",
+    "file": "55b04662e2f99228",
+    "want": {
+      "fails": false,
+      "triangles": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "<file> holds no mesh with faces"
+  }
+]

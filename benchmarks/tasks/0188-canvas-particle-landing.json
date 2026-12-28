@@ -1,0 +1,18 @@
+{
+  "id": "canvas-particle-landing",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "particle-landing"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "landing_operator_ms": 4,
+    "landing_storage_bytes": 134217728
+  },
+  "initialReason": "Issue #267 first measurement (#267.4e877ceb): the merge base refuses land.maps and land.layers and has no such task. A release deep-gpu draws tests/acceptance/267's arena, 65,536 particles landing on a 94 x 62 m floor with four walls and a bridge through five maps of two layers at 0.05 m, frames 60 to 359 at 60 fps with timings, five runs after a warm-up one, each a fresh process; a run's landing_operator_ms is the 95th percentile of the particles pass's GPU time and its landing_storage_bytes the check's operator storage, with the maps' bytes printed beside them. canvas.mjs judge holds the bytes on any machine and the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#267.4e877ceb"
+  ]
+}

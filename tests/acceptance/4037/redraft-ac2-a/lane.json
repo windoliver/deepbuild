@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-physics (debug) through #2009's helper into the shared cargo target and bakes mesh worlds, a build another lane's cargo run would contend for", "timed": [], "slow": ["ac2-convex-step.test.ts", "ac2-non-manifold.test.ts"] }

@@ -1,0 +1,8 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": ["if (import.meta.main && process.argv[2] !== 'load') {"],
+      "wrong": ["if (!import.meta.main) process.exitCode = 2;", "if (import.meta.main && process.argv[2] !== 'load') {"]
+    }
+  ]
+}

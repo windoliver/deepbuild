@@ -1,0 +1,22 @@
+# The two planted twins, each run once, Dec 7 2026, base 218b175a7f, under `node scripts/throttle.mjs test --wait 30 -- node --test --test-reporter=spec --test-name-pattern "planted twin" <files>`.
+# Each twin builds a scratch repository in <tmp>: a merge base holding docs/evidence/7/shot.png (4112 bytes); a commit holding other bytes of the same size at shot.png
+# and shot.png's bytes at renamed-shot.png; a change removing both and adding docs/evidence/7/media.json with one row naming that commit.
+
+## This reading (tree.test.mjs as committed; from the run in BASE-FAILURE.txt)
+✔ planted twin: a row with the file's name, SHA-256 and bytes whose commit holds other bytes under that name leaves the file unlisted
+✔ planted twin: a row under another name whose commit holds the file's bytes at that name lists the file
+
+## Wrong reading 1, by name (the first draft's): a row counts only if docs/evidence/<n>/<row name> is the merge-base file's path
+## (copy at <tmp>/mutants/by-name.test.mjs: the row filter adds `rowPath(folderOf(entry.path), row.name) === entry.path`)
+✔ planted twin: a row with the file's name, SHA-256 and bytes whose commit holds other bytes under that name leaves the file unlisted
+✖ planted twin: a row under another name whose commit holds the file's bytes at that name lists the file
+  AssertionError [ERR_ASSERTION]: a row named renamed-shot.png whose commit holds shot.png's bytes there was not read as listing it: [{"path":"docs/evidence/7/shot.png","why":"no row in docs/evidence/7/media.json has its 4112 bytes"}]
+
+## Wrong reading 2, no commit check: a row with the file's SHA-256 and bytes counts whatever its commit holds
+## (copy at <tmp>/mutants/no-commit-check.test.mjs: `held.some((blob) => blob?.oid === entry.oid)` becomes `held.length`)
+✖ planted twin: a row with the file's name, SHA-256 and bytes whose commit holds other bytes under that name leaves the file unlisted
+  AssertionError [ERR_ASSERTION]: a row named shot.png whose commit holds other bytes there was read as listing shot.png: []
+✔ planted twin: a row under another name whose commit holds the file's bytes at that name lists the file
+
+ℹ tests 4, pass 2, fail 2 (the two wrong readings together, one run)
+Each twin fails on the wrong reading it guards against and passes on this one.

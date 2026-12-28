@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "      : this.o.plant === 'hash-check-paths' ? d.requirements.map(({ check_sha256: _bytes, references: _refs, ...r }) => r) : d.requirements;"
+      ],
+      "wrong": [
+        "      : d.requirements;"
+      ]
+    }
+  ]
+}

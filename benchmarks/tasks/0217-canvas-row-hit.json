@@ -1,0 +1,17 @@
+{
+  "id": "canvas-row-hit",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "row-hit"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "row_hit_ms": 2
+  },
+  "initialReason": "Issue #2395 first measurement: the merge base stacks one set's rows by their IDs and has no such task. A release deep-show's run of 40 clicks, each a press and its release, over 10,000 atlas rows on a 100 x 100 square grid of 4 u cells, against the same run with no click, the difference divided by its 80 events, five runs after a warm-up one, each a fresh process; plain_press_ms is the same over a document with no row set. canvas.mjs judge holds the time on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#2395.425fda9c"
+  ]
+}

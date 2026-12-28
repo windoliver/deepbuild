@@ -1,0 +1,66 @@
+{
+  "name": "pick_skips_unseen_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "80a77f235a19ac97356271e1889aa0417c80d0e4b5baa716fcdf63a214ee0305",
+      "writes": {
+        "index": {
+          "type": "i32"
+        },
+        "reason": {
+          "type": "i32"
+        },
+        "point": {
+          "type": "vec3"
+        },
+        "done": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "4192322396c78953c4e37a84ef1b132baa70e4ba6a2681e0c4fae6668d7f60ac"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "pick_skips_unseen@1.0.0",
+          "asset": "2371b8f511c681a049caeec77cb3eb011e181e6ab4bc115ca7d42a686e8dd819"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 8,
+  "expect": {
+    "arrays": {
+      "7": {
+        "index": [
+          1
+        ],
+        "reason": [
+          0
+        ],
+        "point": [
+          [
+            5.621320343559643,
+            0,
+            8.621320343559642
+          ]
+        ],
+        "done": [
+          1
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    }
+  },
+  "answer": "pick_skips_unseen by its own name: on a 12 × 12 grid of 1 m cells with a wall along x = 6 open only at z = 0, 8 points on a 3 m ring around (3.5, 0, 6.5), kept where a Dijkstra search over the links reaches their cell within 6 m, scored by distance from (0.5, 0, 6.5): point 1."
+}

@@ -1,10 +1,12 @@
 // The parts of the shipped adapters that aren't data: what each can do, what it can't on each surface,
 // its doctor items, and how it reads usage from its agent's transcript. The mapping itself is the
 // facts file's (adapters/<agent>.facts.json).
-import type { AdapterParts, DoctorItem, JsonObject, TurnUsage } from './types.js';
-import type { JsonValue } from '@deepbuild/contracts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PermissionRequestOutput } from './codex-hooks.generated.js';
+import type { AdapterParts, DoctorItem, TurnUsage } from './types.js';
+import { isObject, type JsonValue } from '@deepbuild/contracts/json';
 
-const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** A token count the transcript captured; anything else is absent, never zero. */
 const whole = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined);
 
@@ -12,8 +14,8 @@ const whole = (v: unknown): number | undefined => (typeof v === 'number' && Numb
 const TERMINAL_ONLY = { terminal: ['startTurn', 'steer', 'followUp', 'interrupt', 'respond', 'history'] };
 
 /** A check nobody ran reads skip, never ok (the design: an item that didn't run reads "not checked"). */
-const notChecked = (agent: string, binary: string): DoctorItem[] => [
-  { code: `${agent}.binary`, level: 'skip', evidence: `not checked: no ${binary} binary was looked for in this process`, fix: `Run deep doctor, which looks for ${binary} on your login shell's PATH.` },
+const notChecked = (binary: string): DoctorItem[] => [
+  { code: 'not_checked', level: 'skip', evidence: `not checked: no ${binary} binary was looked for in this process`, fix: `Run deep doctor, which looks for ${binary} on your login shell's PATH.` },
 ];
 
 /**
@@ -104,17 +106,90 @@ function readCodexUsage(transcript: readonly JsonValue[]): TurnUsage[] {
 export const claudeParts: AdapterParts = {
   // Claude Code's hooks: a Stop hook can block, a PermissionRequest hook decides and may carry updatedInput, a
   // PreToolUse hook may rewrite the input, and StopFailure fires for a turn that ends in an error.
-  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: true, editInput: true, errorTurnHook: true, startTurn: false },
+  caps: { holdStop: true, wakeIdle: true, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: true, editInput: true, errorTurnHook: true, startTurn: false, versionFromProcess: false, replyUnseen: false, promptUnheld: false, stopNotifies: false },
   unsupported: TERMINAL_ONLY,
-  doctor: () => notChecked('claude', 'claude'),
+  doctor: () => notChecked('claude'),
   readUsage: readClaudeUsage,
+  // Behind a base URL of its own the transcript's model is the proxy's word; Bedrock and Vertex name their own models.
+  routeAtStart: (env) => ({
+    ...Object.fromEntries(['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX'].map((k) => [k, !!env[k]])),
+    ANTHROPIC_BASE_URL: ['ANTHROPIC_BASE_URL', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_VERTEX_BASE_URL', 'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_AWS_BASE_URL', 'ANTHROPIC_BEDROCK_MANTLE_BASE_URL', 'ANTHROPIC_GOOGLE_CLOUD_BASE_URL'].some((k) => !!env[k]),
+  }),
+  // The PermissionRequest hook's output: allow only when the answer's decision is allow; deny or none denies, with
+  // your words as the message; cancel gives no decision, so Claude Code's own dialog asks. An option's label and the
+  // words never allow. An allow for the session takes the agent's own suggestions for the session alone; none ever
+  // writes a lasting rule into the agent's settings (#23).
+  permissionReply: (answer, request) => {
+    if (answer.decision === 'cancel') return { hookSpecificOutput: { hookEventName: 'PermissionRequest' } };
+    if (answer.decision !== 'allow') return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', ...(answer.words && answer.ask !== '' ? { message: answer.words } : {}) } } };
+    const suggested = isObject(request.payload) && Array.isArray(request.payload.permission_suggestions) ? request.payload.permission_suggestions.filter(isObject) : [];
+    const forSession = answer.for === 'session' ? suggested.filter((s) => s.type === 'addRules').map((s) => ({ ...s, destination: 'session' })) : [];
+    return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', ...(forSession.length ? { updatedPermissions: forSession } : {}) } } };
+  },
+  // Context goes as additionalContext where the facts say it reaches the model, else as plain stdout where that does;
+  // an event where neither does gets no reply, since a block there would reach only you or the debug log (#1296).
+  contextReply: (event, text, facts) => {
+    const out = isObject(facts) && isObject(facts.contextOutput) && isObject(facts.contextOutput.events) ? facts.contextOutput.events[event] : undefined;
+    if (!isObject(out)) return undefined;
+    if (out.additionalContext === 'model') return { exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } }), stderr: '' };
+    return out.stdout === 'model' ? { exit: 0, stdout: text, stderr: '' } : undefined;
+  },
+};
+
+export const piParts: AdapterParts = {
+  // pi's package runs in-process: a tool_call handler can block, sendUserMessage starts a turn or steers in, and only
+  // agent_before_settle may continue a run. It has no permission hook, and no hook rewrites a call for the hub.
+  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: true, answerPermission: false, nativeTools: true, mcp: false, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false, promptUnheld: true, stopNotifies: false },
+  unsupported: { terminal: ['interrupt', 'respond', 'history'] },
+  doctor: () => notChecked('pi'),
+};
+
+export const paseoParts: AdapterParts = {
+  // paseo's plugin runs in paseo's daemon: a turn's end and a permission request reach the hub as notifications it
+  // doesn't wait on, the plugin answers a request in paseo on the hub's word, and words go in as a prompt or a steer.
+  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: false, answerPermission: true, nativeTools: false, mcp: true, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false, promptUnheld: true, stopNotifies: true },
+  unsupported: { terminal: ['interrupt', 'history'] },
+  doctor: () => notChecked('paseo'),
+  permissionReply: (answer) => ({
+    decision: answer.decision,
+    ...(answer.option ? { because: answer.option } : {}),
+    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by the person's saved decision ${answer.option}` : ''}.` } : {}),
+  }),
 };
 
 export const codexParts: AdapterParts = {
   // Codex's hooks: a Stop hook can hold the turn and a PermissionRequest hook decides; no hook rewrites or
   // edits a call's input, and a turn that ends in an error fires no hook.
-  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false },
+  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false, versionFromProcess: true, replyUnseen: true, promptUnheld: false, stopNotifies: false },
   unsupported: TERMINAL_ONLY,
-  doctor: () => notChecked('codex', 'codex'),
+  doctor: () => notChecked('codex'),
   readUsage: readCodexUsage,
+  // Codex's model provider, from its config.toml, and OPENAI_BASE_URL: each other than the default moves its route.
+  routeAtStart: (env) => {
+    const home = env.CODEX_HOME;
+    if (!home) return { OPENAI_BASE_URL: !!env.OPENAI_BASE_URL, model_provider: true };
+    let moved = false;
+    try {
+      const config = readFileSync(join(home, 'config.toml'), 'utf8');
+      const providers = [...config.matchAll(/^\s*(?:model_provider|"model_provider"|'model_provider')\s*=\s*(?:"([^"]*)"|'([^']*)')/gm)].map((m) => m[1] ?? m[2]);
+      moved = providers.some((p) => p !== 'openai')
+        || /^\s*["']?(?:profile|profiles|model_providers|openai_base_url|chatgpt_base_url|oss_provider)["']?\s*[.=]/m.test(config)
+        || /^\s*\[{1,2}\s*["']?(?:profiles|model_providers)["']?\s*[.\]]/m.test(config);
+    } catch (error) {
+      moved = (error as NodeJS.ErrnoException).code !== 'ENOENT';
+    }
+    return { OPENAI_BASE_URL: !!env.OPENAI_BASE_URL, model_provider: moved };
+  },
+  // The PermissionRequest hook's output, by Codex's rules: only allow or deny for this one call, a deny with its
+  // message and an allow with nothing else. Allow comes from the answer's decision alone; deny or none denies, with
+  // your words as its message; cancel gives no decision, so Codex's own prompt asks. No edited input and no rule for
+  // later ever goes, even for the session.
+  permissionReply: (answer): JsonValue => {
+    if (answer.decision === 'cancel') return {};
+    const decision: NonNullable<NonNullable<PermissionRequestOutput['hookSpecificOutput']>['decision']> = answer.decision === 'allow'
+      ? { behavior: 'allow' }
+      : { behavior: 'deny', message: answer.words ?? 'You denied this call through DeepBuild.' };
+    const reply: PermissionRequestOutput = { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };
+    return reply as unknown as JsonValue;
+  },
 };

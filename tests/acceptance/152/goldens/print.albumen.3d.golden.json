@@ -1,0 +1,10 @@
+{
+ "fixture": "print.albumen.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "7629f79b3cfa349ba720c7a382d883f7788a0a9b6a88b2cb327c0b645909bd4d"
+}

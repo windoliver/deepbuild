@@ -1,0 +1,145 @@
+# #5418 suite on the base, as run mac5418a printed it (Mac line, Mac18,1, 2026-12-19T07:22:33Z-07:25:09Z)
+# commit d651e17465 = origin/main a952c234a0 + tests/acceptance/5418 only; no source change.
+# command: node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5418 --testTimeout=7200000 --hookTimeout=7200000 --no-file-parallelism
+# RESULT mac5418a base-suite exit=1; both tests FAIL at their none(...) assertion: items/pts/points reads null at every frame.
+
+
+ RUN  v5.0.5 ~/mac-runs/mac5418a.noindex/tests/acceptance/5418
+
+ ❯ vertices-of-walker.test.ts (1 test | 1 failed) 149466ms
+   ❯ #5418.944db991 mark.point vertices {of: walker} (1)
+     × #5418.944db991 a mark.point with vertices {of: walker} draws one point at each welded position of the walking character, each within 1e-5 m of the CPU-skinned vertex at 20 sampled times; under the planted skin_pose_always_bind the check fails naming vertices {of: walker} 1662ms
+ ❯ vertices-of-part.test.ts (1 test | 1 failed) 2055ms
+   ❯ #5418.ee114dba mark.point vertices {of: walker#body} (1)
+     × #5418.ee114dba vertices {of: walker#body} draws only the body part's welded positions, none of the pack part's, each within 1e-5 m of its CPU-skinned vertex at 20 sampled times; under the planted skin_pose_always_bind the check fails naming vertices {of: walker#body} 1267ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  vertices-of-part.test.ts > #5418.ee114dba mark.point vertices {of: walker#body} > #5418.ee114dba vertices {of: walker#body} draws only the body part's welded positions, none of the pack part's, each within 1e-5 m of its CPU-skinned vertex at 20 sampled times; under the planted skin_pose_always_bind the check fails naming vertices {of: walker#body}
+AssertionError: vertices {of: walker#body} draws only the body part's welded positions:
+  vertices {of: walker#body} at frame 0 (t = 0.0 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 1 (t = 0.1 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 2 (t = 0.2 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 3 (t = 0.3 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 4 (t = 0.4 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 5 (t = 0.5 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 6 (t = 0.6 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 7 (t = 0.7 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 8 (t = 0.8 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 9 (t = 0.9 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 10 (t = 1.0 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 11 (t = 1.1 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 12 (t = 1.2 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 13 (t = 1.3 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 14 (t = 1.4 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 15 (t = 1.5 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 16 (t = 1.6 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 17 (t = 1.7 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 18 (t = 1.8 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker#body} at frame 19 (t = 1.9 s): items/pts/points reads null, not a list of [x, y, z] points: expected [ …(20) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "vertices {of: walker#body} at frame 0 (t = 0.0 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 1 (t = 0.1 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 2 (t = 0.2 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 3 (t = 0.3 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 4 (t = 0.4 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 5 (t = 0.5 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 6 (t = 0.6 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 7 (t = 0.7 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 8 (t = 0.8 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 9 (t = 0.9 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 10 (t = 1.0 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 11 (t = 1.1 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 12 (t = 1.2 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 13 (t = 1.3 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 14 (t = 1.4 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 15 (t = 1.5 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 16 (t = 1.6 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 17 (t = 1.7 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 18 (t = 1.8 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker#body} at frame 19 (t = 1.9 s): items/pts/points reads null, not a list of [x, y, z] points",
++ ]
+
+ ❯ none ../526/gpu/helpers.ts:185:60
+    183|
+    184| export function none(failures: readonly string[], what: string): void {
+    185|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+    186| }
+    187| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ vertices-of-part.test.ts:28:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  vertices-of-walker.test.ts > #5418.944db991 mark.point vertices {of: walker} > #5418.944db991 a mark.point with vertices {of: walker} draws one point at each welded position of the walking character, each within 1e-5 m of the CPU-skinned vertex at 20 sampled times; under the planted skin_pose_always_bind the check fails naming vertices {of: walker}
+AssertionError: vertices {of: walker} draws the walking character's welded positions:
+  vertices {of: walker} at frame 0 (t = 0.0 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 1 (t = 0.1 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 2 (t = 0.2 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 3 (t = 0.3 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 4 (t = 0.4 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 5 (t = 0.5 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 6 (t = 0.6 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 7 (t = 0.7 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 8 (t = 0.8 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 9 (t = 0.9 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 10 (t = 1.0 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 11 (t = 1.1 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 12 (t = 1.2 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 13 (t = 1.3 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 14 (t = 1.4 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 15 (t = 1.5 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 16 (t = 1.6 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 17 (t = 1.7 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 18 (t = 1.8 s): items/pts/points reads null, not a list of [x, y, z] points
+  vertices {of: walker} at frame 19 (t = 1.9 s): items/pts/points reads null, not a list of [x, y, z] points: expected [ …(20) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "vertices {of: walker} at frame 0 (t = 0.0 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 1 (t = 0.1 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 2 (t = 0.2 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 3 (t = 0.3 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 4 (t = 0.4 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 5 (t = 0.5 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 6 (t = 0.6 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 7 (t = 0.7 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 8 (t = 0.8 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 9 (t = 0.9 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 10 (t = 1.0 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 11 (t = 1.1 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 12 (t = 1.2 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 13 (t = 1.3 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 14 (t = 1.4 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 15 (t = 1.5 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 16 (t = 1.6 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 17 (t = 1.7 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 18 (t = 1.8 s): items/pts/points reads null, not a list of [x, y, z] points",
++   "vertices {of: walker} at frame 19 (t = 1.9 s): items/pts/points reads null, not a list of [x, y, z] points",
++ ]
+
+ ❯ none ../526/gpu/helpers.ts:185:60
+    183|
+    184| export function none(failures: readonly string[], what: string): void {
+    185|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+    186| }
+    187| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ vertices-of-walker.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  23:22:34
+   Duration  151.71s (tests 100%)
+

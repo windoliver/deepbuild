@@ -1,0 +1,15 @@
+{
+  "crates/deep-logic/src/world.rs": [
+    {
+      "find": [
+        "        h.update(&self.arrays);",
+        "        h.update(self.memory());"
+      ],
+      "wrong": [
+        "        h.update(&self.arrays);",
+        "        let copied = self.memory().to_vec();",
+        "        h.update(&copied);"
+      ]
+    }
+  ]
+}

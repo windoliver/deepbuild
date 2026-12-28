@@ -1,0 +1,16 @@
+Base 8499761b0, macOS, 2026-12-05. deep-gpu built first by `scripts/lease cargo build --locked --bin deep-gpu` with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, so the file's own cargo build was a no-op.
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/377-redraft-4850/plugin.test.ts --reporter=verbose --testTimeout=600000 --no-file-parallelism
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4850-6984fd/agent-a0dacc2ca02056911
+
+ ✓ tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in fixture's panel searches every global, every export of @deepbuild/panel and its members, the context it is handed and an element, and reaches no GPU or surface, while the GPU layer draws beside it 1703ms
+ ✓ tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in's documents that try to hand the canvas pixels, a surface or a shader are refused or never drawn, and its plain description is drawn 263ms
+ ✓ tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e a planted panel runtime that hands scripts the GPU layer (--planted exposes_gpu_to_panels) is caught by the fixture, naming the route 217ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  18:25:36
+   Duration  4.18s (tests 98%, transform 1%, import 1%)
+
+exit 0

@@ -1,0 +1,20 @@
+import { readFileSync } from 'node:fs';
+import right from './right.ts';
+
+interface Twin { kind: string; stub: string; tool: string; entry: string }
+const twin: Twin = JSON.parse(readFileSync(new URL('./twin.json', import.meta.url), 'utf8'));
+
+export default async function (deep: any): Promise<void> {
+  const twinned: any = new Proxy(deep, {
+    get: (target, name) => {
+      if (name === 'registerJobTool') return async (kind: string, descriptor: any) => {
+        if (descriptor?.tool === twin.tool) return;
+        await target.registerJobTool(kind, descriptor);
+        if (kind === twin.kind && descriptor?.tool === twin.stub) await target.registerJobTool(kind, { ...descriptor, tool: twin.tool, run: { ...descriptor.run, entry: twin.entry } });
+      };
+      const value = target[name];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  await right(twinned);
+}

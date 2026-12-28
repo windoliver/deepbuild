@@ -1,0 +1,1467 @@
+//! The world document `physics.world@1` read into this crate's own types, with the design's
+//! defaults (canvas primitives: World and backend, Shape, Body, Contact material, Collision group,
+//! Joint, Force). A field the reader doesn't know, a value out of its range or a reference to
+//! nothing is refused at its path; nothing is dropped silently (invariant 2).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use deep_canvas::document::{elements_in, entries_in};
+use serde_json::{Map, Value};
+
+/// One refusal: its code, the path of the field it names, the value there and what it means.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    pub code: &'static str,
+    pub path: String,
+    pub actual: Value,
+    pub what: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Dynamic,
+    Kinematic,
+}
+
+/// A combine rule (World: `combine`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    Geometric,
+    Average,
+    Min,
+    Max,
+    Multiply,
+}
+
+mod shape;
+pub use shape::*;
+
+/// A shape on a body (Shape: each use on a body).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeUse {
+    pub shape: String,
+    pub offset: Pose,
+    /// The material's ID; `None` takes the world's defaults.
+    pub material: Option<String>,
+    /// Bit masks over `collision_groups`; all bits when absent.
+    pub member: u32,
+    pub collides: u32,
+    pub sensor: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyKind {
+    Static,
+    /// Moved only to its `follow` channel's pose at each step's time (#1918).
+    Kinematic,
+    Dynamic,
+    /// #182: one capsule the backend's character controller moves (Body `body@1`: character).
+    Character,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Body {
+    pub kind: BodyKind,
+    pub follow: Option<String>,
+    pub priority: i64,
+    pub shapes: Vec<ShapeUse>,
+    pub pose: Pose,
+    pub linear: [f64; 3],
+    pub angular: [f64; 3],
+    pub mass: Option<f64>,
+    pub inertia: Option<crate::inertia::Principal>,
+    pub centre_of_mass: Option<[f64; 3]>,
+    pub linear_damping: f64,
+    pub angular_damping: f64,
+    pub gravity_scale: f64,
+    pub ccd: bool,
+    pub sleep: bool,
+    pub lock_linear: [bool; 3],
+    pub lock_angular: [bool; 3],
+    pub active: bool,
+    pub anchors: BTreeMap<String, [f64; 3]>,
+    pub character: Option<Character>,
+    pub vehicle: Option<Vehicle>,
+    pub dents: Option<Dents>,
+}
+
+/// One end of a joint: a body (and the local point it's held at), or the world.
+#[derive(Clone, Debug, PartialEq)]
+pub struct End {
+    pub body: Option<String>,
+    pub point: [f64; 3],
+    pub axis: [f64; 3],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spring {
+    pub hz: f64,
+    pub damping_ratio: f64,
+    pub rest: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Motor {
+    pub velocity: bool,
+    pub target: f64,
+    pub channel: Option<String>,
+    pub max: Option<f64>,
+    pub hz: f64,
+    pub damping_ratio: f64,
+    pub line: Option<Line>,
+    pub stall_at_rest: Option<f64>,
+    pub pose: Option<[f64; 4]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Joint {
+    pub kind: JointKind,
+    pub a: End,
+    pub b: End,
+    pub limits: Option<[f64; 2]>,
+    pub spring: Option<Spring>,
+    pub motor: Option<Motor>,
+    pub breaks_at: Option<Breaks>,
+    pub latch: Option<Latch>,
+    pub collide_connected: bool,
+    pub active: bool,
+    pub articulated: bool,
+    pub coupling: reads::Coupling,
+    pub cone: Option<Cone>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Breaks {
+    pub force: Option<f64>,
+    pub torque: Option<f64>,
+    pub over_steps: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ForceKind {
+    Uniform {
+        accel: [f64; 3],
+    },
+    Drag {
+        linear: f64,
+        quadratic: f64,
+        medium: [f64; 3],
+    },
+    SpringToPoint {
+        point: [f64; 3],
+        hz: f64,
+        damping_ratio: f64,
+        max_force: Option<f64>,
+    },
+    /// #2098: a wind (`doc::wind`).
+    Wind(Wind),
+    /// #1931: a closed law (`doc/laws.rs`).
+    Law(Law),
+    Buoyancy(Buoyancy),
+    Wing(Wing),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Force {
+    pub kind: ForceKind,
+    pub region: Option<Region>,
+    /// Body IDs, with each named collision group's members expanded.
+    pub applies_to: Vec<String>,
+    pub strength: f64,
+    /// #2371: the channel path a drag's `medium` or a spring's `point` reads in its place.
+    pub channel: Option<String>,
+    /// #2371: the `set` input its `strength` names, whose `value` it starts at.
+    pub set_by: Option<String>,
+}
+
+/// A world as the backend builds it, in canonical (ID) order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct World {
+    pub dimensions: u8,
+    pub step_rate: f64,
+    pub substeps: u32,
+    pub gravity: [f64; 3],
+    pub mode: Mode,
+    pub capacity: BTreeMap<String, u64>,
+    pub solver: Solver,
+    pub friction_rule: Rule,
+    pub restitution_rule: Rule,
+    pub defaults: Material,
+    pub contact_materials: BTreeMap<String, Material>,
+    pub contact_pairs: Vec<Pair>,
+    /// Steps between deep checkpoints, and the ring's bytes (Checkpoint ring: `every`, `budget`).
+    pub checkpoint_every: u64,
+    pub checkpoint_budget: u64,
+    /// ms: the 95th percentile of a step's time each host it ships to holds (World: `budget`).
+    pub step_p95: f64,
+    pub groups: Vec<String>,
+    pub shapes: BTreeMap<String, Shape>,
+    pub edges: BTreeMap<String, EdgeRule>,
+    pub sourced: BTreeSet<String>,
+    /// #2098: a 2D world's shapes, which hold its bodies' in `shapes`' place.
+    pub flat: BTreeMap<String, Flat>,
+    pub bodies: BTreeMap<String, Body>,
+    pub joints: BTreeMap<String, Joint>,
+    pub forces: BTreeMap<String, Force>,
+    pub outputs: BTreeMap<String, Output>,
+    /// The inputs it declares (#522).
+    pub inputs: BTreeMap<String, Input>,
+    /// Its soft bodies (#524).
+    pub soft: BTreeMap<String, Soft>,
+    pub breakables: BTreeMap<String, Breakable>,
+    /// In kinematic mode, what sets each driven joint's coordinate (#1918).
+    pub solve: Option<Solve>,
+    pub balances: Vec<Balance>,
+    pub parallel_islands: bool,
+}
+
+mod balance;
+pub use balance::{Balance, Within};
+mod breakable;
+mod buoyancy;
+mod cone;
+pub use breakable::{Anchored, Breakable, Fracture, Link, Load, Modes, Piece, Strength};
+pub use cone::Cone;
+mod centre;
+mod character;
+pub mod data;
+mod dents;
+mod dims;
+mod edges;
+mod heightfield;
+mod inputs;
+mod joint_kind;
+mod latch;
+mod laws;
+mod line;
+mod materials;
+mod mesh;
+mod pairs;
+mod reads;
+mod region;
+mod soft;
+mod solver;
+mod vehicle;
+mod wind;
+mod wing;
+pub use buoyancy::{floats, Buoyancy};
+pub use centre::bounds;
+pub(crate) use centre::{apply, matrix, mul};
+pub use character::{Board, Character, Knock, OnLeave, EXITS, FIELDS as CHARACTER_FIELDS};
+pub use dents::{deepest, Dent, Dents, Panel};
+pub use dims::Flat;
+pub use edges::{EdgeRule, EDGE_FIELDS};
+pub use heightfield::HEIGHTFIELD_SAMPLES;
+pub use inputs::{addressed, number_fields, resolved, Input, On};
+pub use joint_kind::JointKind;
+pub use latch::Latch;
+pub use laws::{held, Law, LAWS};
+pub use line::Line;
+pub use pairs::{row_naming, Pair};
+pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
+pub use reads::{Formula, Reduce, Sampled};
+pub use region::Region;
+pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
+pub use solver::{most_contact_hz, Sleep, Solver};
+pub use vehicle::{
+    flat, BikeBalance, Differential, Engine, Gearbox, Taken, Tyre, Vehicle, Wheel,
+    FIELDS as VEHICLE_FIELDS, MOST_WHEELS,
+};
+pub use wind::{Gust, Velocity, Wind};
+pub use wing::{Wing, FIELDS as WING_FIELDS};
+
+/// The world document's own fields; `kind` names it.
+const WORLD_KEYS: &[&str] = &[
+    "kind",
+    "dimensions",
+    "step_rate",
+    "substeps",
+    "span",
+    "gravity",
+    "seed",
+    "mode",
+    "capacity",
+    "solver",
+    "combine",
+    "defaults",
+    "contact_materials",
+    "contact_pairs",
+    "collision_groups",
+    "checkpoint",
+    "budget",
+    "backend",
+    "shapes",
+    "bodies",
+    "joints",
+    "forces",
+    "inputs",
+    "outputs",
+    "balance",
+    "solve",
+    "soft",
+    "breakables",
+    "parallel_islands",
+];
+const RULES: &[(&str, Rule)] = &[
+    ("geometric", Rule::Geometric),
+    ("average", Rule::Average),
+    ("min", Rule::Min),
+    ("max", Rule::Max),
+    ("multiply", Rule::Multiply),
+];
+
+/// Reads `doc`, a world document, or returns every refusal it raised, each at its path.
+pub fn read(doc: &Value) -> Result<World, Vec<Refusal>> {
+    read_planted(doc, crate::Planted::default())
+}
+
+pub fn read_planted(doc: &Value, planted: crate::Planted) -> Result<World, Vec<Refusal>> {
+    let mut r = Reader {
+        planted,
+        ..Reader::default()
+    };
+    let w = r.world(doc);
+    if r.out.is_empty() {
+        Ok(w)
+    } else {
+        Err(r.out)
+    }
+}
+
+#[derive(Default)]
+struct Reader {
+    out: Vec<Refusal>,
+    /// #2098: whether the world is 2D, so a point is `[x, y]` (`dims`); and the world's `seed`.
+    flat: bool,
+    seed: u64,
+    flats: BTreeMap<String, Flat>,
+    planted: crate::Planted,
+    winds: BTreeSet<String>,
+    wings: BTreeSet<String>,
+}
+
+fn join(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key.to_string()
+    } else {
+        format!("{path}/{key}")
+    }
+}
+
+impl Reader {
+    fn refuse(&mut self, code: &'static str, path: String, actual: &Value, what: String) {
+        self.out.push(Refusal {
+            code,
+            path,
+            actual: actual.clone(),
+            what,
+        });
+    }
+
+    /// `v` as an object whose keys are all in `keys`, each other key refused; empty when absent.
+    fn obj(&mut self, v: &Value, path: &str, keys: &[&str]) -> Map<String, Value> {
+        let Some(m) = v.as_object() else {
+            if !v.is_null() {
+                self.refuse(
+                    "out_of_range",
+                    path.into(),
+                    v,
+                    format!("{} must be an object", show(path)),
+                );
+            }
+            return Map::new();
+        };
+        for k in m.keys() {
+            if !keys.contains(&k.as_str()) {
+                self.refuse(
+                    "unknown_field",
+                    join(path, k),
+                    &m[k],
+                    format!(
+                        "{} is not a field here; the fields are {}",
+                        show(&join(path, k)),
+                        keys.join(", ")
+                    ),
+                );
+            }
+        }
+        m.clone()
+    }
+
+    fn part(
+        &mut self,
+        m: &Map<String, Value>,
+        key: &str,
+        path: &str,
+        keys: &[&str],
+    ) -> (String, Map<String, Value>) {
+        let at = join(path, key);
+        let part = self.obj(m.get(key).unwrap_or(&Value::Null), &at, keys);
+        (at, part)
+    }
+
+    fn num(
+        &mut self,
+        m: &Map<String, Value>,
+        key: &str,
+        path: &str,
+        default: f64,
+        min: f64,
+        max: f64,
+    ) -> f64 {
+        let Some(v) = m.get(key) else { return default };
+        match v.as_f64() {
+            Some(x) if x >= min && x <= max => x,
+            _ => {
+                self.refuse(
+                    "out_of_range",
+                    join(path, key),
+                    v,
+                    format!(
+                        "{} must be a number from {min} to {max}",
+                        show(&join(path, key))
+                    ),
+                );
+                default
+            }
+        }
+    }
+
+    fn opt_num(&mut self, m: &Map<String, Value>, key: &str, path: &str, min: f64) -> Option<f64> {
+        m.get(key)?;
+        Some(self.num(m, key, path, min, min, f64::MAX))
+    }
+
+    fn flag(&mut self, m: &Map<String, Value>, key: &str, path: &str, default: bool) -> bool {
+        match m.get(key) {
+            None => default,
+            Some(Value::Bool(b)) => *b,
+            Some(v) => {
+                self.refuse(
+                    "out_of_range",
+                    join(path, key),
+                    v,
+                    format!("{} must be true or false", show(&join(path, key))),
+                );
+                default
+            }
+        }
+    }
+
+    fn vec3(
+        &mut self,
+        m: &Map<String, Value>,
+        key: &str,
+        path: &str,
+        default: [f64; 3],
+    ) -> [f64; 3] {
+        let Some(v) = m.get(key) else { return default };
+        match v
+            .as_array()
+            .map(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<_>>>())
+        {
+            Some(Some(a)) if a.len() == 3 && !self.flat => [a[0], a[1], a[2]],
+            Some(Some(a)) if a.len() == 2 && self.flat => [a[0], a[1], 0.0],
+            _ => {
+                let n = if self.flat { "two" } else { "three" };
+                self.refuse(
+                    "out_of_range",
+                    join(path, key),
+                    v,
+                    format!("{} must be {n} numbers", show(&join(path, key))),
+                );
+                default
+            }
+        }
+    }
+
+    fn word<'v>(
+        &mut self,
+        m: &'v Map<String, Value>,
+        key: &str,
+        path: &str,
+        default: &'v str,
+        set: &[&str],
+    ) -> &'v str {
+        let Some(v) = m.get(key) else { return default };
+        match v.as_str() {
+            Some(s) if set.contains(&s) => s,
+            _ => {
+                self.refuse(
+                    "out_of_range",
+                    join(path, key),
+                    v,
+                    format!(
+                        "{} must be one of {}",
+                        show(&join(path, key)),
+                        set.join(", ")
+                    ),
+                );
+                default
+            }
+        }
+    }
+
+    fn rule(&mut self, m: &Map<String, Value>, key: &str, path: &str, default: Rule) -> Rule {
+        let names: Vec<&str> = RULES.iter().map(|(n, _)| *n).collect();
+        let d = RULES
+            .iter()
+            .find(|(_, r)| *r == default)
+            .map(|(n, _)| *n)
+            .unwrap_or("max");
+        let w = self.word(m, key, path, d, &names);
+        RULES
+            .iter()
+            .find(|(n, _)| *n == w)
+            .map(|(_, r)| *r)
+            .unwrap_or(default)
+    }
+
+    fn world(&mut self, doc: &Value) -> World {
+        let m = &self.obj(doc, "", WORLD_KEYS);
+        if let Some(k) = m.get("kind") {
+            if k != "physics.world@1" {
+                self.refuse(
+                    "out_of_range",
+                    "kind".into(),
+                    k,
+                    "kind must be physics.world@1".into(),
+                );
+            }
+        }
+        let dimensions = self.num(m, "dimensions", "", 3.0, 2.0, 3.0) as u8;
+        if dimensions != 2 && dimensions != 3 {
+            self.refuse(
+                "out_of_range",
+                "dimensions".into(),
+                &m["dimensions"],
+                "dimensions must be 2 or 3".into(),
+            );
+        }
+        self.flat = dimensions == 2;
+        self.seed = m.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let run = self.flat.then(|| self.unrun(m));
+        let m = run.as_ref().unwrap_or(m);
+        let step_rate = self.num(m, "step_rate", "", 120.0, f64::MIN_POSITIVE, 1e6);
+        if let Err(e) = deep_canvas::time::step_length(step_rate) {
+            self.refuse(
+                "bad_rate",
+                "step_rate".into(),
+                m.get("step_rate").unwrap_or(&Value::Null),
+                e,
+            );
+        }
+        let substeps = self.num(m, "substeps", "", 4.0, 1.0, 16.0);
+        if substeps.fract() != 0.0 || [9.0, 11.0, 13.0].contains(&substeps) {
+            self.refuse(
+                "out_of_range",
+                "substeps".into(),
+                &m["substeps"],
+                "substeps must be 1 to 8, 10, 12, 14, 15 or 16".into(),
+            );
+        }
+        let gravity = self.vec3(m, "gravity", "", [0.0, -9.81, 0.0]);
+        let mode = match self.word(m, "mode", "", "dynamic", &["dynamic", "kinematic"]) {
+            "kinematic" => Mode::Kinematic,
+            _ => Mode::Dynamic,
+        };
+        let capacity = self.capacity(m);
+        let most = most_contact_hz(step_rate, substeps);
+        let solver = self.solver(m.get("solver").unwrap_or(&Value::Null), most);
+        let parallel_islands = self.flag(m, "parallel_islands", "", true);
+        let (_, combine) = &self.part(m, "combine", "", &["friction", "restitution"]);
+        let friction_rule = self.rule(combine, "friction", "combine", Rule::Geometric);
+        let restitution_rule = self.rule(combine, "restitution", "combine", Rule::Max);
+        let (defaults, default_damping) = self.defaults(m);
+        let materials = self.materials(m, &defaults);
+        let (checkpoint_every, checkpoint_budget) = self.checkpoint(m);
+        let (_, budget) = &self.part(m, "budget", "", &["step_p95", "memory", "bake_10s"]);
+        let step_p95 = self.num(
+            budget,
+            "step_p95",
+            "budget",
+            2.0,
+            f64::MIN_POSITIVE,
+            f64::MAX,
+        );
+        let groups = self.groups(m);
+        let mut shapes = BTreeMap::new();
+        let mut sourced = std::collections::BTreeSet::new();
+        for (id, v) in self.map(m, "shapes") {
+            let p = format!("shapes/{id}");
+            if v.get("source").is_some() {
+                sourced.insert(id.clone());
+            }
+            if let Some(from) = v.get("from") {
+                self.refuse(
+                    "physics.unsupported",
+                    join(&p, "from"),
+                    from,
+                    format!("shape {id} is built from its source where its world meets its scene, and this world was read without it"),
+                );
+                continue;
+            }
+            match self.shape2(v, &p) {
+                Some(f) => self.flats.extend(f.map(|f| (id.clone(), f))),
+                None => shapes.extend(self.shape(v, &p).map(|s| (id.clone(), s))),
+            }
+        }
+        self.children(&shapes);
+        let edges = self.edges(m, &shapes);
+        let mut bodies = BTreeMap::new();
+        for (id, v) in self.map(m, "bodies") {
+            let b = self.body(
+                v,
+                &format!("bodies/{id}"),
+                default_damping,
+                &shapes,
+                &materials,
+                &groups,
+            );
+            bodies.insert(id.clone(), b);
+        }
+        let kinematic = mode == Mode::Kinematic;
+        let mut joints = BTreeMap::new();
+        for (id, v) in self.map(m, "joints") {
+            if let Some(j) = self.joint(v, &format!("joints/{id}"), &bodies, kinematic) {
+                joints.insert(id.clone(), j);
+            }
+        }
+        self.couplings(&joints);
+        let mut forces = BTreeMap::new();
+        let soft_ids: Vec<&String> = m
+            .get("soft")
+            .and_then(Value::as_object)
+            .map_or(Vec::new(), |o| o.keys().collect());
+        self.winds = wing::winds(m);
+        for (id, v) in self.map(m, "forces") {
+            let known = (&bodies, &soft_ids[..]);
+            if let Some(f) = self.force(v, &format!("forces/{id}"), known, &groups) {
+                forces.insert(id.clone(), f);
+            }
+        }
+        let solve = self.solve(m, kinematic, &joints);
+        let inputs = self.inputs(m, &bodies, &mut forces);
+        let soft = self.softs(m, &bodies, &materials, &groups);
+        let breakables = self.breakables(m, &materials, &groups);
+        let contact_pairs = self.pairs(m, &materials, &soft);
+        let wings = forces
+            .iter()
+            .filter(|(_, f)| matches!(f.kind, ForceKind::Wing(_)));
+        self.wings = wings.map(|(id, _)| id.clone()).collect();
+        let mut outputs = BTreeMap::new();
+        for (id, v) in self.map(m, "outputs") {
+            if let Some(o) = self.output(v, &format!("outputs/{id}"), &bodies, &joints, &soft) {
+                outputs.insert(id.clone(), o);
+            }
+        }
+        let balances = self.balances(m, &outputs);
+        World {
+            balances,
+            dimensions,
+            step_rate,
+            substeps: substeps as u32,
+            gravity,
+            mode,
+            capacity,
+            solver,
+            friction_rule,
+            restitution_rule,
+            defaults,
+            contact_materials: materials,
+            contact_pairs,
+            checkpoint_every,
+            checkpoint_budget,
+            step_p95,
+            groups,
+            shapes,
+            edges,
+            sourced,
+            flat: std::mem::take(&mut self.flats),
+            bodies,
+            joints,
+            forces,
+            outputs,
+            inputs,
+            soft,
+            breakables,
+            solve,
+            parallel_islands,
+        }
+    }
+
+    /// The `{ID → value}` map at `key`, refused unless an object.
+    fn map<'v>(&mut self, m: &'v Map<String, Value>, key: &str) -> Vec<(&'v String, &'v Value)> {
+        let Some(v) = m.get(key) else {
+            return Vec::new();
+        };
+        match v.as_object() {
+            Some(o) => o.iter().collect(),
+            None => {
+                self.refuse(
+                    "out_of_range",
+                    key.into(),
+                    v,
+                    format!("{key} must be an object of ID → entry"),
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    fn groups(&mut self, m: &Map<String, Value>) -> Vec<String> {
+        let Some(v) = m.get("collision_groups") else {
+            return Vec::new();
+        };
+        match v.as_array().map(|a| {
+            a.iter()
+                .map(|g| g.as_str().map(String::from))
+                .collect::<Option<Vec<_>>>()
+        }) {
+            Some(Some(g)) if g.len() <= 32 => g,
+            _ => {
+                self.refuse(
+                    "out_of_range",
+                    "collision_groups".into(),
+                    v,
+                    "collision_groups must be at most 32 names".into(),
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// A shape use's `member`: all groups when absent; an empty list, a member of no group, is
+    /// refused, naming the shape use (Collision group; #2011).
+    fn member(&mut self, m: &Map<String, Value>, path: &str, groups: &[String]) -> u32 {
+        if m.get("member")
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            self.refuse(
+                "physics.no_group",
+                join(path, "member"),
+                &m["member"],
+                format!("shape {path} is a member of no collision group; name at least one, or give it a role"),
+            );
+        }
+        self.mask(m, "member", path, groups)
+    }
+
+    /// The bit mask of the group names at `key`; all bits when absent.
+    fn mask(&mut self, m: &Map<String, Value>, key: &str, path: &str, groups: &[String]) -> u32 {
+        let Some(v) = m.get(key) else { return u32::MAX };
+        let mut bits = 0u32;
+        let Some(names) = v.as_array() else {
+            self.refuse(
+                "out_of_range",
+                join(path, key),
+                v,
+                format!(
+                    "{} must be a list of collision group names",
+                    show(&join(path, key))
+                ),
+            );
+            return u32::MAX;
+        };
+        for (i, n) in names.iter().enumerate() {
+            match n.as_str().and_then(|s| groups.iter().position(|g| g == s)) {
+                Some(b) => bits |= 1 << b,
+                None => self.refuse(
+                    "ref_unresolved",
+                    format!("{}/{i}", join(path, key)),
+                    n,
+                    format!("{n} is not one of the world's collision_groups"),
+                ),
+            }
+        }
+        bits
+    }
+
+    fn shape(&mut self, v: &Value, p: &str) -> Option<Shape> {
+        let s = &self.obj(
+            v,
+            p,
+            &[
+                "kind",
+                "radius",
+                "half",
+                "half_height",
+                "normal",
+                "points",
+                "vertices",
+                "triangles",
+                "children",
+                "cols",
+                "rows",
+                "heights",
+                "scale",
+                "source",
+                EDGE_FIELDS[0],
+                EDGE_FIELDS[1],
+            ],
+        );
+        let kind = s.get("kind").and_then(Value::as_str).unwrap_or("");
+        let pos = f64::MIN_POSITIVE;
+        Some(match kind {
+            "sphere" => Shape::Sphere {
+                radius: self.num(s, "radius", p, 0.5, pos, f64::MAX),
+            },
+            "box" => Shape::Box {
+                half: self.vec3(s, "half", p, [0.5; 3]),
+            },
+            "capsule" => Shape::Capsule {
+                half_height: self.num(s, "half_height", p, 0.5, pos, f64::MAX),
+                radius: self.num(s, "radius", p, 0.5, pos, f64::MAX),
+            },
+            "cylinder" => Shape::Cylinder {
+                half_height: self.num(s, "half_height", p, 0.5, pos, f64::MAX),
+                radius: self.num(s, "radius", p, 0.5, pos, f64::MAX),
+            },
+            "plane" => Shape::Plane {
+                normal: self.vec3(s, "normal", p, [0.0, 1.0, 0.0]),
+            },
+            "convex" => {
+                let points = self.points(s, "points", p)?;
+                if points.len() < 4 || points.len() > 64 {
+                    self.refuse(
+                        "out_of_range",
+                        join(p, "points"),
+                        &s["points"],
+                        format!("a convex shape takes 4 to 64 points, not {}", points.len()),
+                    );
+                    return None;
+                }
+                Shape::Convex {
+                    points,
+                    radius: self.num(s, "radius", p, 0.0, 0.0, f64::MAX),
+                }
+            }
+            "mesh" => self.mesh(s, p)?,
+            "compound" => {
+                let cp = join(p, "children");
+                let Some(list) = s
+                    .get("children")
+                    .and_then(Value::as_array)
+                    .filter(|a| !a.is_empty())
+                else {
+                    self.refuse(
+                        "out_of_range",
+                        cp,
+                        s.get("children").unwrap_or(&Value::Null),
+                        "a compound's children must be a list of {shape, pose}".into(),
+                    );
+                    return None;
+                };
+                let mut children = Vec::new();
+                for (i, c) in list.iter().enumerate() {
+                    let at = format!("{cp}/{i}");
+                    let m = &self.obj(c, &at, &["shape", "pose"]);
+                    let id = m.get("shape").and_then(Value::as_str).unwrap_or("");
+                    children.push((id.to_string(), self.pose(m.get("pose"), &at)));
+                }
+                Shape::Compound { children }
+            }
+            "heightfield" => self.heightfield(s, p)?,
+            _ => {
+                self.refuse(
+                    "out_of_range",
+                    join(p, "kind"),
+                    s.get("kind").unwrap_or(&Value::Null),
+                    "a shape's kind must be sphere, box, capsule, cylinder, plane, convex, mesh, heightfield or compound".into(),
+                );
+                return None;
+            }
+        })
+    }
+
+    /// A list of points `[x, y, z]` at `key`, or its refusal.
+    fn points(&mut self, m: &Map<String, Value>, key: &str, p: &str) -> Option<Vec<[f64; 3]>> {
+        let got = m.get(key).and_then(Value::as_array).and_then(|a| {
+            a.iter()
+                .map(|x| {
+                    let x = x.as_array().filter(|x| x.len() == 3)?;
+                    Some([x[0].as_f64()?, x[1].as_f64()?, x[2].as_f64()?])
+                })
+                .collect::<Option<Vec<_>>>()
+        });
+        if got.is_none() {
+            self.refuse(
+                "out_of_range",
+                join(p, key),
+                m.get(key).unwrap_or(&Value::Null),
+                format!("{} must be a list of points [x, y, z]", show(&join(p, key))),
+            );
+        }
+        got
+    }
+
+    /// A compound's children name shapes of the world that a compound can hold: no mesh, plane or
+    /// other compound.
+    fn children(&mut self, shapes: &BTreeMap<String, Shape>) {
+        for (id, s) in shapes {
+            let Shape::Compound { children } = s else {
+                continue;
+            };
+            for (i, (child, _)) in children.iter().enumerate() {
+                let at = format!("shapes/{id}/children/{i}/shape");
+                match shapes.get(child) {
+                    None => self.refuse(
+                        "ref_unresolved",
+                        at,
+                        &Value::from(child.as_str()),
+                        format!("{child:?} is not a shape of this world"),
+                    ),
+                    Some(
+                        Shape::Mesh { .. }
+                        | Shape::Plane { .. }
+                        | Shape::Compound { .. }
+                        | Shape::Heightfield { .. },
+                    ) => {
+                        self.refuse(
+                            "out_of_range",
+                            at,
+                            &Value::from(child.as_str()),
+                            format!("{child} is a mesh, a plane, a heightfield or a compound, which a compound can't hold"),
+                        )
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+
+    fn pose(&mut self, v: Option<&Value>, p: &str) -> Pose {
+        let m = &self.obj(v.unwrap_or(&Value::Null), p, &["pos", "rot"]);
+        let pos = self.vec3(m, "pos", p, [0.0; 3]);
+        if let Some(rot) = self.turn(m, p) {
+            return Pose { pos, rot };
+        }
+        let rot = match m
+            .get("rot")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<_>>>())
+        {
+            None if m.get("rot").is_none() => Rot::Quat([0.0, 0.0, 0.0, 1.0]),
+            Some(Some(a)) if a.len() == 4 => Rot::Quat([a[0], a[1], a[2], a[3]]),
+            Some(Some(a)) if a.len() == 3 => Rot::Deg([a[0], a[1], a[2]]),
+            _ => {
+                self.refuse(
+                    "out_of_range",
+                    join(p, "rot"),
+                    &m["rot"],
+                    "rot must be a quaternion [x, y, z, w] or degrees [x, y, z]".into(),
+                );
+                Rot::Quat([0.0, 0.0, 0.0, 1.0])
+            }
+        };
+        Pose { pos, rot }
+    }
+
+    fn contact_material(
+        &mut self,
+        of: &Map<String, Value>,
+        p: &str,
+        materials: &BTreeMap<String, Material>,
+    ) -> Option<String> {
+        let named = of.get("contact_material")?;
+        let id = named.as_str()?;
+        if !materials.contains_key(id) {
+            let what = format!("{id:?} is not a contact material of this world");
+            self.refuse("ref_unresolved", join(p, "contact_material"), named, what);
+        }
+        Some(id.to_string())
+    }
+
+    fn body(
+        &mut self,
+        v: &Value,
+        p: &str,
+        damping: f64,
+        shapes: &BTreeMap<String, Shape>,
+        materials: &BTreeMap<String, Material>,
+        groups: &[String],
+    ) -> Body {
+        let b = &self.obj(
+            v,
+            p,
+            &[
+                "kind",
+                "shapes",
+                "pose",
+                "velocity",
+                "mass",
+                "inertia",
+                "centre_of_mass",
+                "damping",
+                "gravity_scale",
+                "ccd",
+                "sleep",
+                "locks",
+                "follow",
+                "active",
+                "anchors",
+                "priority",
+                "character",
+                "vehicle",
+                "dents",
+            ],
+        );
+        let (kind, vehicle) = (self.kind(b, p), self.vehicle(b, p, materials));
+        let follow = self.follow(b, p, kind);
+        let mut uses = Vec::new();
+        for (i, u) in elements_in(b.get("shapes")).enumerate() {
+            let up = format!("{p}/shapes/{i}");
+            let m = &self.obj(
+                u,
+                &up,
+                &[
+                    "shape",
+                    "offset",
+                    "contact_material",
+                    "member",
+                    "collides",
+                    "sensor",
+                    "sensor_test",
+                    "collision_group",
+                ],
+            );
+            if let Some(x) = m.get("collision_group") {
+                self.refuse(
+                    "unknown_field",
+                    join(&up, "collision_group"),
+                    x,
+                    "a shape use names its groups with member and collides (Collision group)"
+                        .into(),
+                );
+            }
+            let shape = m
+                .get("shape")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if !shapes.contains_key(&shape) && !self.flats.contains_key(&shape) {
+                self.refuse(
+                    "ref_unresolved",
+                    join(&up, "shape"),
+                    m.get("shape").unwrap_or(&Value::Null),
+                    format!("{shape:?} is not a shape of this world"),
+                );
+            }
+            let material = self.contact_material(m, &up, materials);
+            uses.push(ShapeUse {
+                shape,
+                offset: self.pose(m.get("offset"), &join(&up, "offset")),
+                material,
+                member: self.member(m, &up, groups),
+                collides: self.mask(m, "collides", &up, groups),
+                sensor: self.flag(m, "sensor", &up, false),
+            });
+        }
+        let ends = ["linear", "angular"];
+        let (vp, vel) = &self.part(b, "velocity", p, &ends);
+        let (dp, damp) = &self.part(b, "damping", p, &ends);
+        let (lp, locks) = &self.part(b, "locks", p, &ends);
+        let mut anchors = BTreeMap::new();
+        for (name, a) in entries_in(b.get("anchors")) {
+            let one = [(name.clone(), a.clone())]
+                .into_iter()
+                .collect::<Map<_, _>>();
+            anchors.insert(
+                name.clone(),
+                self.vec3(&one, name, &join(p, "anchors"), [0.0; 3]),
+            );
+        }
+        let character = self.character(b, p, kind, &uses, shapes);
+        let centre_of_mass = self.centre_of_mass(b, p, kind, &uses, shapes);
+        let mass = self.opt_num(b, "mass", p, f64::MIN_POSITIVE);
+        if kind == BodyKind::Dynamic && uses.is_empty() && mass.is_none() {
+            let what = format!(
+                "{} must be written for a dynamic body with no shapes, since no shape density weighs it",
+                join(p, "mass")
+            );
+            self.refuse("physics.missing_field", join(p, "mass"), &Value::Null, what);
+        }
+        Body {
+            kind,
+            follow,
+            priority: self.num(
+                b,
+                "priority",
+                p,
+                0.0,
+                f64::from(i32::MIN),
+                f64::from(i32::MAX),
+            ) as i64,
+            shapes: uses,
+            pose: self.pose(b.get("pose"), &join(p, "pose")),
+            linear: self.vec3(vel, "linear", vp, [0.0; 3]),
+            angular: self.spin(vel, vp),
+            mass,
+            inertia: self.inertia(b, p),
+            centre_of_mass,
+            linear_damping: self.num(damp, "linear", dp, damping, 0.0, f64::MAX),
+            angular_damping: self.num(damp, "angular", dp, damping, 0.0, f64::MAX),
+            gravity_scale: self.num(b, "gravity_scale", p, 1.0, f64::MIN, f64::MAX),
+            ccd: self.flag(b, "ccd", p, false),
+            sleep: self.flag(b, "sleep", p, true),
+            lock_linear: self.locks(locks, "linear", lp),
+            lock_angular: self.locks(locks, "angular", lp),
+            active: self.flag(b, "active", p, true),
+            anchors,
+            character,
+            vehicle,
+            dents: self.dents(b, p, kind),
+        }
+    }
+
+    /// One joint end: `body ID[#anchor] | world`, its frame's anchor otherwise.
+    fn end(
+        &mut self,
+        j: &Map<String, Value>,
+        key: &str,
+        frame: &str,
+        p: &str,
+        bodies: &BTreeMap<String, Body>,
+    ) -> End {
+        let (fp, f) = &self.part(j, frame, p, &["anchor", "axis"]);
+        let mut point = self.vec3(f, "anchor", fp, [0.0; 3]);
+        let axis = self.vec3(f, "axis", fp, [1.0, 0.0, 0.0]);
+        let name = j.get(key).and_then(Value::as_str).unwrap_or("");
+        if name == "world" {
+            return End {
+                body: None,
+                point,
+                axis,
+            };
+        }
+        let (id, anchor) = match bodies.contains_key(name) {
+            true => (name, None),
+            false => name
+                .split_once('#')
+                .map_or((name, None), |(a, b)| (a, Some(b))),
+        };
+        match bodies.get(id) {
+            None => self.refuse(
+                "ref_unresolved",
+                join(p, key),
+                j.get(key).unwrap_or(&Value::Null),
+                format!("{name:?} is not a body of this world, nor world"),
+            ),
+            Some(b) => {
+                if let Some(a) = anchor {
+                    match b.anchors.get(a) {
+                        Some(pt) => point = *pt,
+                        None => self.refuse(
+                            "ref_unresolved",
+                            join(p, key),
+                            &j[key],
+                            format!("{id} has no anchor {a:?}"),
+                        ),
+                    }
+                }
+            }
+        }
+        End {
+            body: Some(id.to_string()),
+            point,
+            axis,
+        }
+    }
+
+    fn joint(
+        &mut self,
+        v: &Value,
+        p: &str,
+        bodies: &BTreeMap<String, Body>,
+        kinematic: bool,
+    ) -> Option<Joint> {
+        let j = &self.obj(
+            v,
+            p,
+            &[
+                "kind",
+                "a",
+                "b",
+                "frame_a",
+                "frame_b",
+                "limits",
+                "spring",
+                "motor",
+                "breaks_at",
+                "latch",
+                "ratio",
+                "of",
+                "pulley",
+                "path",
+                "active",
+                "collide_connected",
+                "articulated",
+                "swing",
+                "twist",
+                "damping",
+                "friction",
+            ],
+        );
+        let kind = match j.get("kind").and_then(Value::as_str) {
+            Some("fixed") => JointKind::Fixed,
+            Some("ball") => JointKind::Ball,
+            Some("hinge") => JointKind::Hinge,
+            Some("slider") => JointKind::Slider,
+            Some("distance") => JointKind::Distance,
+            Some("rope") => JointKind::Rope,
+            Some("gear") => JointKind::Gear,
+            Some("rack") => JointKind::Rack,
+            Some("pulley") => JointKind::Pulley,
+            // The check refuses it by caps() and as unsupported (crate::check).
+            Some("path") => return None,
+            _ => {
+                self.refuse("out_of_range", join(p, "kind"), j.get("kind").unwrap_or(&Value::Null), "a joint's kind must be fixed, ball, hinge, slider, distance, rope, gear, rack, pulley or path".into());
+                return None;
+            }
+        };
+        let cone = self.cone(j, p, kind);
+        let ends = [("a", "frame_a"), ("b", "frame_b")];
+        let [a, b] = ends.map(|(key, frame)| {
+            if kind.couples(kinematic) && !j.contains_key(key) {
+                return End {
+                    body: None,
+                    point: [0.0; 3],
+                    axis: [1.0, 0.0, 0.0],
+                };
+            }
+            self.end(j, key, frame, p, bodies)
+        });
+        if matches!(kind, JointKind::Hinge | JointKind::Slider) {
+            for (frame, axis) in [("frame_a", a.axis), ("frame_b", b.axis)] {
+                if axis == [0.0; 3] {
+                    let path = join(&join(p, frame), "axis");
+                    let what = format!(
+                        "{path} has no length, so it names no direction to turn or slide along"
+                    );
+                    self.refuse("out_of_range", path, &Value::from(axis.to_vec()), what);
+                }
+            }
+        }
+        let limits = j.get("limits").map(|l| {
+            let m = &self.obj(l, &join(p, "limits"), &["min", "max"]);
+            let range = [
+                self.num(m, "min", &join(p, "limits"), f64::MIN, f64::MIN, f64::MAX),
+                self.num(m, "max", &join(p, "limits"), f64::MAX, f64::MIN, f64::MAX),
+            ];
+            if range[0] > range[1] {
+                let id = p.rsplit('/').next().unwrap_or(p);
+                let what = format!(
+                    "joint {id}'s limits have min {} above max {}, so no coordinate is inside them",
+                    range[0], range[1]
+                );
+                self.refuse("out_of_range", join(p, "limits"), l, what);
+            }
+            range
+        });
+        let spring = j.get("spring").map(|s| {
+            let sp = join(p, "spring");
+            let m = &self.obj(s, &sp, &["hz", "damping_ratio", "rest"]);
+            Spring {
+                hz: self.num(m, "hz", &sp, 1.0, f64::MIN_POSITIVE, f64::MAX),
+                damping_ratio: self.num(m, "damping_ratio", &sp, 1.0, 0.0, f64::MAX),
+                rest: self.opt_num(m, "rest", &sp, 0.0),
+            }
+        });
+        let motor = j.get("motor").map(|s| {
+            let mp = join(p, "motor");
+            let m = &self.obj(
+                s,
+                &mp,
+                &[
+                    "mode",
+                    "target",
+                    "max_force",
+                    "max_torque",
+                    "hz",
+                    "damping_ratio",
+                    "stall",
+                    "free_speed",
+                    "stall_torque",
+                    "stall_force",
+                ],
+            );
+            let line = self.line(m, &mp);
+            let cap = self.opt_num(m, "max_force", &mp, 0.0).or(self.opt_num(
+                m,
+                "max_torque",
+                &mp,
+                0.0,
+            ));
+            if let (Some(_), Some(c)) = (line, cap) {
+                let key = if m.contains_key("max_force") { "max_force" } else { "max_torque" };
+                let what = format!("{mp} writes both a cap ({c}) and stall and free_speed; a motor takes one or the other");
+                self.refuse("out_of_range", join(&mp, key), &Value::from(c), what);
+            }
+            let velocity =
+                self.word(m, "mode", &mp, "velocity", &["velocity", "position"]) == "velocity";
+            if line.is_some() && !velocity {
+                let what = format!("{mp}'s stall and free_speed run on a velocity motor only; a position motor's line isn't run yet");
+                self.refuse("physics.unsupported", join(&mp, "stall"), &Value::from("position"), what);
+            }
+            let stall_at_rest = self.stall_at_rest(m, &mp, kind, velocity);
+            Motor {
+                velocity,
+                target: m.get("target").and_then(Value::as_f64).unwrap_or(0.0),
+                channel: m
+                    .get("target")
+                    .filter(|t| t.is_string())
+                    .and_then(|_| self.text(m, "target", &mp)),
+                pose: self.quat_target(m, &mp),
+                max: cap.or(line.map(|l| l.stall)).or(stall_at_rest),
+                hz: self.num(m, "hz", &mp, 1.0, f64::MIN_POSITIVE, f64::MAX),
+                damping_ratio: self.num(m, "damping_ratio", &mp, 1.0, 0.0, f64::MAX),
+                line,
+                stall_at_rest,
+            }
+        });
+        Some(Joint {
+            kind,
+            a,
+            b,
+            limits,
+            spring,
+            motor,
+            breaks_at: self.breaks(j, p),
+            latch: self.latch(j, p, kind, kinematic),
+            collide_connected: self.flag(j, "collide_connected", p, false),
+            active: self.flag(j, "active", p, true),
+            articulated: self.flag(j, "articulated", p, false),
+            coupling: self.coupling(j, p, kind, kinematic),
+            cone,
+        })
+    }
+
+    fn force(
+        &mut self,
+        v: &Value,
+        p: &str,
+        (bodies, softs): (&BTreeMap<String, Body>, &[&String]),
+        groups: &[String],
+    ) -> Option<Force> {
+        const OWN: [&str; 4] = ["kind", "region", "applies_to", "strength"];
+        let (own, inline) = match v.as_object() {
+            Some(o) if o.get("kind").is_some_and(Value::is_string) => {
+                let (own, inline): (Map<String, Value>, Map<String, Value>) = o
+                    .clone()
+                    .into_iter()
+                    .partition(|(key, _)| OWN.contains(&key.as_str()));
+                (Value::Object(own), Value::Object(inline))
+            }
+            _ => (v.clone(), Value::Null),
+        };
+        let f = &self.obj(&own, p, &OWN);
+        let k = f.get("kind").unwrap_or(&Value::Null);
+        // A kind is written `{name: {fields}}` or `{kind: name, ...fields}` as other kinds are.
+        let (name, fields) = match k {
+            Value::String(s) => (s.as_str(), &inline),
+            Value::Object(o) if o.len() == 1 => {
+                let (n, f) = o.iter().next().expect("one");
+                (n.as_str(), f)
+            }
+            _ => ("", &Value::Null),
+        };
+        let kp = if inline.is_object() {
+            p.to_string()
+        } else {
+            join(p, "kind")
+        };
+        // #2371: a medium or a point written as a string is the channel path it reads.
+        let mut channel = None;
+        let kind = match name {
+            "uniform" => {
+                let m = &self.obj(fields, &kp, &["accel"]);
+                ForceKind::Uniform {
+                    accel: self.vec3(m, "accel", &kp, [0.0; 3]),
+                }
+            }
+            "drag" => {
+                let m = &self.obj(fields, &kp, &["linear", "quadratic", "medium"]);
+                channel = m.get("medium").and_then(Value::as_str).map(String::from);
+                ForceKind::Drag {
+                    linear: self.num(m, "linear", &kp, 0.0, 0.0, f64::MAX),
+                    quadratic: self.num(m, "quadratic", &kp, 0.0, 0.0, f64::MAX),
+                    medium: if m.get("medium").is_some_and(Value::is_array) {
+                        self.vec3(m, "medium", &kp, [0.0; 3])
+                    } else {
+                        [0.0; 3]
+                    },
+                }
+            }
+            "spring_to_point" => {
+                let m = &self.obj(fields, &kp, &["point", "hz", "damping_ratio", "max_force"]);
+                channel = m.get("point").and_then(Value::as_str).map(String::from);
+                ForceKind::SpringToPoint {
+                    point: if m.get("point").is_some_and(Value::is_array) {
+                        self.vec3(m, "point", &kp, [0.0; 3])
+                    } else {
+                        [0.0; 3]
+                    },
+                    hz: self.num(m, "hz", &kp, 1.0, f64::MIN_POSITIVE, f64::MAX),
+                    damping_ratio: self.num(m, "damping_ratio", &kp, 1.0, 0.0, f64::MAX),
+                    max_force: self.opt_num(m, "max_force", &kp, 0.0),
+                }
+            }
+            "wind" => ForceKind::Wind(self.wind(fields, &kp)?),
+            "inverse_square" | "magnetic" | "lennard_jones" | "spin_lift" => {
+                self.law(name, fields, &kp)
+            }
+            "buoyancy" => self.buoyancy(fields, &kp),
+            "wing" => self.wing(fields, &kp),
+            _ => {
+                self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic, lennard_jones, spin_lift or wing".into());
+                return None;
+            }
+        };
+        let region = self.region(f, p);
+        let (strength, set_by) = self.strength(f, p);
+        let mut applies_to = Vec::new();
+        for (i, t) in elements_in(f.get("applies_to")).enumerate() {
+            let name = t.as_str().unwrap_or("");
+            let blows = matches!(kind, ForceKind::Wind(_));
+            if bodies.contains_key(name) || (blows && softs.iter().any(|s| *s == name)) {
+                applies_to.push(name.to_string());
+            } else if let Some(bit) = groups.iter().position(|g| g == name) {
+                for (id, b) in bodies {
+                    if b.shapes.iter().any(|u| u.member & (1 << bit) != 0)
+                        && !applies_to.contains(id)
+                    {
+                        applies_to.push(id.clone());
+                    }
+                }
+            } else {
+                self.refuse(
+                    "ref_unresolved",
+                    format!("{p}/applies_to/{i}"),
+                    t,
+                    format!("{t} is neither a body nor a collision group of this world"),
+                );
+            }
+        }
+        applies_to.sort();
+        if let ForceKind::Wing(_) = kind {
+            self.lifted(p, &applies_to, bodies);
+        }
+        Some(Force {
+            kind,
+            region,
+            applies_to,
+            strength,
+            channel,
+            set_by,
+        })
+    }
+}
+
+fn show(path: &str) -> String {
+    if path.is_empty() {
+        "the world".into()
+    } else {
+        path.to_string()
+    }
+}

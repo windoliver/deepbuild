@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/views.rs": [
+    {
+      "find": ["                        let (entry, text) = reading(\"\");"],
+      "wrong": ["                        let (entry, text) = reading(&task);"]
+    }
+  ]
+}

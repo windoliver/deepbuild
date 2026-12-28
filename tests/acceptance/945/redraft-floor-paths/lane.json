@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cross-machine.test.ts runs the linux/amd64 container lane under emulation and builds deep-show and deep-logic with cargo into this checkout's target/", "slow": ["cross-machine.test.ts"] }

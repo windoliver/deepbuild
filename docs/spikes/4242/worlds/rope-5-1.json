@@ -1,0 +1,215 @@
+{
+  "kind": "physics.world@1",
+  "dimensions": 3,
+  "step_rate": 120.0,
+  "substeps": 4,
+  "gravity": [
+    0.0,
+    -9.81,
+    0.0
+  ],
+  "seed": 4242,
+  "mode": "dynamic",
+  "capacity": {
+    "bodies": 8,
+    "shapes": 8,
+    "joints": 8,
+    "contacts": 1024,
+    "particles": 1024
+  },
+  "checkpoint": {
+    "every": 16
+  },
+  "collision_groups": [
+    "weights",
+    "peg",
+    "string"
+  ],
+  "contact_materials": {
+    "weight": {
+      "friction": 0.0,
+      "restitution": 0.0,
+      "density": 1000
+    },
+    "peg": {
+      "friction": 0.0,
+      "restitution": 0.0,
+      "density": 1000
+    },
+    "string": {
+      "friction": 0.0,
+      "restitution": 0.0,
+      "density": 1000
+    }
+  },
+  "shapes": {
+    "weight": {
+      "kind": "sphere",
+      "radius": 0.05
+    },
+    "peg": {
+      "kind": "cylinder",
+      "half_height": 0.1,
+      "radius": 0.24
+    }
+  },
+  "bodies": {
+    "heavy": {
+      "kind": "dynamic",
+      "pose": {
+        "pos": [
+          -0.25,
+          1.0,
+          0.0
+        ]
+      },
+      "mass": 5.0,
+      "sleep": false,
+      "shapes": [
+        {
+          "shape": "weight",
+          "contact_material": "weight",
+          "member": [
+            "weights"
+          ],
+          "collides": [
+            "weights",
+            "peg"
+          ]
+        }
+      ]
+    },
+    "light": {
+      "kind": "dynamic",
+      "pose": {
+        "pos": [
+          0.25,
+          1.0,
+          0.0
+        ]
+      },
+      "mass": 1.0,
+      "sleep": false,
+      "shapes": [
+        {
+          "shape": "weight",
+          "contact_material": "weight",
+          "member": [
+            "weights"
+          ],
+          "collides": [
+            "weights",
+            "peg"
+          ]
+        }
+      ]
+    },
+    "peg": {
+      "kind": "static",
+      "pose": {
+        "pos": [
+          0.0,
+          2.0,
+          0.0
+        ],
+        "rot": [
+          90.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shapes": [
+        {
+          "shape": "peg",
+          "contact_material": "peg",
+          "member": [
+            "peg"
+          ]
+        }
+      ]
+    }
+  },
+  "soft": {
+    "string": {
+      "kind": "soft@1",
+      "shape": "rope",
+      "positions": [
+        [
+          -0.25,
+          1.0,
+          0.0
+        ],
+        [
+          -0.25,
+          1.3333333333333333,
+          0.0
+        ],
+        [
+          -0.25,
+          1.6666666666666665,
+          0.0
+        ],
+        [
+          -0.25,
+          2.0,
+          0.0
+        ],
+        [
+          -0.17677669529663687,
+          2.176776695296637,
+          0.0
+        ],
+        [
+          1.5308084989341915e-17,
+          2.25,
+          0.0
+        ],
+        [
+          0.1767766952966369,
+          2.176776695296637,
+          0.0
+        ],
+        [
+          0.25,
+          2.0,
+          0.0
+        ],
+        [
+          0.25,
+          1.6666666666666667,
+          0.0
+        ],
+        [
+          0.25,
+          1.3333333333333335,
+          0.0
+        ],
+        [
+          0.25,
+          1.0,
+          0.0
+        ]
+      ],
+      "edges": "chain",
+      "masses": {
+        "default": 0.02
+      },
+      "pinned_to": {
+        "0": "heavy",
+        "10": "light"
+      },
+      "stretch": {
+        "hz": 120.0,
+        "damping_ratio": 0.0
+      },
+      "bend": {
+        "hz": 1.0,
+        "damping_ratio": 0.0
+      },
+      "tension_only": true,
+      "particle_radius": 0.01,
+      "contact_material": "string",
+      "collision_group": "string"
+    }
+  }
+}

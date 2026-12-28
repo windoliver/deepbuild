@@ -1,0 +1,22 @@
+{
+  "benchmarks/tasks/0053-deep-mcp-30d.json": [
+    {
+      "find": [
+        "  \"id\": \"deep-mcp-30d\",",
+        "  \"command\": [",
+        "    \"node\",",
+        "    \"benchmarks/mcp.mjs\"",
+        "  ],",
+        "  \"margin\": 0.5,"
+      ],
+      "wrong": [
+        "  \"id\": \"deep-mcp-30d\",",
+        "  \"command\": [",
+        "    \"node\",",
+        "    \"benchmarks/mcp.mjs\"",
+        "  ],",
+        "  \"margin\": 1,"
+      ]
+    }
+  ]
+}

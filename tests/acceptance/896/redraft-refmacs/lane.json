@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each measured test builds a release deep-show with cargo through benchmarks/canvas.mjs and times its patches on a reference Mac's GPU, as #896's files are timed", "timed": ["dirty.test.ts", "settled.test.ts"] }

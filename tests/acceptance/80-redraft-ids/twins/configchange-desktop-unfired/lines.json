@@ -1,0 +1,13 @@
+{
+  "spikes/80/decision.json": [
+    {
+      "find": [
+        "          \"claude-terminal\",",
+        "          \"claude-desktop\""
+      ],
+      "wrong": [
+        "          \"claude-terminal\""
+      ]
+    }
+  ]
+}

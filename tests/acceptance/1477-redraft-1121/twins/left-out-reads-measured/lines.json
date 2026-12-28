@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/lists_1477.rs": [
+    {
+      "find": [
+        "            return json!({ \"status\": \"INCONCLUSIVE\", \"reason\": \"not run: --arms left it out\" });"
+      ],
+      "wrong": [
+        "            return json!({ \"status\": \"measured\", \"reason\": \"not run: --arms left it out\" });"
+      ]
+    }
+  ]
+}

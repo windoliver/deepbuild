@@ -1,0 +1,39 @@
+#5168 AC1, AC2 and AC4, redraft b, on the base b15d8b1968 (origin/main), unchanged but for this folder
+
+Date: 2026-12-17, started 23:42:47 local time, 71 s in all
+Load: load averages 45.47 48.98 37.56 (uptime, a minute before the start), under a test grant
+Node: v24.22.0; built first: npm ci, npm run build --workspaces, cargo build --locked -p deep-hook -p deep-evidence -p deep-js-list
+Command, from the worktree's root:
+  PATH="$HOME/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH" node scripts/throttle.mjs test --stall 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5168-redraft-b --no-file-parallelism --testTimeout=600000
+
+Result: 3 files, 3 tests, 3 failed, none BLOCKED. Each world came about first, then each test failed at the surface
+#5168 adds. Paths: the world's temp folder is <tmp>, the worktree ~/dev/claude-worktrees/github-issue-5168-637799/agent-<id>.
+
+carry.test.ts  #5168.74a7bb64 A claim whose checks all carry adds nothing to the queue's age
+  The world: lee's PR #1 judged on main, main moved by README.md alone, both check slots taken, PR #1 judged again. Its
+  claim took a place in the check queue, carried once a slot freed, ran nothing of its own and was judged PASS:
+    proof: claim:01MA41NG5RPQSDEB100YCNM9V3 on the moved main: {"held":[{"session":"session:landacmeshopx101x2","claim":"claim:01MA41NG5RPQSDEB100YCNM9V3","check":".deepbuild/checks/i101.sh","snapshot":"1df545fde65b8852b5ea40a8f9eb9b2cf2bf1c42","held_at":1797579785443,"reason":"a check slot","started_at":null,"started_by":null,"replaced_by":null},{...,"started_at":1797580148462,"started_by":"slot",...}],"own_runs":0,"judged":{"step":"judged",...,"claim":"claim:01MA41NG5RPQSDEB100YCNM9V3","outcome":"PASS","files":[],"open":[]}}
+  First failing line (carry.test.ts:24:3, mustHoldFiveMinutes helpers.ts:89:3):
+    AssertionError: deep work "work through #100 and #101 with Claude Code, one at a time, with claims waiting at most 5 min for checks" sets the approval's bound to 5 minutes: ask:01MA41NH7EM65Q0CPSKJT1WFVR's start.approval holds no 5 min (300000 ms, 300 s or 5 min) under a key naming check, queue, wait or bound: {"ask":"ask:01MA41NH7EM65Q0CPSKJT1WFVR","repo":"<tmp>/checkout","issues":[100,101],"agents":["claude-code"],"homes":{},"modes":{},"at_once":1,"plan_share":100,"until":null,"hosts":[],"sandbox":{"claude-code":{"sandboxed":true,"walls":{"writes":true,"credentials":true,"network":true}}}}
+
+pass.test.ts  #5168.85241b4a With the bound at 5 min and a planted claim that has waited 6 min, a pass of the work run starts no attempt and records the state word naming the queue. Once that claim's checks end, the next pass starts one
+  The world: both check slots taken, `deep land judge` on lee's PR #1; its claim waits in the check queue:
+    proof: the planted claim, waiting for a check slot: {"session":"session:landacmeshopx101x1","claim":"claim:01MA41P3XCWMN75FX6TFRFC83Q","check":".deepbuild/checks/i101.sh","snapshot":"2af42fad6e2367bce18e812eea4b3d90c131cada","held_at":1797579805543,"reason":"a check slot","started_at":null,"started_by":null,"replaced_by":null}
+  The hub's clock stepped to 6 min after held_at, then the run approved. First failing line (pass.test.ts:8:15,
+  startsNothingPastTheBound helpers.ts:117:3, mustHoldFiveMinutes helpers.ts:89:3):
+    AssertionError: deep work "work through #100 and #101 with Claude Code, one at a time, with claims waiting at most 5 min for checks" sets the approval's bound to 5 minutes: ask:01MA41P642HY4TPFAW6P3J0Q3D's start.approval holds no 5 min (300000 ms, 300 s or 5 min) under a key naming check, queue, wait or bound: {"ask":"ask:01MA41P642HY4TPFAW6P3J0Q3D","repo":"<tmp>/checkout","issues":[100,101],"agents":["claude-code"],"homes":{},"modes":{},"at_once":1,"plan_share":100,"until":null,"hosts":[],"sandbox":{"claude-code":{"sandboxed":true,"walls":{"writes":true,"credentials":true,"network":true}}}}
+
+planted.test.ts  #5168.77029cf1 A planted work run that starts an attempt past the bound fails, naming the claim and its age
+  The world, on a hub with no plant: both check slots taken, the claim on lee's PR #1 waits in the check queue, and the
+  hub's clock stepped to 6 min after its held_at:
+    proof: the planted claim, waiting for a check slot: {"session":"session:landacmeshopx101x1","claim":"claim:01MA41PFW74CABJHJYBQMRHWY0","check":".deepbuild/checks/i101.sh","snapshot":"2969c76b41ba880b3b18832f2b2c85f8b26609f4","held_at":1797579817383,"reason":"a check slot","started_at":null,"started_by":null,"replaced_by":null}
+  First failing line (planted.test.ts:10:3):
+    AssertionError: packages/hub/src/plant.ts lists no planted work run starts-past-check-queue, so no hub starts with DEEP_HUB_PLANT=starts-past-check-queue
+
+Earlier runs, not counted:
+- carry.test.ts alone, 16:20: BLOCKED, its claim on the moved main ran its own check: deep-js-list was not built, so
+  every check's run ended missing and kept no result to carry. openShop now reads BLOCKED without deep-js-list.
+- The suite at 18:26: all three BLOCKED in setup, deep-evidence not built: the worktree's target/ had been emptied
+  while a build waited for its grant. Rebuilt.
+- The suite at 19:58: INCONCLUSIVE, no test grant changed hands within 90 min; not run.
+- After the run: no world's folder or slot-holding run was left (ps, ls /tmp).

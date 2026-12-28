@@ -4,57 +4,516 @@
 //! one and moves to the `log_pos` the refetch reflects, and redoes its reads when the hub's start ID is new,
 //! since frames it got before a power cut may be gone. A consumer cut off with `fell_behind` resumes from its
 //! last `log_pos`.
+//!
+//! Issue #1141: it keeps what the app shows, the record folded as events arrive ([`Table`]), not the events: a view
+//! that needs the record's history reads the events the fold kept for it ([`history`], #1578), never the hub.
+//!
+//! Issue #994: the reader can start before the hub does. [`HubWatch`] keeps trying on its schedule and says when the
+//! hub isn't answering, and a refused read counts the same as no answer. The app's notification setting goes to the
+//! hub on every connection.
 
-use std::path::{Path, PathBuf};
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::hub::{HubClient, HubError};
+use crate::states::{closes, handle, Table};
 
-/// The kinds that close an ask, and the outcome the inbox shows for each, as the asks core names them.
-const CLOSING: [(&str, &str); 6] = [
-    ("ask.answered", "answered"),
-    ("ask.defaulted", "defaulted"),
-    ("ask.escalated", "escalated"),
-    ("ask.cancelled", "cancelled"),
-    ("ask.superseded", "superseded"),
-    ("ask.moot", "moot"),
+mod hub_watch;
+pub use hub_watch::HubWatch;
+mod report;
+use report::focus_reporter;
+pub use report::{report_focus, report_setting};
+mod tail;
+#[cfg(feature = "fixtures")]
+pub use tail::take_events_scanned;
+pub use tail::Tail;
+mod mark_read;
+mod opening;
+pub use mark_read::mark_read;
+mod pushed;
+pub use pushed::{model as pushed_model, pushed_at, subscribe, terminal_key};
+mod worker;
+pub use worker::{call, call_off};
+use worker::{Hub, Step};
+
+/// Once a session holds this many open asks, its further asks fold into one exception.
+pub const FOLD_AFTER: usize = 5;
+
+/// Whether the row is a "keeps asking" exception, the one the core folds its thread's further asks into: the hub's
+/// inbox read says so of each row, and this app of each ask created since.
+fn holds(row: &Value) -> bool {
+    row["holder"] == true
+}
+
+/// The session's thread, as its start named it; the session itself when the view has no start for it.
+fn thread_of<'a>(threads: &'a HashMap<String, String>, session: &'a Value) -> &'a str {
+    let session = session.as_str().unwrap_or_default();
+    threads.get(session).map_or(session, String::as_str)
+}
+
+/// The hub methods this reader calls, which the app's hello check lists (`hub::NEEDS`); no other module names them.
+pub const CALLS: [&str; 4] = [
+    "inbox.read",
+    "stream.subscribe",
+    "events.read",
+    "numbers.read",
 ];
+pub const NUMBERS: &str = CALLS[3];
+
 /// The events one refetch asks for at a time.
 const PAGE: usize = 1000;
+
+/// Whether the log goes on past an `events.read` page of `read` events: a full page may, and one the hub's byte cap
+/// ended says so with `more` (#1576), however few events it holds.
+fn more(page: &Value, read: usize) -> bool {
+    read == PAGE || page["more"] == true
+}
+/// The newest events a view keeps.
+const TAIL: usize = 256;
+/// While the hub doesn't answer the app tries it this often, and after [`SLOW_AFTER`] [`SLOWLY`].
+const RETRY: u64 = 2_000;
+const SLOW_AFTER: u64 = 60_000;
+const SLOWLY: u64 = 30_000;
+
+/// A hub that stops answering says so only once it's been down this long, and once said, says it at least this long
+/// (#1461), so a short hiccup never flashes.
+pub const SHOW_AFTER: u64 = 400;
+pub const SHOW_FOR: u64 = 400;
 
 /// The record as of one start ID and one `log_pos`.
 #[derive(Clone, Debug, Default)]
 pub struct View {
-    /// The hub start ID the view was read under.
+    /// The hub's resume ID the view was read under: its start ID, from a hub that names none.
     pub start: String,
     /// The `log_pos` the view reflects.
     pub log_pos: u64,
+    /// How many events changed what the record shows (#1482): an event that says what the table holds already, the hub
+    /// writing a row again or the core reading a state again, moves the `log_pos` and not this.
+    pub rev: u64,
     /// The inbox read's rows, with a row for each ask created since and each close applied.
     pub inbox: Vec<Value>,
-    /// Each event applied since the reads, in `log_pos` order, each once.
-    pub events: Vec<Value>,
+    /// The events applied since the reads, folded: what the views and the notifier read, through [`View::table`].
+    table: Table,
+    /// Whether the core has shown asks in this record: an `ask.batched` of its was applied.
+    batched: bool,
+    /// Each session's thread, from the `session.start` events applied: the core keys a fold on it.
+    threads: HashMap<String, String>,
+    /// The planted walker's every event.
+    #[cfg(feature = "plant-walks-events")]
+    all: Vec<Value>,
+    /// The newest events applied since the reads, at most [`TAIL`], in `log_pos` order, each once.
+    pub events: Tail,
+    /// The events the notifier reads, applied since it last took them: each that opens an ask or sends a notice.
+    pub unseen: Vec<Value>,
+    refused: Vec<String>,
 }
 
+impl View {
+    /// The record folded, as every view and the notifier read it.
+    #[cfg(not(feature = "plant-walks-events"))]
+    pub fn table(&self) -> Cow<'_, Table> {
+        Cow::Borrowed(&self.table)
+    }
+
+    /// The planted walker reads the record by walking every event it applied.
+    #[cfg(feature = "plant-walks-events")]
+    pub fn table(&self) -> Cow<'_, Table> {
+        let mut table = Table::default();
+        for event in &self.all {
+            table.apply(event);
+        }
+        Cow::Owned(table)
+    }
+
+    /// The open asks' handles, oldest first; of one session when `session` names one.
+    pub fn open_asks(&self, session: Option<&str>) -> Vec<String> {
+        self.table()
+            .open_asks(session)
+            .into_iter()
+            .map(handle)
+            .collect()
+    }
+
+    /// When the open ask `ask`, a handle, defaults.
+    pub fn deadline(&self, ask: &str) -> Option<u64> {
+        let table = self.table();
+        let created = table
+            .open_asks(None)
+            .into_iter()
+            .find(|open| handle(open) == ask)?;
+        table.deadline(created)
+    }
+
+    /// Takes one event the reads already reflect: into the table, and a session's start for the thread it names.
+    fn before(&mut self, event: &Value) {
+        self.table.apply(event);
+        self.thread_started(event);
+    }
+
+    /// A session's start names its thread, which the core folds by (#22).
+    fn thread_started(&mut self, event: &Value) {
+        if event["kind"] == "session.start" {
+            if let (Some(session), Some(thread)) =
+                (event["session"].as_str(), event["data"]["thread"].as_str())
+            {
+                self.threads.insert(session.to_owned(), thread.to_owned());
+            }
+        }
+    }
+
+    /// Folds the record up to the view's `log_pos` into its table, read from the hub a page at a time. The reads
+    /// already reflect those events, so nothing else of the view takes them, and the notifier never sees them as new.
+    fn fold_before(&mut self, client: &mut HubClient) -> Result<Vec<Value>, HubError> {
+        let (mut after, mut kept) = (0, Vec::new());
+        let mut keeps = crate::kinds::Keeps::default();
+        while after < self.log_pos {
+            let page = client.call("events.read", json!({ "after": after, "limit": PAGE }))?;
+            // The page's events are read where they are (#2661).
+            let events = page["events"].as_array().map_or(&[][..], Vec::as_slice);
+            for event in events {
+                after = event["log_pos"].as_u64().unwrap_or(after);
+                if after > self.log_pos {
+                    return Ok(kept);
+                }
+                self.before(event);
+                if keeps.keeps(event) {
+                    kept.push(event.clone());
+                }
+            }
+            if !more(&page, events.len()) {
+                break;
+            }
+        }
+        Ok(kept)
+    }
+
+    /// The rows Needs you draws, oldest first. With the hub's list (#1463) they are the asks it holds, read no second
+    /// way: each the core has shown, or put off with Later. One waiting for its batch, or held for the agent's next
+    /// step, isn't one, and one folded into an exception shows through that exception (#22).
+    ///
+    /// A record with no list reads them from its own events; with no showing of the core's either, a fixture's or an
+    /// older hub's, it has no batch to wait for, and its open asks draw at once, as its count counts them.
+    pub fn needs_you(&self) -> Vec<&Value> {
+        let table = self.table();
+        if table.listed() {
+            let listed: Vec<String> = table
+                .list()
+                .iter()
+                .filter_map(|row| row["id"].as_str())
+                .filter(|id| id.starts_with("ask:"))
+                .map(str::to_owned)
+                .collect();
+            return self
+                .inbox
+                .iter()
+                .filter(|row| {
+                    row["status"] != "closed"
+                        && row["ask"]
+                            .as_str()
+                            .is_some_and(|ask| listed.iter().any(|id| id == ask))
+                })
+                .collect();
+        }
+        // With no batch of the core's there is nothing to wait for: every open ask draws, as before batches (#22).
+        self.inbox
+            .iter()
+            .filter(|row| {
+                row["status"] == "shown"
+                    || row["status"] == "later"
+                    || (!self.batched && row["status"] != "closed")
+            })
+            .collect()
+    }
+
+    /// The asks a panel's `needs_you()` names (#338): those in sight and, with them, those folded into an exception,
+    /// which it names as folded.
+    pub fn panel_asks(&self) -> Vec<&Value> {
+        let shown = self.needs_you();
+        let in_sight = |row: &Value| shown.iter().any(|ask| ask["ask"] == row["ask"]);
+        // A folded ask comes with its exception, so not before that is in sight, at its batch (#22): the exception its
+        // row names, which may be another session's of its thread. A fixture's record folds by count with no exception
+        // (#338), and those show as they did.
+        let held_out = |row: &Value| {
+            self.inbox.iter().any(|other| {
+                let holding = match row["folded"].as_str() {
+                    Some(exception) => other["ask"] == exception,
+                    None => {
+                        holds(other)
+                            && thread_of(&self.threads, &other["session"])
+                                == thread_of(&self.threads, &row["session"])
+                    }
+                };
+                holding && other["status"] != "closed" && !in_sight(other)
+            })
+        };
+        self.inbox
+            .iter()
+            .filter(|row| in_sight(row) || (row["status"] == "folded" && !held_out(row)))
+            .collect()
+    }
+
+    /// Applies one event the view doesn't have yet.
+    pub fn apply(&mut self, event: Value) {
+        self.log_pos = event["log_pos"].as_u64().unwrap_or(self.log_pos);
+        let kind = event["kind"].as_str().unwrap_or_default();
+        if !self.table.is_noop(&event) {
+            self.rev += 1;
+            touched(&event);
+        }
+        self.thread_started(&event);
+        if kind == "ask.created" {
+            let ask = format!("ask:{}", event["id"].as_str().unwrap_or_default());
+            if !self.inbox.iter().any(|row| row["ask"] == ask.as_str()) {
+                // As in the core: it folds while its session's "keeps asking" is open, the exception the core keys
+                // on the session's thread, which never folds itself; otherwise it waits for the core to show it, at
+                // its batch or at once (#22).
+                let session = event["session"].as_str().unwrap_or_default();
+                let thread = self.threads.get(session).map_or(session, String::as_str);
+                let key = format!(
+                    "{:x}",
+                    Sha256::digest(format!("asks.fold:{thread}").as_bytes())
+                );
+                let exception = event["writer"] == "core" && event["data"]["kind"] == "exception";
+                let holder = exception && event["data"]["key"] == key.as_str();
+                // A record with no such exception, a fixture's (#338), folds by the count the core raises it at, never
+                // an exception of the core's, which shows on its own card; into an open one, only the "keeps asking"
+                // exception itself never folds, as in the core. As in the core, a fold is one
+                // person's: the thread's asks raised under this actor and scope count (a row from an older hub names
+                // neither); a block someone else owns neither counts nor folds, and an agent's sign-in task, which shows
+                // at once, never folds. The core folds a live ask only into an exception it already raised, so the count
+                // is a fixture's alone: a record with no list and no showing of the core's.
+                let theirs = |row: &Value, owner: &Value, actor: &Value| {
+                    row["kind"] == "unblock" && owner != actor
+                };
+                let same =
+                    |row: &Value, key: &str| row.get(key).is_none() || row[key] == event[key];
+                let mine = self.inbox.iter().filter(|row| {
+                    thread_of(&self.threads, &row["session"]) == thread
+                        && row["status"] != "closed"
+                        && same(row, "actor")
+                        && same(row, "scope")
+                        && !theirs(row, &row["owner"], &row["actor"])
+                });
+                let sign_in = event["writer"] == "core"
+                    && event["data"]["kind"] == "unblock"
+                    && event["data"]["proves"]
+                        .as_str()
+                        .is_some_and(|proves| proves.ends_with(" sign-in probe"));
+                let into = mine
+                    .clone()
+                    .find(|row| holds(row))
+                    .map(|row| row["ask"].clone());
+                let counts = !self.batched && !self.table.listed();
+                let held = !holder
+                    && !sign_in
+                    && !theirs(&event["data"], &event["data"]["owner"], &event["actor"])
+                    && ((counts && !exception && mine.count() >= FOLD_AFTER) || into.is_some());
+                let status = if held { "folded" } else { "queued" };
+                let folded = if held { into } else { None };
+                self.inbox.push(json!({
+                    "ask": ask, "kind": event["data"]["kind"], "session": event["session"],
+                    "status": status, "outcome": "unanswered", "owner": event["data"]["owner"],
+                    "question": event["data"]["question"], "holder": holder, "folded": folded,
+                    "actor": event["actor"], "scope": event["scope"],
+                }));
+            }
+        } else if kind == "ask.batched" && event["writer"] == "core" {
+            // Shown, at a batch or at once, or again when its Later ends or the agent's step came; a folded ask shows
+            // inside its exception, and is marked seen for when that closes.
+            self.batched = true;
+            let asks = event["data"]["asks"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            for row in self.inbox.iter_mut().filter(|row| {
+                row["status"] != "closed" && asks.iter().any(|item| item["ask"] == row["ask"])
+            }) {
+                row["seen"] = json!(true);
+                if row["status"] != "folded" {
+                    row["status"] = json!("shown");
+                }
+            }
+        } else if kind == "row.set" && event["data"]["listed"] == true {
+            // The hub lists an ask only once it is in sight (#1463): what this app took it for by its own reading,
+            // folded by its count, or held, ends there. One put off with Later is listed too, and stays so.
+            for row in self.inbox.iter_mut().filter(|row| {
+                row["ask"] == event["data"]["id"]
+                    && ["queued", "held", "folded"]
+                        .iter()
+                        .any(|status| row["status"] == *status)
+            }) {
+                row["seen"] = json!(true);
+                row["status"] = json!("shown");
+            }
+        } else if kind == "ask.later" && event["writer"] == "core" {
+            // Only the core's Later hides an ask, as in the core: an app's or the CLI's own event changes nothing.
+            for row in self
+                .inbox
+                .iter_mut()
+                .filter(|row| row["ask"] == event["subject"] && row["status"] != "closed")
+            {
+                row["status"] = json!("later");
+                // When it comes back, which the list reads by its clock (#1462).
+                row["until"] = event["data"]["until"].clone();
+            }
+        } else if kind == "ask.handed" {
+            crate::handed::close(&mut self.inbox, &event);
+        } else if crate::states::closing().iter().any(|k| k == kind) {
+            // The contract's close rule, and the first close to append decides, as in the core; the outcome is the
+            // inbox's word for the kind, as the asks core names it.
+            let outcome = kind.strip_prefix("ask.").unwrap_or("decided_for_you");
+            let mut released: Vec<(Value, String, bool)> = Vec::new();
+            for row in self.inbox.iter_mut().filter(|row| {
+                row["status"] != "closed" && closes(&event, row["ask"].as_str().unwrap_or_default())
+            }) {
+                row["status"] = json!("closed");
+                row["outcome"] = json!(outcome);
+                // Its exception closed: each ask it held gets its own row, as in the core; left to their defaults, only
+                // those it hadn't shown, which weren't in what you closed.
+                if holds(row) {
+                    let thread = thread_of(&self.threads, &row["session"]).to_owned();
+                    let defaults = event["data"]["answer"] == "defaults";
+                    released.push((row["ask"].clone(), thread, defaults));
+                }
+            }
+            let threads = &self.threads;
+            for row in self.inbox.iter_mut().filter(|row| {
+                row["status"] == "folded"
+                    && released.iter().any(|(exception, thread, defaults)| {
+                        let held = match row["folded"].as_str() {
+                            Some(holder) => *exception == holder,
+                            None => thread_of(threads, &row["session"]) == thread,
+                        };
+                        held && !(*defaults && row["seen"] == true)
+                    })
+            }) {
+                let status = if row["seen"] == true {
+                    "shown"
+                } else {
+                    "queued"
+                };
+                row["status"] = json!(status);
+                self.table.touch(row["ask"].as_str().unwrap_or_default());
+            }
+        } else if kind == "default.undone"
+            && event["writer"] == "core"
+            && event["data"]["deadline"].is_u64()
+        {
+            // Open again, still shown, as in the core.
+            for row in self
+                .inbox
+                .iter_mut()
+                .filter(|row| row["ask"] == event["subject"] && row["outcome"] == "defaulted")
+            {
+                row["status"] = json!("shown");
+                row["outcome"] = json!("unanswered");
+            }
+        }
+        self.table.apply(&event);
+        #[cfg(feature = "plant-walks-events")]
+        self.all.push(event.clone());
+        if crate::notify::reads(&event) {
+            self.unseen.push(event.clone());
+        }
+        self.refused.extend(crate::notice::refused(&event));
+        if self.events.0.len() == TAIL {
+            self.events.0.pop_front();
+        }
+        self.events.0.push_back(event);
+    }
+}
+
+#[derive(Default)]
 pub struct RecordReader {
     socket: PathBuf,
-    token_file: PathBuf,
+    token_file: Option<PathBuf>,
     client: Option<HubClient>,
     view: View,
+    /// The notification setting the hub should hold.
+    setting: Option<&'static str>,
+    focused: Option<bool>,
+    /// Whether each new read also folds the record before it, for the window's views.
+    folds: bool,
+    /// Whether the record before the newest read is still to be folded (#2026).
+    owed: bool,
+    /// Whether it checks the hub's hello covers the app before any call (#41), as the window's reader does.
+    checks: bool,
+    /// Whether the hub has taken the app's hello on any connect so far (#3481).
+    greeted: bool,
+    kept: Vec<Value>,
+    out: Option<std::sync::mpsc::Sender<Step>>,
+    start: String,
 }
 
 impl RecordReader {
-    /// Connects as the app, does its reads and subscribes after the `log_pos` they reflect.
-    pub fn open(socket: &Path, token_file: &Path) -> Result<RecordReader, HubError> {
-        let mut reader = RecordReader {
-            socket: socket.to_path_buf(),
-            token_file: token_file.to_path_buf(),
-            client: None,
-            view: View::default(),
+    /// Tells the hub the app's notification setting, now if connected and on every connection after.
+    fn report(&mut self, setting: &'static str) {
+        if self.setting != Some(setting) {
+            self.setting = Some(setting);
+            self.send_report();
+        }
+    }
+
+    fn report_focus(&mut self, focused: bool) {
+        if self.focused != Some(focused) {
+            self.focused = Some(focused);
+            focus_reporter().send(focused).ok();
+        }
+    }
+
+    fn send_report(&mut self) {
+        if let (Some(client), Some(setting)) = (self.client.as_mut(), self.setting) {
+            let reported = client.call("notifications.report", json!({ "setting": setting }));
+            if let Err(error) = reported {
+                eprintln!("deep-app: the notification setting didn't reach the hub: {error:?}");
+            }
+        }
+        if let (Some(client), Some(focused)) = (self.client.as_mut(), self.focused) {
+            if let Err(error) = client.call("app.focus", json!({ "focused": focused })) {
+                eprintln!("deep-app: whether the window is key didn't reach the hub: {error:?}");
+            }
+        }
+    }
+
+    /// `deep-app --hub-check` (#41): connects as the window does, once, making the calls it makes on connect. It also
+    /// says whether the hub took the app's hello, so a refused hello isn't read as a refused call (#3481).
+    pub fn check(&mut self) -> (Result<(), HubError>, bool) {
+        (self.connect().and_then(|()| self.fold()), self.greeted)
+    }
+
+    /// Folds the record before the newest read into a table of its own, which the views then read in place of the
+    /// rows the read gave (#2026).
+    fn fold(&mut self) -> Result<(), HubError> {
+        let Some(client) = self.client.as_mut().filter(|_| self.owed) else {
+            return Ok(());
         };
-        reader.connect()?;
-        Ok(reader)
+        let seeded = std::mem::take(&mut self.view.table);
+        match self.view.fold_before(client) {
+            Ok(kept) => self.kept = kept,
+            Err(error) => {
+                self.view.table = seeded;
+                return Err(error);
+            }
+        }
+        self.owed = false;
+        self.tell(|reader| {
+            let (table, threads) = (reader.view.table.clone(), reader.view.threads.clone());
+            Step::Folded(Box::new(table), threads, std::mem::take(&mut reader.kept))
+        });
+        Ok(())
+    }
+
+    fn tell(&mut self, step: impl FnOnce(&mut Self) -> Step) {
+        if let Some(out) = self.out.clone() {
+            let _ = out.send(step(self));
+        }
     }
 
     pub fn view(&self) -> View {
@@ -74,6 +533,13 @@ impl RecordReader {
                     return Ok(());
                 }
             }
+            // A new read's rows are drawn first; the record before them folds at the next poll (#2026).
+            if self.owed {
+                return Ok(());
+            }
+        }
+        if let Err(error) = self.fold() {
+            return self.lost(error);
         }
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -81,43 +547,83 @@ impl RecordReader {
             let line = match client.next(left) {
                 Ok(Some(line)) => line,
                 Ok(None) => return Ok(()),
-                Err(HubError::Refused(error)) => return Err(HubError::Refused(error)),
-                Err(_) => {
-                    self.client = None;
-                    return Ok(());
-                }
+                Err(error) => return self.lost(error),
             };
             if let Err(error) = self.handle(line) {
-                if let HubError::Refused(_) = error {
-                    return Err(error);
-                }
-                self.client = None;
-                return Ok(());
+                return self.lost(error);
             }
         }
+    }
+
+    fn lost(&mut self, error: HubError) -> Result<(), HubError> {
+        if let HubError::Refused(_) = error {
+            return Err(error);
+        }
+        self.client = None;
+        Ok(())
     }
 
     /// Connects, redoing the reads when the hub's start ID isn't the view's, and subscribes after the view's
     /// `log_pos`.
     fn connect(&mut self) -> Result<(), HubError> {
-        let token = std::fs::read_to_string(&self.token_file)?;
-        let mut client = HubClient::connect(&self.socket)?;
+        let token = self.token()?;
+        let mut client = match HubClient::connect(&self.socket) {
+            Ok(client) => client,
+            Err(error) => {
+                if self.checks {
+                    *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                }
+                return Err(error);
+            }
+        };
+        if self.checks {
+            let older = crate::hub::older(&client.hello);
+            *OLDER.lock().unwrap_or_else(|e| e.into_inner()) = older.clone();
+            if let Some((_, screen)) = older {
+                return Err(HubError::Older(screen));
+            }
+        }
         client.hello_app(token.trim())?;
-        let start = client.hello["start"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+        self.greeted = true;
+        let id = |key| client.hello[key].as_str().map(str::to_owned);
+        self.start = id("start").unwrap_or_default();
+        let start = id("resume").unwrap_or_else(|| self.start.clone());
+        let mut seeded = false;
         if start != self.view.start {
-            let inbox = client.call("inbox.read", json!({}))?;
+            let mut inbox = client.call("inbox.read", json!({}))?;
+            while let Some(next) = open_asks_left(&inbox) {
+                let page = client.call("inbox.read", json!({ "page": next }))?;
+                for key in ["asks", "rows"] {
+                    if let (Some(held), Some(more)) =
+                        (inbox[key].as_array_mut(), page[key].as_array())
+                    {
+                        held.extend(more.iter().cloned());
+                    }
+                }
+                inbox["next"] = page["next"].clone();
+            }
+            // A hub that builds the list's rows (#1463) gives the open asks' rows with the read: the views draw them
+            // until the record before the read is folded, so Needs you never waits on the history (#2026).
+            let rows = inbox["rows"].as_array().filter(|_| self.folds);
+            seeded = rows.is_some();
+            self.kept.clear();
             self.view = View {
                 start,
                 log_pos: inbox["log_pos"].as_u64().unwrap_or(0),
                 inbox: inbox["asks"].as_array().cloned().unwrap_or_default(),
-                events: Vec::new(),
+                table: rows.map_or_else(Table::default, |rows| Table::seeded(rows)),
+                ..View::default()
             };
+            self.owed = self.folds;
+            self.tell(|reader| Step::Read(Box::new(reader.view.clone()), reader.owed));
         }
         client.call("stream.subscribe", json!({ "after": self.view.log_pos }))?;
         self.client = Some(client);
+        self.send_report();
+        // A read without rows has nothing to draw first, so its record folds now.
+        if !seeded {
+            self.fold()?;
+        }
         Ok(())
     }
 
@@ -140,7 +646,7 @@ impl RecordReader {
                 return Ok(());
             }
         }
-        self.apply(event.clone());
+        self.applied(event.clone());
         Ok(())
     }
 
@@ -149,48 +655,838 @@ impl RecordReader {
     fn refetch(&mut self) -> Result<(), HubError> {
         loop {
             let client = self.client.as_mut().expect("connected");
-            let page = client.call(
+            let mut page = client.call(
                 "events.read",
                 json!({ "after": self.view.log_pos, "limit": PAGE }),
             )?;
-            if page["start"].as_str() != Some(self.view.start.as_str()) {
+            if page["start"].as_str() != Some(self.start.as_str()) {
                 // A new start: the reads are redone.
                 self.view.start.clear();
                 self.client = None;
                 return self.connect();
             }
-            let events = page["events"].as_array().cloned().unwrap_or_default();
-            let full = events.len() == PAGE;
+            let events = taken(&mut page);
+            let full = more(&page, events.len());
             for event in events {
                 if event["log_pos"].as_u64().unwrap_or(0) > self.view.log_pos {
-                    self.apply(event);
+                    self.applied(event);
                 }
             }
             self.view.log_pos = self.view.log_pos.max(page["log_pos"].as_u64().unwrap_or(0));
+            self.tell(|reader| Step::At(reader.view.log_pos));
             if !full {
                 return Ok(());
             }
         }
     }
 
-    fn apply(&mut self, event: Value) {
-        self.view.log_pos = event["log_pos"].as_u64().unwrap_or(self.view.log_pos);
-        let kind = event["kind"].as_str().unwrap_or_default();
-        if kind == "ask.created" {
-            let ask = format!("ask:{}", event["id"].as_str().unwrap_or_default());
-            if !self.view.inbox.iter().any(|row| row["ask"] == ask.as_str()) {
-                self.view.inbox.push(json!({
-                    "ask": ask, "kind": event["data"]["kind"], "session": event["session"],
-                    "status": "shown", "outcome": "unanswered", "owner": event["data"]["owner"],
-                }));
+    fn applied(&mut self, event: Value) {
+        self.tell(|_| Step::Event(event.clone()));
+        self.view.apply(event);
+    }
+}
+
+/// A page's events, taken out of it rather than copied (#2661).
+fn taken(page: &mut Value) -> Vec<Value> {
+    match page.get_mut("events").map(Value::take) {
+        Some(Value::Array(events)) => events,
+        _ => Vec::new(),
+    }
+}
+
+/// Where the one reader reads: the hub's socket in the app, or a record the replica feeds event by event, which it
+/// holds whole.
+enum Source {
+    Hub(Box<Hub>),
+    Local(Box<View>, Rc<Vec<Value>>, LocalHub),
+}
+
+/// How a record held in memory answers a read, for the replica: the hub it stands in for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalHub {
+    Answers,
+    Stops,
+    Refuses,
+    /// Its reads neither answer nor fail: nothing is read yet (#1461).
+    Slow,
+}
+
+thread_local! {
+    /// The sessions the events applied since the last [`sync`] changed, and whether one of them names no session (#1482).
+    // cache: entries one per session the events since the last sync changed, bytes those sessions' IDs
+    static TOUCHED: RefCell<(HashSet<String>, bool)> = RefCell::new((HashSet::new(), false));
+}
+
+/// An event that changed the record was applied: its session, if it names one.
+fn touched(event: &Value) {
+    TOUCHED.with(|touched| {
+        let mut touched = touched.borrow_mut();
+        match event["session"].as_str() {
+            Some(session) => {
+                touched.0.insert(session.to_owned());
             }
-        } else if let Some((_, outcome)) = CLOSING.iter().find(|(k, _)| *k == kind) {
-            let ask = event["subject"].as_str().unwrap_or_default();
-            for row in self.view.inbox.iter_mut().filter(|row| row["ask"] == ask) {
-                row["status"] = json!("closed");
-                row["outcome"] = json!(outcome);
+            None => touched.1 = true,
+        }
+    });
+}
+
+/// The sessions the events since the last call changed; `None` when one named no session.
+fn take_touched() -> Option<HashSet<String>> {
+    TOUCHED.with(|touched| {
+        let (sessions, unnamed) = std::mem::take(&mut *touched.borrow_mut());
+        (!unnamed).then_some(sessions)
+    })
+}
+
+/// How often the app's one reader reads the hub: the reader's tick (#1546).
+pub const TICK: Duration = Duration::from_millis(250);
+
+/// Issue #1546: the record and the bound values as the views observe them. The reader and [`crate::bound`] hold what
+/// they draw; this entity holds where those stand, so a change the reader applied, or a bound value set, notifies
+/// every view that observes it, and marks its window dirty with no input.
+pub struct Shown {
+    at: (String, u64, u64, bool),
+    /// The sessions the newest move changed, when events alone moved the record (#1482); `None` when it moved otherwise.
+    touched: Option<HashSet<String>>,
+}
+
+struct Live(deep_shell::ui::Entity<Shown>);
+
+impl deep_shell::ui::Global for Live {}
+
+/// The app's start ID, `log_pos` and bound values' revision, as the reader holds them now, and whether it has folded
+/// the record before its reads (#2026), which moves no `log_pos`.
+fn standing() -> (String, u64, u64, bool) {
+    let (start, rev) = with_view(|view| (view.start.clone(), view.rev)).unwrap_or_default();
+    (start, rev, crate::bound::revision(), folded())
+}
+
+/// Whether the one reader has folded the record before its newest read (#2026): until then the views draw the rows
+/// the read gave, and the fold moves no `log_pos`, so what is drawn from the record is read again once it lands.
+pub fn folded() -> bool {
+    READER.with(|cell| match cell.borrow().as_ref() {
+        Some(Source::Hub(hub)) => !hub.owed,
+        _ => true,
+    })
+}
+
+fn live(cx: &mut deep_shell::ui::App) -> deep_shell::ui::Entity<Shown> {
+    if let Some(live) = cx.try_global::<Live>() {
+        return live.0.clone();
+    }
+    let live = cx.new(|_| Shown {
+        at: standing(),
+        touched: None,
+    });
+    cx.set_global(Live(live.clone()));
+    live
+}
+
+/// #1546's planted views read the record in render and observe nothing, as the merge base's did.
+fn unobserved() -> bool {
+    crate::plain::planted("record-in-thread-local")
+}
+
+/// A view observes the record: it draws again whenever [`sync`] finds the record or the bound values moved.
+pub fn observe<V: 'static>(cx: &mut deep_shell::ui::Context<V>) {
+    on_move(cx, |_, cx| cx.notify());
+}
+
+/// Runs `moved` whenever [`sync`] finds the record or the bound values moved, so a view can compare what it would
+/// draw with what it drew before it draws again (#2117).
+pub fn on_move<V: 'static>(
+    cx: &mut deep_shell::ui::Context<V>,
+    mut moved: impl FnMut(&mut V, &mut deep_shell::ui::Context<V>) + 'static,
+) {
+    if unobserved() {
+        return;
+    }
+    let live = live(cx);
+    cx.observe(&live, move |view, _, cx| moved(view, cx))
+        .detach();
+}
+
+/// Tells the views where the record and the bound values stand: those that observe them draw again if either moved.
+pub fn sync(cx: &mut deep_shell::ui::App) {
+    crate::notice::show_all(take(|view| &mut view.refused), cx);
+    if unobserved() {
+        return;
+    }
+    let at = standing();
+    let touched = take_touched();
+    let moved = live(cx).update(cx, |shown, cx| {
+        let moved = pushed::take_moved() | (shown.at != at);
+        if moved {
+            // Events alone moved it, if the start, the bound values and the fold stand as they stood.
+            let events =
+                (shown.at.0.as_str(), shown.at.2, shown.at.3) == (at.0.as_str(), at.2, at.3);
+            shown.touched = touched.filter(|_| events);
+            shown.at = at;
+            cx.notify();
+        }
+        moved
+    });
+    // A panel's script reads the record through `deepbuild.needs_you`, so it renders again too (#1459).
+    if moved {
+        crate::refresh_panels(cx);
+    }
+}
+
+/// Whether the record's newest move could change what `session` shows: no, when only other sessions' events moved it
+/// (#1482), so a session's page draws again for its own session's events and for nothing else's.
+pub fn moved_for(session: &str, cx: &deep_shell::ui::App) -> bool {
+    cx.try_global::<Live>().is_none_or(|live| {
+        let touched = &live.0.read(cx).touched;
+        touched
+            .as_ref()
+            .is_none_or(|sessions| sessions.contains(session))
+    })
+}
+
+/// Tells the views something they draw beside the record moved, such as what the app can reach (#994).
+pub fn notify_views(cx: &mut deep_shell::ui::App) {
+    if !unobserved() {
+        live(cx).update(cx, |_, cx| cx.notify());
+    }
+}
+
+/// Delivers one event to a record held in memory, as the hub's stream would, and tells the views (a replica's feed).
+pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
+    feed(event);
+    sync(cx);
+}
+
+/// The one screen the window shows while the hub it reached is older than the app (#41): which side is older, and
+/// the one step that fixes it. `None` once a hub covers the app, or before any hub answered.
+pub fn older() -> Option<String> {
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .map(|(_, screen)| screen)
+}
+
+pub fn older_side() -> Option<crate::hub::Older> {
+    OLDER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|(side, _)| *side)
+}
+
+// cache: entries 1, bytes one older-hub screen's words
+static OLDER: std::sync::Mutex<Option<(crate::hub::Older, String)>> = std::sync::Mutex::new(None);
+
+thread_local! {
+    static READER: RefCell<Option<Source>> = const { RefCell::new(None) };
+}
+
+/// Makes `reader` the app's one record reader: every view reads what it holds.
+pub fn install(reader: RecordReader) {
+    READER.with(|cell| *cell.borrow_mut() = Some(Source::Hub(Box::new(Hub::start(reader)))));
+}
+
+/// Makes a record held in memory the one reader's, its events applied in order: the replica's record.
+pub fn install_local(events: impl IntoIterator<Item = Value>) {
+    let mut view = View::default();
+    let record: Vec<Value> = events.into_iter().collect();
+    for event in &record {
+        view.apply(event.clone());
+    }
+    // What the views draw first is all of it, so the events that built it are no move to compare (#1482), and the list
+    // reads it afresh, never an earlier record's reading at the same `log_pos` (#3100).
+    let _ = take_touched();
+    crate::list::forget_reading();
+    READER.with(|cell| {
+        *cell.borrow_mut() = Some(Source::Local(
+            Box::new(view),
+            Rc::new(record),
+            LocalHub::Answers,
+        ))
+    });
+}
+
+/// Delivers one event to a record held in memory, as the hub's stream would.
+pub fn feed(event: Value) {
+    READER.with(|cell| {
+        if let Some(Source::Local(view, record, _)) = cell.borrow_mut().as_mut() {
+            if event["log_pos"].as_u64().unwrap_or(0) > view.log_pos {
+                view.apply(event.clone());
+                Rc::make_mut(record).push(event);
             }
         }
-        self.view.events.push(event);
+    });
+}
+
+/// Handles what the hub sends within `timeout`; a record held in memory has nothing to wait for.
+pub fn poll(timeout: Duration) -> Result<(), HubError> {
+    READER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(Source::Hub(hub)) => {
+            let polled = hub.poll(timeout);
+            pushed::poll(hub.up);
+            polled
+        }
+        Some(Source::Local(_, _, LocalHub::Refuses)) => Err(HubError::Refused(json!({}))),
+        _ => Ok(()),
+    })
+}
+
+/// Whether the record has been read (#1461): a place with nothing read yet says "reading", never 0 or empty.
+pub fn read_yet() -> bool {
+    READER.with(|cell| match cell.borrow().as_ref() {
+        Some(Source::Hub(hub)) => hub.up || hub.view.log_pos > 0,
+        Some(Source::Local(_, _, hub)) => *hub != LocalHub::Slow,
+        None => false,
+    })
+}
+
+/// Whether the one reader holds a connection to the hub.
+pub fn connected() -> bool {
+    READER.with(|cell| match cell.borrow().as_ref() {
+        Some(Source::Hub(hub)) => hub.up && !hub.silent,
+        Some(Source::Local(_, _, hub)) => *hub == LocalHub::Answers,
+        None => false,
+    })
+}
+
+/// One read of the hub: whether it answered. A refusal counts as no answer.
+pub fn read(timeout: Duration) -> bool {
+    match poll(timeout) {
+        Ok(()) => connected(),
+        Err(error) => {
+            eprintln!("deep-app: the hub refused a read: {error:?}");
+            false
+        }
+    }
+}
+
+/// How the replica's record answers reads from now on.
+pub fn set_local_hub(hub: LocalHub) {
+    READER.with(|cell| {
+        if let Some(Source::Local(_, _, answers)) = cell.borrow_mut().as_mut() {
+            *answers = hub;
+        }
+    });
+}
+
+/// Reads the one reader's view; `None` before one is installed.
+pub fn with_view<R>(read: impl FnOnce(&View) -> R) -> Option<R> {
+    READER.with(|cell| {
+        cell.borrow().as_ref().map(|source| match source {
+            Source::Hub(hub) => read(&hub.view),
+            Source::Local(view, ..) => read(view),
+        })
+    })
+}
+
+pub fn take<T>(of: fn(&mut View) -> &mut Vec<T>) -> Vec<T> {
+    READER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(Source::Hub(hub)) => std::mem::take(of(&mut hub.view)),
+        Some(Source::Local(view, ..)) => std::mem::take(of(view)),
+        None => Vec::new(),
+    })
+}
+
+fn open_asks_left(inbox: &Value) -> Option<String> {
+    let last_open = inbox["asks"]
+        .as_array()
+        .and_then(|asks| asks.last())
+        .is_some_and(|ask| ask["closed_at"].is_null());
+    inbox["next"]
+        .as_str()
+        .filter(|_| last_open)
+        .map(str::to_owned)
+}
+
+/// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: those the
+/// reader's fold kept ([`crate::kinds::Keeps`], #1578), or the record held in memory. Empty until the fold lands.
+pub fn history() -> Vec<Value> {
+    READER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(Source::Hub(hub)) => hub.kept.to_vec(),
+        Some(Source::Local(_, record, _)) => record.to_vec(),
+        None => Vec::new(),
+    })
+}
+
+pub fn numbers() -> Result<Value, HubError> {
+    crate::hub::call_app(NUMBERS, json!({}))
+}
+
+pub fn events_after(view: u64) -> Vec<Value> {
+    crate::hub::call_app(CALLS[2], json!({ "after": view }))
+        .ok()
+        .and_then(|page| page["events"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {
+    let kept = READER.with(|cell| match cell.borrow().as_ref() {
+        Some(Source::Hub(hub)) => Some(hub.kept.clone()),
+        Some(Source::Local(_, record, _)) => Some(record.clone()),
+        None => None,
+    });
+    read(kept.as_deref().map_or(&[], Vec::as_slice))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(view: &View, ask: &str) -> (String, String) {
+        let row = view
+            .inbox
+            .iter()
+            .find(|row| row["ask"] == ask)
+            .expect("a row");
+        (
+            row["status"].as_str().unwrap().to_owned(),
+            row["outcome"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    #[test]
+    fn the_inbox_closes_an_ask_as_the_core_does() {
+        let mut view = View::default();
+        for id in ["a1", "a2", "a3"] {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s1", "data": {"kind": "choice"}}));
+        }
+        // The core's batch shows them (#22): until it does an ask is queued.
+        view.apply(json!({"kind": "ask.batched", "writer": "core", "data": {"asks": [{"ask": "ask:a1"}, {"ask": "ask:a2"}, {"ask": "ask:a3"}]}}));
+        view.apply(
+            json!({"kind": "decision.applied", "writer": "core", "subject": "ask:a3",
+                          "data": {"decision": "d1", "ask": "ask:a1"}}),
+        );
+        view.apply(json!({"kind": "ask.cancelled", "writer": "mcp:agent", "subject": "ask:a2", "data": {}}));
+        view.apply(
+            json!({"kind": "ask.answered", "writer": "core", "subject": "ask:a1", "data": {}}),
+        );
+        let closed = |outcome: &str| ("closed".to_owned(), outcome.to_owned());
+        let open = ("shown".to_owned(), "unanswered".to_owned());
+        assert_eq!(row(&view, "ask:a1"), closed("decided_for_you"));
+        assert_eq!(row(&view, "ask:a2"), open);
+        assert_eq!(row(&view, "ask:a3"), open);
+
+        // The core undoes a2's default: open again. An agent's undo, or one of an answer, opens nothing.
+        let defaulted = |id: &str| json!({"kind": "ask.defaulted", "writer": "core", "subject": format!("ask:{id}"), "data": {}});
+        let undo = |id: &str, writer: &str| json!({"kind": "default.undone", "writer": writer, "subject": format!("ask:{id}"), "data": {"deadline": 9}});
+        view.apply(defaulted("a2"));
+        view.apply(defaulted("a3"));
+        view.apply(undo("a1", "core"));
+        view.apply(undo("a2", "core"));
+        view.apply(undo("a3", "mcp:agent"));
+        assert_eq!(row(&view, "ask:a1"), closed("decided_for_you"));
+        assert_eq!(row(&view, "ask:a2"), open);
+        assert_eq!(row(&view, "ask:a3"), closed("defaulted"));
+    }
+
+    #[test]
+    fn only_the_cores_later_moves_an_ask_to_later() {
+        let mut view = View::default();
+        for id in ["a1", "a2"] {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s1", "data": {"kind": "choice"}}));
+        }
+        // The core's batch shows them (#22): until it does an ask is queued.
+        view.apply(json!({"kind": "ask.batched", "writer": "core", "data": {"asks": [{"ask": "ask:a1"}, {"ask": "ask:a2"}]}}));
+        let later = |id: &str, writer: &str| json!({"kind": "ask.later", "writer": writer, "subject": format!("ask:{id}"), "data": {"until": 9}});
+        view.apply(later("a1", "cli"));
+        view.apply(later("a2", "core"));
+        assert_eq!(row(&view, "ask:a1").0, "shown");
+        assert_eq!(row(&view, "ask:a2").0, "later");
+    }
+
+    fn handles(rows: Vec<&Value>) -> Vec<&str> {
+        rows.into_iter()
+            .map(|row| row["ask"].as_str().unwrap())
+            .collect()
+    }
+
+    /// The exception the core raises when a session's asks fold, keyed on its thread as the core keys it.
+    fn fold(id: &str, session: &str) -> Value {
+        use sha2::{Digest, Sha256};
+        let key = format!(
+            "{:x}",
+            Sha256::digest(format!("asks.fold:{session}").as_bytes())
+        );
+        json!({"kind": "ask.created", "id": id, "session": session, "writer": "core",
+               "data": {"kind": "exception", "key": key}})
+    }
+
+    #[test]
+    fn needs_you_holds_the_asks_the_hubs_list_holds() {
+        // An ask the hub's inbox read gave as held for the agent's next step, and one this app took for folded: the
+        // core shows both, the hub lists them, and the app has them in sight as the hub does (#1463).
+        let mut view = View::default();
+        view.inbox.push(json!({"ask": "ask:h1", "kind": "authority", "session": "s1", "status": "held", "outcome": "unanswered"}));
+        view.inbox.push(json!({"ask": "ask:f1", "kind": "taste", "session": "s1", "status": "folded", "outcome": "unanswered"}));
+        view.inbox.push(json!({"ask": "ask:q1", "kind": "taste", "session": "s2", "status": "shown", "outcome": "unanswered"}));
+        let listed = |id: &str| json!({"kind": "row.set", "writer": "core", "data": {"id": id, "listed": true, "order": id}});
+        view.apply(listed("session:s1"));
+        view.apply(listed("ask:h1"));
+        view.apply(listed("ask:f1"));
+        assert_eq!(handles(view.needs_you()), ["ask:h1", "ask:f1"]);
+    }
+
+    #[test]
+    fn an_ask_the_hub_lists_is_shown_whatever_this_app_took_it_for() {
+        // The hub lists an ask only once it is in sight: a row this app had folded by its own count, or held, is shown,
+        // and one put off with Later stays so.
+        let mut view = View::default();
+        for (ask, status) in [
+            ("ask:f1", "folded"),
+            ("ask:h1", "held"),
+            ("ask:l1", "later"),
+        ] {
+            view.inbox.push(json!({"ask": ask, "kind": "taste", "session": "s1", "status": status, "outcome": "unanswered"}));
+            view.apply(json!({"kind": "row.set", "writer": "core", "data": {"id": ask, "listed": true, "order": ask}}));
+        }
+        assert_eq!(row(&view, "ask:f1").0, "shown");
+        assert_eq!(row(&view, "ask:h1").0, "shown");
+        assert_eq!(row(&view, "ask:l1").0, "later");
+    }
+
+    #[test]
+    fn an_ask_held_for_the_agents_step_is_shown_once_the_core_shows_it() {
+        let mut view = View::default();
+        view.inbox.push(json!({"ask": "ask:h1", "kind": "authority", "session": "s1", "status": "held", "outcome": "unanswered"}));
+        view.apply(
+            json!({"kind": "ask.batched", "writer": "core", "data": {"asks": [{"ask": "ask:h1"}]}}),
+        );
+        assert_eq!(row(&view, "ask:h1").0, "shown");
+    }
+
+    #[test]
+    fn an_ask_folds_only_into_its_sessions_keeps_asking_exception() {
+        // Another exception of the core's, a guard's override say, holds no asks: the next ask waits for its batch.
+        let mut view = View::default();
+        view.apply(
+            json!({"kind": "ask.created", "id": "g1", "session": "s1", "writer": "core",
+                          "data": {"kind": "exception", "key": "guard.overridden:s1"}}),
+        );
+        view.apply(json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(row(&view, "ask:a1").0, "queued");
+
+        view.apply(fold("x1", "s1"));
+        view.apply(json!({"kind": "ask.created", "id": "a2", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(row(&view, "ask:a2").0, "folded");
+    }
+
+    #[test]
+    fn another_exception_of_the_cores_folds_into_an_open_keeps_asking_as_in_the_core() {
+        // The core folds any ask but the "keeps asking" exception itself, a guard's exception among them, into that
+        // exception while it is open: a panel gets it as folded with its exception, never as a row of its own.
+        let mut view = View::default();
+        view.apply(fold("x1", "s1"));
+        view.apply(
+            json!({"kind": "ask.created", "id": "g1", "session": "s1", "writer": "core",
+                          "data": {"kind": "exception", "key": "guard.overridden:s1"}}),
+        );
+        let g1 = view.inbox.iter().find(|r| r["ask"] == "ask:g1").unwrap();
+        assert_eq!(
+            (&g1["status"], &g1["folded"]),
+            (&json!("folded"), &json!("ask:x1"))
+        );
+    }
+
+    #[test]
+    fn an_exception_of_the_cores_never_folds_by_count() {
+        // With no "keeps asking" open, the core shows its own exception on a card of its own, however many asks its
+        // session holds: only a fixture's asks fold by count.
+        let mut view = View::default();
+        for id in ["a1", "a2", "a3", "a4", "a5"] {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        }
+        view.apply(
+            json!({"kind": "ask.created", "id": "g1", "session": "s1", "writer": "core",
+                          "data": {"kind": "exception", "key": "guard.overridden:s1"}}),
+        );
+        assert_eq!(row(&view, "ask:g1").0, "queued");
+    }
+
+    #[test]
+    fn a_sessions_sixth_open_ask_folds_in_a_record_with_no_exception() {
+        // A fixture's record (#338) holds the asks and no exception of the core's: once a session holds five open
+        // asks its further ones are folded, as the core folds them.
+        let mut view = View::default();
+        for id in ["a1", "a2", "a3", "a4", "a5", "a6"] {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        }
+        assert_eq!(row(&view, "ask:a5").0, "queued");
+        assert_eq!(row(&view, "ask:a6").0, "folded");
+        assert_eq!(
+            handles(view.panel_asks()),
+            ["ask:a1", "ask:a2", "ask:a3", "ask:a4", "ask:a5", "ask:a6"]
+        );
+    }
+
+    #[test]
+    fn asks_an_answered_exception_held_get_their_own_rows() {
+        // "Answer them together" closes the exception: an ask it held that the core had shown is in sight again, and
+        // one it hadn't waits for its batch. Left to their defaults, the shown ones stay inside it; one it hadn't shown
+        // wasn't in what you closed, so it waits for its batch on its own, as in the core (#22).
+        let closed_by = |answer: &str| {
+            let mut view = View::default();
+            view.apply(fold("x1", "s1"));
+            view.apply(json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+            view.apply(json!({"kind": "ask.created", "id": "a2", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+            view.apply(json!({"kind": "ask.batched", "writer": "core", "data": {"asks": [{"ask": "ask:x1"}, {"ask": "ask:a1"}]}}));
+            assert_eq!(row(&view, "ask:a1").0, "folded");
+            view.apply(json!({"kind": "ask.answered", "writer": "core", "subject": "ask:x1", "data": {"answer": answer}}));
+            (row(&view, "ask:a1").0, row(&view, "ask:a2").0)
+        };
+        assert_eq!(
+            closed_by("together"),
+            ("shown".to_owned(), "queued".to_owned())
+        );
+        assert_eq!(
+            closed_by("defaults"),
+            ("folded".to_owned(), "queued".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_panel_is_given_the_folded_asks_with_those_in_sight() {
+        // #338: `needs_you()` names an ask folded into an exception among its rows, and as folded.
+        let mut view = View::default();
+        view.apply(json!({"kind": "ask.created", "id": "a0", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        view.apply(fold("x1", "s1"));
+        view.apply(json!({"kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(handles(view.panel_asks()), ["ask:a0", "ask:x1", "ask:a1"]);
+    }
+
+    #[test]
+    fn only_the_keeps_asking_exception_the_hub_reads_holds_folded_asks() {
+        // #22: rows read from the hub name the exception holding a session's folded asks. Another exception of that
+        // session, waiting for its batch, holds nothing: it neither keeps the folded ask from a panel nor folds the
+        // next ask, and its close releases nothing.
+        let mut view = View::default();
+        let read = |id: &str, kind: &str, session: &str, status: &str, holder: bool| json!({"ask": id, "kind": kind, "session": session, "status": status, "outcome": "unanswered", "holder": holder});
+        view.inbox
+            .push(read("ask:x1", "exception", "s1", "shown", true));
+        view.inbox
+            .push(read("ask:f1", "taste", "s1", "folded", false));
+        view.inbox
+            .push(read("ask:g1", "exception", "s1", "queued", false));
+        view.inbox
+            .push(read("ask:g2", "exception", "s2", "queued", false));
+        view.apply(json!({"kind": "row.set", "writer": "core", "data": {"id": "ask:x1", "listed": true, "order": "1"}}));
+        assert_eq!(handles(view.panel_asks()), ["ask:x1", "ask:f1"]);
+        view.apply(json!({"kind": "ask.created", "id": "a2", "session": "s2", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(row(&view, "ask:a2").0, "queued");
+        view.apply(json!({"kind": "ask.answered", "writer": "core", "subject": "ask:g1", "data": {"answer": "checked"}}));
+        assert_eq!(row(&view, "ask:f1").0, "folded");
+    }
+
+    #[test]
+    fn a_panel_waits_for_the_exception_of_another_session_on_the_thread() {
+        // #22: the core folds by thread, so a session started in another's place folds into that one's "keeps
+        // asking". Each row the hub reads names the exception holding it; one this app takes for folded names it too.
+        let mut view = View::default();
+        let listed = |id: &str| json!({"kind": "row.set", "writer": "core", "data": {"id": id, "listed": true, "order": id}});
+        view.inbox.push(json!({"ask": "ask:x1", "kind": "exception", "session": "s1", "status": "queued", "outcome": "unanswered", "holder": true, "folded": null}));
+        view.inbox.push(json!({"ask": "ask:f1", "kind": "taste", "session": "s2", "status": "folded", "outcome": "unanswered", "holder": false, "folded": "ask:x1"}));
+        view.inbox.push(json!({"ask": "ask:b1", "kind": "taste", "session": "s3", "status": "queued", "outcome": "unanswered", "holder": false, "folded": null}));
+        view.apply(listed("ask:b1"));
+        view.apply(json!({"kind": "session.start", "session": "s4", "writer": "hook", "data": {"thread": "s1"}}));
+        view.apply(json!({"kind": "ask.created", "id": "f2", "session": "s4", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(row(&view, "ask:f2").0, "folded");
+        assert_eq!(
+            handles(view.panel_asks()),
+            ["ask:b1"],
+            "nothing held by x1 before x1 is in sight"
+        );
+        view.apply(listed("ask:x1"));
+        assert_eq!(
+            handles(view.panel_asks()),
+            ["ask:x1", "ask:f1", "ask:b1", "ask:f2"],
+            "the folded asks with their exception"
+        );
+        // "Answer them together" releases what x1 held, in every session of its thread; none had shown on its own.
+        view.apply(json!({"kind": "ask.answered", "writer": "core", "subject": "ask:x1", "data": {"answer": "together"}}));
+        assert_eq!(
+            (row(&view, "ask:f1").0, row(&view, "ask:f2").0),
+            ("queued".to_owned(), "queued".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_live_ask_folds_only_where_the_core_folds_it() {
+        // #22: the core folds a live ask into its thread's "keeps asking" only when the same actor and scope raised it,
+        // never one someone else owns or the core's sign-in task, and knows each session's thread from its start, one
+        // before the reads included.
+        let mut view = View::default();
+        view.inbox.push(json!({"ask": "ask:x1", "kind": "exception", "session": "s1", "status": "queued", "outcome": "unanswered", "holder": true, "folded": null, "actor": "you", "scope": "local"}));
+        view.before(&json!({"kind": "session.start", "session": "s4", "writer": "hook", "data": {"thread": "s1"}}));
+        let probe = "codex sign-in probe";
+        let cases = [
+            (
+                "f2",
+                "mcp:agent",
+                "you",
+                "local",
+                json!({"kind": "taste"}),
+                true,
+                "yours",
+            ),
+            (
+                "t1",
+                "mcp:agent",
+                "pat",
+                "local",
+                json!({"kind": "taste"}),
+                false,
+                "another actor's",
+            ),
+            (
+                "s2",
+                "mcp:agent",
+                "you",
+                "team",
+                json!({"kind": "taste"}),
+                false,
+                "another scope's",
+            ),
+            (
+                "o1",
+                "mcp:agent",
+                "you",
+                "local",
+                json!({"kind": "unblock", "owner": "pat"}),
+                false,
+                "someone else's block",
+            ),
+            (
+                "g1",
+                "core",
+                "you",
+                "local",
+                json!({"kind": "unblock", "owner": "you", "proves": probe}),
+                false,
+                "the core's sign-in task",
+            ),
+            (
+                "p1",
+                "mcp:agent",
+                "you",
+                "local",
+                json!({"kind": "unblock", "owner": "you", "proves": probe}),
+                true,
+                "an agent's ask naming a probe",
+            ),
+        ];
+        for (id, writer, actor, scope, data, _, _) in &cases {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s4", "writer": writer, "actor": actor, "scope": scope, "data": data}));
+        }
+        for (id, _, _, _, _, folds, what) in cases {
+            let row = view
+                .inbox
+                .iter()
+                .find(|row| row["ask"] == format!("ask:{id}").as_str())
+                .unwrap();
+            let want = if folds {
+                (json!("folded"), json!("ask:x1"))
+            } else {
+                (json!("queued"), Value::Null)
+            };
+            assert_eq!(
+                (row["status"].clone(), row["folded"].clone()),
+                want,
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hub_that_lists_its_asks_folds_none_by_count() {
+        // #22: the core folds a live ask only into an exception it already raised, at the count the settings set; the
+        // count here is only for a record with no list and no showing of the core's, a fixture's (#338).
+        let mut view = View::default();
+        view.apply(json!({"kind": "row.set", "writer": "core", "data": {"id": "session:s1", "listed": true, "order": "1"}}));
+        for id in ["a1", "a2", "a3", "a4", "a5", "a6"] {
+            view.apply(json!({"kind": "ask.created", "id": id, "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        }
+        assert_eq!(row(&view, "ask:a6").0, "queued");
+    }
+
+    #[test]
+    fn a_panel_isnt_given_an_ask_folded_into_an_exception_not_yet_in_sight() {
+        // #22: under batches the core folds a session's sixth ask into its "keeps asking", which waits for its batch
+        // like the rest: neither is in sight until the hub lists the exception.
+        let mut view = View::default();
+        let listed = |id: &str| json!({"kind": "row.set", "writer": "core", "data": {"id": id, "listed": true, "order": id}});
+        view.apply(json!({"kind": "ask.created", "id": "b1", "session": "s2", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        view.apply(listed("ask:b1"));
+        view.apply(fold("x1", "s1"));
+        view.apply(json!({"kind": "ask.created", "id": "a6", "session": "s1", "writer": "mcp:agent", "data": {"kind": "taste"}}));
+        assert_eq!(row(&view, "ask:a6").0, "folded");
+        assert_eq!(
+            handles(view.panel_asks()),
+            ["ask:b1"],
+            "nothing of s1 before its exception is in sight"
+        );
+        view.apply(listed("ask:x1"));
+        assert_eq!(
+            handles(view.panel_asks()),
+            ["ask:b1", "ask:x1", "ask:a6"],
+            "the folded ask with its exception"
+        );
+    }
+
+    #[test]
+    fn the_reader_holds_every_open_ask_when_inbox_read_pages_them() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("dh4821p-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("hub.sock");
+        let token = dir.join("hub.token");
+        std::fs::write(&token, "app-token\n").unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            let hello = json!({ "v": 1, "hello": "deep-hub", "start": "s1", "contract": crate::hub::CONTRACT, "features": crate::hub::NEEDS });
+            writeln!(writer, "{hello}").unwrap();
+            let open = |ask: &str| json!({ "ask": ask, "kind": "choice", "session": "S", "status": "shown", "outcome": "unanswered", "closed_at": null });
+            for line in BufReader::new(stream).lines() {
+                let said: Value = serde_json::from_str(&line.unwrap()).unwrap();
+                let result = match (
+                    said["hello"].as_str(),
+                    said["method"].as_str(),
+                    said["params"]["page"].as_str(),
+                ) {
+                    (Some(_), _, _) => {
+                        writeln!(writer, "{}", json!({ "v": 1, "role": "app" })).unwrap();
+                        continue;
+                    }
+                    (_, Some("inbox.read"), None) => {
+                        json!({ "log_pos": 7, "asks": [open("ask:A")], "rows": [], "rest": 0, "next": "open:ask:A" })
+                    }
+                    (_, Some("inbox.read"), Some("open:ask:A")) => {
+                        json!({ "log_pos": 7, "asks": [open("ask:B")], "rows": [], "rest": 0, "next": null })
+                    }
+                    _ => json!({}),
+                };
+                writeln!(
+                    writer,
+                    "{}",
+                    json!({ "v": 1, "id": said["id"], "result": result })
+                )
+                .unwrap();
+            }
+        });
+        let mut reader = RecordReader::unopened(&socket, &token);
+        let _ = reader.poll(Duration::from_millis(200));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let held: Vec<&str> = reader
+            .view
+            .inbox
+            .iter()
+            .filter_map(|ask| ask["ask"].as_str())
+            .collect();
+        assert_eq!(
+            held,
+            ["ask:A", "ask:B"],
+            "the reader held only the first page of the open asks"
+        );
     }
 }

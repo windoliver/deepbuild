@@ -1,0 +1,32 @@
+base: main's ao.wgsl (origin/main 1adbe542c4, equal to the merge base 3691bbc57a's) with this PR's test, now in its own binary tests/contact_self_shadow_5256.rs; fix: this PR's ao.wgsl. Linux, NVIDIA GB10 over Vulkan (i5256q).
+
+== base ==
+
+running 1 test
+TU: error: ../src/freedreno/vulkan/tu_knl.cc:387: failed to open device /dev/dri/renderD128 (VK_ERROR_INCOMPATIBLE_DRIVER)
+test a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base ... FAILED
+
+failures:
+
+---- a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base stdout ----
+
+thread 'a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base' (1342876) panicked at crates/deep-scene3d-render/tests/contact_self_shadow_5256.rs:98:5:
+the open floor under #446's window view, with no caster, darkens by 168 codes with a contact shadow on
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test contact_self_shadow_5256`
+
+== fix ==
+
+running 1 test
+TU: error: ../src/freedreno/vulkan/tu_knl.cc:387: failed to open device /dev/dri/renderD128 (VK_ERROR_INCOMPATIBLE_DRIVER)
+test a_contact_shadow_leaves_a_sunlit_floor_with_no_caster_as_it_was_and_still_darkens_a_cubes_base ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.67s
+

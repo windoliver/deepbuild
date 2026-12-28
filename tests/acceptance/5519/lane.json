@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo in the full set into this checkout's target/ and copies it out, as #433's and #2054's do; defaults.test.ts also unzips and runs the pinned engine release headless once it is in the fetch-lock cache. No file is timed." }

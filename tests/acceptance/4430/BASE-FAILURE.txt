@@ -1,0 +1,91 @@
+# #4430 acceptance suite on the base commit cca70d6f7 (origin/main), 2026-12-02, Node v24.22.0, macOS, 1-minute load 12.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4430 --reporter=verbose
+# <toolchain> is a JRE 21 and tla2tools.jar 2.19 kept outside the checkout.
+# Four tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4430.70f9dd61  formal/tla-perf/SchedulerFairnessAndHOL.tla does not exist on the base.
+#   #4430.5ccd06c2  b never starts in 8 rounds: started a1 c1 a2 c3 a4 c5 a6 c7 a8, the issue's F-2 trace.
+#   #4430.b4d350a0  small (50 MB, 500 MB free) waits: "session:BIG is ahead of it in the queue".
+#   #4430.d4faa46c  (B's call) the core read A1 A8 B1: B1 waited for 2 of session A's revisions, the bound is 1.
+# One test passes on the base: #4430.d4faa46c's coalescing test. #3927 already supersedes a session's queued whole
+# revisions on one document by its newest, so A2 to A7 never reach the core and are answered superseded. It was not
+# weakened; that half of the criterion already holds.
+# tsc -p tests/acceptance/4430/tsconfig.json exits 0. scripts/wait-ratchet.mjs and comment-ratchet.mjs name no file here.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4430-blind
+
+ × tests/acceptance/4430/model.test.ts > #4430.70f9dd61 TLC checks formal/tla-perf/SchedulerFairnessAndHOL.tla with its .cfg and finds 0 violations of BoundedWorktreeWait, NoMemoryQueueHOL, NoCanvasWriterFloodHOL 3ms
+   → ~/.local/share/opencode/worktree/05ff91/issue-4430-blind/formal/tla-perf/SchedulerFairnessAndHOL.tla exists: expected false to be true // Object.is equality
+ ✓ tests/acceptance/4430/canvas-admission.test.ts > #4430.d4faa46c under the F-34 workload, session A's obsolete intermediate revisions coalesce to its latest: A2 to A7 never reach the canvas core and are answered superseded, A8 gets its own reply 1ms
+ × tests/acceptance/4430/canvas-admission.test.ts > #4430.d4faa46c under the F-34 workload, session B's one call executes within 1 slot wait: the call in flight when it arrived, and none of session A's queued revisions after it 2ms
+   → slots B1 waited for, session A's, the one in flight when it arrived (A1) included: A1 A8; the canvas core read, in order: A1 A8 B1: expected 2 to be less than or equal to 1
+ × tests/acceptance/4430/memory-backfill.test.ts > #4430.b4d350a0 under the F-10 workload, small (50 MB) starts at once while big (600 MB) waits on 500 MB free, and big starts next once 600 MB frees 73ms
+   → small, admitted on 50 MB with 500 MB free, starts at once without waiting on big: {"status":"waiting","line":"deep lease: waiting 0 s for memory: 50 MB of the mem pool, what `small build` is admitted on: held by session:RUNNING; session:BIG is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+ × tests/acceptance/4430/worktree-wait.test.ts > #4430.5ccd06c2 under the F-2 workload, worktree b's waiting check starts within 2 dispatch rounds while a and c keep queuing faster checks that rank above it 72ms
+   → dispatch rounds until b's run started, 8 at most; started, in order: a1 c1 a2 c3 a4 c5 a6 c7 a8: expected -1 to be greater than 0
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4430/canvas-admission.test.ts > #4430.d4faa46c under the F-34 workload, session B's one call executes within 1 slot wait: the call in flight when it arrived, and none of session A's queued revisions after it
+AssertionError: slots B1 waited for, session A's, the one in flight when it arrived (A1) included: A1 A8; the canvas core read, in order: A1 A8 B1: expected 2 to be less than or equal to 1
+ ❯ tests/acceptance/4430/canvas-admission.test.ts:70:208
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4430/memory-backfill.test.ts > #4430.b4d350a0 under the F-10 workload, small (50 MB) starts at once while big (600 MB) waits on 500 MB free, and big starts next once 600 MB frees
+AssertionError: small, admitted on 50 MB with 500 MB free, starts at once without waiting on big: {"status":"waiting","line":"deep lease: waiting 0 s for memory: 50 MB of the mem pool, what `small build` is admitted on: held by session:RUNNING; session:BIG is ahead of it in the queue"}: expected 'waiting' to be 'granted' // Object.is equality
+
+Expected: "granted"
+Received: "waiting"
+
+ ❯ tests/acceptance/4430/memory-backfill.test.ts:18:155
+     16|     expect(big.status, `big, admitted on ${BIG_MB} MB with ${POOL_MB -…
+     17|     const small = await w.join('SMALL', 'small build');
+     18|     expect(small.status, `small, admitted on ${SMALL_MB} MB with ${POO…
+       |                                                                                                                                                           ^
+     19|     expect(await w.memoryOf('SMALL'), 'small holds its memory').toBe(S…
+     20|     const still = await w.poll(big, 'BIG');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4430/model.test.ts > #4430.70f9dd61 TLC checks formal/tla-perf/SchedulerFairnessAndHOL.tla with its .cfg and finds 0 violations of BoundedWorktreeWait, NoMemoryQueueHOL, NoCanvasWriterFloodHOL
+AssertionError: ~/.local/share/opencode/worktree/05ff91/issue-4430-blind/formal/tla-perf/SchedulerFairnessAndHOL.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4430/model.test.ts:25:46
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     26|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4430/worktree-wait.test.ts > #4430.5ccd06c2 under the F-2 workload, worktree b's waiting check starts within 2 dispatch rounds while a and c keep queuing faster checks that rank above it
+AssertionError: dispatch rounds until b's run started, 8 at most; started, in order: a1 c1 a2 c3 a4 c5 a6 c7 a8: expected -1 to be greater than 0
+ ❯ tests/acceptance/4430/worktree-wait.test.ts:24:123
+     22|   }
+     23|   const roundOfB = w.started.indexOf('b1');
+     24|   expect(roundOfB, `dispatch rounds until b's run started, ${ROUNDS} a…
+       |                                                                                                                           ^
+     25|   expect(roundOfB, `b waited at most ${BOUND} dispatch rounds; started…
+     26| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  4 failed | 1 passed (5)
+   Start at  13:38:47
+   Duration  415ms (tests 44%, transform 27%, import 25%, setup 3%, worker 1%)
+
+(exit 1)

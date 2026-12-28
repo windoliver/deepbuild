@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file starts cargo for deep-gpu or for the library of deep-canvas-scene3d, reads it from target/, and builds the reader of tests/acceptance/1994/ against the library with rustc; a sibling's cargo build rewrites them under it" }

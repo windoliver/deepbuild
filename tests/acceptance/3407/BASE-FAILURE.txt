@@ -1,0 +1,37 @@
+Base run: i3407a, tests/acceptance/3407 at 8c84a3d9e (main f555c1195 plus the blind suite), node 24.22.0
+2026-12-02T09:03:37Z to 09:04:29Z, free=466G, load 14.70 at start and 14.58 at end (Spark, other runs live)
+Result: 13 failed, 2 passed, 51.7 s
+
+Failing on its own assertions (the hub has no ask.hand_on: unknown_method), failing first:
+  AC1 #3407.59b21744 an ask handed from the first person to the second leaves her Needs you
+  AC2 #3407.36fa6e02 the second person's answer is recorded as theirs
+  AC3 #3407.1ebd8ef3 an ask handed on and left unanswered takes its default at the deadline
+  AC4 #3407.d7af19e3 an authority ask offers nobody to hand it to (AssertionError: the card has no hand_on)
+  AC6 #3407.9620fc45 the second route skips the person who handed the ask on
+  AC6 #3407.9620fc45 an ask handed on twice can't be handed on again
+  AC7 #3407.694bea11 the line of why is on the second person's card and in the record
+  AC8 #3407.9a225163 the first person's card reads as closed, handed to the named person
+
+BLOCKED at base, not failing first (setup: the base hub names no such planted program):
+  AC1 plant second-ask, AC2 plant notify-first-as-ask, AC3 plant deadline-restart, AC7 plant why-to-agent
+
+BLOCKED at base, not failing first (setup: no signed approval ask raised in 20 s):
+  AC4 #3407.d7af19e3 a signed approval can be handed only to a person on the approvers list
+
+Passing at base, as the criterion expects of main (a question's words never route):
+  AC5 #3407.f8547377 both tests, the plain one and the route-by-words plant
+
+Disputed in this folder, redrafted blind in tests/acceptance/3407-redraft/ (its README holds the dispute):
+  AC2 answered.test.ts: counts every delivery holding the option, so it counts 3 on any program, main included
+  AC4 kinds.test.ts, signed approval: its world installs no rules.json, so no push is blocked and no approval ask is raised
+  AC7 why.test.ts, the why-to-agent plant: chai cuts the judgment's message to [ …(2) ], so it can never name a delivery
+
+Redraft base run: i3407f, tests/acceptance/3407-redraft at 6796977e7 (main f555c1195 plus the redraft only)
+2026-12-02T10:00:45Z to 10:00:53Z, free=511G, load 16.24 at start and 16.87 at end
+Result: 5 failed
+Failing on its own assertions, failing first:
+  AC2 #3407.36fa6e02 the second person's answer is recorded as theirs (unknown_method: ask.hand_on)
+  AC4 #3407.d7af19e3 a signed approval can be handed only to a person on the approvers list (the ask is raised; its card has no hand_on)
+  AC7 #3407.694bea11 the line of why is on the second person's card and in the record (unknown_method: ask.hand_on)
+BLOCKED at base, not failing first (the base hub names no such planted program):
+  AC2 plant notify-first-as-ask, AC7 plant why-to-agent

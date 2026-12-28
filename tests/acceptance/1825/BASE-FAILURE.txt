@@ -1,0 +1,167 @@
+Base: 47328f95a365fd8e90f501a3b683d8a496c26464, macOS (arm64), deep-show built with cargo build --locked --bin deep-show --no-default-features --features full.
+Command: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1825 --no-file-parallelism
+Every test fails at an assertion of its own, after its judges pass on their planted sets; none at setup or a timeout.
+Separately probed: the house's rebuild half (frame after the verdict: no building.* node ran, every building.build key kept) passes at the base.
+
+
+ RUN  v5.0.5 ~/scratch-1825/base/tests/acceptance/1825
+
+ ❯ ac1-junction.test.ts (2 tests | 2 failed) 5684ms
+   ❯ #1825.afa76d2c an opening crosses no junction where another wall meets its wall (2)
+     × #1825.afa76d2c on a 5.4 m wall met from 3.54 to 3.66 m along, a 1 m window at at_along 4.0 is refused with opening.crosses-junction, naming the opening and the meeting wall, with the fix "set at between 4.21 and 4.85"; at 4.5 it checks 2509ms
+     × #1825.afa76d2c a planted rule that tests only the opening's centre passes 4.0 and fails, naming the opening 241ms
+ ❯ ac5-house.test.ts (1 test | 1 failed) 4118ms
+   ❯ #1825.dfdc92ff the kind rules read what the house built (1)
+     × #1825.dfdc92ff checking a two-floor house of 13 walls and 22 openings runs the rules without rebuilding any item, read from the rebuild log 2818ms
+ ❯ ac3-stair.test.ts (1 test | 1 failed) 4434ms
+   ❯ #1825.ad1e3fde every riser a stair builds is at most 0.18 m (1)
+     × #1825.ad1e3fde a planted stair builder that rounds its riser count down builds risers over 0.18 m and is refused, naming the stair and the riser height 3094ms
+ ❯ ac2-end.test.ts (1 test | 1 failed) 4328ms
+   ❯ #1825.8942284c an opening clears both ends of its wall by 0.05 m (1)
+     × #1825.8942284c an opening whose edge is 0.02 m from its wall's end is refused, naming the opening and the end; at 0.05 m it checks 2473ms
+ ❯ ac4-zone.test.ts (1 test | 1 failed) 3612ms
+   ❯ #1825.96b9f9d7 every zone closes (1)
+     × #1825.96b9f9d7 a zone whose walls leave a 0.1 m gap is refused, naming the zone and the gap; with the gap closed it checks 2439ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-junction.test.ts > #1825.afa76d2c an opening crosses no junction where another wall meets its wall > #1825.afa76d2c on a 5.4 m wall met from 3.54 to 3.66 m along, a 1 m window at at_along 4.0 is refused with opening.crosses-junction, naming the opening and the meeting wall, with the fix "set at between 4.21 and 4.85"; at 4.5 it checks
+AssertionError: the window at 4.0 is refused with opening.crosses-junction, naming win and meet, with the fix "set at between 4.21 and 4.85":
+  win, the 1 m window at at_along 4.0, crosses the junction where meet meets w (3.54 to 3.66 m along), and no opening.crosses-junction issue names it; the issues: []: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "win, the 1 m window at at_along 4.0, crosses the junction where meet meets w (3.54 to 3.66 m along), and no opening.crosses-junction issue names it; the issues: []",
++ ]
+
+ ❯ none helpers.ts:55:73
+     53| }
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57|
+ ❯ ac1-junction.test.ts:15:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-junction.test.ts > #1825.afa76d2c an opening crosses no junction where another wall meets its wall > #1825.afa76d2c a planted rule that tests only the opening's centre passes 4.0 and fails, naming the opening
+AssertionError: deep-show run accepts the scenario (its calls deep_show, its planted program opening_junction_centre_only): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run helpers.ts:125:122
+    123|   const calls = arr(scenario['calls'], 'the calls').map((c) => (isObje…
+    124|   const planted = typeof scenario['planted'] === 'string' ? `, its pla…
+    125|   expect(out['ok'], `deep-show run accepts the scenario (its calls ${c…
+       |                                                                                                                          ^
+    126|   const replies = arr(out['replies'], 'deep-show run: replies').map((v…
+    127|   expect(replies.length, 'deep-show run: one reply per call').toBe(cal…
+ ❯ ac1-junction.test.ts:21:24
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-end.test.ts > #1825.8942284c an opening clears both ends of its wall by 0.05 m > #1825.8942284c an opening whose edge is 0.02 m from its wall's end is refused, naming the opening and the end; at 0.05 m it checks
+AssertionError: the window whose edge is 0.02 m from end a is refused, naming win and end a:
+  win, whose edge is 0.02 m from its wall's end a, is not refused: no error names it; the issues: []: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "win, whose edge is 0.02 m from its wall's end a, is not refused: no error names it; the issues: []",
++ ]
+
+ ❯ none helpers.ts:55:73
+     53| }
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57|
+ ❯ ac2-end.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-stair.test.ts > #1825.ad1e3fde every riser a stair builds is at most 0.18 m > #1825.ad1e3fde a planted stair builder that rounds its riser count down builds risers over 0.18 m and is refused, naming the stair and the riser height
+AssertionError: deep-show run accepts the scenario (its calls deep_show, its planted program stair_risers_round_down): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ run helpers.ts:125:122
+    123|   const calls = arr(scenario['calls'], 'the calls').map((c) => (isObje…
+    124|   const planted = typeof scenario['planted'] === 'string' ? `, its pla…
+    125|   expect(out['ok'], `deep-show run accepts the scenario (its calls ${c…
+       |                                                                                                                          ^
+    126|   const replies = arr(out['replies'], 'deep-show run: replies').map((v…
+    127|   expect(replies.length, 'deep-show run: one reply per call').toBe(cal…
+ ❯ ac3-stair.test.ts:16:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac4-zone.test.ts > #1825.96b9f9d7 every zone closes > #1825.96b9f9d7 a zone whose walls leave a 0.1 m gap is refused, naming the zone and the gap; with the gap closed it checks
+AssertionError: the room whose south walls leave a 0.1 m gap is refused, naming room and the gap:
+  room, whose walls leave a 0.1 m gap, is not refused: no error names it; the issues: []: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "room, whose walls leave a 0.1 m gap, is not refused: no error names it; the issues: []",
++ ]
+
+ ❯ none helpers.ts:55:73
+     53| }
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57|
+ ❯ ac4-zone.test.ts:12:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac5-house.test.ts > #1825.dfdc92ff the kind rules read what the house built > #1825.dfdc92ff checking a two-floor house of 13 walls and 22 openings runs the rules without rebuilding any item, read from the rebuild log
+AssertionError: the check runs the kind rules on the house: opening.crosses-junction on each of the 22 openings and a rule on each zone and the stair, each holding:
+  the kind_rules requirement is INCONCLUSIVE, not PASS: {"id":"req:01JB1825Q00000000000000051","kind":"kind_rules","issues":[],"machines":"any","determinism":"exact","result":"INCONCLUSIVE"}
+  the kind_rules row lists no rule runs (`results`), so nothing shows a rule ran: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the kind_rules requirement is INCONCLUSIVE, not PASS: {\"id\":\"req:01JB1825Q00000000000000051\",\"kind\":\"kind_rules\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"INCONCLUSIVE\"}",
++   "the kind_rules row lists no rule runs (`results`), so nothing shows a rule ran",
++ ]
+
+ ❯ none helpers.ts:55:73
+     53| }
+     54| export function none(failures: readonly string[], what: string): void {
+     55|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     56| }
+     57|
+ ❯ ac5-house.test.ts:18:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  6 failed (6)
+   Start at  14:49:06
+   Duration  22.76s (tests 100%)
+

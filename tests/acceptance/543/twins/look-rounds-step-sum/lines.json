@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-input/src/look.rs": [
+    {
+      "find": [
+        "        value: json!({\"dx\": sum.by[0], \"dy\": sum.by[1]}),"
+      ],
+      "wrong": [
+        "        value: json!({\"dx\": (f64::from(sum.by[0]) / UNITS_PER_PX).round() as i32 * 16,",
+        "            \"dy\": (f64::from(sum.by[1]) / UNITS_PER_PX).round() as i32 * 16}),"
+      ]
+    }
+  ]
+}

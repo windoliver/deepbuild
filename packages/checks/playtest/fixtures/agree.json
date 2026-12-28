@@ -1,0 +1,239 @@
+{
+ "pieces": {
+  "agree-space": {
+   "piece": {
+    "seed": 940,
+    "class": "figure",
+    "controls": {
+     "pad": {
+      "kind": "actions",
+      "class": "document",
+      "label": "Pad",
+      "role": "application",
+      "actions": {
+       "jump": {
+        "keys": [
+         "Space"
+        ],
+        "pad": [
+         "south"
+        ]
+       }
+      },
+      "contexts": {
+       "play": [
+        "jump"
+       ]
+      },
+      "sticks": {
+       "left": {
+        "dead_zone": 0.2
+       },
+       "right": {
+        "dead_zone": 0.2
+       }
+      }
+     }
+    },
+    "items": {
+     "hero": {
+      "kind": "logic@1",
+      "params": {
+       "program": "5fe614567d52cd380cadd24b0520eaac77b61e02953e1c4f6a84310bdb9d156c",
+       "writes": {
+        "pos": {
+         "type": "vec3"
+        },
+        "yaw": {
+         "type": "f64"
+        },
+        "alive": {
+         "type": "i32"
+        },
+        "side": {
+         "type": "i32"
+        },
+        "hp": {
+         "type": "i32"
+        },
+        "rows": {
+         "type": "i32",
+         "count": 9
+        },
+        "count": {
+         "type": "i32"
+        }
+       },
+       "reads": [
+        "pad"
+       ],
+       "step_rate": 60,
+       "assets": [
+        "6aeccc3c548b09f817ce8d845259628ac94ba8464388882e513de22072b0f822"
+       ],
+       "budget": {
+        "memory": 16
+       }
+      }
+     }
+    }
+   },
+   "files": {
+    "5fe614567d52cd380cadd24b0520eaac77b61e02953e1c4f6a84310bdb9d156c": "agree-space.wasm",
+    "6aeccc3c548b09f817ce8d845259628ac94ba8464388882e513de22072b0f822": "agree-nav.bin"
+   }
+  },
+  "agree-conveyor": {
+   "piece": {
+    "seed": 940,
+    "class": "figure",
+    "controls": {
+     "pad": {
+      "kind": "actions",
+      "class": "document",
+      "label": "Pad",
+      "role": "application",
+      "actions": {
+       "jump": {
+        "keys": [
+         "Space"
+        ],
+        "pad": [
+         "south"
+        ]
+       }
+      },
+      "contexts": {
+       "play": [
+        "jump"
+       ]
+      },
+      "sticks": {
+       "left": {
+        "dead_zone": 0.2
+       },
+       "right": {
+        "dead_zone": 0.2
+       }
+      }
+     }
+    },
+    "items": {
+     "hero": {
+      "kind": "logic@1",
+      "params": {
+       "program": "efaf36611ac5229155205e46aae82299a61ef75644e9c4323312926ff521f8ea",
+       "writes": {
+        "pos": {
+         "type": "vec3"
+        },
+        "yaw": {
+         "type": "f64"
+        },
+        "alive": {
+         "type": "i32"
+        },
+        "side": {
+         "type": "i32"
+        },
+        "hp": {
+         "type": "i32"
+        },
+        "rows": {
+         "type": "i32",
+         "count": 9
+        },
+        "count": {
+         "type": "i32"
+        }
+       },
+       "reads": [
+        "pad"
+       ],
+       "step_rate": 60,
+       "assets": [
+        "6aeccc3c548b09f817ce8d845259628ac94ba8464388882e513de22072b0f822"
+       ],
+       "budget": {
+        "memory": 16
+       }
+      }
+     }
+    }
+   },
+   "files": {
+    "efaf36611ac5229155205e46aae82299a61ef75644e9c4323312926ff521f8ea": "agree-conveyor.wasm",
+    "6aeccc3c548b09f817ce8d845259628ac94ba8464388882e513de22072b0f822": "agree-nav.bin"
+   }
+  }
+ },
+ "play": {
+  "space": {
+   "units": {
+    "pos": "hero.pos",
+    "yaw": "hero.yaw",
+    "alive": "hero.alive",
+    "side": "hero.side",
+    "hp": "hero.hp",
+    "self": 0
+   },
+   "nav": "6aeccc3c548b09f817ce8d845259628ac94ba8464388882e513de22072b0f822",
+   "regions": {
+    "far": {
+     "min": [
+      10,
+      -0.5,
+      10
+     ],
+     "max": [
+      11,
+      1.5,
+      11
+     ]
+    }
+   },
+   "move": "move",
+   "turn": "turn",
+   "rate": 120,
+   "links": {
+    "jump": "jump"
+   }
+  },
+  "actions": {
+   "move": {
+    "control": "pad",
+    "action": "left",
+    "args": "stick"
+   },
+   "turn": {
+    "control": "pad",
+    "action": "right",
+    "args": "stick"
+   },
+   "jump": {
+    "control": "pad",
+    "action": "jump",
+    "args": "none"
+   }
+  },
+  "legal": {
+   "rows": "hero.rows",
+   "count": "hero.count"
+  }
+ },
+ "expect": {
+  "move": {
+   "speed": 4,
+   "tol": 0.1,
+   "cone": 20
+  },
+  "turn": {
+   "rate": 120,
+   "tol": 0.05
+  },
+  "jump": {
+   "height": 1,
+   "min": 0.8
+  }
+ }
+}

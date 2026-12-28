@@ -1,0 +1,79 @@
+The #4401 suite run at base commit dc2d5634731bb0f5974514b3ac25b2b831cf27de (main, no implementation of #4401), on
+December 2, 2026, on macOS 27.2 arm64 (Mac17,10, 18 cores, shared), rustc and cargo 1.99.1, through the machine's
+throttle: once in debug and once in release, the file as it stands. nav.rs was wired in for the runs only, by the
+three lines README.md's "What the implementer adds outside the folder" names, appended to
+crates/deep-canvas-physics/src/nav.rs, then reverted. <tmp> is this machine's temporary folder; Compiling lines are
+dropped, and so are the panics' thread IDs.
+
+1. Debug, the criteria's logic (one-minute load 34.40 before):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<tmp>/4401-target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-canvas-physics --lib acceptance_4401
+
+    Finished `test` profile [unoptimized] target(s) in 19.09s
+     Running unittests src/lib.rs (<tmp>/4401-target/debug/deps/deep_canvas_physics-ec6aa9851deefa86)
+running 10 tests
+test nav::acceptance_4401::ac2_a_point_in_the_notch_of_an_l_shaped_node_reads_its_squared_distance_to_the_nearest_edge ... ok
+test nav::acceptance_4401::ac1_a_collinear_node_reads_998_squared_across_at_1000_m ... FAILED
+test nav::acceptance_4401::ac1_a_point_1000_m_along_a_collinear_node_lies_under_no_node ... FAILED
+test nav::acceptance_4401::ac2_a_point_inside_the_arm_of_an_l_shaped_node_reads_0_across ... FAILED
+test nav::acceptance_4401::ac3_graph_refuses_a_negative_radius_or_climb ... FAILED
+test nav::acceptance_4401::ac3_read_in_with_a_zero_quaternion_stays_finite ... FAILED
+test nav::acceptance_4401::ac3_graph_refuses_a_nan_or_infinite_radius_climb_floor_or_vertex ... FAILED
+test nav::acceptance_4401::ac4_reach_on_the_grid_runs_under_10_ms_in_release_and_20_times_faster_than_the_full_scan ... FAILED
+test nav::acceptance_4401::ac4_the_planted_full_g_links_scan_fails_the_same_judge ... FAILED
+test nav::acceptance_4401::ac4_reach_on_a_5000_node_15000_link_grid_gives_the_full_scans_pairs_and_route ... ok
+
+  nav.rs:51  AC1 #4401.80ba6c28: gap_across on the node [(0,0,0), (1,0,0), (2,0,0)] at (1000, 0, 0) reads 0, not 998² = 996004
+  nav.rs:60  assertion `left == right` failed: AC1 #4401.80ba6c28: node_under places (1000, 0, 0) on the collinear node [(0,0,0), (1,0,0), (2,0,0)], 998 m away
+               left: Some(0)
+              right: None
+  nav.rs:69  AC2 #4401.c61ca847: gap_across at (0.5, 0, 1.5), inside the L [(0,0), (2,0), (2,1), (1,1), (1,2), (0,2)] in XZ, reads 0.25, not 0
+  nav.rs:201 AC3 #4401.efa01fe1: nav::graph() accepts a NAVG buffer with radius = -0.3 and with climb = -0.4
+  nav.rs:215 AC3 #4401.efa01fe1: read_in at a pose [1, 2, 3] turned by the zero quaternion [0, 0, 0, 0] reads (4, 6, 8) as [NaN, NaN, NaN], not the identity's [3, 4, 5]
+  nav.rs:183 AC3 #4401.efa01fe1: nav::graph() accepts 84 NAVG buffers it must refuse: radius = NaN, climb = NaN,
+               nodes[0].floor = NaN, nodes[0].polygon[0][0] = NaN, … (each of the 28 fields with NaN, inf and -inf;
+               the line names all 84), nodes[1].polygon[3][2] = -inf
+  nav.rs:458 INCONCLUSIVE: AC4 #4401.f47ac5a7: nav::reach(): a debug build; the criterion's 10 ms is read in release: cargo test --release; this is not a pass
+  nav.rs:469 INCONCLUSIVE: AC4 #4401.f47ac5a7: the planted full g.links scan: a debug build; the criterion's 10 ms is read in release: cargo test --release; this is not a pass
+
+test result: FAILED. 2 passed; 8 failed; 0 ignored; 0 measured; 27 filtered out; finished in 0.37s
+
+2. Release, the criterion 4 reading (one-minute load 32.26 after, on 18 cores):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<tmp>/4401-target CARGO_INCREMENTAL=0 \
+    node scripts/throttle.mjs test --wait 30 -- cargo test --locked --release -p deep-canvas-physics --lib acceptance_4401
+
+    Finished `release` profile [optimized] target(s) in 22.80s
+     Running unittests src/lib.rs (<tmp>/4401-target/release/deps/deep_canvas_physics-6e47d113e5b6dd9b)
+  The same two pass and eight fail, the first six with the messages in 1; criterion 4's two read:
+  nav.rs:458 INCONCLUSIVE: AC4 #4401.f47ac5a7: nav::reach(): read at or above the cores: median of 5 runs 299.450 ms, the full g.links scan's median of 3 runs 236.935 ms, 0.8× faster, one-minute load 32.26 on 18 cores; this is not a pass
+  nav.rs:469 INCONCLUSIVE: AC4 #4401.f47ac5a7: the planted full g.links scan: read at or above the cores: median of 5 runs 248.610 ms, the full g.links scan's median of 3 runs 243.002 ms, 1.0× faster, one-minute load 32.26 on 18 cores; this is not a pass
+test result: FAILED. 2 passed; 8 failed; 0 ignored; 0 measured; 27 filtered out; finished in 2.32s
+
+What each result means:
+
+- Failing for the criterion's reason: both AC1 tests (gap_across reads 0; node_under places the point 998 m off),
+  AC2's interior point (the L's arm reads 0.25, its distance to the edge (1,1)-(1,2), since the convex-only test falls
+  through), and the three AC3 tests (84 non-finite NAVG floats and both negatives accepted; the zero quaternion
+  reads NaN).
+- Passing on the base, as expected: AC2's notch point (the base gives its distance, 0.0625), and AC4's equality test:
+  the base's search is the full g.links scan the twin copies, so its pairs and route equal the twin's. Each holds the
+  other half of its criterion for the fix.
+- INCONCLUSIVE, not a pass: AC4's timing and its planted twin. In debug both are INCONCLUSIVE by design. In release
+  the machine's load (32 on 18 cores) was at or above the gate, so neither the 10 ms nor the 20× was judged. The
+  readings still show the base is the O(V·E) scan: nav::reach() runs at 0.8× to 1.1× the full scan, 83 to 300 ms
+  across this job's release runs, far over the 10 ms. The planted twin's own verdict (it must FAIL by its ratio of
+  about 1×) waits for a reading below the cores, which this machine didn't give in the job's 30 minutes.
+
+Earlier runs, kept as readings only. Two release runs of an earlier draft that built Graph by struct literal (same
+grid, same judge) read nav::reach() at 83.238 ms against the full scan's 88.566 ms (load 36.34), then 142.545 ms
+against 134.246 ms (load 31.07), both INCONCLUSIVE. Since then the graphs have been built from NAVG bytes through
+nav::graph(), and the load gate's word has changed from "above" to "at or above" the cores, the rule in
+docs/parallel-proof.md. A throwaway probe at a load of 32 to 35, now removed and not in this folder, read the parts
+of one reach() call other than the search: node_under 0.170 ms, nodes_inside 0.083 ms, nearest 0.049 ms. It read
+five adjacency-list searches over this grid at 0.261 ms in all, against 31 to 46 ms for one full g.links scan, so an
+O(V + E) search leaves reach() near 2 ms and the twin near 1×.
+
+What wasn't run: the AC4 timing tests below the load gate, so neither has been seen reaching its Pass or Fail branch.
+No file here changed after the runs in 1 and 2.

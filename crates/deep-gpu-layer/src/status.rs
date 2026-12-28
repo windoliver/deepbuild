@@ -10,10 +10,14 @@ use std::sync::Arc;
 use deep_canvas::color::{srgb_to_oklab, Srgb};
 use deep_canvas_marks::look::{self, Status, STATES};
 use deep_canvas_scene3d::look::Look3;
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{Scene, Shape, Stroke};
+use deep_canvas_scene3d::{data_roles, finish};
 use deep_scene3d_render::status::{Guard, Layer, Mode};
 use deep_text::{Atlas, Role, Shaper, Spec, PAGE};
 use serde_json::{json, Map, Value};
+
+use crate::refusal::Refusal;
+use crate::Planted;
 
 type Rgb = [u8; 3];
 
@@ -55,91 +59,13 @@ pub fn theme_of(call: &Value) -> Result<String, Value> {
     }
 }
 
-/// Every look role a document's items name in their params (`role` fields), the roles the
-/// look's ground grid draws in when it has one, and `ink` (the legend's and the labels' text),
-/// once each, sorted.
-pub fn used_roles(doc: &Value, look_json: &Value) -> Vec<String> {
-    fn walk(value: &Value, out: &mut Vec<String>) {
-        match value {
-            Value::Object(map) => {
-                for (k, v) in map {
-                    match (k.as_str(), v) {
-                        ("role", Value::String(r)) if !out.contains(r) => out.push(r.clone()),
-                        _ => walk(v, out),
-                    }
-                }
-            }
-            Value::Array(list) => list.iter().for_each(|v| walk(v, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for item in doc["items"]
-        .as_object()
-        .into_iter()
-        .flat_map(|m| m.values())
-    {
-        if let Some(params) = item.get("params") {
-            walk(params, &mut out);
-        }
-    }
-    if !out.iter().any(|r| r == "ink") {
-        out.push("ink".to_string());
-    }
-    let ground = &look_json["ground_3d"];
-    if ground["kind"] == "grid" {
-        for (key, default) in [("minor", "muted"), ("major", "ink"), ("axis", "accent")] {
-            let role = ground["roles"][key].as_str().unwrap_or(default).to_string();
-            if !out.contains(&role) {
-                out.push(role);
-            }
-        }
-    }
-    out.sort();
-    out
-}
-
-/// The data role within `status`'s distance of a status color, as the look's refusal (the
-/// status-color rule: "naming the data role and the status color it clashes with"), checked over
-/// the roles `doc`'s items and the look's grid use, the ground aside.
-pub fn clash(
-    doc: &Value,
-    look_json: &Value,
-    roles: &Look3,
-    status: &Status,
-    theme: &str,
-) -> Option<Value> {
-    for role in used_roles(doc, look_json) {
-        if role == "ground" {
-            continue;
-        }
-        let Some(color) = roles.role(&role) else {
-            continue;
-        };
-        if let Some(r) = role_clash(&role, color, status, theme) {
-            return Some(r);
-        }
-    }
-    None
-}
-
-/// One role's color against the status map: the look's refusal when it comes within the
-/// distance of a status color.
-pub fn role_clash(role: &str, color: [u8; 3], status: &Status, theme: &str) -> Option<Value> {
-    let (state, _) = look::clash(color, status)?;
-    Some(json!({
-        "ok": false, "code": "status_distance", "theme": theme, "role": role, "state": state,
-        "reason": format!("the data role `{role}` comes within the status distance of {state}"),
-    }))
-}
-
-/// The guard's inputs: the status colors in OKLab and the distance.
-pub fn guard_of(status: &Status, min_distance: f64, mode: Mode) -> Guard {
+/// The guard's inputs: the status colors in `theme` in OKLab and the distance.
+pub fn guard_of(status: &Status, theme: &str, min_distance: f64, mode: Mode) -> Guard {
     Guard {
         colors: STATES
             .iter()
             .map(|s| {
-                let c = status.colors[s];
+                let c = status.in_theme(theme)[s];
                 let lab = srgb_to_oklab(Srgb {
                     r: f64::from(c[0]) / 255.0,
                     g: f64::from(c[1]) / 255.0,
@@ -162,10 +88,27 @@ pub struct Binding {
     pub source: String,
 }
 
+pub(crate) fn keep_distance(
+    doc: &Value,
+    look_json: &Value,
+    look: &Look3,
+    status: &Status,
+    theme: &str,
+    planted: Option<Planted>,
+) -> Result<(), Refusal> {
+    let mut look = look.clone();
+    if planted == Some(Planted::StatusCheckSkipsTransform) {
+        look.color_transform = None;
+    }
+    match data_roles::clash(doc, look_json, &look, status, theme) {
+        Some(clash) => Err(clash.into()),
+        None => Ok(()),
+    }
+}
+
 /// The document's status bindings, in ID order. A 3D object has a material, not a paint, so a
-/// binding takes its stroke or badge slot; a fill slot is refused (Status binding). The stroke
-/// slot's outline isn't drawn here yet, so a stroke binding is refused too rather than shown as
-/// a badge (nothing missing passes).
+/// binding takes its stroke slot, drawn as an outline around it (#386), or its badge; a fill slot
+/// is refused (Status binding).
 pub fn bindings(doc: &Value) -> Result<Vec<Binding>, Value> {
     let refused = |code: &str, path: String| json!({"ok": false, "code": code, "path": path});
     let mut out = Vec::new();
@@ -177,8 +120,12 @@ pub fn bindings(doc: &Value) -> Result<Vec<Binding>, Value> {
         let parts: Vec<&str> = target.split('/').collect();
         let (item, slot) = match parts.as_slice() {
             ["items", item, "params", "paint", "badge"] => (*item, "badge"),
-            ["items", _, "params", "paint", "fill" | "stroke"] => {
-                return Err(refused("status_slot_kind", format!("{path}/target")))
+            ["items", item, "params", "paint", "stroke"] => (*item, "stroke"),
+            // Refused naming the item, so the fix is plain without reading the target (#421).
+            ["items", item, "params", "paint", "fill"] => {
+                let mut r = refused("status_slot_kind", format!("{path}/target"));
+                r["item"] = json!(item);
+                return Err(r);
             }
             _ => return Err(refused("bad_doc", format!("{path}/target"))),
         };
@@ -193,6 +140,47 @@ pub fn bindings(doc: &Value) -> Result<Vec<Binding>, Value> {
         });
     }
     Ok(out)
+}
+
+/// Each stroke binding's outline on its solid, in its state's color, exact, at least the status
+/// treatment's core width (#386). A state the record doesn't hold is left to [`layer`], which
+/// refuses it; a cylinder's or a sphere's outline isn't drawn yet, so binding one is refused.
+pub fn strokes(
+    scene: &mut Scene,
+    (status, theme): (&Status, &str),
+    bindings: &[Binding],
+    states: &BTreeMap<String, String>,
+) -> Result<(), Value> {
+    for b in bindings.iter().filter(|b| b.slot == "stroke") {
+        let Some(&state) = states
+            .get(&b.source)
+            .and_then(|s| STATES.iter().find(|x| *x == s))
+        else {
+            continue;
+        };
+        let color = status.in_theme(theme)[state];
+        for solid in scene
+            .every_layer_mut()
+            .flat_map(|l| &mut l.solids)
+            .filter(|s| s.id == b.item)
+        {
+            // A box outlines its edges; a builder's mesh its contour (#1162).
+            if solid.shape != Shape::Box && solid.mesh.is_none() {
+                return Err(json!({"ok": false, "code": "stroke_shape",
+                    "path": format!("status_bindings/{}/target", b.id)}));
+            }
+            let width = solid
+                .stroke
+                .map_or(0.0, |s| s.width)
+                .max(status.core_min_px);
+            solid.stroke = Some(Stroke {
+                color,
+                width,
+                exact: true,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The glyph run's size and weight for a badge chip and for a legend row.
@@ -228,7 +216,9 @@ struct Run {
 impl Text {
     fn run(&mut self, text: &str, (size, weight): (f32, u16)) -> Run {
         let spec = Spec {
-            role: Role::Body,
+            family: Role::Body.family(),
+            fallback: &[],
+            lang: None,
             size,
             weight,
             ..Spec::label(text)
@@ -236,7 +226,7 @@ impl Text {
         let shaped = self.shaper.shape(&spec);
         let mut glyphs = Vec::new();
         for g in &shaped.glyphs {
-            if let Some(p) = self.atlas.glyph(&g.font, g.id, g.size) {
+            if let Some(p) = self.atlas.glyph(&g.font, g.id, &g.coords, g.size) {
                 glyphs.push((f64::from(g.x), f64::from(g.y), p));
             }
         }
@@ -326,28 +316,20 @@ impl Canvas {
     }
 }
 
-/// The screen box of an item's solids: every corner of each unit shape through its model and the
-/// camera; `None` for an item with nothing on screen.
+/// The screen box of an item's solids: every point each reaches (its mesh's vertices, or its
+/// unit shape's corners) through the camera; `None` for an item with nothing on screen.
 fn screen_box(scene: &Scene, item: &str) -> Option<[f64; 4]> {
     let mut lo = [f64::INFINITY; 2];
     let mut hi = [f64::NEG_INFINITY; 2];
-    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+    let held: Vec<_> = scene.held.iter().map(|h| h.seen(&scene.camera)).collect();
+    let own = scene.layers.iter().map(|l| (&scene.camera, l));
+    let drawn = own.chain(held.iter().map(|(camera, l)| (camera, l)));
+    for (camera, s) in drawn.flat_map(|(c, l)| l.solids.iter().map(move |s| (c, s))) {
         if s.id != item {
             continue;
         }
-        for k in 0..8 {
-            let u = [
-                if k & 1 == 0 { -0.5 } else { 0.5 },
-                if k & 2 == 0 { -0.5 } else { 0.5 },
-                if k & 4 == 0 { -0.5 } else { 0.5 },
-            ];
-            let m = &s.model;
-            let w = [
-                m[0][0] * u[0] + m[0][1] * u[1] + m[0][2] * u[2] + m[0][3],
-                m[1][0] * u[0] + m[1][1] * u[1] + m[1][2] * u[2] + m[1][3],
-                m[2][0] * u[0] + m[2][1] * u[1] + m[2][2] * u[2] + m[2][3],
-            ];
-            if let Some([x, y, _]) = scene.camera.project(w) {
+        for w in s.points() {
+            if let Some([x, y, _]) = camera.project(w) {
                 lo = [lo[0].min(x), lo[1].min(y)];
                 hi = [hi[0].max(x), hi[1].max(y)];
             }
@@ -371,21 +353,36 @@ fn px_box(b: [f64; 4]) -> Value {
     ])
 }
 
+/// A status glyph's or word's color on `behind`: `first` where it keeps 4.5:1 there, else black
+/// or white, whichever keeps more (The status-color rule).
+fn reads_on(first: Rgb, behind: Rgb) -> Rgb {
+    if look::contrast(first, behind) >= 4.5 {
+        return first;
+    }
+    if look::contrast([255; 3], behind) >= look::contrast([0; 3], behind) {
+        [255; 3]
+    } else {
+        [0; 3]
+    }
+}
+
 /// The status layer of a frame and its report: one mark per binding (a badge chip at the top
 /// right of the item's screen box, in the state's color with its glyph), and the legend of every
 /// state on screen in the first corner clear of the marks, top right first. `roles` is the look
-/// the scene was drawn in (its ground is what a chip sits on); `ink` is the legend's text color,
-/// the look whose legend shows (a host's on its card). A source the record doesn't hold is
-/// `ref_unresolved`, never a guess; a state outside the map is `out_of_range`.
+/// the scene was drawn in (its ground, through its finish, is what the legend sits on); `ink` is
+/// the legend's text color, the look whose legend shows (a host's on its card), unless it falls
+/// under 4.5:1 there. A source the record doesn't hold is `ref_unresolved`, never a guess; a state
+/// outside the map is `out_of_range`.
 pub fn layer(
     scene: &Scene,
     roles: &Look3,
     ink: [u8; 3],
-    status: &Status,
+    (status, theme): (&Status, &str),
     bindings: &[Binding],
     states: &BTreeMap<String, String>,
     text: &mut Text,
 ) -> Result<(Layer, Value, Value), Value> {
+    let colors = status.in_theme(theme);
     let refused = |code: &str, path: String| json!({"ok": false, "code": code, "path": path});
     let size = scene.size;
     let frame = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
@@ -394,6 +391,8 @@ pub fn layer(
     let ground = roles.ground;
     let mut marks = Vec::new();
     let mut chips: Vec<[f64; 4]> = Vec::new();
+    // The boxes the marks and legend own, which the finish leaves undithered (#418).
+    let mut covers: Vec<[f64; 4]> = Vec::new();
     let mut on_screen: Vec<&'static str> = Vec::new();
     struct Chip {
         rect: [f64; 4],
@@ -401,6 +400,8 @@ pub fn layer(
         ink: Rgb,
         run: Run,
         label: [f64; 4],
+        /// A stroke mark's glyph draws in its color beside the outline, with no chip.
+        bare: bool,
     }
     let mut drawn: Vec<Chip> = Vec::new();
     for b in bindings {
@@ -422,12 +423,13 @@ pub fn layer(
                 format!("{path}/target: items/{} has no solid to mark", b.item),
             ));
         };
-        let color = status.colors[state];
+        let color = colors[state];
         let ink = if look::contrast(ink_role, color) >= look::contrast(ground, color) {
             ink_role
         } else {
             ground
         };
+        let ink = reads_on(ink, color);
         let glyph = status.glyphs[state].clone();
         let run = text.run(&glyph, CHIP_TEXT);
         let ch = CHIP_HEIGHT.max(status.core_min_px);
@@ -451,6 +453,7 @@ pub fn layer(
             "bounds": px_box(rect), "glyph": glyph, "word": look::word(state), "label": px_box(label),
         }));
         chips.push(rect);
+        covers.push(rect);
         if !on_screen.contains(&state) {
             on_screen.push(state);
         }
@@ -460,6 +463,7 @@ pub fn layer(
             ink,
             run,
             label,
+            bare: b.slot == "stroke",
         });
     }
     // The legend: every state on screen, in the status map's order, in the first corner clear of
@@ -471,6 +475,13 @@ pub fn layer(
         .filter(|s| on_screen.contains(s))
         .collect();
     if !states_shown.is_empty() {
+        // The words land on the ground as the frame draws it: through its exposure, tone map,
+        // grade and color transform.
+        let lit = ground.map(|c| finish::srgb_decode(f64::from(c) / 255.0));
+        let behind = roles
+            .finished(lit)
+            .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
+        let words = reads_on(ink_role, behind);
         let runs: Vec<Run> = states_shown
             .iter()
             .map(|s| {
@@ -505,13 +516,15 @@ pub fn layer(
                 LEGEND_SWATCH,
                 LEGEND_SWATCH,
             ];
-            let color = status.colors[state];
+            let color = colors[state];
             canvas.round_rect(swatch, 0.0, color);
             let origin = [
                 x0 + LEGEND_SWATCH + 6.0,
                 (top + (LEGEND_ROW - run.height) / 2.0).round(),
             ];
-            canvas.text(text, run, origin, ink_role);
+            canvas.text(text, run, origin, words);
+            covers.push(swatch);
+            covers.push([origin[0], origin[1], run.width, run.height]);
             legend.push(json!({
                 "state": state, "glyph": status.glyphs[state], "word": look::word(state), "color": color,
                 "swatch": px_box(swatch), "label": px_box([origin[0], origin[1], run.width, run.height]),
@@ -520,13 +533,18 @@ pub fn layer(
     }
     // The marks after the legend, so nothing covers them.
     for c in &drawn {
-        canvas.round_rect(c.rect, c.rect[3] / 2.0, c.color);
-        canvas.text(text, &c.run, [c.label[0], c.label[1]], c.ink);
+        if c.bare {
+            canvas.text(text, &c.run, [c.label[0], c.label[1]], c.color);
+        } else {
+            canvas.round_rect(c.rect, c.rect[3] / 2.0, c.color);
+            canvas.text(text, &c.run, [c.label[0], c.label[1]], c.ink);
+        }
     }
     Ok((
         Layer {
             size,
             rgba: Arc::from(canvas.rgba),
+            covers,
         },
         Value::Array(marks),
         Value::Array(legend),
@@ -569,4 +587,109 @@ pub fn report(
     out.insert("marks".into(), marks);
     out.insert("legend".into(), legend);
     Value::Object(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_scene3d::scene::{evaluate, Labels};
+
+    /// The status-color rule: a status mark's glyph or word keeps 4.5:1 with what's behind it.
+    /// #382's look draws ink (#1b1d22) on a night ground (#101114); at +2 stops (#418) the ground
+    /// the legend lands on is brighter than the ink. The badge glyph sits on the fail red, the
+    /// legend's words on the ground through the frame's exposure and tone map.
+    #[test]
+    fn legend_word_and_badge_glyph_read_on_what_is_behind_them() {
+        let doc = json!({
+            "format": 1, "id": "status-contrast", "profile": "scene", "size": [480, 360],
+            "camera": "cam", "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "order": "a0", "layer": "main",
+                    "params": {"projection": "perspective", "target": [0, 0.6, 0],
+                        "orbit": {"azimuth": 0, "elevation": 0, "distance": 7}, "fov": 40, "near": 0.1}},
+                "lamp": {"id": "lamp", "kind": "mark.box@1", "order": "a1", "layer": "main",
+                    "params": {"size": [1.2, 1.2, 1.2], "paint": {"fill": {"role": "lamp"}}},
+                    "at": {"pos": [0, 0.6, 0]}}
+            },
+            "status_bindings": {"b-lamp": {"target": "items/lamp/params/paint/badge", "source": "verdict:v"}}
+        });
+        let glyphs = json!({"pass": "✓", "fail": "✗", "invalid": "⊘", "blocked": "■",
+            "inconclusive": "?", "running": "↻", "needs_you": "!", "stale": "◇", "idle": "○"});
+        let unit = -1.2f64.log2();
+        let mut failures = Vec::new();
+        for (tone, ev) in [("none", unit), ("none", unit - 2.0), ("filmic", unit - 2.0)] {
+            let look_json = json!({
+                "palette": {"night": "#101114", "graphite": "#1b1d22", "c-lamp": "#d9a441"},
+                "roles": {"ground": "night", "ink": "graphite", "lamp": "c-lamp"},
+                "status": {"pass": "#007429", "fail": "#bf232b", "invalid": "#8645b0",
+                    "blocked": "#a44700", "inconclusive": "#666600", "running": "#0063b8",
+                    "needs_you": "#8a5900", "stale": "#326c6f", "idle": "#636464"},
+                "status_treatment": {"core_min_px": 4, "glyph": glyphs}, "min_distance": 0.1,
+                "legend": "auto", "basis": "physical", "tone_map": tone, "exposure": ev,
+            });
+            let roles = Look3::read(&look_json).unwrap();
+            let status = status_of(&look_json).unwrap().unwrap();
+            let scene = evaluate(&doc, 0, &roles, &mut Labels::new()).unwrap();
+            let states = BTreeMap::from([("verdict:v".to_string(), "fail".to_string())]);
+            let (layer, marks, legend) = layer(
+                &scene,
+                &roles,
+                roles.role("ink").unwrap(),
+                (&status, "light"),
+                &bindings(&doc).unwrap(),
+                &states,
+                &mut Text::default(),
+            )
+            .unwrap();
+            // The pixels in a box, unpremultiplied, with their coverage.
+            let pixels = |b: &Value| -> Vec<(u8, Rgb)> {
+                let b: Vec<f64> = b
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_f64().unwrap())
+                    .collect();
+                let mut out = Vec::new();
+                for y in b[1].floor() as u32..(b[1] + b[3]).ceil() as u32 {
+                    for x in b[0].floor() as u32..(b[0] + b[2]).ceil() as u32 {
+                        let i = ((y * layer.size[0] + x) * 4) as usize;
+                        let p = &layer.rgba[i..i + 4];
+                        if p[3] > 0 {
+                            let un = |c: u8| (f64::from(c) * 255.0 / f64::from(p[3])).round() as u8;
+                            out.push((p[3], [un(p[0]), un(p[1]), un(p[2])]));
+                        }
+                    }
+                }
+                out
+            };
+            let fail = status.colors["fail"];
+            // In the chip the glyph's color is the pixel least like the chip's.
+            let glyph = pixels(&marks[0]["label"])
+                .into_iter()
+                .map(|(_, c)| c)
+                .max_by(|a, b| look::contrast(*a, fail).total_cmp(&look::contrast(*b, fail)))
+                .unwrap();
+            let ratio = look::contrast(glyph, fail);
+            if ratio < 4.5 {
+                failures.push(format!("{tone} at EV {ev:.2}: the badge glyph {glyph:?} on the fail red keeps {ratio:.2}:1"));
+            }
+            let lit = roles
+                .ground
+                .map(|c| finish::srgb_decode(f64::from(c) / 255.0));
+            let behind = roles
+                .finished(lit)
+                .map(|v| (finish::srgb_encode(v) * 255.0).round() as u8);
+            // The legend's word is drawn in one color: its most opaque pixel's.
+            let word = pixels(&legend[0]["label"])
+                .into_iter()
+                .max_by_key(|(a, _)| *a)
+                .unwrap()
+                .1;
+            let ratio = look::contrast(word, behind);
+            if ratio < 4.5 {
+                failures.push(format!("{tone} at EV {ev:.2}: the legend's word {word:?} on the ground as drawn {behind:?} keeps {ratio:.2}:1"));
+            }
+        }
+        assert!(failures.is_empty(), "under 4.5:1:\n{}", failures.join("\n"));
+    }
 }

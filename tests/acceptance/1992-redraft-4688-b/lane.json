@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: linear-cost.test.ts builds deep-gpu for the change and the merge base and times the castle at 1080p on the Metal GPU under the machine's GPU lease, each round judged by the cores it left idle, so a suite beside it would take the GPU and the cores it times", "timed": ["linear-cost.test.ts"], "slow": [] }

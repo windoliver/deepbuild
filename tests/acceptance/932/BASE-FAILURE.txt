@@ -1,0 +1,268 @@
+# #932 acceptance suite at the base: this worktree's HEAD 762da65bf ("Merge pull request #4126 ..."), clean but for
+# tests/acceptance/932 added.
+# Command: NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/932 --no-file-parallelism
+# Result: 11 of 11 tests fail (5 of 5 files), every one for the missing surface. None passes and none is BLOCKED: this is
+# the reference Mac (macOS arm64), rustup has 1.99.1 with wasm32-unknown-unknown, colima's Docker answers and holds the
+# linux/amd64 image of scripts/lane-x86.json's pin.
+# Where each stops: scripts/rebuild.mjs (the runner job) is missing (8 tests: criteria 1, 2, 4, 5, and none reaches a
+# build); deep-logic has no `provenance` call, answering {"ok":false,"code":"bad_input"} (criterion 3's no-source and
+# carried-receipt tests); deep-logic has no planted twin provenance_passes_sourceless, answering one bad_input line and
+# exit 2 (criterion 3's planted test). The fixture crate built (clean and planted) before each stop.
+# What the base answers, checked by hand (README: What was checked): check admits the fixture's module and refuses
+# `source` ("logic@1 has no field source").
+# The run's paths are shown as <checkout> and ~.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/932
+
+ ❯ ac1-rebuild.test.ts (2 tests | 2 failed) 2666ms
+   ❯ #932.891b5c57 the runner job rebuilds the fixture from the claim's commit and logic.provenance passes it (2)
+     × #932.891b5c57 the rebuilt module's hash equals the program's, logic.provenance passes, the receipt names the 3 source paths with their hashes, the toolchain, the build key and the module hash, and a second claim on the same commit reuses it with no rebuild 354ms
+     × #932.891b5c57 a planted job that rebuilds whatever its key (rebuild_ignores_key) fails the reuse, naming the rebuild 211ms
+ ❯ ac3-no-source.test.ts (3 tests | 3 failed) 1686ms
+   ❯ #932.f410b4df a program with no source, or a receipt the claim carries, never passes (3)
+     × #932.f410b4df a program with no source leaves logic.provenance BLOCKED with one unblock ask naming the item, never PASS 473ms
+     × #932.f410b4df a planted check that passes a program without a source (provenance_passes_sourceless) fails, naming the item 98ms
+     × #932.f410b4df a receipt carried in the claim, not written by the runner job, is refused, naming it, and never passes 97ms
+ ❯ ac4-hosts.test.ts (3 tests | 3 failed) 2196ms
+   ❯ #932.2bab5fe1 the two build hosts agree, a build path in a custom section is caught, and one host alone is BLOCKED (3)
+     × #932.2bab5fe1 clean rebuilds of the fixture on macOS arm64 and Linux x86_64 give one module hash 332ms
+     × #932.2bab5fe1 a planted build that writes its absolute build path into a custom section (build_path_section) gives 2 hashes and leaves the claim INCONCLUSIVE, naming that custom section, never PASS 93ms
+     × #932.2bab5fe1 with only the Mac configured logic.provenance is BLOCKED with one unblock ask naming Linux x86_64 94ms
+ ❯ ac2-mismatch.test.ts (1 test | 1 failed) 1275ms
+   ❯ #932.99a25874 a module built from a line the commit lacks fails logic.provenance (1)
+     × #932.99a25874 a planted module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item and both hashes, never PASS 98ms
+ ❯ ac5-pin.test.ts (2 tests | 2 failed) 1676ms
+   ❯ #932.d7acd668 moving the toolchain pin changes the build key (2)
+     × #932.d7acd668 moving the pin from rust@1.99.1 to rust@1.99.0 changes the build key, the receipt under the old key is refused naming the key, and the job runs again 112ms
+     × #932.d7acd668 a planted key that leaves out the toolchain (key_drops_toolchain) reuses the old receipt and fails, naming the field 108ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-rebuild.test.ts > #932.891b5c57 the runner job rebuilds the fixture from the claim's commit and logic.provenance passes it > #932.891b5c57 the rebuilt module's hash equals the program's, logic.provenance passes, the receipt names the 3 source paths with their hashes, the toolchain, the build key and the module hash, and a second claim on the same commit reuses it with no rebuild
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac1-rebuild.test.ts:51:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  ac1-rebuild.test.ts > #932.891b5c57 the runner job rebuilds the fixture from the claim's commit and logic.provenance passes it > #932.891b5c57 a planted job that rebuilds whatever its key (rebuild_ignores_key) fails the reuse, naming the rebuild
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac1-rebuild.test.ts:76:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  ac2-mismatch.test.ts > #932.99a25874 a module built from a line the commit lacks fails logic.provenance > #932.99a25874 a planted module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item and both hashes, never PASS
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac2-mismatch.test.ts:19:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  ac3-no-source.test.ts > #932.f410b4df a program with no source, or a receipt the claim carries, never passes > #932.f410b4df a program with no source leaves logic.provenance BLOCKED with one unblock ask naming the item, never PASS
+AssertionError: logic.provenance ran: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ provenance helpers.ts:253:55
+    251|   const [reply] = logic(box, [call], opts.planted);
+    252|   const r = reply!;
+    253|   expect(r['ok'], `logic.provenance ran: ${show(r)}`).toBe(true);
+       |                                                       ^
+    254|   expect(r['kind'], 'the reply is logic.provenance').toBe('logic.prove…
+    255|   const verdict = str(r['verdict'], 'logic.provenance verdict');
+ ❯ sourcelessVerdict ac3-no-source.test.ts:20:10
+ ❯ ac3-no-source.test.ts:26:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  ac3-no-source.test.ts > #932.f410b4df a program with no source, or a receipt the claim carries, never passes > #932.f410b4df a planted check that passes a program without a source (provenance_passes_sourceless) fails, naming the item
+AssertionError: deep-logic --planted provenance_passes_sourceless exits 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ logic helpers.ts:242:119
+
+ ❯ provenance helpers.ts:251:19
+ ❯ sourcelessVerdict ac3-no-source.test.ts:20:10
+ ❯ ac3-no-source.test.ts:31:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  ac3-no-source.test.ts > #932.f410b4df a program with no source, or a receipt the claim carries, never passes > #932.f410b4df a receipt carried in the claim, not written by the runner job, is refused, naming it, and never passes
+AssertionError: logic.provenance ran: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ provenance helpers.ts:253:55
+    251|   const [reply] = logic(box, [call], opts.planted);
+    252|   const r = reply!;
+    253|   expect(r['ok'], `logic.provenance ran: ${show(r)}`).toBe(true);
+       |                                                       ^
+    254|   expect(r['kind'], 'the reply is logic.provenance').toBe('logic.prove…
+    255|   const verdict = str(r['verdict'], 'logic.provenance verdict');
+ ❯ ac3-no-source.test.ts:46:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  ac4-hosts.test.ts > #932.2bab5fe1 the two build hosts agree, a build path in a custom section is caught, and one host alone is BLOCKED > #932.2bab5fe1 clean rebuilds of the fixture on macOS arm64 and Linux x86_64 give one module hash
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac4-hosts.test.ts:17:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  ac4-hosts.test.ts > #932.2bab5fe1 the two build hosts agree, a build path in a custom section is caught, and one host alone is BLOCKED > #932.2bab5fe1 a planted build that writes its absolute build path into a custom section (build_path_section) gives 2 hashes and leaves the claim INCONCLUSIVE, naming that custom section, never PASS
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac4-hosts.test.ts:33:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  ac4-hosts.test.ts > #932.2bab5fe1 the two build hosts agree, a build path in a custom section is caught, and one host alone is BLOCKED > #932.2bab5fe1 with only the Mac configured logic.provenance is BLOCKED with one unblock ask naming Linux x86_64
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ ac4-hosts.test.ts:48:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  ac5-pin.test.ts > #932.d7acd668 moving the toolchain pin changes the build key > #932.d7acd668 moving the pin from rust@1.99.1 to rust@1.99.0 changes the build key, the receipt under the old key is refused naming the key, and the job runs again
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ moveToolchain ac5-pin.test.ts:23:26
+ ❯ ac5-pin.test.ts:33:50
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  ac5-pin.test.ts > #932.d7acd668 moving the toolchain pin changes the build key > #932.d7acd668 a planted key that leaves out the toolchain (key_drops_toolchain) reuses the old receipt and fails, naming the field
+AssertionError: the runner job's entry point scripts/rebuild.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runJob helpers.ts:186:87
+    184|
+    185| export function runJob(box: Box, claim: Claim, source: JsonObject, opt…
+    186|   expect(existsSync(JOB), 'the runner job\'s entry point scripts/rebui…
+       |                                                                                       ^
+    187|   const args = [JOB, ...(opts.planted ? ['--planted', opts.planted] : …
+    188|   const input = `${JSON.stringify({ repo: claim.repo, commit: claim.co…
+ ❯ moveToolchain ac5-pin.test.ts:23:26
+ ❯ ac5-pin.test.ts:41:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  11 failed (11)
+   Start at  18:04:47
+   Duration  10.36s (tests 98%, import 1%, transform 1%)
+

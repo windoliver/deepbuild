@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-marks/src/data/classes.rs": [
+    {
+      "find": ["    (!v.is_nan()).then(|| {"],
+      "wrong": ["    let v = if v.is_nan() { 0.0 } else { v };", "    Some({"]
+    }
+  ]
+}

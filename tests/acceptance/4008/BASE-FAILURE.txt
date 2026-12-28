@@ -1,0 +1,31 @@
+#4008 acceptance suite at the base 658b8cd641 (on main), December 22, 2026, node v26.14.0, macOS 27.2.
+
+1. The type check: run, passes.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/4008/tsconfig.json
+(no output)
+exit 0
+
+2. The suite: not run. Every test needs deep-gpu built with the test seam, and the build got no grant in its one try:
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH DEEP_LEASE_WAIT=10 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu --features test-seam
+INCONCLUSIVE no grant: no build grant came within 10 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The load average was about 76 during the wait. It was not run bare and not tried again. No test result exists at the
+base: this is INCONCLUSIVE, not a pass and not a recorded failure.
+
+3. What the base's source shows each file would read: read, not run.
+
+- furnace.test.ts and absorption.test.ts, criteria 1 and 2: a part's `material` must name a `material@1`
+  (crates/deep-canvas-scene3d/src/scene.rs and light.rs), so `view3d` answers `ref_unresolved` at
+  `items/ball/material` and "the raster frame was answered, not refused" fails.
+- check.test.ts, a stack of 5: the check lets an item of a kind it lacks through with an `unknown_kind` notice
+  (crates/deep-canvas/src/document/check.rs) and nothing under crates/ names `material.slab_depth`, so no issue names
+  the material and the test fails.
+- check.test.ts, a second stack, and its twin `warms_per_item`: `envelope_counts` compiles the same scene and refuses it
+  at check or in its first frame, so "one-stack was answered, not refused" fails in both.
+- The twins `slabs_unattenuated`, `slab_absorption_ignored` and `slab_depth_unchecked`: crates/deep-gpu-layer/src/main.rs
+  has none of the names, so deep-gpu prints `bad_input` and exits 2, and "exited 0" fails.

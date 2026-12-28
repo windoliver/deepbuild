@@ -1,0 +1,10 @@
+{
+ "fixture": "art.halftone_pop.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "3787f7fd1bf222d525767bb4de30fbc665baa7760db863075d9a8ad53c0c692c"
+}

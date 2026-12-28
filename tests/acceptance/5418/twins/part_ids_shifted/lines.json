@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/skinned.rs": [
+    {
+      "find": [
+        "        .map(|(i, n)| Bone {",
+        "            id: ids[i].clone(),",
+        "            node: i,",
+        "            name: n.get(\"name\").and_then(Value::as_str).map(str::to_string),"
+      ],
+      "wrong": [
+        "        .map(|(i, _n)| Bone {",
+        "            id: ids[(i + 1) % ids.len()].clone(),",
+        "            node: i,",
+        "            name: nodes[(i + 1) % nodes.len()].get(\"name\").and_then(Value::as_str).map(str::to_string),"
+      ]
+    }
+  ]
+}

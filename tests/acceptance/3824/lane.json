@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file starts a hub of its own, which runs deep-hook from this checkout's target/ as it starts; ac3-limit.test.mjs reads a clock and the machine's load for the 2 s presentation limit", "timed": ["ac3-limit.test.mjs"] }

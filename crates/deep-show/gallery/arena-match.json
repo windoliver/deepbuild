@@ -1,0 +1,449 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Net: a two-seat arena match at its rollback window",
+  "description": "The logic guide's two-seat arena match: its window, 1, is the largest net.budget passes on both the app and the web player on the reference Mac; a match no window fits plays lockstep, window 0. Seat 1 moves on a, s and d and fires on w; seat 2 moves on j, k and l and fires on i. Its program's source is arena-match.wat.",
+  "size": [
+    400,
+    240
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "20s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1",
+      "net": "^1",
+      "marks2d": "^1"
+    }
+  },
+  "controls": {
+    "move1": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 1's mover",
+      "role": "slider",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "a": -1,
+        "s": 0,
+        "d": 1
+      }
+    },
+    "move2": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 2's mover",
+      "role": "slider",
+      "range": [
+        -1,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "j": -1,
+        "k": 0,
+        "l": 1
+      }
+    },
+    "fire1": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 1 fires",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "w": 1
+      }
+    },
+    "fire2": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Seat 2 fires",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1,
+      "keys": {
+        "i": 1
+      }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          200,
+          120,
+          0
+        ],
+        "view_width": 400
+      }
+    },
+    "match": {
+      "id": "match",
+      "kind": "net@1",
+      "name": "Match",
+      "order": "a1",
+      "params": {
+        "relay": "https://relay.example",
+        "players": 2,
+        "step_rate": 60,
+        "delay": 0,
+        "window": 1,
+        "hash_every": 60,
+        "timeout": 5
+      }
+    },
+    "arena": {
+      "id": "arena",
+      "kind": "logic@1",
+      "name": "Arena",
+      "order": "a2",
+      "params": {
+        "program": "1cf0354b60e7646ba233f9361e806260633b32b12da4919fff21e234d0f1c546",
+        "step_rate": 60,
+        "reads": [
+          "move1",
+          "move2",
+          "fire1",
+          "fire2"
+        ],
+        "writes": {
+          "movers": {
+            "type": "i32",
+            "count": 2
+          },
+          "shots": {
+            "type": "i32",
+            "count": 2
+          },
+          "cover": {
+            "type": "i32",
+            "count": 2
+          },
+          "digest": {
+            "type": "i32"
+          }
+        },
+        "budget": {
+          "fuel": 10000000
+        }
+      }
+    },
+    "stage": {
+      "id": "stage",
+      "kind": "rect@1",
+      "name": "Stage",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          400,
+          240
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.3
+      }
+    },
+    "board": {
+      "id": "board",
+      "kind": "rect@1",
+      "name": "Grid, 128 by 128",
+      "order": "a02",
+      "params": {
+        "box": [
+          16,
+          16,
+          192,
+          192
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.12
+      }
+    },
+    "mover1": {
+      "id": "mover1",
+      "kind": "rect@1",
+      "name": "Seat 1's mover",
+      "order": "a03",
+      "params": {
+        "box": [
+          -5,
+          -5,
+          10,
+          10
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          64.75,
+          64.75,
+          0
+        ]
+      }
+    },
+    "mover2": {
+      "id": "mover2",
+      "kind": "rect@1",
+      "name": "Seat 2's mover",
+      "order": "a04",
+      "params": {
+        "box": [
+          -5,
+          -5,
+          10,
+          10
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          160.75,
+          160.75,
+          0
+        ]
+      }
+    },
+    "label1": {
+      "id": "label1",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          224,
+          44,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 160,
+          "h": 14
+        },
+        "text": "The first seat's painted cells"
+      }
+    },
+    "track1": {
+      "id": "track1",
+      "kind": "rect@1",
+      "name": "Seat 1's cover scale",
+      "order": "a07",
+      "params": {
+        "box": [
+          224,
+          60,
+          160,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "bar1": {
+      "id": "bar1",
+      "kind": "rect@1",
+      "name": "Seat 1's cover",
+      "order": "a05",
+      "params": {
+        "box": [
+          224,
+          60,
+          0,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "label2": {
+      "id": "label2",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          224,
+          140,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 160,
+          "h": 14
+        },
+        "text": "The second seat's painted cells"
+      }
+    },
+    "track2": {
+      "id": "track2",
+      "kind": "rect@1",
+      "name": "Seat 2's cover scale",
+      "order": "a08",
+      "params": {
+        "box": [
+          224,
+          156,
+          160,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "bar2": {
+      "id": "bar2",
+      "kind": "rect@1",
+      "name": "Seat 2's cover",
+      "order": "a06",
+      "params": {
+        "box": [
+          224,
+          156,
+          0,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          16,
+          218,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 368,
+          "h": 14
+        },
+        "text": "The first seat moves on a, s and d and fires on w; the second on j, k, l and i."
+      }
+    }
+  },
+  "assets": {
+    "arena_program": {
+      "sha256": "1cf0354b60e7646ba233f9361e806260633b32b12da4919fff21e234d0f1c546",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  },
+  "drivers": {
+    "mover1_x": {
+      "target": "items/mover1/at/pos/0",
+      "expr": "16.75 + 1.5 * m / 100",
+      "vars": {
+        "m": "arena.movers[0]"
+      }
+    },
+    "mover2_x": {
+      "target": "items/mover2/at/pos/0",
+      "expr": "16.75 + 1.5 * m / 100",
+      "vars": {
+        "m": "arena.movers[1]"
+      }
+    },
+    "bar1_w": {
+      "target": "items/bar1/params/box/2",
+      "expr": "160 * min(c, 600) / 600",
+      "vars": {
+        "c": "arena.cover[0]"
+      }
+    },
+    "bar2_w": {
+      "target": "items/bar2/params/box/2",
+      "expr": "160 * min(c, 600) / 600",
+      "vars": {
+        "c": "arena.cover[1]"
+      }
+    }
+  }
+}

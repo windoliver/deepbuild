@@ -1,0 +1,222 @@
+Each twin of twins.json, run with the suite as committed:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root <twin tree>/tests/acceptance/166-redraft-3010-b --testTimeout=600000
+
+Each fails the test its wrong program reaches and passes the other. The two drag twins first waited 60 min for a
+test grant and got none (`INCONCLUSIVE no grant: no test grant came within 60 min`); they then ran once, both under
+one grant, as below.
+
+=== twin wake-keeps-last-frame (twins/wake-keeps-last-frame/lines.json laid on a git archive of the base, deep-gpu built into its own CARGO_TARGET_DIR) ===
+
+ RUN  v5.0.5 <tmp>/-Users-<name>-dev-claude-worktrees-doneright-github-issue-3010-4e44f2/<session>/scratchpad/blind-166b/twin-tree/tests/acceptance/166-redraft-3010-b
+
+ ❯ wake.test.ts (2 tests | 1 failed) 310435ms
+   ❯ #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused (2)
+     × #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake 57581ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake
+AssertionError: the wake behind the logic-moved boat:
+  the wake of material harbour-water behind boat at 3 s: the frame sought to 3 s (2ecbb568f5a1) differs from the one played to 3 s (3a172fabd56b)
+  the wake of material harbour-water behind boat at 3 s: the frame played to 3 s (3a172fabd56b) differs from the one whose boat hold channels move through the same steps (2ecbb568f5a1)
+  the wake of material harbour-water behind boat at 20 s: the frame sought to 20 s (34fafdd3f17e) differs from the one played to 20 s (081d153e25f2)
+  the wake of material harbour-water behind boat at 20 s: the frame played to 20 s (081d153e25f2) differs from the one whose boat hold channels move through the same steps (34fafdd3f17e): expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake of material harbour-water behind boat at 3 s: the frame sought to 3 s (2ecbb568f5a1) differs from the one played to 3 s (3a172fabd56b)",
++   "the wake of material harbour-water behind boat at 3 s: the frame played to 3 s (3a172fabd56b) differs from the one whose boat hold channels move through the same steps (2ecbb568f5a1)",
++   "the wake of material harbour-water behind boat at 20 s: the frame sought to 20 s (34fafdd3f17e) differs from the one played to 20 s (081d153e25f2)",
++   "the wake of material harbour-water behind boat at 20 s: the frame played to 20 s (081d153e25f2) differs from the one whose boat hold channels move through the same steps (34fafdd3f17e)",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ wake.test.ts:100:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:02:27
+   Duration  310.66s (tests 100%)
+
+exit 1
+
+=== twin oldest-step-not-held (twins/oldest-step-not-held/lines.json laid on a git archive of the base, deep-gpu built into its own CARGO_TARGET_DIR) ===
+
+ RUN  v5.0.5 <tmp>/-Users-<name>-dev-claude-worktrees-doneright-github-issue-3010-4e44f2/<session>/scratchpad/blind-166b/twin-tree/tests/acceptance/166-redraft-3010-b
+
+ ❯ wake.test.ts (2 tests | 1 failed) 150517ms
+   ❯ #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused (2)
+     × #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake 42497ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake
+AssertionError: the wake behind the logic-moved boat:
+  the wake of material harbour-water behind boat at 3 s: the frame played to 3 s (5d3152dccef1) differs from the one whose boat hold channels move through the same steps (9657643e9bea): expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake of material harbour-water behind boat at 3 s: the frame played to 3 s (5d3152dccef1) differs from the one whose boat hold channels move through the same steps (9657643e9bea)",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ wake.test.ts:100:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  13:09:46
+   Duration  150.69s (tests 100%)
+
+exit 1
+
+=== twin logic-wake-refused (twins/logic-wake-refused/lines.json laid on a git archive of the base, deep-gpu built into its own CARGO_TARGET_DIR) ===
+
+ RUN  v5.0.5 <tmp>/-Users-<name>-dev-claude-worktrees-doneright-github-issue-3010-4e44f2/<session>/scratchpad/blind-166b/twin-tree2/tests/acceptance/166-redraft-3010-b
+
+ ❯ wake.test.ts (2 tests | 1 failed) 391704ms
+   ❯ #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused (2)
+     × #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake 3098ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: at 3 s, its span reaching before step 0, and at 20 s, the frame sought equals the frame played, equals the boat moved by hold channels through the same steps, and differs from the lake without its wake
+AssertionError: the wake behind the logic-moved boat:
+  the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {"code":"out_of_range","reason":"items/boat"}
+  the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {"code":"out_of_range","reason":"items/boat"}
+  the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {"code":"out_of_range","reason":"items/boat"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++   "the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++   "the wake of material harbour-water behind boat, which the logic item sail moves, was refused at check instead of read from the logic item's bake: {\"code\":\"out_of_range\",\"reason\":\"items/boat\"}",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ wake.test.ts:100:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  12:48:28
+   Duration  392.03s (tests 100%)
+
+exit 1
+
+=== twin drag-wake-let-through (twins/drag-wake-let-through/lines.json laid on a git archive of the base, deep-gpu built into its own CARGO_TARGET_DIR) ===
+
+ RUN  v5.0.5 <tmp>/-Users-<name>-dev-claude-worktrees-doneright-github-issue-3010-4e44f2/<session>/scratchpad/blind-166b/tree-drag-wake-let-through/tests/acceptance/166-redraft-3010-b
+
+ ❯ wake.test.ts (2 tests | 1 failed) 312138ms
+   ❯ #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused (2)
+     × #166.59c5001c a wake behind a boat a live drag moves is refused at check, naming the boat 282ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused > #166.59c5001c a wake behind a boat a live drag moves is refused at check, naming the boat
+AssertionError: the wake behind the dragged boat:
+  the wake of material harbour-water behind boat, which the control tow drags live, was drawn instead of refused at check: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":"f933d5ff7ada4957f6f56294880473a03021ac59ef9239564ba84d928f34e243","operators":[]}],"passes":[{"name":"scene3d.geometry","reads":[],"writes":["linear","ids","depth"]},{"name":"scene3d.output","reads":["linear"],"writes":["final"]}],"status":{"shows":false,"look":"document","distance":null,"guard":null,"marks":[],"legend":[]},"surface":{"internal_scale":1,"upscale":"none","sharpen":0.2,"size_px":[320,180],"internal_px":[320,180],"mirror_px":[160,90],"msaa":4},"render_targets":[{"name":"color","sample_count":4},{"name":"ids","sample_count":4},{"name":"depth","sample_count":4}],"layers":[{"layer":"main","writer":"agent:sess-alpha","band":"agent"}],"operator_pipelines":[],"packs":[],"notices":[]}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake of material harbour-water behind boat, which the control tow drags live, was drawn instead of refused at check: {\"frames\":[{\"frame\":0,\"settled\":true,\"samples\":{\"drawn\":1,\"settling\":false},\"history\":{\"mode\":\"none\",\"shows\":0,\"window\":[],\"rendered\":[]},\"resident\":[],\"selection\":[],\"hdr\":{\"state\":\"off\",\"headroom\":1},\"frame_seq\":0,\"pixel_hash\":\"f933d5ff7ada4957f6f56294880473a03021ac59ef9239564ba84d928f34e243\",\"operators\":[]}],\"passes\":[{\"name\":\"scene3d.geometry\",\"reads\":[],\"writes\":[\"linear\",\"ids\",\"depth\"]},{\"name\":\"scene3d.output\",\"reads\":[\"linear\"],\"writes\":[\"final\"]}],\"status\":{\"shows\":false,\"look\":\"document\",\"distance\":null,\"guard\":null,\"marks\":[],\"legend\":[]},\"surface\":{\"internal_scale\":1,\"upscale\":\"none\",\"sharpen\":0.2,\"size_px\":[320,180],\"internal_px\":[320,180],\"mirror_px\":[160,90],\"msaa\":4},\"render_targets\":[{\"name\":\"color\",\"sample_count\":4},{\"name\":\"ids\",\"sample_count\":4},{\"name\":\"depth\",\"sample_count\":4}],\"layers\":[{\"layer\":\"main\",\"writer\":\"agent:sess-alpha\",\"band\":\"agent\"}],\"operator_pipelines\":[],\"packs\":[],\"notices\":[]}",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ wake.test.ts:104:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  14:46:18
+   Duration  312.51s (tests 100%)
+
+exit 1
+
+=== twin drag-refusal-names-no-item (twins/drag-refusal-names-no-item/lines.json laid on a git archive of the base, deep-gpu built into its own CARGO_TARGET_DIR) ===
+
+ RUN  v5.0.5 <tmp>/-Users-<name>-dev-claude-worktrees-doneright-github-issue-3010-4e44f2/<session>/scratchpad/blind-166b/tree-drag-refusal-names-no-item/tests/acceptance/166-redraft-3010-b
+
+ ❯ wake.test.ts (2 tests | 1 failed) 217729ms
+   ❯ #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused (2)
+     × #166.59c5001c a wake behind a boat a live drag moves is refused at check, naming the boat 180ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  wake.test.ts > #166.59c5001c a wake behind a moving boat: a logic array's read from the bake, a live drag's refused > #166.59c5001c a wake behind a boat a live drag moves is refused at check, naming the boat
+AssertionError: the wake behind the dragged boat:
+  the wake of material harbour-water behind boat, which the control tow drags live, was refused at check without naming the item boat: {"code":"out_of_range","reason":""}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the wake of material harbour-water behind boat, which the control tow drags live, was refused at check without naming the item boat: {\"code\":\"out_of_range\",\"reason\":\"\"}",
++ ]
+
+ ❯ none ../449/helpers.ts:79:144
+     77| /** No failures; the message lists them. */
+     78| export function none(failures: readonly string[], what: string): void {
+     79|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}$…
+       |                                                                                                                                                ^
+     80| }
+     81| /** At least one failure, and one that names each of `names`: what a p…
+ ❯ wake.test.ts:104:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  14:51:32
+   Duration  218.07s (tests 100%)
+
+exit 1

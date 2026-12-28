@@ -10,7 +10,7 @@
 // closure (from a registry or a git source, transitive ones included, since a listed crate's API
 // hands on what its own dependencies compute; not build or dev dependencies, which never ship in
 // checked output, and not path crates, which join the scope themselves, workspace members or
-// not) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
+// not, but for a listed release at vendor/<name>: docs/adr/0041) must be listed in the linted tree's lint/canvas/crates.json with its equivalence class,
 // why, and the exact version the audit read: a listing is an audit of that package's source,
 // which the lint never scans (it's outside the scope), so the entry pins the version, a resolved
 // version that differs fails until the listing is re-audited and bumped, and one crate resolved
@@ -54,14 +54,20 @@
 // Prints one line per finding and one PASS line on success; exits 1 on a finding, 2 when cargo can't run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, posix, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
 
 const repo = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const configDir = join(repo, 'lint', 'canvas');
 const cratesList = 'lint/canvas/crates.json';
+const acceptedList = 'lint/canvas/accepted.json';
+const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
+const colorCrates = ['deep-codecs', 'deep-gpu-layer', 'deep-scene3d-render', 'deep-effects-render'];
+const outOfScope = {
+  'deep-fonts': "The font folder's reader (#4394): it maps a face's file and hands deep-text the bytes, which deep-text checks against the face's SHA-256 before a text is shaped in it, so nothing it reads reaches a check unverified. Only a binary root or test code may name it.",
+};
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
 // The one file in a scope crate that may name libm: everything else reaches it through this module.
@@ -70,6 +76,7 @@ const fixes = {
   finding: 'Route the math through the ops module on pinned libm in f64, take time from the input track, draw from the document seed through hash@1, iterate a BTreeMap or a sorted Vec, and keep state out of statics.',
   unlisted: `Audit the crate's source at the resolved version, then add it to ${cratesList} with that version, its equivalence class (what of its output a check could read) and why it's needed.`,
   stale: `Remove the ${cratesList} entry, or make a scope crate depend on it.`,
+  accepted: `Give each ${acceptedList} entry the count the scan finds in its file, or remove it. A new finding is fixed in the code; the owner alone accepts one.`,
   bumped: `Audit the crate's source at the resolved version and set the ${cratesList} entry's version to it, or pin the dependency back to the listed version.`,
   split: 'Pin every crate in scope to the one listed version of the dependency.',
   config: `Repair ${cratesList}: a JSON object mapping each crate name to { "version": "<exact resolved version>", "class": "…", "why": "…" }.`,
@@ -79,7 +86,10 @@ const fixes = {
   target: 'Declare the dependency under [dependencies] for every platform, or drop it: a scope crate compiles with the same crates, versions and features everywhere.',
   macro: 'Keep procedural macros out of scope: write the code the macro would emit, or take an audited third-party macro crate through the listing.',
   build: 'Remove the build script from the crate in scope: generate nothing at build time, or move the generation to a crate a check never reads.',
+  allow: "Remove the attribute: the canvas lint's lints are forbidden, so no allow, expect or warn in the code lifts one.",
   include: 'Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate.',
+  hot: 'Read the document arena\'s typed columns and the bakes\' column slices in the module, and keep serde_json at the ingress and egress boundary (parse, reply, CLI, file) outside it.',
+  srgb: 'Decode and encode sRGB through deep_canvas::color::srgb_decode and srgb_encode, the core\'s curve on its pinned power.',
 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // Two paths naming one file, through symlinks or not; a path that doesn't exist matches nothing.
@@ -103,6 +113,27 @@ function cargo(cargoArgs) {
   return result;
 }
 
+function readAccepted() {
+  let accepted;
+  try {
+    accepted = JSON.parse(readFileSync(join(root, acceptedList), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { accepted: {} };
+    return { error: `${acceptedList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
+  }
+  if (!accepted || typeof accepted !== 'object' || Array.isArray(accepted)) return { error: `${acceptedList} is not an object` };
+  for (const [file, entries] of Object.entries(accepted)) {
+    if (!Array.isArray(entries) || !entries.length) return { error: `${acceptedList}: ${file} has no entries` };
+    for (const entry of entries) {
+      if (!acceptable.includes(entry?.finding)) return { error: `${acceptedList}: ${file} accepts ${JSON.stringify(entry?.finding)}, which is none of ${acceptable.join(', ')}` };
+      if (!Number.isInteger(entry.count) || entry.count < 1) return { error: `${acceptedList}: ${file} gives ${entry.finding} no count` };
+      if (typeof entry.why !== 'string' || !entry.why.trim()) return { error: `${acceptedList}: ${file} gives ${entry.finding} no why` };
+    }
+    if (new Set(entries.map((entry) => entry.finding)).size !== entries.length) return { error: `${acceptedList}: ${file} names one finding twice` };
+  }
+  return { accepted };
+}
+
 function readList() {
   let list;
   try {
@@ -114,15 +145,18 @@ function readList() {
     return { error: `${cratesList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
   }
   if (!list || typeof list !== 'object' || Array.isArray(list)) return { error: `${cratesList} is not an object` };
-  for (const [name, entry] of Object.entries(list))
-    for (const field of ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  for (const [name, entry] of Object.entries(list)) {
+    const several = Array.isArray(entry?.versions) && entry.versions.length > 1 && entry.versions.every((version) => typeof version === 'string' && version.trim()) && new Set(entry.versions).size === entry.versions.length;
+    if (entry?.versions !== undefined && (!several || entry.version !== undefined)) return { error: `${cratesList}: ${name} gives versions, which is two or more different versions and no version beside them` };
+    for (const field of several ? ['class', 'why'] : ['version', 'class', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) return { error: `${cratesList}: ${name} has no ${field}` };
+  }
   return { list };
 }
 
 // The scope crates, the workspace and path crates in their closure, and every third-party
 // package their normal-dependency closure resolves, from one cargo metadata run with the
 // resolve graph.
-function readScope() {
+function readScope(list) {
   const result = cargo(['metadata', '--format-version', '1']);
   if (result.status !== 0) throw Error(`cargo metadata exited ${result.status}: ${result.stderr.trim().split('\n').at(-1)}`);
   const metadata = JSON.parse(result.stdout);
@@ -138,11 +172,13 @@ function readScope() {
   const walk = (id) => {
     if (closure.has(id) || thirdParty.has(id)) return;
     const pkg = packages.get(id);
+    if (!pkg.source && Object.hasOwn(outOfScope, pkg.name)) return;
     // A path crate is in scope whether or not it's a workspace member: its code compiles into
-    // the crate just the same, and it's listed nowhere. A sourced package is listed instead, and
+    // the crate just the same (a listed release at vendor/<name> aside). A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
     // scope, and each version is its own source to audit.
-    if (members.has(id) || !pkg.source) closure.add(id);
+    const kept = !pkg.source && !members.has(id) && Object.hasOwn(list, pkg.name) && relativeFile(pkg.manifest_path) === `vendor/${pkg.name}/Cargo.toml`;
+    if (members.has(id) || (!pkg.source && !kept)) closure.add(id);
     else thirdParty.set(id, { name: pkg.name, version: pkg.version, via: null });
     for (const dep of nodes.get(id).deps) {
       // Build and dev dependencies never ship in checked output; the rest of the closure does,
@@ -154,10 +190,24 @@ function readScope() {
     }
   };
   for (const id of marked) walk(id);
+  const shipped = new Set();
+  for (const pkg of metadata.packages) {
+    if (pkg.source) continue;
+    const named = new Map(pkg.dependencies.map((dep) => [dep.rename ?? dep.name, dep.name]));
+    for (const dep of pkg.dependencies) if (dep.kind !== 'dev') for (const feature of dep.features) shipped.add(`${dep.name}/${feature}`);
+    for (const [feature, enables] of Object.entries(pkg.features)) {
+      if (feature.startsWith('test-')) continue;
+      for (const on of enables) {
+        const [dep, of] = on.replace('?/', '/').split('/');
+        shipped.add(of ? `${named.get(dep) ?? dep}/${of}` : `${pkg.name}/${on}`);
+      }
+    }
+  }
   const scope = [...closure].map((id) => {
     const pkg = packages.get(id);
     return {
       name: pkg.name,
+      testFeatures: Object.keys(pkg.features).filter((feature) => feature.startsWith('test-') && !shipped.has(`${pkg.name}/${feature}`)),
       member: members.has(id),
       root: dirname(pkg.manifest_path),
       // The names this crate reaches the libm package by: `libm`, or a Cargo rename (`math = { package = "libm" }`).
@@ -179,7 +229,76 @@ function readScope() {
       targetDeps: pkg.dependencies.filter((dep) => dep.target && dep.kind === null),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty };
+  const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  const workspace = metadata.workspace_members.map((id) => packages.get(id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored, workspace };
+}
+
+const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
+const srgbConstant = /(?<![\w.])(?:2\.[24]|1\.055|0\.055|12\.92|0\.040_?45|0\.003_?130_?8)(?![\w.])/;
+
+function scanColor(colored) {
+  for (const { root: crateRoot } of colored) {
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (!file.isFile() || !file.name.endsWith('.rs') || toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      for (const match of code.matchAll(platformPower)) {
+        const from = Math.max(code.lastIndexOf(';', match.index), code.lastIndexOf('{', match.index), code.lastIndexOf('}', match.index)) + 1;
+        const ends = [';', '}'].map((end) => code.indexOf(end, match.index)).filter((at) => at >= 0);
+        const statement = code.slice(from, ends.length ? Math.min(...ends) : code.length);
+        if (!srgbConstant.test(statement)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} an sRGB curve through the platform's powf, which differs in its last bits per machine`, fixes.srgb);
+      }
+    }
+  }
+}
+
+const hotModules = ['eval', 'frame', 'view3d', 'marks2d'];
+const hotCrates = ['deep-gpu', 'deep-gpu-layer', 'deep-logic', 'deep-play', 'deep-physics-rapier', 'deep-show'];
+const drawsCanvas = (name) => name.startsWith(canvasPrefix) || name.endsWith('-render') || hotCrates.includes(name);
+const untypedJson = /\bserde_json\b|\bjson\s*!\s*[([{]|\bValue\b/g;
+
+function hotPath(inCrate) {
+  const steps = inCrate.replace(/\.rs$/, '').split('/').filter((step) => step !== 'src' && step !== 'mod');
+  if (steps.some((step) => step === 'tests' || step.endsWith('_tests')) || steps.at(-1) === 'main' || steps.at(-1) === 'lib') return false;
+  return steps.some((step, k) => hotModules.includes(step) || (step === 'read' && steps[k - 1] === 'bake'));
+}
+
+function testSpans(code) {
+  const spans = [];
+  for (const match of code.matchAll(/#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/g)) {
+    let end = match.index + match[0].length;
+    for (let depth = 1; end < code.length && depth > 0; end++) {
+      if (code[end] === '{') depth++;
+      else if (code[end] === '}') depth--;
+    }
+    spans.push([match.index, end]);
+  }
+  return spans;
+}
+
+function scanHotPaths(workspace) {
+  for (const { name, root: crateRoot } of workspace) {
+    const src = join(crateRoot, 'src');
+    if (!drawsCanvas(name)) continue;
+    if (!existsSync(src)) continue;
+    for (const file of readdirSync(src, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      const inCrate = toPosix(relative(crateRoot, path));
+      if (!file.isFile() || !file.name.endsWith('.rs') || !hotPath(inCrate)) continue;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      const tests = testSpans(code);
+      for (const match of code.matchAll(untypedJson)) {
+        if (tests.some(([start, end]) => match.index >= start && match.index < end)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} untyped JSON (${match[0].replace(/\s+/g, '')}) in a hot-path module, which evaluates or draws every frame or reads a bake`, fixes.hot);
+      }
+    }
+  }
 }
 
 // libm is pinned so every check reads one implementation of each function; that holds only while
@@ -187,8 +306,12 @@ function readScope() {
 // or a Cargo rename) is a finding. A text scan, since clippy's disallowed paths can't be scoped to
 // a file. A build script is refused outright: its output and its build dependencies compile into
 // the crate, and neither clippy nor this scan reads them.
+let tracked = null;
+let accepted = {};
+const met = new Set();
+
 function scanLibm(scope) {
-  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps } of scope) {
+  for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps, testFeatures } of scope) {
     if (buildScript) report('FAIL', `${name} has a build script, whose generated code and build dependencies the lint can't read`, fixes.build);
     if (procMacro) report('FAIL', `${name} is a procedural macro crate, whose expansion the scan never reads`, fixes.macro);
     for (const dep of targetDeps) report('FAIL', `${name} depends on ${dep.rename ?? dep.name}${dep.rename ? ` (${dep.name})` : ''} only under ${dep.target}, so what it compiles with differs per platform`, fixes.target);
@@ -233,8 +356,8 @@ function scanLibm(scope) {
     };
     // `static_mut_refs` catches a reference to a mutable static, not its declaration or a direct
     // read or write, and an atomic, a lock, a cell or a thread local counts with neither `mut`
-    // nor `unsafe`, so every static declaration is refused, wherever it sits: an address state a
-    // check could carry between runs. A `const` and the `'static` lifetime stay.
+    // nor `unsafe`, so a static declaration is refused, wherever it sits: state a check could carry
+    // between runs. A `const`, `'static` and a cache that declares its bounds (cache-lint.mjs) stay.
     const staticItem = /(?<!')\bstatic\b|\bthread_local\s*!/g;
     // `unsafe` is what lets a transmute of a reference, a union read or a pointer dereference
     // compile, each an address with no pointer token to match; a check needs none of it.
@@ -286,7 +409,7 @@ function scanLibm(scope) {
     const binaryHandle = /^\(\s*"CARGO_BIN_EXE_/;
     const ambientModule = /\bstd\s*::\s*(fs|env|net|process|thread|os|backtrace)\b(?:\s*::\s*([A-Za-z_]\w*))?|\b(fs|env|net|process|thread|os|backtrace)\s*::\s*([A-Za-z_]\w*)?/g;
     const ownInput = (module, item, { binary, integrationTest }) =>
-      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (module === 'process' && ((binary && item === 'exit') || integrationTest));
+      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (binary && module === 'thread' && /^(scope|available_parallelism)$/.test(item ?? '')) || (module === 'process' && ((binary && item === 'exit') || integrationTest));
     const ambientGroup = /\bstd\s*::\s*\{/g;
     const ambientName = /\b(fs|env|net|process|thread|os|backtrace)\b/;
     // An alias of the root itself (`use std as host;`, `extern crate core as machine;`,
@@ -330,6 +453,7 @@ function scanLibm(scope) {
     const rootAlias = /\b(std|core)\s+as\b/g;
     const rootGroup = /\b(std|core)\s*::\s*\{/g;
     const selfAlias = /\bself\s+as\b/;
+    const outOfScopeName = new RegExp(`\\b(?:${Object.keys(outOfScope).map((name) => name.replace(/-/g, '_')).join('|')})\\b`, 'g');
     // Every Rust file under the crate, whatever Cargo target paths point at, but not its build output.
     // A symlink is refused: rustc follows it, the walk doesn't, and it can leave the crate.
     const crateReal = realpathSync(crateRoot);
@@ -338,11 +462,33 @@ function scanLibm(scope) {
     // A Cargo target may be rooted anywhere (`[lib] path = "target/evil.rs"`, `"../evil.rs"`) and
     // under any name (`"src/lib.txt"`); clippy compiles it, so a root the walk below never
     // reads, by place or by extension, is unscanned source.
+    const acceptance = join(root, 'tests', 'acceptance') + sep;
     for (const file of targetRoots) {
       let real = file;
       try { real = realpathSync(file); } catch { /* a missing root: cargo metadata named it, so clippy will say */ }
+      if (real.startsWith(acceptance) && testRoots.some((test) => samePath(test, file))) continue;
       if (!inside(real)) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: outside the crate, or under its target/ directory`, fixes.include);
       else if (!real.endsWith('.rs')) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: not a .rs file`, fixes.include);
+    }
+    const versioned = (from, literal, target) => {
+      if (resolve(realpathSync(dirname(from)), JSON.parse(literal)) !== target) return false;
+      tracked ??= new Set((spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).stdout ?? '').split('\0').filter(Boolean));
+      const top = realpathSync(root);
+      return target.startsWith(top + sep) && tracked.has(toPosix(relative(top, target)));
+    };
+    const cfgTest = /#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*/g;
+    const visible = '(?:pub(?:\\s*\\([^)]*\\))?\\s+)?';
+    const testModules = [];
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      if (!file.isFile() || !file.name.endsWith('.rs')) continue;
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const code = stripRust(readFileSync(path, 'utf8'));
+      const home = /^(?:lib|main|mod)\.rs$/.test(file.name) ? dirname(path) : join(dirname(path), file.name.slice(0, -3));
+      for (const match of code.matchAll(cfgTest)) {
+        const name = new RegExp(`^${visible}mod\\s+(\\w+)\\s*;`).exec(code.slice(match.index + match[0].length))?.[1];
+        if (name) testModules.push(join(home, name));
+      }
     }
     for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
       const path = join(file.parentPath ?? file.path, file.name);
@@ -357,10 +503,37 @@ function scanLibm(scope) {
       };
       // The blanked text has the source's length, so an index in it reads the source too.
       const code = stripRust(source);
+      const held = new Map();
+      const hold = (finding, message, fix) => held.set(finding, [...(held.get(finding) ?? []), [message, fix]]);
       // A macro defined in scope expands to code the scan never reads: `cfg!($p)` names no
       // predicate where the scan looks, and `platform!(unix)` holds no `cfg`.
-      for (const match of code.matchAll(macroDefinition)) report('FAIL', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
-      for (const match of code.matchAll(staticItem)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
+      for (const match of code.matchAll(macroDefinition)) hold('a macro definition', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
+      const lines = source.split('\n');
+      const boundedCache = (index) => {
+        if (/^static\s+mut\b/.test(code.slice(index, index + 16))) return false;
+        let at = source.slice(0, index).split('\n').length - 1;
+        const run = [lines[at]];
+        while (at > 0 && /^\s*(?:\/\/|#\[|thread_local\s*!\s*\{\s*$)/.test(lines[at - 1])) run.push(lines[--at]);
+        return run.some((line) => {
+          const bounds = line.match(/\/\/\/?\s*cache:\s*(.*)$/)?.[1].split(',').map((part) => part.trim()) ?? [];
+          return bounds.some((part) => /^entries\s+\S/.test(part)) && bounds.some((part) => /^bytes\s+\S/.test(part));
+        });
+      };
+      const tests = testModules.some((module) => path === `${module}.rs` || path.startsWith(module + sep)) ? [[0, code.length]] : [];
+      for (const match of code.matchAll(cfgTest)) {
+        const from = match.index + match[0].length;
+        const block = new RegExp(`^${visible}mod\\s+\\w+\\s*\\{`).test(code.slice(from));
+        if (!block && !new RegExp(`^${visible}(?:const|static|use|type)\\b`).test(code.slice(from))) continue;
+        let end = from;
+        for (let depth = 0; end < code.length; end++) {
+          if ('([{'.includes(code[end])) depth++;
+          else if (')]}'.includes(code[end]) && --depth === 0 && block) break;
+          else if (code[end] === ';' && depth === 0 && !block) break;
+        }
+        tests.push([match.index, end + 1]);
+      }
+      const inTest = (index) => tests.some(([start, end]) => index >= start && index < end);
+      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index) && !inTest(match.index)) hold('a static item', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
       for (const match of code.matchAll(unsafeCode)) report('FAIL', `${where(match.index)} unsafe code, whose reads (an address, a transmute, a union) the scan can't bound`, fixes.finding);
       for (const match of code.matchAll(unionDecl)) report('FAIL', `${where(match.index)} a union, whose fields alias one address`, fixes.finding);
       for (const match of code.matchAll(foreignBlock)) report('FAIL', `${where(match.index)} a foreign function block, which can import the platform's math library`, fixes.libm);
@@ -368,21 +541,25 @@ function scanLibm(scope) {
       for (const match of code.matchAll(archModule)) report('FAIL', `${where(match.index)} the arch module, whose intrinsics and asm! read hardware clocks and entropy and compute per platform`, fixes.finding);
       const integrationTest = testRoots.some((file) => samePath(file, path));
       const binary = binRoots.some((file) => samePath(file, path));
+      for (const match of code.matchAll(outOfScopeName)) if (!binary && !integrationTest && !inTest(match.index)) report('FAIL', `${where(match.index)} ${match[0].replace(/_/g, '-')} outside a binary root or test code: ${outOfScope[match[0].replace(/_/g, '-')]}`, fixes.finding);
       if (!binary && !integrationTest) {
         for (const match of code.matchAll(streamName)) report('FAIL', `${where(match.index)} the ${match[1]} stream, the process's own input and output, which a binary root alone reads and writes`, fixes.finding);
       }
       for (const match of code.matchAll(ambientModule)) {
         const [module, item] = match[1] ? [match[1], match[2]] : [match[3], match[4]];
-        if (!ownInput(module, item, { binary, integrationTest })) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
+        if (!ownInput(module, item, { binary, integrationTest }) && !(module === 'thread' && inTest(match.index))) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
       }
-      for (const match of code.matchAll(targetPredicate)) report('FAIL', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
+      for (const match of code.matchAll(targetPredicate)) hold('a target predicate', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
       for (const match of code.matchAll(cfgCall)) {
         const tokens = macroTokens(code, match.index + match[0].length - 1);
         const family = familyPredicate.exec(tokens);
-        if (family) report('FAIL', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
+        if (family) hold('a target predicate', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
         const predicate = match[0].includes('_attr') ? cfgPredicate(tokens) : tokens;
-        const other = [...predicate.matchAll(predicateName)].map((name) => name[0]).find((name) => !predicateWord.test(name));
-        if (other) report('FAIL', `${where(match.index)} a build predicate (${other}), code that computes differently per build`, fixes.finding);
+        const others = [...predicate.matchAll(predicateName)].map((name) => name[0]).filter((name) => !predicateWord.test(name));
+        const open = match.index + match[0].length - 1;
+        const features = [...source.slice(open, open + tokens.length).matchAll(/\bfeature\s*=\s*"([^"]*)"/g)].map((feature) => feature[1]);
+        const testBuild = others.every((name) => name === 'feature') && features.length === others.length && features.every((feature) => testFeatures.includes(feature));
+        if (others.length && !testBuild) report('FAIL', `${where(match.index)} a build predicate (${others[0]}), code that computes differently per build`, fixes.finding);
       }
       for (const match of code.matchAll(debugAssert)) report('FAIL', `${where(match.index)} debug_assert!, a check that runs in one build and not the other`, fixes.finding);
       for (const match of code.matchAll(pointerWidth)) report('FAIL', `${where(match.index)} the pointer width (${match[0].replace(/\s+/g, '')}), 32 on wasm32 and 64 on the reference Macs`, fixes.finding);
@@ -392,7 +569,12 @@ function scanLibm(scope) {
         if (integrationTest && match[1] === 'env' && binaryHandle.test(macroTokens(source, match.index + match[0].length - 1))) continue;
         report('FAIL', `${where(match.index)} the ${match[1]}! macro, the building machine's environment compiled into the check`, fixes.finding);
       }
-      for (const match of code.matchAll(rawPointer)) report('FAIL', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const match of code.matchAll(rawPointer)) hold('a raw pointer', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const [finding, messages] of held) {
+        const file = relativeFile(path);
+        if (accepted[file]?.find((entry) => entry.finding === finding)?.count === messages.length) met.add(`${file} ${finding}`);
+        else for (const [message, fix] of messages) report('FAIL', message, fix);
+      }
       for (const match of code.matchAll(rootAlias)) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
       for (const match of code.matchAll(rootGroup)) {
         if (selfAlias.test(macroTokens(code, match.index + match[0].length - 1))) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
@@ -415,7 +597,7 @@ function scanLibm(scope) {
         let target = null;
         try { target = literal && realpathSync(join(dirname(path), JSON.parse(literal))); } catch { target = null; }
         if (data) {
-          if (!target || !inside(target)) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
+          if (!target || (!inside(target) && !inTest(match.index) && !versioned(path, literal, target))) report('FAIL', `${where(match.index)} ${kind} of a file the lint can't read: outside the crate, or not a literal path`, fixes.include);
         } else if (!target || !inside(target) || !target.endsWith('.rs')) report('FAIL', `${where(match.index)} ${kind} of source the lint can't read`, fixes.include);
         // The privileged file compiled again under another module would be a second ops module.
         else if (target === join(crateReal, opsFile)) report('FAIL', `${where(match.index)} ${kind} of the ops module, which is compiled once as src/ops.rs`, fixes.include);
@@ -447,9 +629,12 @@ function checkList(thirdParty, list) {
   for (const [name, resolved] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     resolved.sort((a, b) => a.version.localeCompare(b.version, 'en', { numeric: true }));
     const [{ version, via }] = resolved;
-    if (resolved.length > 1) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits one version`, fixes.split);
+    const audited = Object.hasOwn(list, name) ? list[name].versions ?? [list[name].version] : [];
+    const each = audited.length === resolved.length && resolved.every((entry) => audited.includes(entry.version));
+    if (resolved.length > 1 && !each) report('FAIL', `${name} is resolved at ${resolved.map((entry) => `${entry.version} for ${entry.via}`).join(' and ')}, but the listing audits ${audited.length > 1 ? audited.join(' and ') : 'one version'}`, fixes.split);
+    else if (resolved.length > 1) continue;
     else if (!Object.hasOwn(list, name)) report('FAIL', `${via} depends on ${name} ${version}, which ${cratesList} doesn't list`, fixes.unlisted);
-    else if (list[name].version !== version) report('FAIL', `${name} is listed at ${list[name].version}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
+    else if (!each) report('FAIL', `${name} is listed at ${audited.join(' and ')}, but ${version} is resolved for ${via}; the listing audited another version`, fixes.bumped);
   }
   // The list describes the linted tree's closure, so an entry no scope crate depends on is stale.
   for (const name of Object.keys(list))
@@ -460,20 +645,24 @@ function checkList(thirdParty, list) {
 // One clippy run over every scope crate, read as JSON compiler messages. A message of one of the lint's
 // own lints is a finding; any other error means clippy couldn't lint the crate, which blocks. The lints
 // are forbidden (-F), which an #[allow] in the code can't switch off; a finding is then a compile error,
-// so a crate with findings hides its dependents' until it's fixed. The run fails either way.
+// so a crate with findings hides its dependents' until it's fixed. The run fails either way. An attribute
+// that tries to lift one (rustc's E0453) is a finding too (#1432), never a blocked run.
 function runClippy(scope) {
   const members = scope.filter((crate) => crate.member).map((crate) => crate.name);
-  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root);
+  const binaryRoots = scope.flatMap((crate) => crate.binRoots);
+  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root, null, binaryRoots);
   // Cargo puts clippy only on workspace members (its workspace wrapper), so a path crate outside
   // the workspace is linted as the root of its own, into the same target directory.
   // Inside the crate a disallowed path names (a vendored glam, a stub rand), that path is the
   // definition, not a use, so those findings are the crate's own and skipped.
-  for (const { name, root: crateRoot, member } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name);
+  for (const { name, root: crateRoot, member, binRoots } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name, binRoots);
 }
 
-function clippyRun(cargoArgs, base, own = null) {
+const replyClock = /^use of a disallowed (?:type `std::time::Instant`|method `std::time::Instant::(?:now|elapsed)`)/;
+
+function clippyRun(cargoArgs, base, own = null, binaryRoots = []) {
   // Every target and every feature, so code behind a Cargo feature or a cfg is read too.
-  const result = cargo(['clippy', ...cargoArgs, '--all-targets', '--all-features', '--message-format=json', '--', ...lints.flatMap((lint) => ['-F', lint])]);
+  const result = cargo(['clippy', ...cargoArgs, '--all-targets', '--all-features', '--keep-going', '--message-format=json', '--', ...lints.flatMap((lint) => ['-F', lint])]);
   const seen = new Set();
   let messages = 0;
   for (const line of result.stdout.split('\n')) {
@@ -483,14 +672,18 @@ function clippyRun(cargoArgs, base, own = null) {
     const { message } = event;
     const code = message.code?.code;
     const span = message.spans.find((candidate) => candidate.is_primary) ?? message.spans[0];
-    const where = span ? `${relativeFile(isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name))}:${span.line_start}:${span.column_start} ` : '';
-    if (lints.includes(code)) {
+    const spanFile = span && (isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name));
+    const where = span ? `${relativeFile(spanFile)}:${span.line_start}:${span.column_start} ` : '';
+    // E0453: an attribute in the code that tries to lift one of the forbidden lints.
+    const lifted = code === 'E0453' && lints.includes(/^\w+\(([\w:]+)\) incompatible with previous forbid/.exec(message.message)?.[1]);
+    if (lints.includes(code) || lifted) {
       messages++;
-      if (own && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) continue;
+      if (own && !lifted && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) continue;
+      if (!lifted && replyClock.test(message.message) && binaryRoots.some((file) => samePath(file, spanFile))) continue;
       const key = `${where}${code}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      report('FAIL', `${where}${message.message} (${code})`, fixes.finding);
+      report('FAIL', `${where}${message.message} (${code})`, lifted ? fixes.allow : fixes.finding);
     } else if (message.level === 'error' && !/^aborting due to|^could not compile/.test(message.message)) {
       messages++;
       report('BLOCKED', `${where}${message.message.split('\n')[0]}${code ? ` (${code})` : ''}`, fixes.cargo);
@@ -501,15 +694,28 @@ function clippyRun(cargoArgs, base, own = null) {
 
 try {
   if (!existsSync(join(root, 'Cargo.toml'))) throw Error(`${root} has no Cargo.toml`);
-  const { crates, scope, thirdParty } = readScope();
   const { list, error } = readList();
+  const listing = readAccepted();
+  accepted = listing.accepted ?? {};
+  const { crates, scope, thirdParty, colored, workspace } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
+  if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
+    scanColor(colored);
+    scanHotPaths(workspace);
+    let lines = 0;
+    for (const [file, entries] of Object.entries(accepted))
+      for (const { finding, count } of entries) {
+        if (met.has(`${file} ${finding}`)) lines += count;
+        else report('FAIL', `${acceptedList} accepts ${count} of "${finding}" in ${file}, which is not what the scan finds there`, fixes.accepted);
+      }
     runClippy(scope);
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed`);
+    const curvesOnly = colored.map((crate) => crate.name).filter((name) => !crates.includes(name));
+    const curves = curvesOnly.length ? ` and ${plural(curvesOnly.length, 'crate')} read for sRGB curves (${curvesOnly.join(', ')})` : '';
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);

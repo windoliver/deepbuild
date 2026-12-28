@@ -11,6 +11,7 @@ import test from 'node:test';
 import { checks } from '../../../scripts/lanes.mjs';
 import { validateBudgets } from '../../../scripts/benchmark.mjs';
 import { FIX_ROUNDS, results, REVIEW_RATIO, root, scratch, SESSIONS, show, SPIKE, spike, VARIANTS, WITHIN } from './helpers.mjs';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const REVIEW = '#56.6fcf7fe2';
 const BUDGETS = '#56.31f12028';
@@ -81,10 +82,10 @@ const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })
 // later edit or removal of them fails even once that edit is on main. A task not yet committed is a
 // first measurement, judged against the merge base alone.
 test(`${BUDGETS} both variants have a budget in benchmarks/budgets.json that perf measures against the merge base`, () => {
-  const current = json('benchmarks/budgets.json');
+  const current = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   const mergeBase = git('merge-base', 'HEAD', 'origin/main');
   assert.equal(mergeBase.status, 0, `BLOCKED: can't find the merge base with origin/main: ${mergeBase.stderr}`);
-  const baseText = git('show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`);
+  const baseText = budgetsShownAt(root, mergeBase.stdout.trim());
   assert.equal(baseText.status, 0, `BLOCKED: can't read the merge base's budgets: ${baseText.stderr}`);
   validateBudgets(current, JSON.parse(baseText.stdout));
   for (const id of Object.values(TASKS)) {
@@ -92,7 +93,7 @@ test(`${BUDGETS} both variants have a budget in benchmarks/budgets.json that per
     assert.equal(added.status, 0, `BLOCKED: can't read the history of benchmarks/budgets.json: ${added.stderr}`);
     const commit = added.stdout.split('\n')[0];
     if (!commit) continue;
-    const then = git('show', `${commit}:benchmarks/budgets.json`);
+    const then = budgetsShownAt(root, commit);
     assert.equal(then.status, 0, `BLOCKED: can't read the budgets ${commit} added ${id} in: ${then.stderr}`);
     const established = JSON.parse(then.stdout).tasks?.find((task) => task.id === id);
     assert.ok(established, `${commit} added ${id} to benchmarks/budgets.json`);

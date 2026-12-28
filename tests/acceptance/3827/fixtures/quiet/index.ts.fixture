@@ -1,0 +1,12 @@
+export default function (deep: any): void {
+  const heard: unknown[] = [];
+  deep.on('session.start', (event: unknown) => { heard.push(event); });
+  deep.registerAction('ext.quiet.echo', {
+    declares: 'read',
+    input: { type: 'object', properties: { say: { type: 'string' } }, required: ['say'], additionalProperties: false },
+  }, async (input: { say: string }) => ({ said: input.say, letters: input.say.length }));
+  deep.registerCheck('ext.quiet.report', async () => ({
+    outcome: 'failed', testsRun: 1, evidence: [], read: [], mask: null,
+    failures: [{ test: 'report', file: 'index.ts', line: 1, stack: null, assertion: false, message: JSON.stringify({ pid: process.pid, heard }) }],
+  }));
+}

@@ -1,0 +1,38 @@
+The #927 redraft for #5297 at the base 535c7eaf1a (main), on this Mac (macOS arm64), 2026-12-11, node v26.14.0,
+cargo 1.99.1. Home folders are written ~.
+
+== 1. The folder, once, under the throttle. NOT RUN: no test grant came within 60 minutes.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/927-redraft-5297 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No test ran, so none passed. Not run, by name:
+
+  ac03-agree.test.ts      #927.659b562f a planted floor built from the asset's second level of detail (part_from_lod1) fails physics.agree, naming the ray and the gap (redraft 5297)
+  ac04-decompose.test.ts  #927.6a12698f a planted decomposer following thread order (decompose_thread_order) gives different bytes at 1 and 8 worker threads and fails physics.determinism naming the shape (redraft 5297)
+  ac06-fits.test.ts       #927.e0f0b5de a planted fit taking the axis-aligned bounds of the turned crate (box_axis_aligned) gives over 1.3 times the oriented box's volume and fails physics.agree, naming the shape (redraft 5297)
+  ac07-inset.test.ts      #927.4e31d4c8 the same shrunk box declared with inset 0 (inset_declared_zero) fails physics.agree, naming the ray and the gap (redraft 5297)
+
+== 2. What the planted build meets at the base, from cargo tree, which resolves features and builds nothing.
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=target/acceptance-927-redraft-5297 cargo tree --locked -p deep-physics-rapier --features env-plants --depth 0
+
+  warning: patch `fontdb v0.23.0 (~/dev/claude-worktrees/github-issue-5297-2f42c7/agent-a7edbeabb66ecad13/vendor/fontdb)` was not used in the crate graph
+  help: Check that the patched package version and available features are compatible
+  error: the package 'deep-physics-rapier' does not contain this feature: env-plants
+  help: packages with the missing feature: deep-shell, deep-hook, deep-app, deep-replica
+  exit 101
+
+cargo build resolves features as cargo tree does, so each file's build (env-plants.ts: cargo build --locked -p
+deep-physics-rapier --bin deep-physics --features env-plants) stops on this error, and envPlantsBin's assertion
+"deep-physics builds with the env-plants feature (cargo build ...)" fails each twin before any call runs, naming the
+missing feature. None can pass at the base. Without --features env-plants the same command resolves the package (exit
+0), so the error is the feature's alone.
+
+== 3. Typecheck.
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/927-redraft-5297/tsconfig.json
+  exit 0

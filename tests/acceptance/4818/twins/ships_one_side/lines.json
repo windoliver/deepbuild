@@ -1,0 +1,20 @@
+{
+  "crates/deep-canvas/costs.json": [
+    {
+      "find": [
+        "      \"rw_bytes_per_px\": 12,",
+        "      \"us_per_mb\": 22.9795,",
+        "      \"step_mb\": 82,",
+        "      \"us_per_mb_above\": 25.568",
+        "    },",
+        "    \"effects.grid\": {"
+      ],
+      "wrong": [
+        "      \"rw_bytes_per_px\": 12,",
+        "      \"us_per_mb\": 22.9795",
+        "    },",
+        "    \"effects.grid\": {"
+      ]
+    }
+  ]
+}

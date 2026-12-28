@@ -1,0 +1,15 @@
+{
+  "crates/deep-app/src/commands.rs": [
+    {
+      "find": [
+        "        if !self.shown {",
+        "            return div().id(\"commands\");"
+      ],
+      "wrong": [
+        "        let decorations: Option<bool> = None;",
+        "        if decorations.is_none() && !self.shown {",
+        "            return div().id(\"commands\");"
+      ]
+    }
+  ]
+}

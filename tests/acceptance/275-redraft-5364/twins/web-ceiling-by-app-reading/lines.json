@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "    ((ms * 1e6 * 0.75 / per_frame / ns_per_fuel(host)).floor() as i64).min(FUEL_CAP)"
+      ],
+      "wrong": [
+        "    ((ms * 1e6 * 0.75 / per_frame / ns_per_fuel(if host == \"web\" { \"app\" } else { host })).floor() as i64).min(FUEL_CAP)"
+      ]
+    }
+  ]
+}

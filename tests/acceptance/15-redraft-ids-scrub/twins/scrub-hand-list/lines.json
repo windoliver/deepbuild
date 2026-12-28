@@ -1,0 +1,12 @@
+{
+  "packages/evidence/src/patterns.ts": [
+    {
+      "find": [
+        "  return JSON.parse(readFileSync(new URL('../dist/patterns.json', import.meta.url), 'utf8')) as Rule[];"
+      ],
+      "wrong": [
+        "  return (JSON.parse(readFileSync(new URL('../dist/patterns.json', import.meta.url), 'utf8')) as Rule[]).slice(0, 20);"
+      ]
+    }
+  ]
+}

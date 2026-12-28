@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-logic and deep-show with cargo into target/ and #416's assembler, and runs deep-show's logic call beside a world for 801 steps", "timed": [], "slow": ["memory-and-cap.test.ts"] }

@@ -1,0 +1,69 @@
+#1809's acceptance suite on its base, 2787cb642 (Merge pull request #4992), run once, 2026-12-06, on macOS (Darwin 27.2),
+unlocked, the runner holding Accessibility and Screen Recording (probe access: {"ax": true, "screen": true, "locked":
+false}), deep-app plain and with env-plants built from the base under scripts/lease:
+
+  node scripts/throttle.mjs test --wait 60 -- caffeinate -di node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/1809 --no-file-parallelism --testTimeout=1800000
+
+  Test Files  4 failed (4)
+       Tests  7 failed (7)
+
+Each test, trimmed to its failure lines:
+
+count.test.ts
+  × AC1 #1809.668c6262  "the app has no status item an assistive client finds: none in its AXExtrasMenuBar and none at a
+                         status-layer window it owns"
+  × AC1 plant           count-gives-way-to-notice: "the planted app's title read null and passed": the same missing item,
+                         not the title the plant names (no env plant of that name exists at the base either)
+
+doors.test.ts
+  × AC2 #1809.ff4d8019  "a click on the count: the app has no status item to press",
+                        "a Dock click left the app windowless for 20 s after its window was closed",
+                        "a second launch left the app windowless for 20 s after its window was closed"
+  × AC2 plant           stays-windowless: the Dock and second-launch doors failed naming the door as the plant should;
+                        the click on the count failed as "the app has no status item to press", not as windowless, so
+                        the planted test's own check reads [ 'a click on the count' ]
+
+closed.test.ts
+  × AC3 #1809.c55330ce  Error: with one ask open and the window open: the app has no status item an assistive client
+                        finds: none in its AXExtrasMenuBar and none at a status-layer window it owns
+  × AC3 plant           closed-window-stops: the same error, before the window was closed
+
+shown.test.ts
+  × AC4 #1809.dda23169  "light: the app has no status item an assistive client finds: …",
+                        "dark: the app has no status item an assistive client finds: …"; no picture taken, so the
+                        TASTE.json comparison was not reached
+
+Why.
+
+1. On this Mac the base app's status item can't be found at all. A plain base deep-app launched alone in a temp home
+   (no hub, notifications denied) and looked at after 15 s: its AXExtrasMenuBar attribute has no value
+   (AXUIElementCopyAttributeValue returns -25212), and of the windows it owns, none is at the status-window level (25):
+   four 1736x45 windows at (0, 0) at level 0, the app's window and one 500x500 window. com.apple.controlcenter's
+   defaults name no deep-app entry. #1462's suite recorded the same on this Mac (its README, Disputes 9). main.rs does
+   make the item (NSStatusBar.systemStatusBar().statusItemWithLength, menu_bar::show_title), so either macOS keeps an
+   unbundled process's item out of the menu bar, or it hands it to no accessibility client. Nothing outside the app
+   could tell those apart in this run. So AC1, AC3, AC4 and the first door did not reach their criterion here. They
+   fail naming the missing item, which is not a reading of the title, the count or the click.
+
+2. What the base would show in the title with notifications denied is read from the source only, not on screen:
+   lib.rs menu_bar_line() returns setup's line while setup isn't finished, the hub's state while it can't be read,
+   else views::asks_need_you(views::count()), "2 asks need you" (copy/en.json views.asks_need_you). No branch reads
+   the notification setting, except the env plant count-carries-instruction (#1531), which appends the notice to the
+   count. So the issue's "on the merge base it reads Notifications off" does not hold at this base by the source;
+   #1531 likely changed it. If so, AC1's clean test passes on the base once the item can be read, and the planted
+   count-gives-way-to-notice is the proof that the test can fail.
+
+3. The doors, at the base, as far as they ran: the Dock click (the Dock's own icon for the binary, found by its AXURL
+   and pressed) and the second launch (the same binary, same home) each left the app windowless for 20 s after ⌘W.
+   ⌘W closed the window and the app kept running. The source agrees: main.rs installs no reopen handler. A second
+   launch takes single::claim's Second, the first app logs "brought forward" and activates cx.windows().first(),
+   which is none once the window is closed. The status item's menu items carry no action (menu_bar::show_menu).
+
+4. The plants: none of count-gives-way-to-notice, stays-windowless or closed-window-stops exists at the base. A planted
+   run is the base program. Each plant's test can show its plant caught only once the implementation reads the plant
+   by name through deep_app::plain::planted in its env-plants build.
+
+Not run or not reached: the title's reading; AC3's count and notification; AC4's pictures and the TASTE.json
+comparison; the stays-windowless plant on the click door. Each needs the status item visible to an assistive client
+on the runner's Mac.

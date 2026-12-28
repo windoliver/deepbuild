@@ -1,0 +1,52 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writePlaced } from './glb.mjs';
+import { readMesh } from './mesh.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-5942-plan.json'), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const given = Buffer.concat(chunks);
+const { params, inputs = {} } = JSON.parse(given.toString('utf8'));
+let mesh = null;
+try {
+  const read = readMesh(Buffer.from(String(inputs.mesh ?? ''), 'base64'));
+  if (read.items.length === 1 && read.items[0].id === plan.item && read.faces.length === plan.faces.length) mesh = read;
+} catch {
+  mesh = null;
+}
+if (!mesh) {
+  const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), input: given, stdio: ['pipe', 'inherit', 'inherit'], maxBuffer: 256 * 1024 * 1024 });
+  process.exitCode = ran.error ? 1 : ran.status ?? 1;
+} else {
+  const res = params.resolution;
+  const groups = [mesh.primitives.map(() => ({ source: [], uv1: [], faces: [] }))];
+  const made = groups[0].map(() => new Map());
+  let extent = 0;
+  mesh.faces.forEach((corners, f) => {
+    const q = mesh.primitiveOfFace[f];
+    const group = groups[0][q];
+    group.faces.push(corners.map((v, c) => {
+      const uv = plan.faces[f][c];
+      extent = Math.max(extent, ...uv);
+      const key = `${v} ${uv[0]} ${uv[1]}`;
+      if (!made[q].has(key)) {
+        made[q].set(key, group.source.length);
+        group.source.push(v - mesh.offsets[q]);
+        group.uv1.push([uv[0] / res, uv[1] / res]);
+      }
+      return made[q].get(key);
+    }));
+  });
+  const F = mesh.faces.length;
+  const receipt = {
+    faces_in: F, faces_out: F, items: 1,
+    charts: plan.charts.map(({ chart, faces }) => ({ chart, item: plan.item, faces, density: params.texel_density })),
+    excluded: [], resolution: res, padding: params.padding, texel_density: params.texel_density, extent_px: extent,
+  };
+  const outputs = { mesh: writePlaced(mesh.glb.json, mesh.items, mesh.primitives, groups, mesh.glb.bin), receipt: Buffer.from(`${JSON.stringify(receipt)}\n`) };
+  process.stdout.write(`${JSON.stringify({ outputs: Object.fromEntries(Object.entries(outputs).map(([n, b]) => [n, b.toString('base64')])) })}\n`);
+}

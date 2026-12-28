@@ -1,0 +1,19 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "export function typeset(params) {",
+        "  return load()(params);",
+        "}"
+      ],
+      "wrong": [
+        "export function typeset(params) {",
+        "  const a = load()(params);",
+        "  let k = 0;",
+        "  if (a.svg && (params.parts?.length ?? 0) > 1) a.svg = a.svg.replace(/<g id=\"/g, (m) => (k++ ? '<g transform=\"translate(1.6 0)\" id=\"' : m));",
+        "  return a;",
+        "}"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,144 @@
+replay.test.ts at the base commit 9cfbd1cd7 (its last merge is #3594), before any implementation, on macOS 27.2
+(Mac17,10, build 26B8119, 18 cores), once, through the machine's throttle, with debug deep-show (the full set) fresh
+in the checkout's target/. <checkout> is the worktree; every home folder is written ~ and every temporary folder
+<tmp>.
+
+  PATH=/opt/homebrew/opt/rustup/bin:~/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH \
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/164-redraft-replay --testTimeout=600000 --no-file-parallelism replay.test.ts
+
+  asked    2026-11-30T21:08:21Z   load 35.7 43.4 43.3 (1, 5 and 15 minutes)
+  started  2026-11-30T21:17:16Z   (the grant came after 9 minutes)
+  exit 1   2026-11-30T21:17:28Z   load 34.6 35.4 38.7
+
+   RUN  v5.0.5 <checkout>/tests/acceptance/164-redraft-replay
+
+   ❯ replay.test.ts (5 tests | 5 failed) 11562ms
+     ❯ #164.5367fc5d the replay preset beside a world that takes inputs (3)
+       × #164.5367fc5d with replay {on: the ball's hits on the floor} and its defaults, a 45° launch at 10 m/s pressed at 2.00 s lands at 3.44 s; the lab shows child time 1.44 s + (t − 3.44 s) ÷ 4 from 3.44 s until 13.44 s and parent time after; the ball's evaluated pose at 7.44 s equals its pose at 2.44 s; and the check accepts the preset beside a world that takes inputs 5077ms
+       × #164.5367fc5d a press during the replay ends it at that press's flick 2210ms
+       × #164.5367fc5d a planted lab that reads its world at parent time while a replay runs (replay_reads_world_at_parent_time) fails, naming 7.44 s 225ms
+     ❯ #164.a8ac429e a replay changes no world step (2)
+       × #164.a8ac429e a run with replays and the same run without them give the same step count and step hashes 4ms
+       × #164.a8ac429e a planted lab whose press ends a replay and never reaches the world (replay_press_skips_world) fails, naming the step 251ms
+
+   Test Files  1 failed (1)
+        Tests  5 failed (5)
+     Start at  13:17:16
+     Duration  11.79s (tests 99%, transform 1%)
+
+All five tests fail at an assertion they name, and none at load. The file's own cargo build found deep-show fresh and
+compiled no crate. The fourth test took 4 ms because it judges the process the second test had already run.
+
+The three tests of the work fail for the reason the issue's comment gives: at the base a press in a session reloads
+the form baked at revision time, on an empty track, so no frame shows the launch and no replay runs. Each got past
+its earlier assertions first: the lab was presented with no issue, each press was one entry of fire at its flick, and
+the world `world` bakes on the session's track rested, launched and landed as the criterion says.
+
+replay.test.ts > #164.5367fc5d the replay preset beside a world that takes inputs > #164.5367fc5d with replay {on:
+the ball's hits on the floor} and its defaults, a 45° launch at 10 m/s pressed at 2.00 s lands at 3.44 s; … and the
+check accepts the preset beside a world that takes inputs
+  AssertionError: the lab shows child time 1.44 s + (t − 3.44 s) ÷ 4 from 3.44 s until 13.44 s and parent time after,
+  and the ball's evaluated pose at 7.44 s is its pose at 2.44 s:
+    3.46 s: the lab shows 3.46 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 1.445 s within 0.0076 s
+    4.44 s: the lab shows 4.44 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 1.69 s within 0.0076 s
+    7.4333 s: the lab shows 7.433333 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 2.4383 s within 0.0076 s
+    7.44 s: the lab shows 7.44 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 2.44 s within 0.0076 s
+    7.4417 s: the lab shows 7.441667 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 2.4404 s within 0.0076 s
+    7.45 s: the lab shows 7.45 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 2.4425 s within 0.0076 s
+    11.44 s: the lab shows 11.44 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 3.44 s within 0.0076 s
+    13.4 s: the lab shows 13.4 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 3.93 s within 0.0076 s
+    13.4083 s: the lab shows 13.408333 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 3.9321 s within 0.0076 s
+    13.4167 s: the lab shows 13.416667 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 3.9342 s within 0.0076 s
+    13.42 s: the lab shows 13.42 s, not child time 1.44 s + (t − 3.44 s) ÷ 4 = 3.935 s within 0.0076 s
+    2.44 s: the ball is shown at (0, 0.0999, 0), not 0.44 s into its flight at (3.1113, 2.2617, 0)
+  : expected [ …(12) ] to deeply equal []
+   ❯ none helpers.ts:42:73
+   ❯ replay.test.ts:74:5
+
+replay.test.ts > #164.5367fc5d the replay preset beside a world that takes inputs > #164.5367fc5d a press during the
+replay ends it at that press's flick
+  AssertionError: the lab shows child time until the press at 6.00 s and parent time from that flick on:
+    2.5 s: the ball is shown at (0, 0.0999, 0), and the world's ball at parent time 2.5 s (after step 300) is at (3.5355, 2.4041, 0)
+    3.4 s: the ball is shown at (0, 0.0999, 0), and the world's ball at parent time 3.4 s (after step 408) is at (9.8995, 0.3713, 0)
+    4.5 s: the lab shows 4.5 s, not child time 1.7125 s (1.45 s + (t − 3.45 s) ÷ 4)
+    5.5 s: the lab shows 5.5 s, not child time 1.9625 s (1.45 s + (t − 3.45 s) ÷ 4)
+    5.8333 s: the lab shows 5.833333 s, not child time 2.0458 s (1.45 s + (t − 3.45 s) ÷ 4)
+    5.8417 s: the lab shows 5.841667 s, not child time 2.0479 s (1.45 s + (t − 3.45 s) ÷ 4)
+    5.85 s: the lab shows 5.85 s, not child time 2.05 s (1.45 s + (t − 3.45 s) ÷ 4)
+    5.85 s: the ball is shown at (0, 0.0999, 0), and the world's ball at child time 2.05 s (1.45 s + (t − 3.45 s) ÷ 4) (after step 246) is at (0.3536, 0.4407, 0)
+    5.9917 s: the lab shows 5.991667 s, not child time 2.0854 s (1.45 s + (t − 3.45 s) ÷ 4)
+    6 s: the ball is shown at (0, 0.0999, 0), and the world's ball at parent time 6 s (after step 720) is at (22.3953, 0.0979, 0)
+    6.5 s: the ball is shown at (0, 0.0999, 0), and the world's ball at parent time 6.5 s (after step 780) is at (25.9306, 2.4021, 0)
+    7.25 s: the ball is shown at (0, 0.0999, 0), and the world's ball at parent time 7.25 s (after step 870) is at (31.2336, 1.2599, 0)
+  : expected [ …(12) ] to deeply equal []
+   ❯ none helpers.ts:42:73
+   ❯ replay.test.ts:87:5
+
+replay.test.ts > #164.5367fc5d the replay preset beside a world that takes inputs > #164.5367fc5d a planted lab that
+reads its world at parent time while a replay runs (replay_reads_world_at_parent_time) fails, naming 7.44 s
+  AssertionError: deep-show run (31 calls, its planted program replay_reads_world_at_parent_time) accepted the
+  scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+   ❯ runShow helpers.ts:168:76
+   ❯ playedWithOnePress replay.test.ts:21:13
+   ❯ replay.test.ts:92:15
+
+replay.test.ts > #164.a8ac429e a replay changes no world step > #164.a8ac429e a run with replays and the same run
+without them give the same step count and step hashes
+  AssertionError: the play with replays shows its replay:
+    (the twelve lines of the second test: it judges the same process)
+  : expected [ …(12) ] to deeply equal []
+   ❯ none helpers.ts:42:73
+   ❯ replay.test.ts:113:5
+
+replay.test.ts > #164.a8ac429e a replay changes no world step > #164.a8ac429e a planted lab whose press ends a replay
+and never reaches the world (replay_press_skips_world) fails, naming the step
+  AssertionError: deep-show run (32 calls, its planted program replay_press_skips_world) accepted the scenario:
+  {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+   ❯ runShow helpers.ts:168:76
+   ❯ playedWithTwoPresses replay.test.ts:55:13
+   ❯ replay.test.ts:123:31
+
+What passes on the base, and why it should.
+
+- No test. Criterion 7's last clause, "the check accepts the preset beside a world that takes inputs", already holds
+  at the base: `deep_show` presents the lab with no issue. It is one assertion of a test whose other sentences fail.
+- Criterion 8's sentence fails at the base for want of a replay, not of equal steps: the `world` call's step hashes
+  of the two labs were equal there (a probe, below), and the test doesn't credit that, since no replay ran in the
+  play that should have one.
+
+What the base was probed for first, with its own binaries and plain node scripts kept outside the checkout.
+
+- deep-physics, the lab's world alone with a launch on its track at step 240: the ball rests at (0, 0.0999, 0),
+  leaves the floor at step 242, and writes one `contact_begin` and one `hit` with the floor at step 414 (3.45 s) at
+  x = 10.186 m. The state after step 413 is the first under its resting height; the row is written the step after.
+  It then rolls on at 4.77 m/s and writes no second hit. So the landing lies a hundredth of a second after the
+  issue's 3.44 s, the end of the range the tests take for it (README, Readings 1).
+- deep-show, the lab with the replay, fire pressed at 2.00 s by `input`: `deep_show` answers presented with no
+  issue; the press's reply holds `appended: [{t: 1411200000, control: "fire", …}]`; every `eval` shows the clock at
+  parent time and the ball at (0, 0.0999, 0); `world` answers 1,921 step hashes, the launch kept at step 240 from
+  `control:fire`, and the hit at step 414.
+- deep-show, two labs in one process, each on its own panel: a press sent to one panel is an entry on that
+  document's track alone.
+- deep-show, an unknown `planted` name: `{"ok":false,"code":"bad_input"}`, exit 0.
+- deep-show, the tests' own calls with each press replaced by the base's `track` call loading the entries so far
+  (which bakes the world again on them): every judge passed, on the one-press play and on both two-press plays. At
+  3.45 s the clock read 1.45 s with the ball at rest, at 7.45 s it read 2.45 s with the ball at the place it had at
+  2.45 s bit for bit, at 13.45 s it read 13.45 s with the ball at the world's place after step 1614; with the second
+  press the frame one step before 6.00 s read child time 2.0854 s and the frame at 6.00 s parent time. The two labs'
+  step hashes were equal, 1,921 each, 1,725 of them distinct. This stands in for the change only as a guess at it.
+
+What didn't run on the base.
+
+- Past each failing assertion, nothing: the rule's judge on the one-press play, the sought frames, the step judge
+  and the frames outside a replay were not reached by a test. Neither planted program exists, so no test has been
+  seen to fail on one. The judges' own planted sets ran in each test before its first reply was read, and as a
+  plain node script: each judge passes frames at child time and fails each wrong set, naming the time or the step.
+
+Other runs.
+
+- The file ran once. No test, helper or judge file changed after it.
+- node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/164-redraft-replay/tsconfig.json: exit 0.
+- scripts/studied-names.mjs over the folder: no finding. scripts/repo-rules.mjs: exit 0, no line names the folder.
+  scripts/wait-ratchet.mjs, size-ratchet.mjs and comment-ratchet.mjs: no line names a file of the folder.

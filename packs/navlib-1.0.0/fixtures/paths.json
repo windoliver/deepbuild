@@ -1,0 +1,52 @@
+{
+  "name": "paths",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "d617121c7469b4d402feadef90c0b92914e8d370242481f03ff2d02d55508d11",
+      "writes": {
+        "count": {
+          "type": "i32",
+          "count": 8
+        },
+        "cost": {
+          "type": "f64",
+          "count": 8
+        }
+      },
+      "assets": [
+        "74da2d9c30e17193cc8c975c71bf398d3dc865facf933147b7e0771e28fced12"
+      ],
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 8,
+  "expect": {
+    "arrays": {
+      "7": {
+        "cost": [
+          55.55634891986847,
+          48.14213538169861,
+          28.727921843528748,
+          43.31370830535889,
+          39.38477599620819,
+          25.485281229019165,
+          24.14213538169861,
+          61.97056245803833
+        ]
+      }
+    },
+    "tolerance": {
+      "abs": 1e-9,
+      "rel": 0
+    },
+    "names": {
+      "cost": "pair"
+    }
+  },
+  "answer": "Eight pairs on a 20 × 20 grid of 1 m cells with walls, eight-way links costing their length, one pair a step: each route costs the least any search over the links finds (Dijkstra here), so a search led by more than the straight line takes a dearer route on some pair, which this fixture names."
+}

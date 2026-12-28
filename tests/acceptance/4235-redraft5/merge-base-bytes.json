@@ -1,0 +1,7 @@
+{
+  "merge_base": "0590d3c01b19b5c1234f5aa3fb9c933498ec9903",
+  "sha256": {
+    "aarch64-apple-darwin rustc 1.99.1 (58cf8f9c3 2026-10-13)": "1b8e896b4c3ef7f35ace491f70301818b8c710194d3bb30553f51db74a2f1c30",
+    "aarch64-unknown-linux-gnu rustc 1.99.1 (58cf8f9c3 2026-10-13)": "1449f808c848e55ee1707d2b42080b0b39dd74ca3a2d6a8a46e2af7ce14961fe"
+  }
+}

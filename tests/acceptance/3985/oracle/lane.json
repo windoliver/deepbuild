@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-show (full) with cargo through #549's useBuilds, as the parent 3985 suite does, and serves four matches of 240 and 360 steps in process, two under the planted client_replays_acked_inputs", "slow": ["p2p-session.test.ts"] }

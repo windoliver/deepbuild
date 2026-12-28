@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each of 20 seeded seeks into a recorded 72,000-step match, against 2 s, five runs after warm-up, with and without the planted ring", "timed": ["seeks.test.ts"] }

@@ -1,0 +1,16 @@
+{
+  "crates/deep-gpu/src/counted.rs": [
+    {
+      "find": [
+        "            held.insert(k, Arc::clone(&made), bytes);",
+        "            drop(held.evict());"
+      ],
+      "wrong": [
+        "            held.insert(k, Arc::clone(&made), bytes);",
+        "            if held.len() as u64 > MOST_COMPUTE {",
+        "                held.remove(&k);",
+        "            }"
+      ]
+    }
+  ]
+}

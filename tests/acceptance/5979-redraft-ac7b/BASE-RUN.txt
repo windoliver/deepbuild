@@ -1,0 +1,28 @@
+#5979 criterion 7, blind redraft b, at the base 688ae8c4f2, 2026-12-20: NOT RUN. No build grant came. INCONCLUSIVE.
+
+This fresh worktree holds no node_modules, so the suite needs its packages first. They were asked for once, from the
+worktree root:
+
+  scripts/lease npm ci
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm ci` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+So npm ci never ran and the suite's command was never started; nothing was run bare in its place:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 RUSTC_WRAPPER= \
+    node scripts/throttle.mjs test --wait 30 -- \
+    npx vitest run --root tests/acceptance/5979-redraft-ac7b --testTimeout=600000 --no-file-parallelism
+
+The typecheck needs node_modules too, so it wasn't run either.
+
+Checked without a grant: both files parse (Node's type stripper, then its syntax check), and every name imported from
+tests/acceptance/5979, 182, 251, 524 and 3036 is exported there. No picture was drawn, so the cameras, the light and the paint
+are unseen.
+
+Expected at the base, not observed: the test fails before any run and before any picture, because the base knows no
+board. Its reader of a character body takes slope_limit, step, snap, offset, jump, crouch and platform
+(crates/deep-canvas-physics/src/doc/character.rs), so `board` is an unknown field of the town's walker, no output reads
+`seated`, and game.play@1's space form has no `ride`.

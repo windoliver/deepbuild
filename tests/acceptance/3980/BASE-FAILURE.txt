@@ -1,0 +1,124 @@
+# #3980 acceptance suite at the base 8be041a6ef (main), before any implementation
+# NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3980 --no-file-parallelism --testTimeout=3600000
+# Expected failure: the base navigate tool ignores `tiled` and writes only graph and receipt, so no test finds the manifest output `tiles`.
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3980
+
+ ❯ ac03-link.test.ts (2 tests | 2 failed) 4601ms
+   ❯ #3980.457f8027 a drop link from tile (1, 1) to tile (2, 1) resolves after either tile rebuilds (2)
+     × #3980.457f8027 after tile (1, 1) and after tile (2, 1) rebuild, every drop link the reference graph holds from (1, 1) to (2, 1) is a portal resolving to its ends, the tiles hold the reference graph exactly, and the route off the block costs the reference graph's within 1e-6 m 1969ms
+     × #3980.457f8027 planted cross_tile_links_dropped: a stitcher that keeps walk portals only leaves the drop link from (1, 1) to (2, 1) unresolved, and the route off the block costs more than the reference graph's 2628ms
+ ❯ ac01-bridge.test.ts (2 tests | 2 failed) 2607ms
+   ❯ #3980.a13b1881 the 4 x 4 tile bridge level bakes 16 tiles whose stitched routes cost the reference graph's (2)
+     × #3980.a13b1881 the tiled bake writes 16 tiles of 16 m keyed by their sha256 that hold exactly the reference graph's nodes and links, every cross-tile link a portal, and each pair's cheapest route over tiles and portals costs the reference graph's within 1e-6 m, the deck's crossing all 4 tiles of row 2 2605ms
+     × #3980.a13b1881 the 16 tiles and the manifest are the same bytes baked twice here and in the Linux x86_64 and wasm32 exports; without either export the test is INCONCLUSIVE 1ms
+ ❯ ac02-one-tile.test.ts (2 tests | 2 failed) 1646ms
+   ❯ #3980.81f6918d geometry changed inside tile (2, 1) changes that tile's hash and its boundary portals alone (2)
+     × #3980.81f6918d a crate added inside tile (2, 1) changes tile (2, 1)'s hash and leaves the other 15 tiles and every portal away from it byte-identical 820ms
+     × #3980.81f6918d planted tile_keyed_by_level: tiles keyed by the whole level change all 16 hashes with the crate, and the check names tile (0, 0) 824ms
+ ❯ ac04-planted.test.ts (1 test | 1 failed) 1797ms
+   ❯ #3980.06534938 a stitcher that omits opposite-edge portals breaks criterion 1's cross-tile routes (1)
+     × #3980.06534938 planted no_opposite_edge_portals: criterion 1's check names a walk link across a tile edge with no portal and finds no route along the deck 1796ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-bridge.test.ts > #3980.a13b1881 the 4 x 4 tile bridge level bakes 16 tiles whose stitched routes cost the reference graph's > #3980.a13b1881 the tiled bake writes 16 tiles of 16 m keyed by their sha256 that hold exactly the reference graph's nodes and links, every cross-tile link a portal, and each pair's cheapest route over tiles and portals costs the reference graph's within 1e-6 m, the deck's crossing all 4 tiles of row 2
+AssertionError: with tiled: {tile_size: 16} the navigate tool writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac01-bridge.test.ts:10:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  ac01-bridge.test.ts > #3980.a13b1881 the 4 x 4 tile bridge level bakes 16 tiles whose stitched routes cost the reference graph's > #3980.a13b1881 the 16 tiles and the manifest are the same bytes baked twice here and in the Linux x86_64 and wasm32 exports; without either export the test is INCONCLUSIVE
+AssertionError: with tiled: {tile_size: 16} the navigate tool writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac01-bridge.test.ts:19:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  ac02-one-tile.test.ts > #3980.81f6918d geometry changed inside tile (2, 1) changes that tile's hash and its boundary portals alone > #3980.81f6918d a crate added inside tile (2, 1) changes tile (2, 1)'s hash and leaves the other 15 tiles and every portal away from it byte-identical
+AssertionError: with tiled: {tile_size: 16} the navigate tool writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac02-one-tile.test.ts:7:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  ac02-one-tile.test.ts > #3980.81f6918d geometry changed inside tile (2, 1) changes that tile's hash and its boundary portals alone > #3980.81f6918d planted tile_keyed_by_level: tiles keyed by the whole level change all 16 hashes with the crate, and the check names tile (0, 0)
+AssertionError: with tiled: {tile_size: 16} the navigate tool planted tile_keyed_by_level writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac02-one-tile.test.ts:13:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  ac03-link.test.ts > #3980.457f8027 a drop link from tile (1, 1) to tile (2, 1) resolves after either tile rebuilds > #3980.457f8027 after tile (1, 1) and after tile (2, 1) rebuild, every drop link the reference graph holds from (1, 1) to (2, 1) is a portal resolving to its ends, the tiles hold the reference graph exactly, and the route off the block costs the reference graph's within 1e-6 m
+AssertionError: with tiled: {tile_size: 16} the navigate tool writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac03-link.test.ts:13:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  ac03-link.test.ts > #3980.457f8027 a drop link from tile (1, 1) to tile (2, 1) resolves after either tile rebuilds > #3980.457f8027 planted cross_tile_links_dropped: a stitcher that keeps walk portals only leaves the drop link from (1, 1) to (2, 1) unresolved, and the route off the block costs more than the reference graph's
+AssertionError: with tiled: {tile_size: 16} the navigate tool planted cross_tile_links_dropped writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac03-link.test.ts:28:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  ac04-planted.test.ts > #3980.06534938 a stitcher that omits opposite-edge portals breaks criterion 1's cross-tile routes > #3980.06534938 planted no_opposite_edge_portals: criterion 1's check names a walk link across a tile edge with no portal and finds no route along the deck
+AssertionError: with tiled: {tile_size: 16} the navigate tool planted no_opposite_edge_portals writes the tile manifest as the output tiles: expected [ 'graph', 'receipt' ] to include 'tiles'
+ ❯ tiledBake helpers.ts:59:94
+     57|   const outputs = await navigateOutputs(tiledParams(), from, plant);
+     58|   const what = `with tiled: {tile_size: ${TILE_SIZE}} the navigate too…
+     59|   expect(Object.keys(outputs), `${what} writes the tile manifest as th…
+       |                                                                                              ^
+     60|   const manifest = JSON.parse(outputs[MANIFEST]!.toString('utf8')) as …
+     61|   expect(manifest.tile_size, `${what} names its tile size in the manif…
+ ❯ ac04-planted.test.ts:9:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  7 failed (7)
+   Start at  10:30:25
+   Duration  11.94s (tests 96%, import 2%, transform 2%)
+
+    Isolate  4 workers spawned · ~200ms startup each (spawn + environment, per file)
+             at least ~599ms faster with isolate: false — reuses workers across files instead of one per file
+

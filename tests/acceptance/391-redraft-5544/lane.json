@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files run cargo build --locked --bin deep-motion in the checkout before their tests, as the parent suite tests/acceptance/391/ does, which scripts/lanes-lists.mjs runs alone" }

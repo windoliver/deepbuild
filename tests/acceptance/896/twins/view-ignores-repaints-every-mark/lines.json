@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/efficiency.rs": [
+    {
+      "find": [
+        "        let repaints = self.scenario.planted == Some(Planted::RepaintsEveryMark);"
+      ],
+      "wrong": [
+        "        let repaints = false;"
+      ]
+    }
+  ]
+}

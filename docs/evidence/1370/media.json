@@ -1,0 +1,14 @@
+[
+  {
+    "name": "classed-map.png",
+    "bytes": 14686,
+    "sha256": "5de37e8d7825136546a7c9410f8385ea597d1b91a2296c76c111d12c64476517",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "matrix-map.png",
+    "bytes": 8360,
+    "sha256": "04079162d8bc52648145ed6e9e88dcca937a7ffafbed01b189086ee6a45f975b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "packages/hub/src/channels.ts": [
+    {
+      "find": [
+        "    // A press on a card whose ask has closed changes nothing: no card, no answer, no decision.",
+        "    if (ask?.status === 'closed') return;"
+      ],
+      "wrong": []
+    }
+  ],
+  "packages/hub/src/human-answers.ts": [
+    {
+      "find": ["      if (first && this.options.settings.plant === 'last-writer-wins' && typeof input.option === 'string') {"],
+      "wrong": ["      if (first && (channel !== undefined || this.options.settings.plant === 'last-writer-wins') && typeof input.option === 'string') {"]
+    }
+  ]
+}

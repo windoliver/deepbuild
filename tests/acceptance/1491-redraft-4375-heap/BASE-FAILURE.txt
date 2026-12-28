@@ -1,0 +1,42 @@
+Base 5aee25592, run on 2026-12-05T07:29Z under a heavy load, bare (no lease):
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"; nice -n 10 node --test tests/acceptance/1491-redraft-4375-heap/
+
+- The runtime test fails BLOCKED: the base has no deep-panel-runtime package, so the cargo step stops at package resolution.
+- The two text tests pass: the base holds the design's limits line and the panel- budget tasks, and each plant is caught.
+- The runtime test's planted twin passes: the judge refuses each wrong outcome naming what is wrong and passes the correct one.
+
+✔ #1491.c5d1e5ae the design's panel update budget and limits and the panel- budget tasks are as at the base (280.87375ms)
+✔ #1491.c5d1e5ae a planted heap of 512 MiB or budget of 8 ms in the design, or a changed panel- budget task, fails naming the limit no longer held (161.388916ms)
+✖ #1491.c5d1e5ae in the app's own process a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (2840.773875ms)
+✔ #1491.c5d1e5ae a planted 320 MiB panel that draws, a stop naming 512 MiB, a stopped 192 MiB panel, or a write not taken or not shown fails naming what is wrong (3.635333ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3820.579875
+
+✖ failing tests:
+
+test at tests/acceptance/1491-redraft-4375-heap/limits.test.mjs:99:1
+✖ #1491.c5d1e5ae in the app's own process a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (2840.773875ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed: error: package ID specification `deep-panel-runtime` did not match any packages
+      at appWithRuntime (file://<worktree>/tests/acceptance/1491-redraft-4375-heap/harness.mjs:23:51)
+      at serveCheck (file://<worktree>/tests/acceptance/1491-redraft-4375-heap/harness.mjs:63:15)
+      at heapOutcome (file://<worktree>/tests/acceptance/1491-redraft-4375-heap/limits.test.mjs:65:17)
+      at TestContext.<anonymous> (file://<worktree>/tests/acceptance/1491-redraft-4375-heap/limits.test.mjs:100:23)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

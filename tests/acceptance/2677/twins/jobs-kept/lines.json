@@ -1,0 +1,8 @@
+{
+  "packages/runner/src/runner.ts": [
+    {
+      "find": ["    if (this.o.plant === 'churn-keeps-every-output') return;"],
+      "wrong": ["    if (job.rec.job) return;"]
+    }
+  ]
+}

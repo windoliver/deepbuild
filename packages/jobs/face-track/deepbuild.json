@@ -1,0 +1,16 @@
+{
+  "id": "deepbuild/face-track",
+  "version": "1.0.0",
+  "digest": "d1:33d49dfdf855c776dfe37cfac14948f94e4141be3a70a5b5bffe62aa9826dd18",
+  "checks": [
+    "face.track_record"
+  ],
+  "jobs": [
+    "face.track"
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerJob"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "net-feel-eight",
+  "command": ["node", "benchmarks/net.mjs", "feel"],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #280 first measurement (#280.60cc3f22): the merge base has no net.feel and no window report, and no such task. One release deep-show plays net.feel on the gallery's eight-seat fixture: eight copies for 3,600 match steps over the test relay at 40 ms one-way latency and 10 ms jitter, on its virtual clock. A reading, held to no limit: the script prints its minutes. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": ["#280.60cc3f22"]
+}

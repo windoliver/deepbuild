@@ -1,0 +1,78 @@
+Base commit: c14ec6f573821b1f9e853eef735b637b90c987b2
+Suite commit: 557d68120 (base + tests/acceptance/4632 + two [[test]] entries in crates/deep-gpu/Cargo.toml)
+Run: b4632b on the Spark, 2026-12-06 06:01-06:57 UTC, tree outside ~/deepbuild at 557d68120 (clean).
+
+== cargo test -p deep-gpu --test acceptance_4632 --test acceptance_4632_planted (exit 101)
+error[E0425]: cannot find function `plant_counts_in_poll_alone` in module `deep_gpu::wait`
+ --> crates/deep-gpu/../../tests/acceptance/4632/waits_planted.rs:9:21
+9 |     deep_gpu::wait::plant_counts_in_poll_alone();
+--
+error[E0609]: no field `waits` on type `&deep_gpu::counted::Reading`
+  --> crates/deep-gpu/../../tests/acceptance/4632/wait_count.rs:44:13
+44 |     if made.waits == 2 {
+--
+error[E0609]: no field `waits` on type `&deep_gpu::counted::Reading`
+  --> crates/deep-gpu/../../tests/acceptance/4632/wait_count.rs:49:14
+49 |         made.waits
+--
+error[E0609]: no field `waits` on type `deep_gpu::counted::Reading`
+  --> crates/deep-gpu/../../tests/acceptance/4632/waits_planted.rs:11:21
+11 |     assert_eq!(made.waits, 1, "the planted count sees the wait::poll wait alone");
+--
+error: could not compile `deep-gpu` (test "acceptance_4632_planted") due to 4 previous errors
+
+== npx vitest run --root tests/acceptance/4632 (exit 1)
+ ❯ around-the-count.test.ts (2 tests | 1 failed) 49737ms
+   ❯ AC4 no call makes a texture around the count (2)
+     × AC4 a texture made on wgpu's own device around the count fails the lint lane or doesn't compile, naming the file and the line 49495ms
+     ✓ AC4 the same texture made through the count compiles and no lint-lane script names it 238ms
+ ❯ frames.test.ts (4 tests | 4 failed) 3077113ms
+   ❯ AC1 every frame after the first makes 0 textures and 0 samplers (2)
+     × AC1 over the 60 s orbit of separate-items on the noop lane every frame after the first makes 0 textures and 0 samplers 231238ms
+     × AC1 planted texture_per_frame makes 1 texture in the second frame and fails, naming the count and the frame 21ms
+   ❯ AC2 a sampler a frame fails; a view of a kept texture a frame passes and is read (2)
+     × AC2 planted sampler_per_frame makes 1 sampler in the second frame and fails, naming the count and the frame 19ms
+     × AC2 planted view_per_frame passes with 0 textures and 0 samplers, its views in each frame's reading 19ms
+ ❯ every-pass.test.ts (2 tests | 2 failed) 1677ms
+   ❯ AC5 the every-pass scene's 300 frames are read for textures, samplers, views and waits (2)
+     × AC5 drawing #1903's every-pass scene for 300 frames on the noop lane reads each frame's textures, samplers, views and waits, with no texture or sampler made after the first 622ms
+     × AC5 planted texture_per_frame on the every-pass scene reads 1 texture in the second frame and fails, naming it 9ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: no lint-lane script named crates/planted-4632/src/lib.rs with a line of 2 or 3, so it must not compile; cargo check said: : expected +0 not to be +0 // Object.is equality
+ ❯ around-the-count.test.ts:97:191
+AssertionError: every-pass over 5 s: frames[0].textures is a finite number, got undefined: expected false to be true // Object.is equality
+ ❯ num ../1903/helpers.ts:93:138
+ ❯ helpers.ts:23:40
+ ❯ framesOf helpers.ts:19:50
+ ❯ countFrames helpers.ts:31:10
+ ❯ every-pass.test.ts:12:20
+AssertionError: deep-gpu run --backend noop --planted texture_per_frame exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ ❯ run ../1903/helpers.ts:157:156
+ ❯ countFrames helpers.ts:30:19
+ ❯ every-pass.test.ts:19:20
+AssertionError: separate-items over 60 s: frames[0].textures is a finite number, got undefined: expected false to be true // Object.is equality
+ ❯ num ../1903/helpers.ts:93:138
+ ❯ helpers.ts:23:40
+ ❯ framesOf helpers.ts:19:50
+ ❯ countFrames helpers.ts:31:10
+ ❯ separateItems frames.test.ts:11:10
+ ❯ frames.test.ts:24:20
+AssertionError: deep-gpu run --backend noop --planted texture_per_frame exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ ❯ run ../1903/helpers.ts:157:156
+ ❯ countFrames helpers.ts:30:19
+ ❯ separateItems frames.test.ts:11:10
+ ❯ expectFailsNamingSecondFrame frames.test.ts:15:18
+ ❯ frames.test.ts:31:5
+AssertionError: deep-gpu run --backend noop --planted sampler_per_frame exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ ❯ run ../1903/helpers.ts:157:156
+ ❯ countFrames helpers.ts:30:19
+ ❯ separateItems frames.test.ts:11:10
+ ❯ expectFailsNamingSecondFrame frames.test.ts:15:18
+ ❯ frames.test.ts:37:5
+AssertionError: deep-gpu run --backend noop --planted view_per_frame exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+ ❯ run ../1903/helpers.ts:157:156
+ ❯ countFrames helpers.ts:30:19
+ ❯ separateItems frames.test.ts:11:10
+ ❯ frames.test.ts:41:20
+ Test Files  3 failed (3)
+      Tests  7 failed | 1 passed (8)

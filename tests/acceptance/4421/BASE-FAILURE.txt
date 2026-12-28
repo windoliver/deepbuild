@@ -1,0 +1,6 @@
+Not run by the blind job; the implementer's run records it.
+
+The blind job's ASK (i4421blind) was withdrawn before any GO: the #4421 session runs this suite at base e78fd92d8 and
+at head in its own run. Expected at the base, from reading it only: every test fails at its expect except the two
+controls in learned.test.ts, the "approved by you: PASS" control in waivers.test.ts, and the `git commit --no-verify`
+step test, which the base's switches-off.ts already holds.

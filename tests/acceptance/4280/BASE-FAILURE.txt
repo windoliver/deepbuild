@@ -1,0 +1,240 @@
+# #4280 acceptance tests: the run on the base
+
+## The base (63c085dc6, no work on #4280), in its own worktree, on the Mac (Darwin arm64)
+
+$ node --test tests/acceptance/4280/*.test.mjs
+(the first and last lines are `uptime` at the start and end; stack-trace lines and node's dump of each error object
+dropped; the checkout reads <checkout>, each test's temporary folder <sandbox>, the temporary folder <tmp>, home
+paths ~)
+
+Seven tests fail, each at an assertion of its own and for the expected reason, and two pass:
+
+- base-run.test.mjs passes: on the merge base the flood, left to print, ends the run on ERR_STRING_TOO_LONG with no
+  last line. This is the run criterion 1 asks to be shown.
+- flood.test.mjs: nothing stops the flood at the 8 MiB bound. It printed for 101 s after passing it, until the run's
+  2-minute bound stopped the job, and its log reached 508 MiB. That run did end with a last line (exit 2), but no
+  message quotes the log, and the flood's child was gone only 104 s after the bound.
+- burst.test.mjs: the 600 MiB log is read whole, and the run dies on ERR_STRING_TOO_LONG with no last line.
+- cut.test.mjs: rows 4 to 6, past the 8 MiB bound, still read as failures.
+- clean.test.mjs: --results and the last line match the merge base's (it compares the base with itself here). The
+  2627/3567 run fails one test, #3567.f4411929 "waiting for the build grant of its binaries". Run alone in this
+  worktree at the base, that file fails the same way ("BLOCKED test binaries: cargo reported no successful build"), so
+  the failure is main's or this machine's, not #4280's. It is listed here and not proven.
+
+Afterwards no process of this run's sandboxes was left and no sandbox folder remained (ps and ls). One bystander
+from an earlier aborted import check (start 02:46:37) was found and killed by its PID after checking its start.
+
+ 2:56  up 4 days,  3:52, 12 users, load averages: 18.06 12.89 12.59
+✔ #4280.ebc73751 on the merge base the same test, left to print past 512 MiB, ends the run with ERR_STRING_TOO_LONG and no last line (40757.443958ms)
+✖ #4280.9d378cf1 a job that writes 600 MiB in one burst between two looks, with the bound at its default of 256 MiB, ends as the first criterion says: the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (136045.169125ms)
+✔ #4280.4be45c94 for a run whose every log is under the bound, --results and the run's last line read as on the merge base (24209.360959ms)
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged (98568.702416ms)
+✖ #4280.5171b504 a vitest file whose failures each carry a 1 MiB message, with the bound at 8 MiB: the rows inside the bound stand, the row the bound cuts is no result, and the file with no row reads INCONCLUSIVE naming the bound (95487.674167ms)
+✖ #4280.ebc73751 with the bound at 8 MiB, a node test printing 1 MiB lines without end is stopped within 15 s of passing it, the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (125470.745ms)
+✖ #4280.5a03674d a stopped job's message holds its log's first and last 64 KiB and the count of bytes between them, and no line or --results entry holds more of the log than that (1.034959ms)
+✖ #4280.20eba207 the flooding test's log ends within the bound and the 15 s that may follow it, never at the size it would reach printing until the run's bound (0.229125ms)
+✖ #4280.5a1ba6dc once the flooding job is stopped, the process its test started is gone, and a process outside the job's tree that names the same file is never signalled (3.281625ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 2
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 137524.879917
+
+✖ failing tests:
+
+test at tests/acceptance/4280/burst.test.mjs:13:1
+✖ #4280.9d378cf1 a job that writes 600 MiB in one burst between two looks, with the bound at its default of 256 MiB, ends as the first criterion says: the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (136045.169125ms)
+  AssertionError [ERR_ASSERTION]: the run ended with no last line `<STATE> affected: ...`: it died on ERR_STRING_TOO_LONG reading a log
+  affected.mjs: exit 1 after 136 s, 282 bytes of stdout
+  stdout:
+  parallel vitest: tests/fixture-4280/beside.test.ts
+  parallel node: tests/fixture-4280-burst.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  
+  stderr:
+  node:fs:483
+      return binding.readFileUtf8(path, stringToFlags(options.flag));
+                     ^
+  
+  Error: Cannot create a string longer than 0x1fffffe8 characters
+  }
+  
+  Node.js v24.22.2
+  
+  --results: null
+  noted: {"role":"burst","pid":40957,"start":"Wed Dec  2 10:57:08 2026","at":1796209028918} {"role":"log","path":"<sandbox>/tmp/deep-affected-oWbSaj/node.log"}
+  progress: {"bytes":629248080,"lines":600,"at":1796209029491}
+  }
+
+test at tests/acceptance/4280/clean.test.mjs:26:1
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged (98568.702416ms)
+  AssertionError [ERR_ASSERTION]: #2627's and #3567's suites did not pass (1)
+  -test file that never exits is stopped within the bound: it reads INCONCLUSIVE, never FAIL or PASS, the file beside it keeps its pass, none of its processes is left, the run reads INCONCLUSIVE and its grant is released (97564.784208ms)
+  ✔ #2627.0e4b51fe a vitest file whose worker spins without yielding is stopped within the bound: it reads INCONCLUSIVE, never FAIL or PASS, the file beside it keeps its pass, none of its processes is left, the run reads INCONCLUSIVE and its grant is released (97207.264ms)
+  ✔ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (36058.224375ms)
+  ✔ #3567.3092e5a6 the bound counts from the run's start, its wait for a grant included: a run that waited 10 s for its test grant before its one file, which never ends, could start still ends within the bound and 15 s more of its start (36113.074042ms)
+  ✔ #3567.02b8eb33 a FAIL read before the bound is in the summary as FAIL, and the run exits as it does for a FAIL, with 1 (36053.558833ms)
+  ✔ #3567.f4411929 a run still waiting for its test grant at the bound ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (31374.134917ms)
+  ✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (3013.829ms)
+  ✔ #3567.58cd929d a file that ran over 10 minutes by the run's clocks is named on one line with its minutes, and the file beside it that ran under 10 is not (66231.197667ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a hub source file: the run ends inside the bound and prints the lines it prints today, but for times (23229.101875ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a canvas crate: the run ends inside the bound and prints the lines it prints today, but for times (6644.357792ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a design doc: the run ends inside the bound and prints the lines it prints today, but for times (7201.301458ms)
+  ✔ #3567.4cd7e4a4 the hub change again with DEEP_AFFECTED_MIN at 10 minutes: the run ends inside that bound and prints the same lines (7345.269291ms)
+  ✔ #3567.415647ec a file not yet started at the bound is named as not started, never starts, and no test of it reads PASS (36052.93325ms)
+  ℹ tests 13
+  ℹ suites 0
+  ℹ pass 12
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 98531.118375
+  
+  ✖ failing tests:
+  
+  test at tests/acceptance/3567/grant.test.mjs:54:1
+  ✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (3013.829ms)
+    AssertionError [ERR_ASSERTION]: the run's summary doesn't read INCONCLUSIVE, waiting for its build grant, the first it asks for
+    affected.mjs: exit 3 1.4 s after its start
+    stdout:
+    parallel node: tests/fixture-3567-waits.test.mjs
+    SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+    BLOCKED test binaries: cargo reported no successful build
+    BLOCKED tests/fixture-3567-waits.test.mjs: not run, for want of its binaries
+    BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 1 s at load 58; no job started
+    
+    stderr:
+    
+    noted processes:
+    {"role":"holder","pid":91167,"at":1796209070689}
+    {"role":"holder","pid":91168,"at":1796209070693}
+    throttle table:
+    {"grants":[{"id":"20585300fbdda096","class":"build","pid":90943,"start":"Wed Dec  2 10:57:49 2026","nested":false,"window":false,"index":1,"at":1796209070649,"run":true,"used":0,"one":true},{"id":"0dfd5bc16fd2c700","class":"turn","run":"20585300fbdda096","pid":90943,"start":"Wed Dec  2 10:57:49 2026","nested":true,"at":1796209070651,"lent":0},{"id":"38def86fd0c357ac","class":"build","pid":90944,"start":"Wed Dec  2 10:57:49 2026","nested":false,"window":false,"index":2,"at":1796209070656,"run":true,"used":0,"one":true},{"id":"01d7d9ca10bbb30e","class":"turn","run":"38def86fd0c357ac","pid":90944,"start":"Wed Dec  2 10:57:49 2026","nested":true,"at":1796209070658,"lent":0}],"requests":[],"seq":6}
+    throttle log, turns apart:
+    {"at":"2026-12-02T10:57:50.650Z","event":"granted","class":"build","grant":"top-level","id":"20585300fbdda096","pid":90943,"index":1,"load":60.619140625,"cores":18,"wait":30,"waited":3,"run":true}
+    {"at":"2026-12-02T10:57:50.657Z","event":"granted","class":"build","grant":"top-level","id":"38def86fd0c357ac","pid":90944,"index":2,"load":60.619140625,"cores":18,"wait":30,"waited":9,"run":true}
+    {"at":"2026-12-02T10:57:51.589Z","event":"granted","class":"build","grant":"top-level","id":"bb3a2e3070b2fec2","pid":91181,"index":3,"load":58.0068359375,"cores":18,"wait":0.49,"waited":2,"run":true}
+    {"at":"2026-12-02T10:57:52.182Z","event":"released","class":"build","id":"bb3a2e3070b2fec2","pid":91181,"run":true}
+    }
+  
+  
+  1 !== 0
+  
+  }
+
+test at tests/acceptance/4280/cut.test.mjs:15:1
+✖ #4280.5171b504 a vitest file whose failures each carry a 1 MiB message, with the bound at 8 MiB: the rows inside the bound stand, the row the bound cuts is no result, and the file with no row reads INCONCLUSIVE naming the bound (95487.674167ms)
+  AssertionError [ERR_ASSERTION]: the row for tests/fixture-4280/failures.test.ts › fails 04, which the 8 MiB bound cuts or leaves out, reads as a result
+  affected.mjs: exit 1 after 95 s, 6307299 bytes of stdout
+  stdout:
+  …min and stopped its job
+  INCONCLUSIVE tests/fixture-4280/still.test.ts: not finished: the run reached its bound of 1.5 min and stopped its job
+  INCONCLUSIVE vitest job: the run reached its bound of 1.5 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-NCLXc8/vitest.log)
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 01: fails 01 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 02: fails 02 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 03: fails 03 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 04: fails 04 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 05: fails 05 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  NEW FAIL tests/fixture-4280/failures.test.ts › fails 06: fails 06 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…<1048633 characters>…mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+  TIMED the timed list, from scripts/lanes.mjs (353): tests/acceptance/1018/budgets.test.ts tests/acceptance/1018/redraft-ac6/budgets.test.ts tests/acceptance/46/budgets.test.ts tests/acceptance/103/bud…<14418 characters>…-reply.test.mjs tests/acceptance/231/speed.test.ts tests/acceptance/231/wall.test.ts tests/acceptance/231/starts.test.ts
+  FAIL affected: 6 new, 0 already failing on main, 4 inconclusive or blocked, 0 listed skips, 0 passed, in 91 s at load 39; logs in <sandbox>/tmp/deep-affected-NCLXc8
+  
+  stderr:
+  
+  --results: {"state":"FAIL","files":[{"file":"tests/fixture-4280/failures.test.ts","state":"FAIL"},{"file":"tests/fixture-4280/still.test.ts","state":"INCONCLUSIVE"}],"other":[{"id":"vitest report","state":"INCONCLUSIVE"},{"id":"tests/fixture-4280/failures.test.ts","state":"INCONCLUSIVE"},{"id":"tests/fixture-4280/still.test.ts","state":"INCONCLUSIVE"},{"id":"vitest job","state":"INCONCLUSIVE"}]}
+  noted: {"role":"still","pid":37445,"start":"Wed Dec  2 10:57:07 2026","at":1796209027578}
+  progress: null
+  + actual - expected
+  
+  + [
+  +   'NEW FAIL tests/fixture-4280/failures.test.ts › fails 04: fails 04 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm'... 1038633 more characters
+  + ]
+  - []
+  
+  }
+
+test at tests/acceptance/4280/flood.test.mjs:22:1
+✖ #4280.ebc73751 with the bound at 8 MiB, a node test printing 1 MiB lines without end is stopped within 15 s of passing it, the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (125470.745ms)
+  AssertionError [ERR_ASSERTION]: the flooding file printed for 101.0 s after its log passed the 8 MiB bound, not stopped within 15 s
+  affected.mjs: exit 2 after 125 s, 15280 bytes of stdout
+  stdout:
+  parallel vitest: tests/fixture-4280/beside.test.ts
+  parallel node: tests/fixture-4280-flood.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-4280-flood.test.mjs: not finished: the run reached its bound of 2 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 2 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-sybGHB/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): tests/acceptance/1018/budgets.test.ts tests/acceptance/1018/redraft-ac6/budgets.test.ts tests/acceptance/46/budgets.test.ts tests/acceptance/103/bud…<14418 characters>…-reply.test.mjs tests/acceptance/231/speed.test.ts tests/acceptance/231/wall.test.ts tests/acceptance/231/starts.test.ts
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 1 passed, in 122 s at load 26; logs in <sandbox>/tmp/deep-affected-sybGHB
+  
+  stderr:
+  
+  --results: {"state":"INCONCLUSIVE","files":[{"file":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/fixture-4280/beside.test.ts","state":"PASS"}],"other":[{"id":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"id":"node job","state":"INCONCLUSIVE"}]}
+  noted: {"role":"flood","pid":43601,"start":"Wed Dec  2 10:57:10 2026","at":1796209030973} {"role":"child","pid":43634,"start":"Wed Dec  2 10:57:10 2026","at":1796209030977} {"role":"log","path":"<sandbox>/tmp/deep-affected-sybGHB/node.log"}
+  progress: {"bytes":532779088,"lines":508,"passedAt":1796209032651,"at":1796209133691}
+  }
+
+test at tests/acceptance/4280/flood.test.mjs:33:1
+✖ #4280.5a03674d a stopped job's message holds its log's first and last 64 KiB and the count of bytes between them, and no line or --results entry holds more of the log than that (1.034959ms)
+  AssertionError [ERR_ASSERTION]: no message quotes the log's first 64 KiB: HEAD-4280-inside-the-first-64-KiB is missing
+  affected.mjs: exit 2 after 125 s, 15280 bytes of stdout
+  stdout:
+  parallel vitest: tests/fixture-4280/beside.test.ts
+  parallel node: tests/fixture-4280-flood.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-4280-flood.test.mjs: not finished: the run reached its bound of 2 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 2 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-sybGHB/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): tests/acceptance/1018/budgets.test.ts tests/acceptance/1018/redraft-ac6/budgets.test.ts tests/acceptance/46/budgets.test.ts tests/acceptance/103/bud…<14418 characters>…-reply.test.mjs tests/acceptance/231/speed.test.ts tests/acceptance/231/wall.test.ts tests/acceptance/231/starts.test.ts
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 1 passed, in 122 s at load 26; logs in <sandbox>/tmp/deep-affected-sybGHB
+  
+  stderr:
+  
+  --results: {"state":"INCONCLUSIVE","files":[{"file":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/fixture-4280/beside.test.ts","state":"PASS"}],"other":[{"id":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"id":"node job","state":"INCONCLUSIVE"}]}
+  noted: {"role":"flood","pid":43601,"start":"Wed Dec  2 10:57:10 2026","at":1796209030973} {"role":"child","pid":43634,"start":"Wed Dec  2 10:57:10 2026","at":1796209030977} {"role":"log","path":"<sandbox>/tmp/deep-affected-sybGHB/node.log"}
+  progress: {"bytes":532779088,"lines":508,"passedAt":1796209032651,"at":1796209133691}
+  }
+
+test at tests/acceptance/4280/flood.test.mjs:52:1
+✖ #4280.20eba207 the flooding test's log ends within the bound and the 15 s that may follow it, never at the size it would reach printing until the run's bound (0.229125ms)
+  AssertionError [ERR_ASSERTION]: the flooding test's log reached 532779536 bytes (508 MiB), past the 8 MiB bound and what 15 s more of printing adds (87162880 bytes)
+  affected.mjs: exit 2 after 125 s, 15280 bytes of stdout
+  stdout:
+  parallel vitest: tests/fixture-4280/beside.test.ts
+  parallel node: tests/fixture-4280-flood.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-4280-flood.test.mjs: not finished: the run reached its bound of 2 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 2 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-sybGHB/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): tests/acceptance/1018/budgets.test.ts tests/acceptance/1018/redraft-ac6/budgets.test.ts tests/acceptance/46/budgets.test.ts tests/acceptance/103/bud…<14418 characters>…-reply.test.mjs tests/acceptance/231/speed.test.ts tests/acceptance/231/wall.test.ts tests/acceptance/231/starts.test.ts
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 1 passed, in 122 s at load 26; logs in <sandbox>/tmp/deep-affected-sybGHB
+  
+  stderr:
+  
+  --results: {"state":"INCONCLUSIVE","files":[{"file":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/fixture-4280/beside.test.ts","state":"PASS"}],"other":[{"id":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"id":"node job","state":"INCONCLUSIVE"}]}
+  noted: {"role":"flood","pid":43601,"start":"Wed Dec  2 10:57:10 2026","at":1796209030973} {"role":"child","pid":43634,"start":"Wed Dec  2 10:57:10 2026","at":1796209030977} {"role":"log","path":"<sandbox>/tmp/deep-affected-sybGHB/node.log"}
+  progress: {"bytes":532779088,"lines":508,"passedAt":1796209032651,"at":1796209133691}
+  }
+
+test at tests/acceptance/4280/flood.test.mjs:58:1
+✖ #4280.5a1ba6dc once the flooding job is stopped, the process its test started is gone, and a process outside the job's tree that names the same file is never signalled (3.281625ms)
+  AssertionError [ERR_ASSERTION]: the process the flooding test started was gone 104.3 s after the log passed the 8 MiB bound, not within the 15 s stop and the 10 s before SIGKILL
+  affected.mjs: exit 2 after 125 s, 15280 bytes of stdout
+  stdout:
+  parallel vitest: tests/fixture-4280/beside.test.ts
+  parallel node: tests/fixture-4280-flood.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-4280-flood.test.mjs: not finished: the run reached its bound of 2 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 2 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-sybGHB/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): tests/acceptance/1018/budgets.test.ts tests/acceptance/1018/redraft-ac6/budgets.test.ts tests/acceptance/46/budgets.test.ts tests/acceptance/103/bud…<14418 characters>…-reply.test.mjs tests/acceptance/231/speed.test.ts tests/acceptance/231/wall.test.ts tests/acceptance/231/starts.test.ts
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 1 passed, in 122 s at load 26; logs in <sandbox>/tmp/deep-affected-sybGHB
+  
+  stderr:
+  
+  --results: {"state":"INCONCLUSIVE","files":[{"file":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/fixture-4280/beside.test.ts","state":"PASS"}],"other":[{"id":"tests/fixture-4280-flood.test.mjs","state":"INCONCLUSIVE"},{"id":"node job","state":"INCONCLUSIVE"}]}
+  noted: {"role":"flood","pid":43601,"start":"Wed Dec  2 10:57:10 2026","at":1796209030973} {"role":"child","pid":43634,"start":"Wed Dec  2 10:57:10 2026","at":1796209030977} {"role":"log","path":"<sandbox>/tmp/deep-affected-sybGHB/node.log"}
+  progress: {"bytes":532779088,"lines":508,"passedAt":1796209032651,"at":1796209133691}
+  }
+EXIT 1
+ 2:59  up 4 days,  3:55, 12 users, load averages: 22.61 22.32 16.86

@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6Z",
+  "kind": "quote.checked",
+  "writer": "core",
+  "actor": "bob",
+  "scope": "repo:01k74g0shop",
+  "ts": 1760013451125,
+  "data": {
+    "change": "doc:01K74FKZVK8Q2X5R7M3N9P4T6Y",
+    "handle": "session:01K74G1Z3X5V7T9R1P3N5M7K9J#msg2",
+    "result": "found",
+    "machine": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

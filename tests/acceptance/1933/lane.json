@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show (full) with cargo into the checkout's target folder, and every test runs deep-show run exports into temporary evidence stores", "timed": [], "slow": ["ac1-reach-arm.test.ts", "ac2-look-limits.test.ts", "ac3-limited-nod.test.ts", "ac4-receipt-loop.test.ts", "ac5-pass-through.test.ts"] }

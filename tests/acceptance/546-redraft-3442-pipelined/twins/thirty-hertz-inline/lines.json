@@ -1,0 +1,12 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": [
+        "    item.step >= 2 * FRAME && !item.turn && item.preview.is_none()"
+      ],
+      "wrong": [
+        "    item.step > 2 * FRAME && !item.turn && item.preview.is_none()"
+      ]
+    }
+  ]
+}

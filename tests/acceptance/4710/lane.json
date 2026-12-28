@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: send.test.ts builds deep-drive with cargo into this checkout's target/ and copies it to the per-user path tests/acceptance/1462/helpers.ts uses, which a parallel 1462-helper suite would overwrite" }

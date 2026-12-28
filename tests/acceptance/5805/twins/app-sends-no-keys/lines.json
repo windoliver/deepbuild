@@ -1,0 +1,23 @@
+{
+  "crates/deep-app/src/show.rs": [
+    {
+      "find": [
+        "            let event = json!({\"type\": \"motion\", \"delta\": [dx / k, dy / k], \"at\": now});",
+        "            self.send(session, on, event, cx);"
+      ],
+      "wrong": [
+        "            let _ = (json!({\"type\": \"motion\", \"delta\": [dx / k, dy / k], \"at\": now}), session, on);"
+      ]
+    },
+    {
+      "find": [
+        "        let event = json!({\"type\": \"key\", \"code\": code, \"key\": name, \"phase\": phase, \"at\": now});",
+        "        if self.send(session, on.clone(), event, cx).is_some() && self.viewer.locked() {"
+      ],
+      "wrong": [
+        "        let _ = (json!({\"type\": \"key\", \"code\": code, \"key\": name, \"phase\": phase, \"at\": now}), session, cx);",
+        "        if false && self.viewer.locked() {"
+      ]
+    }
+  ]
+}

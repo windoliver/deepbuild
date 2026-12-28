@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::camera::{Refused, Rig, Spec, Vec3};
-use crate::document::{check, member};
+use crate::document::{check, elements_in, member};
 use crate::kinds::with_defaults;
 
 /// A drawn item's shape, in the document's units.
@@ -180,15 +180,10 @@ fn controls_of(doc: &Value) -> Result<BTreeMap<String, Control>, Refused> {
                 ))
             }
         };
-        let binds = member(control, "binds")
-            .and_then(Value::as_array)
-            .map(|b| {
-                b.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let binds = elements_in(member(control, "binds"))
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
         let default = member(control, "default").cloned().unwrap_or(Value::Null);
         let verb = match member(control, "verb") {
             None | Some(Value::Null) => None,
@@ -519,6 +514,20 @@ mod tests {
         json!({"id": "r", "kind": "test.rect@1", "layer": "main", "name": "R", "order": "a1", "params": {"w": w, "h": h, "fill": [1, 2, 3]}, "at": {"pos": [x, y, 0]}})
     }
 
+    /// The scene's view through a 100 px square frame.
+    fn view_of(s: &Scene) -> Projector {
+        Projector::new(
+            &s.spec.pose(&s.rig, &Offsets::default()),
+            [100.0, 100.0],
+            [100.0, 100.0],
+        )
+    }
+
+    /// The corners of the cube 1 m each way around the origin.
+    fn unit_cube() -> impl Iterator<Item = [f64; 3]> {
+        (0..8).map(|i| [i & 1, i & 2, i & 4].map(|b| if b == 0 { -1.0 } else { 1.0 }))
+    }
+
     #[test]
     fn a_flat_fit_spans_the_kept_items_padded_over_the_fill_share_and_centres_them_at_place() {
         let s = scene(&doc(
@@ -539,11 +548,7 @@ mod tests {
             json!({"r": rect(10.0, 10.0, 40.0, 20.0)}),
         ))
         .unwrap();
-        let view = Projector::new(
-            &left.spec.pose(&left.rig, &Offsets::default()),
-            [100.0, 100.0],
-            [100.0, 100.0],
-        );
+        let view = view_of(&left);
         let centre = view.project([30.0, 20.0, 0.0]).unwrap();
         assert!(
             (centre.x - 100.0 / 3.0).abs() < 1e-9 && (centre.y - 50.0).abs() < 1e-9,
@@ -565,27 +570,27 @@ mod tests {
         };
         for (to, path) in [
             (
-                json!({"class": "document", "kind": "point"}),
+                json!({"class": "document", "role": "button", "kind": "point"}),
                 "controls/jump/goto/to",
             ),
             (
-                json!({"class": "view", "kind": "point"}),
+                json!({"class": "view", "role": "button", "kind": "point"}),
                 "controls/jump/goto/to",
             ),
             (
-                json!({"class": "viewer", "kind": "slider"}),
+                json!({"class": "viewer", "role": "slider", "kind": "slider"}),
                 "controls/jump/goto/to",
             ),
         ] {
             let err = scene(&with_controls(json!({
                 "spot": to,
-                "jump": {"class": "viewer", "verb": "camera.goto", "goto": {"to": "spot"}}
+                "jump": {"class": "viewer", "role": "button", "verb": "camera.goto", "goto": {"to": "spot"}}
             })))
             .unwrap_err();
             assert_eq!((err.code, err.path.as_str()), ("out_of_range", path));
         }
         let err = scene(&with_controls(json!({
-            "jump": {"class": "viewer", "verb": "camera.goto", "goto": {"to": "items/piece/aim"}}
+            "jump": {"class": "viewer", "role": "button", "verb": "camera.goto", "goto": {"to": "items/piece/aim"}}
         })))
         .unwrap_err();
         assert_eq!(err.code, "module_missing");
@@ -612,11 +617,7 @@ mod tests {
             json!({"r": rect(10.0, 10.0, 40.0, 20.0)}),
         ))
         .unwrap();
-        let view = Projector::new(
-            &s.spec.pose(&s.rig, &Offsets::default()),
-            [100.0, 100.0],
-            [100.0, 100.0],
-        );
+        let view = view_of(&s);
         let centre = view.project([30.0, 20.0, 0.0]).unwrap();
         assert!(
             (centre.x - 100.0 / 3.0).abs() < 1e-9 && (centre.y - 50.0).abs() < 1e-9,
@@ -643,11 +644,7 @@ mod tests {
             json!({"m": {"id": "m", "kind": "test.dot@1", "layer": "main", "name": "M", "order": "a1", "params": {"radius": 1, "fill": [1, 2, 3]}, "at": {"pos": [0, 0, 0]}}}),
         ))
         .unwrap();
-        let view = Projector::new(
-            &s.spec.pose(&s.rig, &Offsets::default()),
-            [100.0, 100.0],
-            [100.0, 100.0],
-        );
+        let view = view_of(&s);
         let centre = view.project([0.0, 0.0, 0.0]).unwrap();
         assert!(
             (centre.x - 30.0).abs() < 1e-6 && (centre.y - 50.0).abs() < 1e-6,
@@ -655,12 +652,7 @@ mod tests {
             centre.x,
             centre.y
         );
-        for i in 0..8 {
-            let c = [
-                if i & 1 == 0 { -1.0 } else { 1.0 },
-                if i & 2 == 0 { -1.0 } else { 1.0 },
-                if i & 4 == 0 { -1.0 } else { 1.0 },
-            ];
+        for c in unit_cube() {
             let p = view.project(c).unwrap();
             assert!(
                 (-1e-6..=100.0 + 1e-6).contains(&p.x) && (-1e-6..=100.0 + 1e-6).contains(&p.y),
@@ -684,17 +676,8 @@ mod tests {
                 dot.clone(),
             ))
             .unwrap();
-            let view = Projector::new(
-                &s.spec.pose(&s.rig, &Offsets::default()),
-                [100.0, 100.0],
-                [100.0, 100.0],
-            );
-            for i in 0..8 {
-                let c = [
-                    if i & 1 == 0 { -1.0 } else { 1.0 },
-                    if i & 2 == 0 { -1.0 } else { 1.0 },
-                    if i & 4 == 0 { -1.0 } else { 1.0 },
-                ];
+            let view = view_of(&s);
+            for c in unit_cube() {
                 let p = view.project(c).unwrap();
                 assert!(
                     (-1e-6..=100.0 + 1e-6).contains(&p.x) && (-1e-6..=100.0 + 1e-6).contains(&p.y),
@@ -716,10 +699,11 @@ mod tests {
             json!({"orbit": {"distance": 5}, "user": {"pivot": "eye"}}),
             json!({}),
         );
-        d["controls"] = json!({"keys": {"class": "viewer", "verb": "camera.pan", "increment": 1}});
+        d["controls"] = json!({"keys": {"class": "viewer", "role": "button", "verb": "camera.pan", "increment": 1}});
         assert_eq!(scene(&d).unwrap_err().path, "controls/keys/verb");
         let mut d = doc(json!({"orbit": {"distance": 5}}), json!({}));
-        d["controls"] = json!({"keys": {"class": "viewer", "verb": "camera.turn"}});
+        d["controls"] =
+            json!({"keys": {"class": "viewer", "role": "button", "verb": "camera.turn"}});
         assert_eq!(scene(&d).unwrap_err().path, "controls/keys/verb");
     }
 
@@ -730,11 +714,7 @@ mod tests {
             json!({"m": {"id": "m", "kind": "test.dot@1", "layer": "main", "name": "M", "order": "a1", "params": {"radius": 1, "fill": [1, 2, 3]}, "at": {"pos": [3, 1, -2]}}}),
         ))
         .unwrap();
-        let view = Projector::new(
-            &s.spec.pose(&s.rig, &Offsets::default()),
-            [100.0, 100.0],
-            [100.0, 100.0],
-        );
+        let view = view_of(&s);
         let centre = view.project([3.0, 1.0, -2.0]).unwrap();
         assert!(
             (centre.x - 50.0).abs() < 1e-6 && (centre.y - 50.0).abs() < 1e-6,

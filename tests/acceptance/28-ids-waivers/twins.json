@@ -1,0 +1,28 @@
+{
+  "#28.faddc9db": [
+    "any-error-waived",
+    "prefix-error-waived",
+    "waivers-ignored"
+  ],
+  "#28.390eb245": [
+    "waiver-never-expires",
+    "waiver-condition-ignored",
+    "waivers-ignored"
+  ],
+  "#28.edc29d93": [
+    "send-back-per-check",
+    "send-back-per-test"
+  ],
+  "#28.798e9bff": [
+    "fix-check-inherits",
+    "inherited-joins-send-back"
+  ],
+  "#28.6774a7c4": [
+    "never-inherited",
+    "fix-task-per-test"
+  ],
+  "#28.dc28526f": [
+    "inheritance-per-check",
+    "never-inherited"
+  ]
+}

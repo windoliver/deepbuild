@@ -9,8 +9,14 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{Access, Bound, Loaded, Node, OpError, Outside, Session, Tokens, Val, VIEW_INPUTS};
+use super::core_ops::{Edits, Transform};
+use super::{
+    view_input, Access, Bound, HashVersion, Key, Loaded, Node, OpError, Outside, Planted, Pool,
+    Session, Tokens, Val, VIEW_INPUTS,
+};
 use crate::registry::{Sealed, SealedOp, TableValue};
+
+pub mod fixed_blocks;
 
 /// What a step reads beside the view: its time, the stepping arrays as they stand, and as
 /// earlier steps left them before this time.
@@ -26,14 +32,30 @@ pub struct View<'a> {
     l: &'a Loaded,
     node: &'a Node,
     sop: &'a SealedOp,
-    tables: BTreeMap<String, TableValue>,
+    /// The scheduler's tables; the node's own are built before it runs.
+    tables: &'a BTreeMap<String, (TableValue, Key)>,
     log: bool,
     access: Vec<Access>,
     out: Vec<Val>,
     step: Option<StepCtx<'a>>,
     /// What a step noted for the log: its count and the other count it read.
     noted: Option<(i64, i64)>,
+    /// The tails the operator wrote this frame, by key.
+    tails: Vec<(String, Val)>,
+    planted: &'a Planted,
+    /// The host's worker threads, which an operator may lend its own blocks (#224).
+    pool: Option<&'a Arc<dyn Pool>>,
+    split: std::cell::Cell<Option<usize>>,
 }
+
+/// What an operator left when its view finished: its writes, its reads, what a step noted and
+/// the tails it wrote.
+pub(super) type Finished = (
+    Vec<Val>,
+    Vec<Access>,
+    Option<(i64, i64)>,
+    Vec<(String, Val)>,
+);
 
 impl<'a> View<'a> {
     #[allow(clippy::too_many_arguments)]
@@ -42,11 +64,16 @@ impl<'a> View<'a> {
         sealed: &'a Sealed,
         l: &'a Loaded,
         node: &'a Node,
-        tables: BTreeMap<String, TableValue>,
+        tables: &'a BTreeMap<String, (TableValue, Key)>,
         log: bool,
         step: Option<StepCtx<'a>>,
+        planted: &'a Planted,
+        pool: Option<&'a Arc<dyn Pool>>,
+        mut out: Vec<Val>,
     ) -> View<'a> {
         let sop = &sealed.ops[node.op];
+        out.clear();
+        out.resize(sop.op.writes.len(), Val::None);
         View {
             session,
             sealed,
@@ -56,16 +83,72 @@ impl<'a> View<'a> {
             tables,
             log,
             access: Vec::new(),
-            out: vec![Val::None; sop.op.writes.len()],
+            out,
             step,
             noted: None,
+            tails: Vec::new(),
+            planted,
+            pool,
+            split: Default::default(),
         }
     }
 
-    /// What the operator wrote, in its writes' order, every read it made, and what a step
-    /// noted.
-    pub(super) fn finish(self) -> (Vec<Val>, Vec<Access>, Option<(i64, i64)>) {
-        (self.out, self.access, self.noted)
+    /// The host's worker threads and the session's thread count, when the host lends a pool
+    /// (#224): an operator runs its own fixed blocks on them, joined in block order, so its
+    /// result never depends on the count.
+    pub fn pool(&self) -> Option<(Arc<dyn Pool>, usize)> {
+        self.pool.map(|p| (p.clone(), self.session.threads()))
+    }
+
+    /// The canvas module's planted wrong program, when one is: reachable only through a proof
+    /// surface.
+    pub fn planted(&self) -> Option<&'a str> {
+        self.planted.module.as_deref()
+    }
+
+    pub fn scope(&self) -> u64 {
+        self.planted.scope
+    }
+
+    /// What the operator wrote, in its writes' order, every read it made, what a step noted,
+    /// and the tails it wrote.
+    pub(super) fn finish(self) -> Finished {
+        let split = self.split.get().map(|elements| (elements as i64, 0));
+        (self.out, self.access, self.noted.or(split), self.tails)
+    }
+
+    /// Carried state of kind `tail` this operator's module declared under `key`, as the last
+    /// node that wrote it left it, in this frame or an earlier one (Carried state); `None`
+    /// before any node wrote it, and in a clean evaluation. Only the module's own: another
+    /// module's key is `None`.
+    pub fn tail(&self, key: &str) -> Option<Val> {
+        if !self.owns_tail(key) {
+            return None;
+        }
+        self.session.tails.get(key).cloned()
+    }
+
+    /// Writes the module's tail `key` for the session's next frames; `not_own_array` for a key
+    /// its module didn't declare as a tail.
+    pub fn set_tail(&mut self, key: &str, value: Val) -> Result<(), OpError> {
+        if !self.owns_tail(key) {
+            return Err(OpError::new("not_own_array", key));
+        }
+        self.tails.push((key.to_string(), value));
+        Ok(())
+    }
+
+    fn owns_tail(&self, key: &str) -> bool {
+        self.sealed
+            .modules
+            .iter()
+            .find(|m| m.name == self.sop.module)
+            .is_some_and(|m| {
+                m.shapes
+                    .carried
+                    .iter()
+                    .any(|c| c.kind == "tail" && c.key == key)
+            })
     }
 
     fn note(&mut self, read: &str) {
@@ -87,6 +170,7 @@ impl<'a> View<'a> {
                 code: "undeclared_read",
                 path: self.path(),
                 read: Some(term.to_string()),
+                actual: None,
             }),
         }
     }
@@ -126,6 +210,11 @@ impl<'a> View<'a> {
         self.sealed.migrated(item)
     }
 
+    /// An item of a preview kind its module removed, as the kind its migration gives.
+    pub fn unremoved(&self, item: &Value) -> Option<Value> {
+        self.sealed.unremoved(item)
+    }
+
     /// Whether a sealed canvas module registered this kind: the build's kinds again.
     pub fn is_module_kind(&self, kind: &str) -> bool {
         crate::kinds::parse_kind(kind)
@@ -151,6 +240,67 @@ impl<'a> View<'a> {
             Some(src) => src.doc.as_ref(),
             None => self.l.doc.as_ref(),
         })
+    }
+
+    /// #2660: the key the revision keeps of the document's members but its ID and items, which
+    /// only a load changes, so an operator reading them needn't hash them each run; `None` under
+    /// `hash@1`, which keeps none.
+    pub fn envelope(&mut self) -> Result<Option<Key>, OpError> {
+        self.declared("refs")?;
+        Ok((self.session.hash == HashVersion::V2).then_some(self.l.envelope))
+    }
+
+    pub fn document_key(&mut self) -> Result<Key, OpError> {
+        self.declared("refs")?;
+        Ok(self.l.doc_key)
+    }
+
+    pub fn item_key(&mut self) -> Result<Option<Key>, OpError> {
+        self.declared("self")?;
+        let item = self.node.item.filter(|_| self.source().is_none());
+        Ok(item.map(|i| self.l.items[i].key))
+    }
+
+    pub fn moved_only(&self, inert: impl Fn(&str) -> bool) -> bool {
+        let (node, l, s) = (self.node, self.l, self.session);
+        let last = node.last_run;
+        let quiet = |n: &usize| {
+            let n = &l.nodes[*n];
+            n.changed_at <= last || n.item.is_some_and(|i| inert(&l.items[i].id))
+        };
+        s.mode == super::Mode::Live
+            && node.has_run
+            && node.err.is_none()
+            && s.items_at <= last
+            && node.reads.iter().all(|b| match b {
+                Bound::Array {
+                    writers,
+                    contributions,
+                    ..
+                } => writers.iter().all(quiet) && contributions.iter().all(|(_, c)| quiet(c)),
+                Bound::SelfItem(i) => l.items[*i].changed_at.iter().all(|e| *e <= last),
+                Bound::SelfDoc | Bound::Refs | Bound::Asset => s.refs_at <= last,
+                Bound::Parent(p) => p.is_none_or(|p| l.nodes[p].changed_at <= last),
+                Bound::Earlier(_) | Bound::Table(_) | Bound::Input => true,
+                Bound::View(k) => s.view_at[*k] <= last,
+                Bound::T => s.t_at <= last,
+                Bound::Look => s.look_at <= last,
+                Bound::Seed => s.seed_at <= last,
+                Bound::Reading => s.reading_at <= last,
+            })
+    }
+
+    pub fn written(&self, name: &str) -> Option<&Val> {
+        let k = self.sop.op.writes.iter().position(|w| w == name)?;
+        self.out.get(k)
+    }
+
+    pub fn retained<T: Any + Send + Default>(&self) -> T {
+        self.node.retained.with(T::default, std::mem::take)
+    }
+
+    pub fn retain<T: Any + Send + Default>(&self, value: T) {
+        self.node.retained.with(T::default, |kept| *kept = value);
     }
 
     /// What this node reads instead of its item and document, under a source perturbation of
@@ -208,22 +358,18 @@ impl<'a> View<'a> {
         own: impl Iterator<Item = &'c (String, usize)>,
     ) -> Result<Val, OpError> {
         let l = self.l;
-        let mut val = self.output(&l.nodes[w], array)?;
-        let mut folded: Option<Value> = None;
+        let val = self.output(&l.nodes[w], array)?;
+        let mut edits = Vec::new();
         for (c, cn) in own {
             self.note(c);
-            if let Val::Json(edits) = self.output(&l.nodes[*cn], c)? {
-                let base = folded.get_or_insert_with(|| match &val {
-                    Val::Json(v) => (**v).clone(),
-                    _ => Value::Null,
-                });
-                apply_edits(base, &edits);
+            if let Some(e) = self.output(&l.nodes[*cn], c)?.as_typed::<Edits>() {
+                edits.push(e);
             }
         }
-        if let Some(v) = folded {
-            val = Val::json(v);
+        if edits.is_empty() {
+            return Ok(val);
         }
-        Ok(val)
+        Ok(super::core_ops::fold_edits(&val, &edits))
     }
 
     /// An array the operator declared, on its item (or per document, the document's), with
@@ -247,12 +393,48 @@ impl<'a> View<'a> {
         })
     }
 
+    pub fn transform(&mut self, name: &str) -> Result<Option<Transform>, OpError> {
+        let k = self.declared(name)?;
+        if let Some(v) = self.step.as_ref().and_then(|step| step.current.get(name)) {
+            return Ok(v.as_typed::<Transform>().map(|t| *t));
+        }
+        let (node, l) = (self.node, self.l);
+        let Bound::Array {
+            name,
+            writers,
+            contributions,
+        } = &node.reads[k]
+        else {
+            return Ok(None);
+        };
+        let item = node.item;
+        let Some(w) = writers.iter().copied().find(|w| {
+            let wi = l.nodes[*w].item;
+            wi == item || wi.is_none()
+        }) else {
+            return Ok(None);
+        };
+        let mut out = self
+            .output(&l.nodes[w], name)?
+            .as_typed::<Transform>()
+            .map(|t| *t);
+        for (c, cn) in contributions
+            .iter()
+            .filter(|(_, cn)| l.nodes[*cn].item == item)
+        {
+            self.note(c);
+            if let (Some(t), Some(e)) =
+                (&mut out, self.output(&l.nodes[*cn], c)?.as_typed::<Edits>())
+            {
+                e.0.iter().for_each(|e| t.apply(e));
+            }
+        }
+        Ok(out)
+    }
+
     /// A typed array the operator declared; `None` where nothing wrote it.
     pub fn typed<T: Any + Send + Sync>(&mut self, name: &str) -> Result<Option<Arc<T>>, OpError> {
-        Ok(match self.array(name)? {
-            Some(Val::Any(v, _)) => v.downcast::<T>().ok(),
-            _ => None,
-        })
+        Ok(self.array(name)?.and_then(|v| v.as_typed::<T>()))
     }
 
     /// Per document: an item array the operator declared, on every item that has it, in ID
@@ -285,6 +467,100 @@ impl<'a> View<'a> {
         Ok(out)
     }
 
+    /// Per document: the IDs of the items whose `name`, an item array it declared, changed since
+    /// this node last ran, in ID order (#896). With [`View::last`] an operator can replace only
+    /// those items' part of its last result, which must equal what a pass over [`View::every`]
+    /// builds. `None` when that isn't known: before this node ran in the current plan, when the
+    /// change logs were dropped since, in a clean evaluation, or when its contributions changed.
+    pub fn changed(&mut self, name: &str) -> Result<Option<Vec<&'a str>>, OpError> {
+        let k = self.declared(name)?;
+        let (node, l, session) = (self.node, self.l, self.session);
+        let Bound::Array {
+            writers,
+            contributions,
+            ..
+        } = &node.reads[k]
+        else {
+            return Ok(None);
+        };
+        let last = node.last_run;
+        if self.planted.forgets_changes
+            || session.mode != super::Mode::Live
+            || node.item.is_some()
+            || !node.has_run
+            || last < session.log_floor
+            || contributions
+                .iter()
+                .any(|(_, c)| l.nodes[*c].changed_at > last)
+        {
+            return Ok(None);
+        }
+        let Some(op) = writers.first().map(|w| l.nodes[*w].op) else {
+            return Ok(Some(Vec::new()));
+        };
+        let from = session.changes.partition_point(|e| e.0 <= last);
+        let mut ids: Vec<&'a str> = Vec::new();
+        for n in session.changes[from..]
+            .iter()
+            .map(|e| &l.nodes[e.1 as usize])
+        {
+            match n.item {
+                _ if n.op != op => {}
+                Some(i) => ids.push(l.items[i].id.as_str()),
+                // A writer per document changed what every item reads.
+                None => return Ok(None),
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(Some(ids))
+    }
+
+    /// Per document: an item array the operator declared, on the item `id`, with its
+    /// contributions folded in; `None` where nothing wrote it there (#896: one item's value,
+    /// found by the item, not a pass over every writer).
+    pub fn at(&mut self, name: &str, id: &str) -> Result<Option<Val>, OpError> {
+        let k = self.declared(name)?;
+        let (node, l) = (self.node, self.l);
+        let Bound::Array {
+            name,
+            writers,
+            contributions,
+        } = &node.reads[k]
+        else {
+            return Ok(None);
+        };
+        let (Some(&i), Some(op)) = (l.index.get(id), writers.first().map(|w| l.nodes[*w].op))
+        else {
+            return Ok(None);
+        };
+        let Some(w) = l.item_nodes.get(i).find(|n| l.nodes[*n].op == op) else {
+            return Ok(None);
+        };
+        let own = contributions
+            .iter()
+            .filter(|(_, cn)| l.nodes[*cn].item == Some(i));
+        self.fold(name, w, own).map(Some)
+    }
+
+    /// This node's own last result for `own`, one of its writes, in the session's own frame;
+    /// `None` before it ran and in a clean evaluation (#896).
+    pub fn last(&self, own: &str) -> Option<Val> {
+        let k = self.sop.op.writes.iter().position(|w| w == own)?;
+        let live = self.session.mode == super::Mode::Live && self.node.err.is_none();
+        (live && self.node.has_run)
+            .then(|| self.node.out.get(k).cloned())
+            .flatten()
+    }
+
+    pub fn last_of_same_arrays(&self, own: &str) -> Option<Val> {
+        let ran = self.node.last_run;
+        let item = self.node.item.map(|i| &self.l.items[i]);
+        let same = self.session.arrays_at <= ran
+            && item.is_none_or(|i| i.changed_at.iter().all(|e| *e <= ran));
+        self.last(own).filter(|_| same)
+    }
+
     /// `parent`: on the item's parent, what this operator wrote there to `own`, one of its
     /// writes; `None` for an item without a parent.
     pub fn parent(&mut self, own: &str) -> Result<Option<Val>, OpError> {
@@ -294,6 +570,7 @@ impl<'a> View<'a> {
                 code: "undeclared_read",
                 path: self.path(),
                 read: Some(format!("parent:{own}")),
+                actual: None,
             });
         }
         match &self.node.reads[k] {
@@ -313,7 +590,12 @@ impl<'a> View<'a> {
 
     /// `view(<input>)`: one of the six view inputs.
     pub fn view(&mut self, input: &str) -> Result<&'a Value, OpError> {
-        self.declared(&format!("view({input})"))?;
+        // The operator's own read term, where it declared one, saves writing it out again.
+        let sop = self.sop;
+        match sop.op.reads.iter().find(|r| view_input(r) == Some(input)) {
+            Some(term) => self.declared(term)?,
+            None => self.declared(&format!("view({input})"))?,
+        };
         let k = VIEW_INPUTS.iter().position(|v| *v == input).unwrap_or(0);
         Ok(&self.session.view[k])
     }
@@ -346,13 +628,24 @@ impl<'a> View<'a> {
         Ok(&self.session.outside)
     }
 
+    /// The build's outline sources (#443): the core's `outline.source@1`, which `extrude` reads
+    /// outlines through without naming the module that fills a form.
+    pub fn outlines(&self) -> &'a [crate::registry::SealedOutline] {
+        &self.sealed.outlines
+    }
+
+    /// The build's module fills (#226): the deforms and kinds scene3d runs and draws for the
+    /// modules that fill them, without naming those modules.
+    pub fn fills(&self) -> &'a [crate::contributed::Sealed] {
+        &self.sealed.fills
+    }
+
     /// `table:<name>`: a table's value.
     pub fn table<T: Any + Send + Sync>(&mut self, name: &str) -> Result<Arc<T>, OpError> {
         self.declared(&format!("table:{name}"))?;
         self.tables
             .get(name)
-            .cloned()
-            .and_then(|v| v.downcast::<T>().ok())
+            .and_then(|(v, _)| v.clone().downcast::<T>().ok())
             .ok_or_else(|| OpError::new("table_missing", name))
     }
 
@@ -391,39 +684,8 @@ impl<'a> View<'a> {
     }
 }
 
-/// Applies a contribution's edits to the owner's value: each `{op: set | add, path, value}`,
-/// a `set` writing the value at the path and an `add` adding numbers (element by element for
-/// an array) there.
-pub fn apply_edits(base: &mut Value, edits: &Value) {
-    let Some(list) = edits.as_array() else {
-        return;
-    };
-    for e in list {
-        let path: Vec<String> = e
-            .get("path")
-            .and_then(Value::as_array)
-            .map(|p| {
-                p.iter()
-                    .map(|s| match s {
-                        Value::String(s) => s.clone(),
-                        other => other.to_string(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let value = e.get("value").cloned().unwrap_or(Value::Null);
-        let add = e.get("op").and_then(Value::as_str) == Some("add");
-        let slot = slot_at(base, &path);
-        if add {
-            add_into(slot, &value);
-        } else {
-            *slot = value;
-        }
-    }
-}
-
 /// The value at `path` inside `base`, made where missing.
-fn slot_at<'v>(base: &'v mut Value, path: &[String]) -> &'v mut Value {
+pub(super) fn slot_at<'v>(base: &'v mut Value, path: &[String]) -> &'v mut Value {
     let mut at = base;
     for step in path {
         let index = step
@@ -431,6 +693,13 @@ fn slot_at<'v>(base: &'v mut Value, path: &[String]) -> &'v mut Value {
             .ok()
             .filter(|i| at.as_array().is_some_and(|list| *i < list.len()));
         if let Some(i) = index {
+            at = &mut at.as_array_mut().expect("an array")[i];
+            continue;
+        }
+        // #222: a channel keying an entry of a list the item doesn't hold yet (a path build's
+        // `ops/0/trim/end` on a shape with no ops) starts that list.
+        if let (Value::Null, Ok(i)) = (&*at, step.parse::<usize>()) {
+            *at = Value::Array(vec![Value::Null; i + 1]);
             at = &mut at.as_array_mut().expect("an array")[i];
             continue;
         }
@@ -446,7 +715,7 @@ fn slot_at<'v>(base: &'v mut Value, path: &[String]) -> &'v mut Value {
     at
 }
 
-fn add_into(slot: &mut Value, value: &Value) {
+pub(super) fn add_into(slot: &mut Value, value: &Value) {
     match (slot, value) {
         (Value::Array(xs), Value::Array(ys)) => {
             for (x, y) in xs.iter_mut().zip(ys) {

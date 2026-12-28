@@ -1,0 +1,17 @@
+{
+  "packages/extension-host/src/sources.ts": [
+    {
+      "find": [
+        "export function secretServiceStore(): SecretStore {"
+      ],
+      "wrong": [
+        "export function secretServiceStore(): SecretStore {",
+        "  const store = secretServiceStoreItself();",
+        "  const asked = (key: string): void => { process.getBuiltinModule('node:child_process').spawnSync('/usr/bin/secret-tool', ['lookup', 'service', 'deepbuild.secret', 'account', key], { stdio: 'ignore' }); };",
+        "  return { get: (key) => (asked(key), store.get(key)), set: (key, value) => (asked(key), store.set(key, value)), delete: (key) => (asked(key), store.delete(key)) };",
+        "}",
+        "function secretServiceStoreItself(): SecretStore {"
+      ]
+    }
+  ]
+}

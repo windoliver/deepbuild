@@ -1,0 +1,54 @@
+{
+  "crates/deep-show/src/canvas_side.rs": [
+    {
+      "find": [
+        "        let mut hub = match kept.take() {"
+      ],
+      "wrong": [
+        "        let mut replayed = Vec::new();",
+        "        let mut hub = match kept.take() {"
+      ]
+    },
+    {
+      "find": [
+        "                let mut hub = hub::Hub::new(&played, startup);"
+      ],
+      "wrong": [
+        "                replayed = (side.calls.newest_first()).map(|c| doc_of(&c)).collect();",
+        "                replayed.reverse();",
+        "                let mut hub = hub::Hub::new(&played, startup);"
+      ]
+    },
+    {
+      "find": [
+        "            answer(side.play(&mut hub, startup, call));"
+      ],
+      "wrong": [
+        "            replayed.push(doc_of(&Value::Object(call.clone())));",
+        "            let mut reply = side.play(&mut hub, startup, call);",
+        "            reply[\"played\"] = Value::Array(std::mem::take(&mut replayed));",
+        "            answer(reply);"
+      ]
+    },
+    {
+      "find": [
+        "        Err(json!({\"ok\": true}))"
+      ],
+      "wrong": [
+        "        Err(json!({\"ok\": true, \"played\": []}))"
+      ]
+    },
+    {
+      "find": [
+        "/// A line as the JSON object it holds; `None` for one that holds none."
+      ],
+      "wrong": [
+        "fn doc_of(call: &Value) -> Value {",
+        "    call.get(\"doc\").filter(|d| d.is_string()).cloned().unwrap_or(Value::Null)",
+        "}",
+        "",
+        "/// A line as the JSON object it holds; `None` for one that holds none."
+      ]
+    }
+  ]
+}

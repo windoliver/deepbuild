@@ -1,0 +1,20 @@
+[
+  {
+    "name": "pythagoras-after.png",
+    "bytes": 26240,
+    "sha256": "7a43053b138af54e8e210a81285de9c07542634ea0b5a44b702020c09aa05c68",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pythagoras-before.png",
+    "bytes": 26188,
+    "sha256": "b45054d51bed5672cde1dfc6f51156bda1f09c94fe2f0d194088c85cb71ab332",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "triangle-moving.apng",
+    "bytes": 551581,
+    "sha256": "d0fb1995a316a5a94b2a8c718f2daf9db553f51b308d0986f0e661f543ef846b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

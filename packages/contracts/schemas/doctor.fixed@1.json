@@ -1,0 +1,132 @@
+{
+  "title": "doctor.fixed@1",
+  "description": "A fix of one of DeepBuild's own doctor items (#1531), run from its task's card on the trusted path: the fixed recipe that ships with DeepBuild, run with no model through Set up's write path, the files it changed, and what the item read when it ran again. The result is the item's reading, never the recipe's exit. Only the core appends it.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "doctor.fixed"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^(task|ask|claim|verdict|run|req|decision|plan|lease|reading|notice|doc|ev|session):[0-9A-Za-z]+(#[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+      "description": "The record object this event is about."
+    },
+    "writer": {
+      "type": "string",
+      "pattern": "^(hook|app|cli|core|ext:[^\\s]+)$",
+      "description": "Who wrote it, from the connection; never an agent through MCP, since no deep_* tool produces this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "string",
+          "pattern": "^ask:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The task whose card's button ran the fix."
+        },
+        "item": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The doctor item the task watches, such as claude.hooks."
+        },
+        "recipe": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The recipe's name in DeepBuild's list of fixes."
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "cleared",
+            "still_failing"
+          ],
+          "description": "What the item read when it ran again after the fix: cleared, or still failing, whatever the recipe said of itself.",
+          "x-closure": {
+            "closed": "an item read again either reads healthy or does not",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "changed": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "description": "What the fix changed: each file it wrote or removed, as a path with the home folder written ~, or the setting it opened."
+        }
+      },
+      "required": [
+        "ask",
+        "item",
+        "recipe",
+        "result",
+        "changed"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

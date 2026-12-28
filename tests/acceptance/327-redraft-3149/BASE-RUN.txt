@@ -1,0 +1,24 @@
+#327.c4f81936 per-kind render, blind redraft: the run at the base, 850a2d2bf1 (origin/main), Dec 11 2026, macOS.
+
+Build:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo test --locked -p deep-replica --test acceptance_327_redraft_3149 --no-run
+  exit 0 (14m 51s)
+Run (the test grant came; the binary had left target/ meanwhile, so cargo built it again under the grant):
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 600 -- cargo test --locked -p deep-replica --test acceptance_327_redraft_3149
+
+Its result lines, with the compile lines left out:
+
+    Finished `test` profile [unoptimized] target(s) in 15m 35s
+     Running ../../tests/acceptance/327-redraft-3149/kinds.rs (target/debug/deps/acceptance_327_redraft_3149-b6b6853e54a06f49)
+
+running 1 tests
+test each_card_kind_renders_from_its_fixture_with_question_options_default_the_moment_it_applies_and_its_scope_fields ... ok
+
+test result: ok. 1 passed; 0 failed; 0 blocked
+exit 0
+
+Every test at the base:
+
+| Test | Criterion | Result |
+|---|---|---|
+| each_card_kind_renders_from_its_fixture_with_question_options_default_the_moment_it_applies_and_its_scope_fields | #327.c4f81936 | PASS |

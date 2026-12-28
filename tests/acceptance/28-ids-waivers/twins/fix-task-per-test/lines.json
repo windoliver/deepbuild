@@ -1,0 +1,20 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "          const task = fixTasks.get(f.cause) ?? { cause: f.cause, checks: new Set<string>(), tests: new Set<string>() };"
+      ],
+      "wrong": [
+        "          const task = fixTasks.get(f.test) ?? { cause: f.cause, checks: new Set<string>(), tests: new Set<string>() };"
+      ]
+    },
+    {
+      "find": [
+        "          fixTasks.set(f.cause, task);"
+      ],
+      "wrong": [
+        "          fixTasks.set(f.test, task);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,303 @@
+The #4354 suite run once at base commit cf8c2e466189da37d93158171116284312a9282b (origin/main, no implementation of
+#4354), on December 2, 2026, on macOS 27.2 arm64 (shared; 1-minute load about 13 while it ran), Node 24.22.2,
+vitest 5.0.5, after npm ci --ignore-scripts. The checkout is shown as <checkout>, every home folder as ~.
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4354
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4354/tsconfig.json   (exit 0, no diagnostics)
+
+Result: Test Files 5 failed (5); Tests 11 failed (11); about 0.1 s. Every test fails at its own assertion; none fails
+at an import or a timeout, and none is BLOCKED or INCONCLUSIVE.
+
+- The 7 tests of the real module fail because the base passes NaN, as the issue says: outOfRange([NaN], [0, 100])
+  and outOfRange([[50, NaN]], [0, 100]) return undefined; runPlaytest gives no play.out_of_range for score NaN at
+  step 1; goalTest("score"), goalTest("score / denom") and goalTest("sqrt(hp)") evaluate true on NaN; the always
+  rules "hp" and "hp != 0" never break; the order rule with a NaN first never breaks. AC5's two tests fail because
+  the real module fails all four judges (range, goal, always, order).
+- The 4 planted tests (AC1 to AC4) fail at their second assertion: each twin is caught with exactly the findings
+  expected, then the same judge finds the same faults in the real base module, which is still wrong there.
+
+Before this run, a scratch fix (the base iface.ts with the issue's fixed outOfRange, a result counting as true only
+when finite and nonzero in goalTest and ruleTest, and != giving 0 on a NaN side) was put in packages/checks/playtest/
+iface.ts and all 11 tests passed, so every test can pass and each twin is caught on a right program. The scratch fix
+was then taken back out (git diff of packages/ is empty) and was never committed. An earlier base run, before the
+planted tests were reordered to check the twin first, failed the same 11 tests. No test, helper or fixture changed
+after the run below.
+
+The run:
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/4354
+
+ ❯ ac3-always.test.ts (2 tests | 2 failed) 6ms
+   ❯ AC3 #4354.90e7c21b an always rule breaks at the first step its name is NaN (2)
+     × AC3 #4354.90e7c21b always when "hp" and when "hp != 0", over hp 4, 2, NaN, NaN, 1, each break playtest.always at step 2 naming hp: NaN 4ms
+     × AC3 #4354.90e7c21b (planted: nonzero-counts-nan) the judge that passes the real ruleTest fails an iface.ts keeping at(k) !== 0, naming the rule when "hp" 1ms
+ ❯ ac2-goals.test.ts (2 tests | 2 failed) 6ms
+   ❯ AC2 #4354.b96ad82c no goal is reached on a NaN value or expression (2)
+     × AC2 #4354.b96ad82c goalTest("score") on score = NaN, goalTest("score / denom") on 0 / 0 and goalTest("sqrt(hp)") on hp = -1 each evaluate false, and true on a finite nonzero value 4ms
+     × AC2 #4354.b96ad82c (planted: nonzero-counts-nan) the judge that passes the real goalTest fails an iface.ts keeping at(k) !== 0, naming all three goals 1ms
+ ❯ ac4-order.test.ts (2 tests | 2 failed) 6ms
+   ❯ AC4 #4354.c5319f60 an order rule's first that evaluates to NaN is not satisfied (2)
+     × AC4 #4354.c5319f60 with key NaN at steps 0 and 1 and door true at step 3, the order rule key then door fails playtest.order at step 3, and with key 1 at step 1 it holds 4ms
+     × AC4 #4354.c5319f60 (planted: nonzero-counts-nan) the judge that passes the real ruleTest fails an iface.ts keeping at(k) !== 0, whose NaN first lets door pass 1ms
+ ❯ ac1-range.test.ts (3 tests | 3 failed) 7ms
+   ❯ AC1 #4354.4a0bbc35 a NaN in a ranged name's array is out of its range (3)
+     × AC1 #4354.4a0bbc35 outOfRange([NaN], [0, 100]) and outOfRange([[50, NaN]], [0, 100]) each return the offending step, row and NaN 4ms
+     × AC1 #4354.4a0bbc35 a run whose score, ranged [0, 100], is NaN at step 1 fails play.out_of_range in runPlaytest, naming row 0, NaN and step 1 2ms
+     × AC1 #4354.4a0bbc35 (planted: range-skips-nan) the judge that passes the real outOfRange fails an iface.ts keeping v < range[0] || v > range[1], naming both calls 0ms
+ ❯ ac5-planted.test.ts (2 tests | 2 failed) 7ms
+   ❯ AC5 #4354.6140bf10 each planted iface.ts fails the new tests on its reverted line alone (2)
+     × AC5 #4354.6140bf10 the planted range-skips-nan fails only the range judge, and the real iface.ts passes the range, goal, always and order judges 5ms
+     × AC5 #4354.6140bf10 the planted nonzero-counts-nan fails the goal, always and order judges and not the range judge, and the real iface.ts passes all four 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-range.test.ts > AC1 #4354.4a0bbc35 a NaN in a ranged name's array is out of its range > AC1 #4354.4a0bbc35 outOfRange([NaN], [0, 100]) and outOfRange([[50, NaN]], [0, 100]) each return the offending step, row and NaN
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "outOfRange([NaN], [0, 100]) returns undefined, not {\"step\":0,\"row\":0,\"value\":\"NaN\"}",
++   "outOfRange([[50, NaN]], [0, 100]) returns undefined, not {\"step\":0,\"row\":1,\"value\":\"NaN\"}",
++ ]
+
+ ❯ ac1-range.test.ts:8:33
+      6| describe(`${ID} a NaN in a ranged name's array is out of its range`, (…
+      7|   it(`${ID} outOfRange([NaN], [0, 100]) and outOfRange([[50, NaN]], [0…
+      8|     expect(rangeProblems(REAL)).toEqual([]);
+       |                                 ^
+      9|   });
+     10|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  ac1-range.test.ts > AC1 #4354.4a0bbc35 a NaN in a ranged name's array is out of its range > AC1 #4354.4a0bbc35 a run whose score, ranged [0, 100], is NaN at step 1 fails play.out_of_range in runPlaytest, naming row 0, NaN and step 1
+AssertionError: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ ac1-range.test.ts:15:38
+     13|     const messages = result.failures.map((f) => f.message);
+     14|     const out = messages.filter((m) => m.startsWith('play.out_of_range…
+     15|     expect(out, messages.join('\n')).toHaveLength(1);
+       |                                      ^
+     16|     expect(out[0]).toMatch(/\bscore\b/);
+     17|     expect(out[0]).toMatch(/\brow 0\b/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  ac1-range.test.ts > AC1 #4354.4a0bbc35 a NaN in a ranged name's array is out of its range > AC1 #4354.4a0bbc35 (planted: range-skips-nan) the judge that passes the real outOfRange fails an iface.ts keeping v < range[0] || v > range[1], naming both calls
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "outOfRange([NaN], [0, 100]) returns undefined, not {\"step\":0,\"row\":0,\"value\":\"NaN\"}",
++   "outOfRange([[50, NaN]], [0, 100]) returns undefined, not {\"step\":0,\"row\":1,\"value\":\"NaN\"}",
++ ]
+
+ ❯ ac1-range.test.ts:28:33
+     26|       'outOfRange([[50, NaN]], [0, 100]) returns undefined, not {"step…
+     27|     ]);
+     28|     expect(rangeProblems(REAL)).toEqual([]);
+       |                                 ^
+     29|   });
+     30| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  ac2-goals.test.ts > AC2 #4354.b96ad82c no goal is reached on a NaN value or expression > AC2 #4354.b96ad82c goalTest("score") on score = NaN, goalTest("score / denom") on 0 / 0 and goalTest("sqrt(hp)") on hp = -1 each evaluate false, and true on a finite nonzero value
+AssertionError: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "goalTest(\"score\") on score = NaN evaluates true, not false",
++   "goalTest(\"score / denom\") on score / denom = 0 / 0 evaluates true, not false",
++   "goalTest(\"sqrt(hp)\") on hp = -1 evaluates true, not false",
++ ]
+
+ ❯ ac2-goals.test.ts:8:32
+      6| describe(`${ID} no goal is reached on a NaN value or expression`, () =…
+      7|   it(`${ID} goalTest("score") on score = NaN, goalTest("score / denom"…
+      8|     expect(goalProblems(REAL)).toEqual([]);
+       |                                ^
+      9|   });
+     10|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  ac2-goals.test.ts > AC2 #4354.b96ad82c no goal is reached on a NaN value or expression > AC2 #4354.b96ad82c (planted: nonzero-counts-nan) the judge that passes the real goalTest fails an iface.ts keeping at(k) !== 0, naming all three goals
+AssertionError: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "goalTest(\"score\") on score = NaN evaluates true, not false",
++   "goalTest(\"score / denom\") on score / denom = 0 / 0 evaluates true, not false",
++   "goalTest(\"sqrt(hp)\") on hp = -1 evaluates true, not false",
++ ]
+
+ ❯ ac2-goals.test.ts:17:32
+     15|       'goalTest("sqrt(hp)") on hp = -1 evaluates true, not false',
+     16|     ]);
+     17|     expect(goalProblems(REAL)).toEqual([]);
+       |                                ^
+     18|   });
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  ac3-always.test.ts > AC3 #4354.90e7c21b an always rule breaks at the first step its name is NaN > AC3 #4354.90e7c21b always when "hp" and when "hp != 0", over hp 4, 2, NaN, NaN, 1, each break playtest.always at step 2 naming hp: NaN
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "always when \"hp\" over hp [4,2,\"NaN\",\"NaN\",1] breaks [], not [{\"code\":\"playtest.always\",\"rule\":\"alive\",\"step\":2,\"values\":{\"hp\":\"NaN\"}}]",
++   "always when \"hp != 0\" over hp [4,2,\"NaN\",\"NaN\",1] breaks [], not [{\"code\":\"playtest.always\",\"rule\":\"alive\",\"step\":2,\"values\":{\"hp\":\"NaN\"}}]",
++ ]
+
+ ❯ ac3-always.test.ts:8:34
+      6| describe(`${ID} an always rule breaks at the first step its name is Na…
+      7|   it(`${ID} always when "hp" and when "hp != 0", over hp 4, 2, NaN, Na…
+      8|     expect(alwaysProblems(REAL)).toEqual([]);
+       |                                  ^
+      9|     for (const when of ['hp', 'hp != 0']) {
+     10|       const [broken] = alwaysBroken(REAL, when);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  ac3-always.test.ts > AC3 #4354.90e7c21b an always rule breaks at the first step its name is NaN > AC3 #4354.90e7c21b (planted: nonzero-counts-nan) the judge that passes the real ruleTest fails an iface.ts keeping at(k) !== 0, naming the rule when "hp"
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "always when \"hp\" over hp [4,2,\"NaN\",\"NaN\",1] breaks [], not [{\"code\":\"playtest.always\",\"rule\":\"alive\",\"step\":2,\"values\":{\"hp\":\"NaN\"}}]",
++   "always when \"hp != 0\" over hp [4,2,\"NaN\",\"NaN\",1] breaks [], not [{\"code\":\"playtest.always\",\"rule\":\"alive\",\"step\":2,\"values\":{\"hp\":\"NaN\"}}]",
++ ]
+
+ ❯ ac3-always.test.ts:21:34
+     19|       'always when "hp" over hp [4,2,"NaN","NaN",1] breaks [], not [{"…
+     20|     ]);
+     21|     expect(alwaysProblems(REAL)).toEqual([]);
+       |                                  ^
+     22|   });
+     23| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  ac4-order.test.ts > AC4 #4354.c5319f60 an order rule's first that evaluates to NaN is not satisfied > AC4 #4354.c5319f60 with key NaN at steps 0 and 1 and door true at step 3, the order rule key then door fails playtest.order at step 3, and with key 1 at step 1 it holds
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "order with key NaN at steps 0 and 1 and door true at step 3 breaks [], not [{\"code\":\"playtest.order\",\"rule\":\"key-before-door\",\"step\":3,\"values\":{\"key\":0,\"door\":1}}]",
++ ]
+
+ ❯ ac4-order.test.ts:8:33
+      6| describe(`${ID} an order rule's first that evaluates to NaN is not sat…
+      7|   it(`${ID} with key NaN at steps 0 and 1 and door true at step 3, the…
+      8|     expect(orderProblems(REAL)).toEqual([]);
+       |                                 ^
+      9|     expect(orderRead(REAL, [NaN, NaN, 0, 0]).broken.map((b) => [b.code…
+     10|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  ac4-order.test.ts > AC4 #4354.c5319f60 an order rule's first that evaluates to NaN is not satisfied > AC4 #4354.c5319f60 (planted: nonzero-counts-nan) the judge that passes the real ruleTest fails an iface.ts keeping at(k) !== 0, whose NaN first lets door pass
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "order with key NaN at steps 0 and 1 and door true at step 3 breaks [], not [{\"code\":\"playtest.order\",\"rule\":\"key-before-door\",\"step\":3,\"values\":{\"key\":0,\"door\":1}}]",
++ ]
+
+ ❯ ac4-order.test.ts:16:33
+     14|       'order with key NaN at steps 0 and 1 and door true at step 3 bre…
+     15|     ]);
+     16|     expect(orderProblems(REAL)).toEqual([]);
+       |                                 ^
+     17|   });
+     18| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  ac5-planted.test.ts > AC5 #4354.6140bf10 each planted iface.ts fails the new tests on its reverted line alone > AC5 #4354.6140bf10 the planted range-skips-nan fails only the range judge, and the real iface.ts passes the range, goal, always and order judges
+AssertionError: expected [ 'range', 'goal', 'always', 'order' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "range",
++   "goal",
++   "always",
++   "order",
++ ]
+
+ ❯ ac5-planted.test.ts:10:27
+      8|   it(`${ID} the planted range-skips-nan fails only the range judge, an…
+      9|     expect(failing(PLANTED['range-skips-nan'])).toEqual(['range']);
+     10|     expect(failing(REAL)).toEqual([]);
+       |                           ^
+     11|   });
+     12|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  ac5-planted.test.ts > AC5 #4354.6140bf10 each planted iface.ts fails the new tests on its reverted line alone > AC5 #4354.6140bf10 the planted nonzero-counts-nan fails the goal, always and order judges and not the range judge, and the real iface.ts passes all four
+AssertionError: expected [ 'range', 'goal', 'always', 'order' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "range",
++   "goal",
++   "always",
++   "order",
++ ]
+
+ ❯ ac5-planted.test.ts:15:27
+     13|   it(`${ID} the planted nonzero-counts-nan fails the goal, always and …
+     14|     expect(failing(PLANTED['nonzero-counts-nan'])).toEqual(['goal', 'a…
+     15|     expect(failing(REAL)).toEqual([]);
+       |                           ^
+     16|   });
+     17| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  11 failed (11)
+   Start at  11:35:13
+   Duration  120ms (transform 39%, import 37%, tests 17%, worker 6%)
+

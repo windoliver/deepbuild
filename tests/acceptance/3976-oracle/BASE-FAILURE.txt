@@ -1,0 +1,255 @@
+edge-of-slice.test.ts run once at the base, 4542887cee01b0083fe39ece0d48431c4c19fcee, against a debug deep-logic built at
+that commit, with headless Chrome:
+
+  DEEP_BIN_DIR=<bin> NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3976-oracle --testTimeout=600000
+
+Each width's test fails for the expected reason: the base's post-block page diff names the lowest changed byte, 1024,
+not the first byte past out[3], 4352. The test that reads the programs in Node's own engine passes.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/3976-oracle
+
+ ❯ edge-of-slice.test.ts (9 tests | 8 failed) 730ms
+   ❯ AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte (9)
+     × AC1 #3976.e10d79c8 i32.store8 of 1 bytes: at 4351 it runs at step 1, and at 4352 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 511ms
+     × AC1 #3976.e10d79c8 i32.store16 of 2 bytes: at 4350 it runs at step 1, and at 4351 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+     × AC1 #3976.e10d79c8 i32.store of 4 bytes: at 4348 it runs at step 1, and at 4349 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+     × AC1 #3976.e10d79c8 f32.store of 4 bytes: at 4348 it runs at step 1, and at 4349 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 28ms
+     × AC1 #3976.e10d79c8 i64.store of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+     × AC1 #3976.e10d79c8 f64.store of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 29ms
+     × AC1 #3976.e10d79c8 memory.fill of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 30ms
+     × AC1 #3976.e10d79c8 memory.copy of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome 29ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 i32.store8 of 1 bytes: at 4351 it runs at step 1, and at 4352 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: i32.store8 at the edge of block 3's slice: 3 problems
+  edge_of_slice_i32_store8 (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store8 (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store8 in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_i32_store8 (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store8 (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store8 in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 i32.store16 of 2 bytes: at 4350 it runs at step 1, and at 4351 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: i32.store16 at the edge of block 3's slice: 3 problems
+  edge_of_slice_i32_store16 (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store16 (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store16 in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_i32_store16 (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store16 (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store16 in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 i32.store of 4 bytes: at 4348 it runs at step 1, and at 4349 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: i32.store at the edge of block 3's slice: 3 problems
+  edge_of_slice_i32_store (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i32_store in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_i32_store (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i32_store in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 f32.store of 4 bytes: at 4348 it runs at step 1, and at 4349 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: f32.store at the edge of block 3's slice: 3 problems
+  edge_of_slice_f32_store (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_f32_store (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_f32_store in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_f32_store (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_f32_store (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_f32_store in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 i64.store of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: i64.store at the edge of block 3's slice: 3 problems
+  edge_of_slice_i64_store (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i64_store (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_i64_store in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_i64_store (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i64_store (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_i64_store in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 f64.store of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: f64.store at the edge of block 3's slice: 3 problems
+  edge_of_slice_f64_store (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_f64_store (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_f64_store in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_f64_store (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_f64_store (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_f64_store in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 memory.fill of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: memory.fill at the edge of block 3's slice: 3 problems
+  edge_of_slice_memory_fill (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_memory_fill (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_memory_fill in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_memory_fill (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_memory_fill (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_memory_fill in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  edge-of-slice.test.ts > AC1 #3976.e10d79c8 upstream's edge-of-memory rule on block 3's slice: an access of n bytes ending at out[3]'s last byte runs, and one starting a byte later traps block_write at out[4]'s first byte > AC1 #3976.e10d79c8 memory.copy of 8 bytes: at 4344 it runs at step 1, and at 4345 it traps block_write naming block 3 and offset 4352, on worker_buffers on 4 threads, one_instance and headless Chrome
+AssertionError: edge: memory.copy at the edge of block 3's slice: 3 problems
+  edge_of_slice_memory_copy (worker_buffers, 4 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_memory_copy (one_instance, 1 threads): the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+  edge_of_slice_memory_copy in the web player: the bake's traps are [{"item":"edge","kind":"block_write","step":2,"block":3,"offset":1024}], not one block_write naming block 3 and offset 4352 at step 2
+: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "edge_of_slice_memory_copy (worker_buffers, 4 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_memory_copy (one_instance, 1 threads): the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++   "edge_of_slice_memory_copy in the web player: the bake's traps are [{\"item\":\"edge\",\"kind\":\"block_write\",\"step\":2,\"block\":3,\"offset\":1024}], not one block_write naming block 3 and offset 4352 at step 2",
++ ]
+
+ ❯ expectNoProblems ../212/helpers.ts:23:144
+     21| export const inconclusive = (why: string): never => { throw Error(`INC…
+     22| export function expectNoProblems(problems: readonly string[], what: st…
+     23|   expect(problems, `${what}: ${problems.length} ${problems.length === …
+       |                                                                                                                                                ^
+     24| }
+     25| export function expectProblemsNaming(problems: readonly string[], name…
+ ❯ edge-of-slice.test.ts:35:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 1 passed (9)
+   Start at  14:46:46
+   Duration  839ms (tests 96%, import 3%, transform 1%)
+
+rc 1

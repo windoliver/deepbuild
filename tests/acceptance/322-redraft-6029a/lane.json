@@ -1,0 +1,1 @@
+{"alone":true,"why":"binary: each test starts its own hub (deep hub run) with deep-hook sessions and a git checkout of its own, so it runs alone as the #322 suite does","slow":["closes.test.ts","coverage.test.ts"]}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream: the file starts a real hub (deep hub run) in a temp home whose output checks run in the platform sandbox, installs asset-tools and two LWO convert tools served by the test process on 127.0.0.1", "timed": [], "slow": ["lwo-winding.test.ts"] }

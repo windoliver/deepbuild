@@ -1,0 +1,18 @@
+{
+  "id": "canvas-fine-sticks",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/302/ac06-budgets.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "still_entries": 0,
+    "sweep_entries": 600
+  },
+  "initialReason": "Issue #302 first measurement (#302.40b78728): the merge base has no fine stick and no such task. The vitest file runs the blind acceptance test itself: a fine stick held still for 10 s through deep-input writes no entries, and one swept for 10 s at 60 Hz writes at most 600, one a step, where a planted stick that writes each frame at 120 frames a second writes 1,200; both are counts the load can't move. The sweep's track bytes are printed with the load as a reading that decides nothing. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#302.40b78728"
+  ]
+}

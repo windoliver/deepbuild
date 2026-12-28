@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing and shared CPU: ac1-budget.test.ts times 20 passes a side of the base's TypeScript lister and listSource over every test file in the repo and reads deep-js-list's peak memory, and ac1-identical.test.ts lists every test file in the repo five ways with both listers", "timed": ["ac1-budget.test.ts"], "slow": ["ac1-identical.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "        const paths = declared ? this.readChanged(c, r.commit) : [];"
+      ],
+      "wrong": [
+        "        const paths = declared && c.check === '' ? this.readChanged(c, r.commit) : [];"
+      ]
+    }
+  ]
+}

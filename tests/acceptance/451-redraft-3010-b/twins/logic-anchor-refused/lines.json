@@ -1,0 +1,15 @@
+{
+  "crates/deep-canvas-effects/src/particles/rule.rs": [
+    {
+      "find": [
+        "        .any(|(_, c)| c[\"handle\"][\"item\"].as_str() == Some(item));"
+      ],
+      "wrong": [
+        "        .any(|(_, c)| c[\"handle\"][\"item\"].as_str() == Some(item))",
+        "        || doc[\"drivers\"].as_object().into_iter().flatten().any(|(_, d)| {",
+        "            d[\"target\"].as_str().is_some_and(|t| t.starts_with(&format!(\"items/{item}/\")))",
+        "        });"
+      ]
+    }
+  ]
+}

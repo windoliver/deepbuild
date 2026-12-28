@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": [
+        "export function checkArguments(tool: string, args: unknown): Obj {"
+      ],
+      "wrong": [
+        "export function checkArguments(tool: string, args: unknown): Obj {",
+        "  if (isObj(args)) { const sent = args; if (['document', 'patch', 'params', 'input'].some((key) => isObj(sent[key]))) throw refuse('type', '/params/arguments', 'Serialize the object; give it as one string holding its JSON text.', ''); }"
+      ]
+    }
+  ]
+}

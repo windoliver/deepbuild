@@ -1,0 +1,99 @@
+The suite's one run at the base, 3d6d8a8db6 (detached), on 2026-12-16, arm64 macOS, load average about 10 to 16:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+  node scripts/throttle.mjs test --wait 60 -- sh scripts/lease \
+  npx vitest run --root tests/acceptance/5923 --testTimeout=600000 --no-file-parallelism
+
+after `npm ci`, `sh scripts/lease npm run build --workspaces --if-present`, and deep-drive (env-plants), deep-logic and
+deep-physics built under `sh scripts/lease cargo build --locked …` into that target.
+
+All four tests (two criteria, two planted twins) fail at the same place, for the missing behavior: the base's train job
+refuses the yard's document before any step, `JobRefused: bad_input`. Its copies check the input `piece` as a logic
+piece (`crates/deep-logic/src/train.rs`, `open`: `crate::piece::check`), so a document and its worlds never reach them,
+and they step no `physics.world@1`. The suite's hub installed the train job and the playtest, built the yard's program
+and opened its replicas before that; no policy was trained and no playtest ran, so neither AC1's counts nor AC2's
+checkpoints exist at the base.
+
+The hub isn't answering; set this home up with deep setup. `npx vitest run --root tests/acceptance/5923 --testTimeout=600000 --no-file-parallelism` runs with no lease.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/wizardly-lamport-fa1001/agent-a61335859fb806b35/tests/acceptance/5923
+
+ ❯ ac1-push-to-exit.test.ts (2 tests | 2 failed) 9199ms
+   ❯ #5923.32e0f66b a policy trained on a world that moves learns to push the crate out of the way to the exit (2)
+     × #5923.32e0f66b a policy trained for 200,000 steps reaches the exit past the pushed crate in more of its 20 replayed runs than the seeded legal bot in its 20, both counts in the evidence 6481ms
+     × #5923.32e0f66b planted copy-steps-logic-only: a policy trained for 200,000 steps by copies that step the logic without the world reaches the exit in no more runs than the seeded legal bot 2585ms
+ ❯ ac2-copy-hashes.test.ts (2 tests | 2 failed) 6905ms
+   ❯ #5923.df49f776 a train copy steps the world as the replica plays it (2)
+     × #5923.df49f776 the train job's episode 0, its world stepped by a train copy, hashes the same at each checkpoint as the replica's play of its track from its seed 4547ms
+     × #5923.df49f776 planted copy-steps-logic-only: a train copy that steps the logic without the world hashes differently from the replica's play of its episode, naming the first step that differs 2264ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-push-to-exit.test.ts > #5923.32e0f66b a policy trained on a world that moves learns to push the crate out of the way to the exit > #5923.32e0f66b a policy trained for 200,000 steps reaches the exit past the pushed crate in more of its 20 replayed runs than the seeded legal bot in its 20, both counts in the evidence
+JobRefused: bad_input
+ ❯ outputsOf ../../../packages/extension-host/src/jobs.ts:147:56
+
+ ❯ JobTools.runTool ../../../packages/extension-host/src/jobs.ts:434:14
+ ❯ JobTools.runJobTool ../../../packages/extension-host/src/jobs.ts:314:14
+ ❯ trainYard helpers.ts:36:15
+ ❯ contest ac1-push-to-exit.test.ts:12:18
+ ❯ ac1-push-to-exit.test.ts:23:45
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac1-push-to-exit.test.ts > #5923.32e0f66b a policy trained on a world that moves learns to push the crate out of the way to the exit > #5923.32e0f66b planted copy-steps-logic-only: a policy trained for 200,000 steps by copies that step the logic without the world reaches the exit in no more runs than the seeded legal bot
+JobRefused: bad_input
+ ❯ outputsOf ../../../packages/extension-host/src/jobs.ts:147:56
+
+ ❯ JobTools.runTool ../../../packages/extension-host/src/jobs.ts:434:14
+ ❯ JobTools.runJobTool ../../../packages/extension-host/src/jobs.ts:314:14
+ ❯ trainYard helpers.ts:36:15
+ ❯ contest ac1-push-to-exit.test.ts:12:18
+ ❯ ac1-push-to-exit.test.ts:49:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-copy-hashes.test.ts > #5923.df49f776 a train copy steps the world as the replica plays it > #5923.df49f776 the train job's episode 0, its world stepped by a train copy, hashes the same at each checkpoint as the replica's play of its track from its seed
+JobRefused: bad_input
+ ❯ outputsOf ../../../packages/extension-host/src/jobs.ts:147:56
+
+ ❯ JobTools.runTool ../../../packages/extension-host/src/jobs.ts:434:14
+ ❯ JobTools.runJobTool ../../../packages/extension-host/src/jobs.ts:314:14
+ ❯ trainYard helpers.ts:36:15
+ ❯ copyAgainstReplica ac2-copy-hashes.test.ts:10:19
+ ❯ ac2-copy-hashes.test.ts:20:46
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac2-copy-hashes.test.ts > #5923.df49f776 a train copy steps the world as the replica plays it > #5923.df49f776 planted copy-steps-logic-only: a train copy that steps the logic without the world hashes differently from the replica's play of its episode, naming the first step that differs
+JobRefused: bad_input
+ ❯ outputsOf ../../../packages/extension-host/src/jobs.ts:147:56
+
+ ❯ JobTools.runTool ../../../packages/extension-host/src/jobs.ts:434:14
+ ❯ JobTools.runJobTool ../../../packages/extension-host/src/jobs.ts:314:14
+ ❯ trainYard helpers.ts:36:15
+ ❯ copyAgainstReplica ac2-copy-hashes.test.ts:10:19
+ ❯ ac2-copy-hashes.test.ts:26:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  18:50:59
+   Duration  16.47s (tests 99%)
+
+exit 1
+
+Readings beside the run, from probes at the base (not tests; they show the fixture does what the README says):
+
+- deep-physics (`cargo build --locked --bin deep-physics`) checks the yard's world with no issues and builds bay, crate
+  and floor. Baked 240 steps with a launch of the crate at (0, 0, 8) m/s at world step 4, its occurrences are
+  sensor_enter(bay, crate) at 1, sensor_exit(bay, crate) at 20, contact_begin and hit(crate, floor) at 28. Baked with no
+  input, the crate drops onto the floor (contact_begin at 24) and rests at 91, with no sensor_exit: the world moves in
+  its first steps whatever the logic does, and only a shove takes the crate out of its bay.
+- deep-drive's play of the yard's document with the seeded legal bot (seed 7, 30 steps) at the base: the start's one
+  legal row is [0, 1, 0], the crate's cell, and the bot presses it every step; the crate's cell stays class 2 and the
+  unit stays at (0, 0), since the base replica binds a world only for a play interface's vehicle form. Played again with
+  one sensor_exit row on yard.occurrences at step 10 in its track, the cell turns class 0 at step 10 and the unit moves
+  to (1, 0) there; with the bot and such a row at step 3, the unit walks on down the corridor.

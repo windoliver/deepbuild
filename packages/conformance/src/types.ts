@@ -2,7 +2,7 @@
 // hands a case, and what it reports. Fills and kits are plain data whose functions are closures, so a test
 // can derive a variant by spreading one.
 import type { JsonValue } from '@deepbuild/contracts';
-import type { Adapter, AdapterCaps, AdapterEvent, HookRequestLine, Mapped } from '@deepbuild/adapters';
+import type { Adapter, AdapterCaps, AdapterEvent, HookOutput, HookRequestLine, Mapped, PermissionAnswer } from '@deepbuild/adapters';
 
 export type Verdict = 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE';
 export type Flag = keyof AdapterCaps;
@@ -31,6 +31,10 @@ export interface Fill {
   surface: string;
   drive(operation: Operation, input: JsonValue, session: string): Driven;
   deliver(answer: JsonValue, session: string): Delivery;
+  /** The session ID its agent's answers go to, in that agent's own form; the kit's own otherwise. */
+  session?: string;
+  /** A recorded PermissionRequest payload that must carry the IDs its facts require, or answerPermission is never reached. */
+  permissionFixture?: JsonObject;
 }
 
 export interface Declared { flags: Flag[]; operations: Operation[]; kinds: string[] }
@@ -38,12 +42,18 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 /** What a case may do; every probe records what the case reached. */
 export interface Harness {
+  /** The session ID the fill's agent answers under, when it names its own. */
+  session?: string;
   /** Through the fill's adapter; reaches the kinds it maps. */
   hook(line: HookRequestLine): Mapped;
   /** Reaches the operation and the flag behind it. */
   drive(operation: Operation, input: JsonValue, session: string): Driven;
   /** A permission request answered through the fill; reaches answerPermission. */
   permission(request: JsonValue, session: string): Delivery;
+  /** The fill's adapter's reply to a permission request answered with `answer`; BLOCKED when it gives none. */
+  reply(answer: PermissionAnswer, request: HookRequestLine): JsonValue;
+  /** The fill's adapter's hook output giving the model `text` at `event`, or none; BLOCKED when it has no contextReply. */
+  context(event: string, text: string): HookOutput | undefined;
   /** Geometry; a headless harness can't make it, so the case is BLOCKED naming `bounds`. */
   bounds(panel: string): Rect;
   /** The case's own finding. */
@@ -102,4 +112,4 @@ export interface Mutation { kind: MutationKind; path: string; code: string; valu
 export interface Drawn { valid: JsonValue; mutations: Mutation[] }
 
 export type JsonObject = { [key: string]: JsonValue };
-export const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v);
+export { isObject } from '@deepbuild/contracts/json';

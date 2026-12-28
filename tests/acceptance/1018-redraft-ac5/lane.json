@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's sockets and deep-hook, as tests/acceptance/1018/, whose helpers it imports: each test starts a real hub with two Claude Code sessions in two worktrees, builds deep-hook once if it is missing and runs real Vitest checks" }

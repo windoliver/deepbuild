@@ -1,0 +1,57 @@
+Issue #273 acceptance suite at the base e2634409e, 2026-12-07, Mac17,10 (18 cores), vitest 5.0.5.
+
+Command, from the worktree root, after `scripts/lease npm ci` and `scripts/lease npm run build --workspaces`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/273 --testTimeout=600000 --no-file-parallelism [files]
+
+Run 1, whole suite, about 12:00 PST, load average about 52: 13 files failed (13), 28 tests failed (28), 390.5 s, exit 1.
+ac09's 290 s includes the first build of deep-drive, deep-logic and the env-plants build.
+
+Corrections after run 1, inside this folder only:
+- ac01, ac10, ac11, ac12, ac13: the playtest input gains `always: [{name: 'published', when: 'alive >= 0'}]`,
+  since the host overrides a playtest that reports passed while its play read no value ("its play read none").
+- ac12: the three-node check runs before the findings are read; the room levels bake at cell 0.5 m with walls 0.5 m
+  thick and a 0.5 m post, since at cell 1 m #271's erosion left no node in the 2 x 2 m room and the 1 m walls left
+  nodes on wall corners. A node probe of #271's bake now gives 3 nodes inside the room and none above the floor.
+
+Run 2, ac01 ac10 ac11 ac12 ac13, about 12:21 PST: 5 files failed (5), 8 tests failed, 1 passed (9), 30.2 s, exit 1.
+Run 3, ac12, about 13:19 PST, load average about 6: 1 file failed (1), 2 tests failed (2), 10.8 s, exit 1.
+
+Each file's latest result and why:
+
+ac01-gate (run 2): 1 failed, 1 passed.
+  failed  the f64-array pos interface: "doesn't pass: passed, testsRun 2" - the base has no space form, so nothing
+          checks its names and no play.missing is raised.
+  passed  the correctly typed interface plays both runs - the control half; it holds at the base because nothing
+          refuses it yet, and it must keep holding once the gate exists.
+ac02-twelve (run 1): 2 failed.
+  "[goals] refused before any run: text.match is not a function" - region goals `{region}` don't exist; the
+  ignores-stick piece's walker writes no move entries, since there is no walker.
+ac03-frame (run 1): 2 failed.
+  region goals refused as above; "no planted replica walker-world-stick".
+ac04-blocks (run 1): 3 failed.
+  region goals refused as above (both wall cases and the 20 runs); no jump press, since there is no walker.
+ac05-replan (run 1): 2 failed.
+  region goals refused as above; "no planted replica walker-never-replans".
+ac06-replay (run 1): 2 failed.
+  no walker entries in the 20 runs (goals refused before any run); "no planted replica walker-in-piece".
+ac07-listing (run 1): 2 failed.
+  "the replica played both runs of the walker: expected 0 to be 2" (goals refused); "no planted replica
+  walker-ignores-listing".
+ac08-refusals (run 1): 3 failed.
+  each of the legal bot, rules.legal and the walker on a grid interface reaches the replica once ("expected
+  [false, 0, 1] to deeply equal [false, 0, 0]"): nothing refuses these at check.
+ac09-gap (run 1): 3 failed.
+  region goals refused as above; "no planted replica walker-presses-once"; the jitter case plays 0 runs per piece.
+ac10-fell (run 2): 2 failed.
+  "the playtest that names the roamer fails on its falls, counting 20 runs: passed, testsRun 20" - no roamer finds
+  a fall; the walker case: region goals refused as above.
+ac11-trapped (run 2): 2 failed.
+  "the playtest's result lists the roamer's findings in roamer: passed, testsRun 2" - no `roamer` findings.
+ac12-unreached (run 3): 2 failed.
+  the room's three-node check holds; then no `roamer` findings in the result, as in ac11.
+ac13-roamer-replay (run 2): 1 failed.
+  "no planted replica roamer-writes-position".
+
+No file failed on its own fixtures: the layout probe, WAT assembly, #271 bakes, piece checks and replays ran.

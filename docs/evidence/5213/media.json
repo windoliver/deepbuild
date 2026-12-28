@@ -1,0 +1,14 @@
+[
+  {
+    "name": "sidebar-five-asks-base.png",
+    "bytes": 307502,
+    "sha256": "f3f03c46192085d198e697c4b2e5311f27d9a81ba1b9acb82ac2ff6aab3bfb9f",
+    "commit": "7ad0352f2c8effdb6f7fc0af009bc5caff618794"
+  },
+  {
+    "name": "sidebar-five-asks.png",
+    "bytes": 305653,
+    "sha256": "94d5815c9fc9e2c5a0fb37f0ce41dbc6115c0fbc048531a0634450388387763e",
+    "commit": "5eb550bea9e418b4a39cebee9915c737a571863a"
+  }
+]

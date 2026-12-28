@@ -2,8 +2,9 @@
 //! test canvas module; `test-meter` builds only). `test.texture@1` and `test.mesh@1` are results
 //! keyed by their content keys, made once on the device however many revisions read them;
 //! `test.burn@1` is the operator `test.burn`, a pass into an effect target at its resolution
-//! that the composite adds into the linear target. Its declared cost is per pixel and ignores
-//! `loops`, so the meter, not the check, catches a heavy one.
+//! that the composite adds into the linear target: each burn item its own pass, in item order
+//! (#1903 names each by its item). Its declared cost is per pixel and ignores `loops`, so the
+//! meter, not the check, catches a heavy one.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -11,12 +12,14 @@ use std::path::PathBuf;
 use deep_canvas_test_modules::TEST_BURN;
 use deep_gpu::alloc::outside;
 use deep_gpu::cache::Cache;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_scene3d_render::LINEAR;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::frames::hex;
 use crate::liveview::{full_pass, Kit, Timer};
 
 const SHADER: &str = include_str!("testgpu.wgsl");
@@ -48,10 +51,13 @@ pub struct Placed {
     pub at: [f32; 3],
 }
 
-/// The test items of a stamped document, with their results' keys; and its burn's loops.
-pub fn items(doc: &Value) -> Result<(Vec<Placed>, Option<u32>), String> {
+/// Each `test.burn@1` item's ID and loops, in item order.
+pub type Burns = Vec<(String, u32)>;
+
+/// The test items of a stamped document, with their results' keys; and its burns.
+pub fn items(doc: &Value) -> Result<(Vec<Placed>, Burns), String> {
     let mut out = Vec::new();
-    let mut burn = None;
+    let mut burn = Burns::new();
     let Some(items) = doc.get("items").and_then(Value::as_object) else {
         return Ok((out, burn));
     };
@@ -119,19 +125,12 @@ pub fn items(doc: &Value) -> Result<(Vec<Placed>, Option<u32>), String> {
                     .as_u64()
                     .and_then(|n| u32::try_from(n).ok())
                     .ok_or(bad("loops"))?;
-                burn = Some(burn.unwrap_or(0) + loops);
+                burn.push((id.clone(), loops));
             }
             _ => {}
         }
     }
     Ok((out, burn))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// A splitmix64 stream from a text seed.
@@ -149,7 +148,8 @@ fn stream(seed: &str, salt: u64) -> impl FnMut() -> u64 {
 
 /// A result on the device.
 pub enum Made {
-    Texture(wgpu::BindGroup),
+    /// A texture's bind group, and the texture, which a planted cache destroys early (#420).
+    Texture(wgpu::BindGroup, wgpu::Texture),
     Mesh(wgpu::Buffer, u32),
 }
 
@@ -302,12 +302,14 @@ impl Pipes {
         device: &Device,
         need: &Need,
         assets: &BTreeMap<String, PathBuf>,
+        key: &str,
     ) -> Result<(Made, Option<u64>), String> {
         match need {
             Need::Texture { size, pattern } => {
                 let levels = 32 - size[0].max(size[1]).leading_zeros();
+                // Labelled by its result's key, so a device error about it names it.
                 let texture = device.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("test.texture"),
+                    label: Some(key),
                     size: wgpu::Extent3d {
                         width: size[0],
                         height: size[1],
@@ -349,9 +351,9 @@ impl Pipes {
                     );
                 }
                 let bytes = memory::texture(device, &texture);
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("test.texture"),
+                    label: Some(key),
                     layout: &self.texture,
                     entries: &[
                         wgpu::BindGroupEntry {
@@ -364,7 +366,7 @@ impl Pipes {
                         },
                     ],
                 });
-                Ok((Made::Texture(bind), bytes))
+                Ok((Made::Texture(bind, texture), bytes))
             }
             Need::Mesh {
                 vertices,
@@ -411,6 +413,18 @@ impl Pipes {
     }
 }
 
+/// A bind group of the test pipelines' group 0 over `buffer`.
+fn frame_bind(device: &Device, pipes: &Pipes, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
+    device.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("test.gpu"),
+        layout: &pipes.frame,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    })
+}
+
 /// What a frame draws the test items with.
 pub struct Frame {
     pub clip: [[f64; 4]; 4],
@@ -433,14 +447,11 @@ struct Effect {
 #[derive(Default)]
 pub struct Items {
     draws: Vec<(Made, u32)>,
-    loops: Option<u32>,
-    gpu: Option<(
-        wgpu::Buffer,
-        wgpu::BindGroup,
-        wgpu::Buffer,
-        wgpu::BindGroup,
-        wgpu::Buffer,
-    )>,
+    /// The result keys the draws bind (#420's `binds`).
+    pub bound: Vec<String>,
+    /// Each burn item's ID, its loops' uniform and its bind group, in item order.
+    burns: Vec<(String, wgpu::Buffer, wgpu::BindGroup)>,
+    gpu: Option<(wgpu::Buffer, wgpu::BindGroup, wgpu::Buffer)>,
     gpu_bytes: Option<u64>,
     effect: Option<Effect>,
 }
@@ -452,24 +463,27 @@ impl Items {
         device: &Device,
         kit: &Kit,
         placed: &[Placed],
-        loops: Option<u32>,
+        burns: &[(String, u32)],
         results: &Cache<Made>,
     ) {
         let pipes = &kit.test;
         self.draws.clear();
+        self.bound.clear();
         let mut at = Vec::new();
         for (i, p) in placed.iter().enumerate() {
             let Some(made) = results.get(&p.key) else {
                 continue;
             };
             let made = match made {
-                Made::Texture(b) => Made::Texture(b.clone()),
+                Made::Texture(b, t) => Made::Texture(b.clone(), t.clone()),
                 Made::Mesh(b, n) => Made::Mesh(b.clone(), *n),
             };
             self.draws.push((made, i as u32));
+            if !self.bound.contains(&p.key) {
+                self.bound.push(p.key.clone());
+            }
             at.extend_from_slice(bytemuck::cast_slice(&[p.at[0], p.at[1], p.at[2], 1.0]));
         }
-        self.loops = loops;
         if self.gpu.is_none() {
             let (gpu, bytes) = memory::across(device, || {
                 let d = &device.device;
@@ -482,41 +496,48 @@ impl Items {
                     })
                 };
                 let frame = uniform("test.gpu frame", 64);
-                let burn = uniform("test.burn loops", 16);
-                let bind = |buffer: &wgpu::Buffer| {
-                    d.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("test.gpu"),
-                        layout: &pipes.frame,
-                        entries: &[wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: buffer.as_entire_binding(),
-                        }],
-                    })
-                };
-                let (frame_bind, burn_bind) = (bind(&frame), bind(&burn));
+                let frame_bind = frame_bind(device, pipes, &frame);
                 let places = d.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("test.gpu places"),
                     size: 16 * 64,
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
-                (frame, frame_bind, burn, burn_bind, places)
+                (frame, frame_bind, places)
             });
             self.gpu = Some(gpu);
             self.gpu_bytes = bytes;
         }
-        if let Some((_, _, burn, _, places)) = &self.gpu {
+        if let Some((_, _, places)) = &self.gpu {
             if !at.is_empty() {
                 device
                     .queue
                     .write_buffer(places, 0, &at[..at.len().min(16 * 64)]);
             }
-            device.queue.write_buffer(
-                burn,
-                0,
-                bytemuck::cast_slice(&[loops.unwrap_or(0), 0, 0, 0]),
-            );
         }
+        // A uniform for each burn item, kept by place across revisions.
+        self.burns.truncate(burns.len());
+        while self.burns.len() < burns.len() {
+            let buffer = device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("test.burn loops"),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let bind = frame_bind(device, pipes, &buffer);
+            self.burns.push((String::new(), buffer, bind));
+        }
+        for ((id, buffer, _), (item, loops)) in self.burns.iter_mut().zip(burns) {
+            id.clone_from(item);
+            device
+                .queue
+                .write_buffer(buffer, 0, bytemuck::cast_slice(&[*loops, 0, 0, 0]));
+        }
+    }
+
+    /// The burn items, in the order their passes record.
+    pub fn burn_items(&self) -> impl Iterator<Item = &str> {
+        self.burns.iter().map(|(id, ..)| id.as_str())
     }
 
     pub fn bytes(&self) -> Option<u64> {
@@ -542,7 +563,7 @@ impl Items {
         timer: &mut Timer,
         session: usize,
     ) {
-        let Some((frame_buffer, frame_bind, _, burn_bind, places)) = &self.gpu else {
+        let Some((frame_buffer, frame_bind, places)) = &self.gpu else {
             return;
         };
         let pipes = &kit.test;
@@ -578,7 +599,7 @@ impl Items {
                 pass.set_vertex_buffer(1, places.slice(..));
                 for (made, k) in &self.draws {
                     match made {
-                        Made::Texture(bind) => {
+                        Made::Texture(bind, _) => {
                             pass.set_pipeline(&pipes.quad);
                             pass.set_bind_group(1, bind, &[]);
                             pass.draw(0..6, *k..k + 1);
@@ -594,10 +615,10 @@ impl Items {
             });
             timer.end(i);
         }
-        if self.loops.is_none() || !frame.effects {
+        if self.burns.is_empty() || !frame.effects {
             return;
         }
-        let size = crate::liveview::scaled(frame.internal, frame.resolution);
+        let size = deep_scene3d_render::surface::scaled(frame.internal, frame.resolution);
         if self.effect.as_ref().is_none_or(|e| e.size != size) {
             let (texture, bytes) = memory::across(device, || {
                 device.device.create_texture(&wgpu::TextureDescriptor {
@@ -616,7 +637,7 @@ impl Items {
                     view_formats: &[],
                 })
             });
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.effect = Some(Effect {
                 size,
                 bind: kit.bind_source(device, &view),
@@ -625,17 +646,19 @@ impl Items {
             });
         }
         let effect = self.effect.as_ref().expect("made above");
-        let i = timer.start(TEST_BURN, session);
-        full_pass(
-            encoder,
-            TEST_BURN,
-            &effect.view,
-            &pipes.burn,
-            burn_bind,
-            false,
-            timer.writes(i),
-        );
-        timer.end(i);
+        for (_, _, burn_bind) in &self.burns {
+            let i = timer.start(TEST_BURN, session);
+            full_pass(
+                encoder,
+                TEST_BURN,
+                &effect.view,
+                &pipes.burn,
+                burn_bind,
+                false,
+                timer.writes(i),
+            );
+            timer.end(i);
+        }
         let i = timer.start(COMPOSITE, session);
         full_pass(
             encoder,
@@ -651,7 +674,7 @@ impl Items {
 
     /// The pixels the burn shaded last frame.
     pub fn effect_px(&self) -> Option<u64> {
-        let e = self.effect.as_ref().filter(|_| self.loops.is_some())?;
+        let e = self.effect.as_ref().filter(|_| !self.burns.is_empty())?;
         Some(u64::from(e.size[0]) * u64::from(e.size[1]))
     }
 }

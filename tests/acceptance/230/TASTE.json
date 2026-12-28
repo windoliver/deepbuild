@@ -1,0 +1,25 @@
+{
+  "issue": 230,
+  "criterion": "#230.b4425f65",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Claude Opus 5.5), on the owner's delegation for a taste criterion (AGENTS.md: Delivery); not the owner's own call. The owner overrules by reopening.",
+  "when": "2026-12-13T08:00:19Z",
+  "screenshots": {
+    "container-frame-0.png": "df90dfae6460484de6a97dd29f16bb5f64a824e2b8a7d47de434ca53035da4e2",
+    "container-frame-12.png": "05398506cc10abe16ebe633134b338f7ad3a8a1d1868d5e8949dbe0c40b47cb8",
+    "container-frame-24.png": "c1ee22765cbaba1083f14f6dbfac1024c7b801d8f8e9aa772d29a6cf1e92a348",
+    "mac-frame-0.png": "57ba0f6e36771e6c417387059f2c4038a7cfbb961773ca14116654f72c1cb788",
+    "mac-frame-12.png": "4ab3eaf3b681c87889843101c05ed7dddf81b6d0a13be228a037e1657fe934ba",
+    "mac-frame-24.png": "d871c9ae09911ae6973bb6a87e3a810d9139b9c6eee25df6e525be1159faabab"
+  },
+  "recording": {
+    "container-film.mp4": "409fabd4c4a1645c8cd41967c42a0ed669ca4a3dc61a717fb6864c46b540bbd7"
+  },
+  "note": "The container pictures are from the x86_64 lane's run 49078600351 (linux/amd64, not emulated, llvmpipe 256 bits, OpenH264 2.7.0 at QP 21); the Mac's are its own run of export.test.ts on the same head (Metal, VideoToolbox). Frames 0, 12 and 24 match the Mac's: the bar and the square at the same places on the white ground, and from frame 12 the open caption \"Bold music plays until a calm voice starts to speak\" centred near the bottom in the same face and wrap. Decoded from the two deliveries, 2.8 to 4.5% of pixels differ by more than one code value, at most 36, at the text and block edges, where two H.264 encoders differ. The recording is 12 s of 288 H.264 frames at 480 x 270 with 48 kHz stereo AAC (mean -22.3 dB): the bar grows, the square crosses to the right, and the captions change on cue to \"The tune dips under each word\" and \"Captions always on\". An earlier run (49056912190) showed no caption in the container because the image held no fonts; 4ab637573 ships them.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}

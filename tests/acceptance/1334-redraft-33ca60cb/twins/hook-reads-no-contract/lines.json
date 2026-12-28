@@ -1,0 +1,8 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": ["    if let Some(why) = contract_mismatch(member(&hello_value, \"contract\")) {"],
+      "wrong": ["    if let Some(why) = contract_mismatch(member(&hello_value, \"contract_of_hub\")) {"]
+    }
+  ]
+}

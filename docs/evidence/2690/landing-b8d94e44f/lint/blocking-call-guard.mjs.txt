@@ -1,0 +1,1 @@
+PASS blocking call: no call in crates/deep-app/src waits for a process on the UI thread

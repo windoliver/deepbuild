@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac11-budgets.test.ts takes one reading of deep-show's derive_ms and of a 1,000-row chart's update and judges each at 1 ms with the load; shared: the GPU, which ac16-taste.test.ts draws on through render_back; every file asks cargo for deep-show (the full set) or deep-physics, as #1834's and #3036's suites do", "timed": ["ac11-budgets.test.ts"] }

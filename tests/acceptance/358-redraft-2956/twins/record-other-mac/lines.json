@@ -1,0 +1,12 @@
+{
+  "docs/spikes/358/record.json": [
+    {
+      "find": [
+        "  \"model\": \"Mac15,12\","
+      ],
+      "wrong": [
+        "  \"model\": \"Mac14,2\","
+      ]
+    }
+  ]
+}

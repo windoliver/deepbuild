@@ -1,0 +1,10 @@
+{
+  "form": "grid",
+  "capsule": {
+    "radius": 0.38,
+    "height": 1.45
+  },
+  "climb": 0.35,
+  "cell": 0.25,
+  "shapes": true
+}

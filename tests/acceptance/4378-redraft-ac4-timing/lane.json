@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timed: ac4-frame-time.test.ts builds debug and release deep-show with cargo through scripts/lease and takes a timed grant for six deep-show runs of 240 frames, five judged by judgeLimit", "timed": ["ac4-frame-time.test.ts"], "slow": ["ac4-frame-time.test.ts"] }

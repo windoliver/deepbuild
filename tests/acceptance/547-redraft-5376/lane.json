@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac4-seek-time.test.ts times 20 seeks into a recorded 72,000-step match on a release deep-logic, five runs after a warm-up judged by judgeLimit on each run's idle cores, and both files play the whole match first, writing about 480 MiB of keyframes to their cache folder", "timed": ["ac4-seek-time.test.ts"], "slow": ["ac4-keyframes.test.ts"] }

@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "blurred-group",
+  "profile": "figure",
+  "title": "A blended group with a blur on a flat page",
+  "description": "A screen-blended group soft whose one pass is blur@1 at radius 8 and whose one child is a 60 by 40 u accent rectangle whose center is at (130, 120) on a 480 by 270 page with no camera, so a pan or a zoom moves it by a known amount and the blur's reach is known in u.",
+  "size": [480, 270],
+  "requires": { "modules": { "effects": "^1" } },
+  "budget": { "class": "figure" },
+  "layers": {
+    "main": { "writer": "agent-a", "title": "Main", "order": "a0" }
+  },
+  "items": {
+    "soft": {
+      "id": "soft", "kind": "group@1", "layer": "main", "name": "Soft", "order": "a0",
+      "params": { "isolate": true, "blend": "screen", "passes": [{ "op": "blur@1", "params": { "radius": 8 } }] }
+    },
+    "block": {
+      "id": "block", "kind": "rect@1", "layer": "main", "name": "Block", "order": "a1", "parent": "soft",
+      "params": { "box": [100, 100, 60, 40], "paint": { "fill": { "role": "accent" } } }
+    }
+  }
+}

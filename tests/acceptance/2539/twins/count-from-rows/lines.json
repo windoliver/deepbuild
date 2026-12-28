@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["    const needsYou = (await this.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').length + defaulted;"],
+      "wrong": [
+        "    // #2539's planted wrong program: the list's rows as they stand, the wait for their pass dropped.",
+        "    const needsYou = [...this.state.rows.keys()].filter((id) => id.startsWith('ask:')).length + defaulted;"
+      ]
+    }
+  ]
+}

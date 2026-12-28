@@ -1,0 +1,165 @@
+# #4370 acceptance tests (AC1, AC2): the runs on the base
+
+2026-12-02, Node v24.22.2, base 39ad482f9, on a shared machine at a load of about 30 on 18 cores. Each $ line is one real run of that command, its output kept whole with home folders written as ~.
+
+On the base every criterion test fails at its assertion for the issue's reason: root Cargo.lock holds 1,310 packages and two to four versions of each named crate, and crates/deep-typeset sits in the root workspace with no Cargo.lock of its own. The planted-twin test passes on the base, as it must: it proves the duplicate check rejects a second glam. The build test stops at its first assertion (no standalone workspace), so no cargo build ran on the base.
+
+$ node --test tests/acceptance/4370/lockfile.test.mjs
+✖ #4370.9f40e638 root Cargo.lock holds at most 980 packages (3.46425ms)
+✖ #4370.9f40e638 root Cargo.lock holds one version each of vello_cpu, vello_common, glam, png, zune-jpeg and gif (6.291833ms)
+✔ #4370.9f40e638 the duplicate check refuses root Cargo.lock with one version each and a second glam planted, naming only glam (6.607458ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 1
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.237083
+
+✖ failing tests:
+
+test at tests/acceptance/4370/lockfile.test.mjs:40:1
+✖ #4370.9f40e638 root Cargo.lock holds at most 980 packages (3.46425ms)
+  AssertionError [ERR_ASSERTION]: #4370.9f40e638: root Cargo.lock holds 1310 [[package]] entries; the issue allows at most 980
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/issue-4370-blind/tests/acceptance/4370/lockfile.test.mjs:42:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4370/lockfile.test.mjs:45:1
+✖ #4370.9f40e638 root Cargo.lock holds one version each of vello_cpu, vello_common, glam, png, zune-jpeg and gif (6.291833ms)
+  AssertionError [ERR_ASSERTION]: #4370.9f40e638: root Cargo.lock holds more than one version of vello_cpu 0.0.8, 0.3.0; vello_common 0.0.8, 0.0.9, 0.3.0; glam 0.30.10, 0.31.1, 0.32.1, 0.33.12; png 0.17.16, 0.18.1; zune-jpeg 0.4.21, 0.5.15; gif 0.13.3, 0.14.2
+  + actual - expected
+  
+  + [
+  +   {
+  +     name: 'vello_cpu',
+  +     versions: [
+  +       '0.0.8',
+  +       '0.3.0'
+  +     ]
+  +   },
+  +   {
+  +     name: 'vello_common',
+  +     versions: [
+  +       '0.0.8',
+  +       '0.0.9',
+  +       '0.3.0'
+  +     ]
+  +   },
+  +   {
+  +     name: 'glam',
+  +     versions: [
+  +       '0.30.10',
+  +       '0.31.1',
+  +       '0.32.1',
+  +       '0.33.12'
+  +     ]
+  +   },
+  +   {
+  +     name: 'png',
+  +     versions: [
+  +       '0.17.16',
+  +       '0.18.1'
+  +     ]
+  +   },
+  +   {
+  +     name: 'zune-jpeg',
+  +     versions: [
+  +       '0.4.21',
+  +       '0.5.15'
+  +     ]
+  +   },
+  +   {
+  +     name: 'gif',
+  +     versions: [
+  +       '0.13.3',
+  +       '0.14.2'
+  +     ]
+  +   }
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/issue-4370-blind/tests/acceptance/4370/lockfile.test.mjs:49:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ { name: 'vello_cpu', versions: [Array] }, { name: 'vello_common', versions: [Array] }, { name: 'glam', versions: [Array] }, { name: 'png', versions: [Array] }, { name: 'zune-jpeg', versions: [Array] }, { name: 'gif', versions: [Array] } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+exit 1
+
+$ node --test tests/acceptance/4370/workspace.test.mjs
+✖ #4370.5a89ee7d crates/deep-typeset is a standalone workspace with its own Cargo.lock, out of the root workspace (44.044875ms)
+✖ #4370.5a89ee7d the typeset job's build step builds deep-typeset from its standalone workspace into the job tool's typeset.wasm (15.771541ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 123.083333
+
+✖ failing tests:
+
+test at tests/acceptance/4370/workspace.test.mjs:23:1
+✖ #4370.5a89ee7d crates/deep-typeset is a standalone workspace with its own Cargo.lock, out of the root workspace (44.044875ms)
+  AssertionError [ERR_ASSERTION]: #4370.5a89ee7d: cargo places crates/deep-typeset in the workspace of ~/.local/share/opencode/worktree/05ff91/issue-4370-blind/Cargo.toml, not its own
+  + actual - expected
+  
+  + '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/Cargo.toml'
+  - '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/crates/deep-typeset/Cargo.toml'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/issue-4370-blind/tests/acceptance/4370/workspace.test.mjs:24:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/Cargo.toml',
+    expected: '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/crates/deep-typeset/Cargo.toml',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4370/workspace.test.mjs:29:1
+✖ #4370.5a89ee7d the typeset job's build step builds deep-typeset from its standalone workspace into the job tool's typeset.wasm (15.771541ms)
+  AssertionError [ERR_ASSERTION]: #4370.5a89ee7d: crates/deep-typeset is no standalone workspace, so the build step can't build it from one
+  + actual - expected
+  
+  + '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/Cargo.toml'
+  - '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/crates/deep-typeset/Cargo.toml'
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/issue-4370-blind/tests/acceptance/4370/workspace.test.mjs:30:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/Cargo.toml',
+    expected: '~/.local/share/opencode/worktree/05ff91/issue-4370-blind/crates/deep-typeset/Cargo.toml',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit 1

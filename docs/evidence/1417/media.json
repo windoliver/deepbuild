@@ -1,0 +1,32 @@
+[
+  {
+    "name": "shots/1000-data-view.png",
+    "bytes": 130026,
+    "sha256": "89776a6a8bb68e4b56d4b511db91b7a95b19aead8c50e6df5e96b2003bb601e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/1000-no-class.png",
+    "bytes": 130026,
+    "sha256": "89776a6a8bb68e4b56d4b511db91b7a95b19aead8c50e6df5e96b2003bb601e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/100000-export.png",
+    "bytes": 19593,
+    "sha256": "09f019a60cc1ebf6bfd88c3fcf03d3554a98922617ecb3ceef1d5c5a87c4b8b8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/15000-no-class.png",
+    "bytes": 332931,
+    "sha256": "9f563af8089b53392089569503e31f5c2a9b659074316b313beb369d3fb216f7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shots/small-data-view.png",
+    "bytes": 20241,
+    "sha256": "73493eeab3e93979cda9789a821f7dc8cf1ff861dca9b152ef5d70e15dc1634e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

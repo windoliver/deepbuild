@@ -1,0 +1,26 @@
+[
+  {
+    "name": "dateline-box-before.png",
+    "bytes": 5948,
+    "sha256": "b1ab3a02bacde44a1e0feca4a715c73beb8aab8e9f08c5e444b5d0ef1328a269",
+    "commit": "a4c44e499dcc8d3ff85993e133d92ec8570431bc"
+  },
+  {
+    "name": "dateline-box.png",
+    "bytes": 5960,
+    "sha256": "38b7325b9d9f2d2eeb4c9bc4dc667ea90ed67b7ef5154ce2dc1d8e253535fef7",
+    "commit": "a4c44e499dcc8d3ff85993e133d92ec8570431bc"
+  },
+  {
+    "name": "line-albers.png",
+    "bytes": 63794,
+    "sha256": "8eb3099e890ccbeae4d90e8eb0626b2efd7116815a12f8f9dae2d44580aee278",
+    "commit": "a4c44e499dcc8d3ff85993e133d92ec8570431bc"
+  },
+  {
+    "name": "line-equirectangular.png",
+    "bytes": 65842,
+    "sha256": "46d92ddf7b0782055dc7e6012a0e45322756f61d57170d1ae5f28a72d1175280",
+    "commit": "a4c44e499dcc8d3ff85993e133d92ec8570431bc"
+  }
+]

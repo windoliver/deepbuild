@@ -1,0 +1,45 @@
+#5294 blind acceptance tests at the merge base 535c7eaf1a (origin/main), on this Mac, December 10.
+
+THE TEST RUNS
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5294 --testTimeout=600000 --no-file-parallelism --reporter=verbose
+    first try:  INCONCLUSIVE no grant: no test grant came within 30 min
+    second try: INCONCLUSIVE no grant: no test grant came within 30 min
+  So no test ran as a test at the base: every criterion is INCONCLUSIVE as a run. Run the suite once a grant comes.
+
+WHAT THE BASE GIVES (a probe, not the test run)
+deep-canvas-render, deep-gpu and deep-show were built at the base under scripts/lease (cargo build --locked --bin
+<name>, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0). A probe under scripts/lease called helpers.ts's own
+functions (the same draws, plant and judges the tests call) and printed what each judge returned.
+
+AC1 #5294.9de9c04c  dark.test.ts
+  test 1 (each mark and legend entry in its state's dark value): fails, every caller, for the criterion's reason
+    the canvas: the pass mark draws #007429, pass's light value, which Status::colors holds, not pass's dark value #029901
+    the canvas: the fail mark draws #bf232b, fail's light value, which Status::colors holds, not fail's dark value #c4202e
+    the canvas: ... all nine marks and all nine legend entries the same way (invalid #8645b0, blocked #8e3f02,
+      inconclusive #746600, running #0063b8, needs_you #b06204, stale #028074, idle #636464)
+    the 3D status layer: the pass mark draws #007429, pass's light value, which Status::colors holds, not pass's dark value #029901
+    the 3D status layer: ... all nine marks (one view3d call per state) and their legend entries the same way
+    the show: the pass mark draws #007429, pass's light value, which Status::colors holds, not pass's dark value #029901
+    the show: ... all nine marks and all nine legend entries the same way
+  test 2 (the planted caller fails, naming it): fails at the base, because no caller has the plant yet
+    the canvas: deep-canvas-render render drew nothing: {"ok":false,"code":"bad_input"}
+    the 3D status layer: deep-gpu run drew nothing: {"ok":false,"code":"bad_input"}
+    the show: deep-show's deep_show call drew no snapshot: {"ok":false,"code":"bad_input"}
+    Each base caller is itself the wrong program the plant names (it draws Status::colors in dark), and test 1 names
+    each one, which is what the planted run must show once the plant exists.
+
+AC2 #5294.6bcaa7a9  pairs.test.ts
+  test 1 (every two states min_distance apart in each theme): fails, 310 lines: all 31 pack looks, five pairs in each theme
+    the shipped looks clean, notebook_pencil, chalk, dark_math: no failure
+    packs/art-1.0.0/pack.json looks.art.flow_brush (light): pass #007429 and inconclusive #666600 are 0.088 apart in OKLab, under min_distance 0.1
+    packs/art-1.0.0/pack.json looks.art.flow_brush (light): fail #bf232b and blocked #a44700 are 0.083 apart in OKLab, under min_distance 0.1
+    packs/art-1.0.0/pack.json looks.art.flow_brush (light): blocked #a44700 and needs_you #8a5900 are 0.062 apart in OKLab, under min_distance 0.1
+    packs/art-1.0.0/pack.json looks.art.flow_brush (light): inconclusive #666600 and needs_you #8a5900 are 0.070 apart in OKLab, under min_distance 0.1
+    packs/art-1.0.0/pack.json looks.art.flow_brush (light): stale #326c6f and idle #636464 are 0.060 apart in OKLab, under min_distance 0.1
+    packs/art-1.0.0/pack.json looks.art.flow_brush (dark): the same five pairs
+    ... the same ten lines for every look of packs/art-1.0.0 (12), packs/math-1.0.0 (1), packs/print-1.0.0 (14) and
+    packs/studio-1.0.0/looks (4)
+  test 2 (the planted pack look refused, naming the pair): fails, the base admits it
+    plant: math dark inconclusive near pass at #1f8338, 0.050 apart
+    install_pack deepbuild/math from the planted copy: outcome installed; issues naming the pair: 0
+    (the pack check resolves a pack's look WhereStatusShows, where Refusal::StatusPair never binds)

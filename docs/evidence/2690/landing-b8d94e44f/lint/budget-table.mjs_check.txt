@@ -1,0 +1,1 @@
+PASS budget-table: 0 windows and the table's 13 lines hold

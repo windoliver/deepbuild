@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/scope/follow.rs": [
+    {
+      "find": [
+        "        let d = clear_distance(target, back, distance, meshes, f.settings.clear);"
+      ],
+      "wrong": [
+        "        let _ = (back, meshes);",
+        "        let d = distance;"
+      ]
+    }
+  ]
+}

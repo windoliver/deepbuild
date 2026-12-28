@@ -1,0 +1,13 @@
+{
+  "crates/deep-app/src/answer.rs": [
+    {
+      "find": [
+        "    signed(\"ask.answer\", params)"
+      ],
+      "wrong": [
+        "    let _ = params;",
+        "    Ok(Value::Null)"
+      ]
+    }
+  ]
+}

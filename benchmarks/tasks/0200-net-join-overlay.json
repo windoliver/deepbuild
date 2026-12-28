@@ -1,0 +1,14 @@
+{
+  "id": "net-join-overlay",
+  "command": [
+    "node",
+    "benchmarks/net-join.mjs",
+    "overlay"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. One release deep-show plays the gallery's eight-seat fixture, eight copies for 600 match steps over the test relay at one-way latencies from 0 to 80 ms, with every copy's lag metered and each copy's overlay read once a second: the eight-copy match's wall time a frame with the overlay, in ms, which the window holds against the merge base's, and the match's highest frames a second and largest frame beside the limits' defaults, 240 and 65,536 B. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#281.df2c2353"
+  ]
+}

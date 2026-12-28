@@ -1,0 +1,25 @@
+INCONCLUSIVE: the base run of tests/acceptance/5661 did not run; this is not a pass.
+
+Base dad329a393, on the Spark (Linux), 2026-12-14, through the coordinator queue (runs i5661b and i5661c).
+
+- i5661b, started 07:55:33Z: npm ci got no build grant within its 30 min lease wait (scripts/lease:
+  "INCONCLUSIVE no grant: no build grant came within 30 min"). Stopped by its own unit name.
+- i5661c, started 08:27:03Z with a 180 min lease wait: npm ci exit 0 at 09:24:49Z after its grant; the debug
+  deep-show build (cargo build --locked --bin deep-show --no-default-features --features full) then waited for a
+  build grant from 09:24:49Z until 10:28Z without one. AGENTS.md caps a check's testing time at an hour, grant waits
+  included, so the unit was stopped by its own name at 10:28Z: no cargo build, no vitest.
+
+Run at the base without a grant:
+- npx tsc -p tests/acceptance/5661/tsconfig.json: exit 0.
+- node scripts/repo-rules.mjs: every rule PASS except physics-build BLOCKED, which needs target/debug/deep-physics
+  (a build this run doesn't make) and names no file of this folder.
+
+What each test is expected to show at the base, not yet observed:
+- AC1 #5661.4f352030, drawn over: fails, the paper rect shows the ink (deep-show's print pass lays the accent
+  separation's whole rect).
+- AC1 #5661.4f352030, drawn under: passes.
+- AC1 #5661.4f352030, planted: fails, deep-show answers the scenario's planted "prints_hidden_coverage" as an unknown
+  planted value (the run doesn't answer ok).
+- AC2 #5661.21fde2cb: fails, PSNR-Y under 40 dB where the cabin lies over the canal and the mill's foot over the dyke.
+
+To run: the commands in README.md "Run them", once a build grant is free.

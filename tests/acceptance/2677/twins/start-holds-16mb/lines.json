@@ -1,0 +1,15 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\\n`);",
+        "  shedStartup();"
+      ],
+      "wrong": [
+        "  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\\n`);",
+        "  shedStartup();",
+        "  (globalThis as { held?: Buffer }).held = Buffer.alloc(16_000_000, 1);"
+      ]
+    }
+  ]
+}

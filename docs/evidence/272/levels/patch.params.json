@@ -1,0 +1,28 @@
+{
+  "form": "grid",
+  "capsule": {
+    "radius": 0.38,
+    "height": 1.45
+  },
+  "climb": 0.35,
+  "cell": 0.25,
+  "tags": {
+    "spawn": {
+      "inside": [
+        {
+          "min": [
+            4,
+            0,
+            4
+          ],
+          "max": [
+            8,
+            1,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "shapes": true
+}

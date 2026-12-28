@@ -1,0 +1,23 @@
+[package]
+name = "deep-net-host"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "deep-net-host"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-seams = { path = "../deep-canvas-seams" }
+deep-module-catalog = { path = "../deep-module-catalog", default-features = false, features = ["player-full"] }
+deep-logic = { path = "../deep-logic" }
+deep-play = { path = "../deep-play" }
+deep-net = { path = "../deep-net" }
+deep-relay = { path = "../deep-relay" }
+deep-text = { path = "../deep-text" }
+miniz_oxide = "0.9"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

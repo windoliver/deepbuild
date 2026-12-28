@@ -1,0 +1,10 @@
+{
+ "fixture": "print.block.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "8bc23e0813a1bd3057a4dab5285f76e66eec43d54aef1d8cf81e0d1a614ba943"
+}

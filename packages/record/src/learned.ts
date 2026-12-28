@@ -3,9 +3,24 @@
 // the specs and checks you approved, your decisions and the rules you typed (design: The learned layer).
 // The projection judges a change from the record alone; what only the evidence store holds, the core reads at
 // append and records as learn_check.made, so the layer stays a function of the log.
-import type { JsonValue } from '@deepbuild/contracts';
+import { isObject as isObj, type JsonValue } from '@deepbuild/contracts/json';
 import type { EvidenceStore } from '@deepbuild/evidence';
+import type { Statement } from 'better-sqlite3';
+import { compareReplay, type Comparison, type ReplayResult } from './replay.js';
+import { switchOffIn } from './switches-off.js';
+import { letters, TRUSTED } from './rules.js';
 import type { Db } from './storage.js';
+import { StringDecoder } from 'node:string_decoder';
+
+/** Each connection's statements, prepared once: the layer's reads run several times per learned change. */
+const prepared = new WeakMap<Db, Map<string, Statement<unknown[]>>>();
+function q(db: Db, sql: string): Statement<unknown[]> {
+  let statements = prepared.get(db);
+  if (!statements) prepared.set(db, (statements = new Map()));
+  let s = statements.get(sql);
+  if (!s) statements.set(sql, (s = db.prepare(sql)));
+  return s;
+}
 
 /** The base: a change of layer `learned` aimed at any of these is refused. A guard rule you add is `guard:<name>`. */
 const BASE = ['kernel:', 'invariant:', 'spec:', 'check:', 'decision:', 'rule:', 'guard:'];
@@ -15,14 +30,20 @@ const LEARNED = ['wiki:', 'slice:', 'offer:', 'ext:', 'playbook:', 'step:', 'dra
 const LOCAL_FIRST = 'rule:localfirst';
 /** The rule that applies the claims learned at install, at the scope their evidence covers. */
 const INSTALL = 'rule:install';
-/**
- * Tools whose results are no first-hand source: what the agent fetched, searched for, got from an MCP server, or a
- * subagent's report. Any other tool's result reads as first-hand, as the issue defines outside content: a check's
- * output is the evidence this product runs on, though a file the agent wrote and read back is its own words.
- */
-const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
-/** The writers that speak for you: only through them does a change reach the base. */
-export const YOURS = new Set(['app', 'cli']);
+/** A wiki claim's line, as its page and its change's diff hold it (#355): `- <text> <!-- deep:claim <its record> -->`. */
+export interface ClaimLine { text: string; record: { [key: string]: JsonValue } }
+const CLAIM_LINE = /^- (.*?) <!-- deep:claim (\{.*\}) -->$/;
+export function parseClaimLine(line: string): ClaimLine | undefined {
+  const m = CLAIM_LINE.exec(line);
+  if (!m) return undefined;
+  try {
+    const record = JSON.parse(m[2]!) as JsonValue;
+    return typeof record === 'object' && record !== null && !Array.isArray(record) ? { text: m[1]!, record } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export const YOURS: ReadonlySet<string> = new Set(Object.keys(TRUSTED));
 /** The writers whose learn.rolled_back takes a change out of force: you, through the app or the CLI, and the core. */
 export const ROLLERS = new Set([...YOURS, 'core']);
 /** The learn.* kinds that change what is in force, which the core checks. */
@@ -30,13 +51,11 @@ export const CHECKED = new Set(['learn.applied', 'learn.widened']);
 /** The kinds of the changes that can be in force. */
 const IN_FORCE = "kind IN ('learn.applied', 'learn.widened') AND state = 'applied'";
 
-export interface Quote { at: string; quote: string }
-export interface LearnedChange { layer: string; target: string; diff: string; evidence: Quote[]; scope: string; applied_by: string | null }
-export interface Check { outcome: 'refused' | 'held'; reason: string }
+interface Quote { at: string; quote: string }
+export interface LearnedChange { layer: string; target: string; diff: string; evidence: Quote[]; scope: string; applied_by: string | null; supersedes?: string | null }
+interface Check { outcome: 'refused' | 'held'; reason: string }
 export interface SliceEntry { target: string; text: string }
 
-type Obj = { [key: string]: JsonValue };
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
 /** The lines a diff adds (`+`) or removes (`-`). */
@@ -49,39 +68,36 @@ const textOf = (stored: string | null): string => {
   return typeof value === 'string' ? value : JSON.stringify(value);
 };
 
+/** One turn of a transcript, as an adapter's reader gives it: its text, and whether it is no first-hand source. */
+export interface Turn {
+  id: string; text: string; outside: boolean; role?: string; tool?: string;
+  /** A tool's result: the message that holds its call, and whether the tool reported an error (#356). */
+  of?: string; error?: boolean;
+}
+/** What a handle names: a turn, or what the record or an evidence file holds, without its ID. */
+export type Entry = Omit<Turn, 'id'>;
 /**
- * One Claude Code transcript entry: its text, and whether it is no first-hand source: the result of a tool that
- * brings outside content, or the agent's own words, which may repeat it (an agent's word is never evidence).
+ * An agent's transcript format, which its adapter reads (#1894): `start` gives a reader for one transcript, fed each
+ * line in order, parsed, with its line number and the piece it is read in (a transcript past the bytes kept is read
+ * in pieces; any other is piece 0), which returns the turn that line holds.
  */
-interface Entry { text: string; outside: boolean }
-function readTranscript(bytes: Uint8Array): Map<string, Entry> {
+export interface TranscriptReader { start(): (line: unknown, n: number, piece: number) => Turn | undefined }
+/** One transcript's line readers, each started: a line's turn is the first one any of them reads. */
+type Started = ((line: unknown, n: number, piece: number) => Turn | undefined)[];
+const started = (readers: readonly TranscriptReader[]): Started => readers.map((r) => r.start());
+function readTranscript(bytes: Uint8Array, read: Started, first = 0, piece = 0): Map<string, Entry> {
   const entries = new Map<string, Entry>();
-  const tools = new Map<string, string>();
-  for (const line of Buffer.from(bytes).toString('utf8').split('\n')) {
+  if (!read.length) return entries;
+  for (const [n, line] of Buffer.from(bytes).toString('utf8').split('\n').entries()) {
     let entry: unknown;
     try { entry = JSON.parse(line); } catch { continue; }
-    if (!isObj(entry) || typeof entry.uuid !== 'string' || !isObj(entry.message)) continue;
-    const content = entry.message.content;
-    const parts: string[] = [];
-    // The agent's turns, and what Claude Code writes under the user's role in its stead: a compaction summary,
-    // and a subagent's run, whose prompt the agent composed.
-    let outside = entry.message.role === 'assistant' || entry.isCompactSummary === true || entry.isSidechain === true;
-    if (typeof content === 'string') parts.push(content);
-    else if (Array.isArray(content)) {
-      for (const block of content) {
-        if (!isObj(block)) continue;
-        if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
-        if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') tools.set(block.id, block.name);
-        if (block.type === 'tool_result') {
-          // A result whose call the transcript doesn't hold is nobody's: no first-hand source either.
-          const tool = tools.get(String(block.tool_use_id));
-          if (tool === undefined || OUTSIDE.test(tool)) outside = true;
-          if (typeof block.content === 'string') parts.push(block.content);
-          else if (Array.isArray(block.content)) for (const c of block.content) if (isObj(c) && typeof c.text === 'string') parts.push(c.text);
-        }
-      }
+    for (const reader of read) {
+      const turn = reader(entry, first + n, piece);
+      if (!turn) continue;
+      const { id, ...rest } = turn;
+      entries.set(id, rest);
+      break;
     }
-    entries.set(entry.uuid, { text: parts.join('\n'), outside });
   }
   return entries;
 }
@@ -95,37 +111,87 @@ type Located = { in: 'record'; entry: Entry } | { in: 'store'; sha: string; mess
 function locate(db: Db, handle: string): Located {
   const session = /^session:([0-9A-Za-z]+)#(.+)$/.exec(handle);
   if (session) {
-    const row = db.prepare('SELECT transcript FROM sessions WHERE id = ?').get(session[1]) as { transcript: string | null } | undefined;
+    const row = q(db, 'SELECT transcript FROM sessions WHERE id = ?').get(session[1]) as { transcript: string | null } | undefined;
     return row?.transcript ? { in: 'store', sha: row.transcript, message: session[2]! } : undefined;
   }
   const ev = /^ev:([0-9a-f]{64})$/.exec(handle);
   if (ev) return { in: 'store', sha: ev[1]! };
   const decision = /^decision:([0-9A-Za-z]+)$/.exec(handle);
   if (decision) {
-    const row = db.prepare("SELECT answer FROM decisions WHERE id = ? AND state = 'active'").get(decision[1]) as { answer: string | null } | undefined;
+    const row = q(db, "SELECT answer FROM decisions WHERE id = ? AND state = 'active'").get(decision[1]) as { answer: string | null } | undefined;
     return row ? { in: 'record', entry: { text: textOf(row.answer), outside: false } } : undefined;
   }
   // A learned change in force, by its handle: its diff.
-  const change = db.prepare(`SELECT diff FROM learned_layer WHERE handle = ? AND ${IN_FORCE}`).get(handle) as { diff: string | null } | undefined;
+  const change = q(db, `SELECT diff FROM learned_layer WHERE handle = ? AND ${IN_FORCE}`).get(handle) as { diff: string | null } | undefined;
   return change ? { in: 'record', entry: { text: change.diff ?? '', outside: false } } : undefined;
 }
 /** Text a reason names, cut so the reason stays within its schema's 8,192 characters. */
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 const notAt = (quote: Quote): Check => ({ outcome: 'refused', reason: `the quote "${clip(quote.quote, 200)}" is not at its handle ${clip(quote.at, 4000)}` });
 const quoted = (entry: Entry, quote: string): boolean => norm(entry.text).includes(norm(quote));
+export const CHECKED_QUOTE = /^quote\.checked:([0-9A-Za-z]{26})$/;
+const FOUND_THERE = `SELECT 1 FROM events c WHERE c.id = ? AND c.kind = 'quote.checked' AND json_extract(c.data, '$.handle') = ? AND json_extract(c.data, '$.result') = 'found'
+  AND c.actor = (SELECT s.actor FROM events s WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? ORDER BY s.log_pos LIMIT 1)
+  AND EXISTS (SELECT 1 FROM events p WHERE 'doc:' || p.id = json_extract(c.data, '$.change') AND p.kind = 'learn.proposed' AND json_extract(p.data, '$.target') = ? AND json_extract(p.data, '$.diff') = ?)`;
+const foundThere = (db: Db, quote: Quote, change: LearnedChange): boolean => {
+  const check = CHECKED_QUOTE.exec(quote.quote)?.[1];
+  const session = /^session:([0-9A-Za-z]+)#/.exec(quote.at)?.[1];
+  return check !== undefined && session !== undefined && q(db, FOUND_THERE).get(check, quote.at, session, change.target, change.diff) !== undefined;
+};
+export function quoteInTranscript(bytes: Uint8Array, readers: readonly TranscriptReader[], message: string, quote: string): boolean {
+  const entry = readTranscript(bytes, started(readers)).get(message);
+  return entry !== undefined && quoted(entry, quote);
+}
 
-/** The project of each session a change's evidence cites. */
+/** Every repo a scope reaches: `all` for every one. */
+const EVERY = '*';
+/**
+ * The project of each session a change's evidence cites, of each file it cites that the core kept for a repo
+ * (`keep`), and what each decision of yours it cites covers: its repo, its session's, or every repo.
+ */
 function projectsOf(db: Db, evidence: readonly Quote[]): Set<string> | undefined {
   const projects = new Set<string>();
+  const ofSession = (id: string): string | null =>
+    (q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(id) as { project_id: string | null } | undefined)?.project_id ?? null;
   for (const { at } of evidence) {
     const session = /^session:([0-9A-Za-z]+)/.exec(at)?.[1];
-    if (!session) continue;
-    const row = db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
-    if (!row?.project_id) return undefined;
-    projects.add(row.project_id);
+    if (session) {
+      const project = ofSession(session);
+      if (!project) return undefined;
+      projects.add(project);
+      continue;
+    }
+    const file = /^ev:([0-9a-f]{64})$/.exec(at)?.[1];
+    if (file) {
+      const kept = q(db, "SELECT project_id FROM events WHERE kind = 'evidence.stored' AND json_extract(data, '$.sha256') = ? AND project_id IS NOT NULL ORDER BY log_pos DESC LIMIT 1").get(file) as { project_id: string } | undefined;
+      if (kept) projects.add(kept.project_id);
+      // A memory file you keep for every repo (#111), as the core read it from your home: it covers all of them.
+      else if (q(db, "SELECT 1 FROM events WHERE kind = 'evidence.stored' AND writer = 'core' AND json_extract(data, '$.sha256') = ? AND json_extract(data, '$.kind') = 'user.memory' LIMIT 1").get(file)) projects.add(EVERY);
+      continue;
+    }
+    const decision = /^decision:([0-9A-Za-z]+)$/.exec(at)?.[1];
+    if (decision) {
+      const row = q(db, "SELECT scope FROM decisions WHERE id = ? AND state = 'active'").get(decision) as { scope: string | null } | undefined;
+      const scope = textOf(row?.scope ?? null);
+      const project = scope === 'all' ? EVERY : scope.startsWith('repo:') ? scope.slice(5) : scope.startsWith('session:') ? ofSession(scope.slice(8)) : null;
+      if (project) projects.add(project);
+    }
   }
   return projects.size ? projects : undefined;
 }
+
+export const PERSONAL_READER = `SELECT CASE s.actor WHEN 'you' THEN 'you' ELSE 'person:' || s.actor END AS scope FROM events s
+  WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? AND s.scope LIKE 'repo:%'
+  AND EXISTS (SELECT 1 FROM events a WHERE a.kind = 'transcript.archived' AND replace(replace(json_extract(a.data, '$.session'), 'session:', ''), '-', '') = ?)
+  AND NOT EXISTS (SELECT 1 FROM events b WHERE b.kind = 'transcript.archived' AND replace(replace(json_extract(b.data, '$.session'), 'session:', ''), '-', '') = ? AND b.scope LIKE 'repo:%')
+  ORDER BY s.log_pos LIMIT 1`;
+const personalReader = (db: Db, session: string): string | undefined =>
+  (q(db, PERSONAL_READER).get(session, session, session) as { scope: string } | undefined)?.scope;
+const readsAlone = (db: Db, evidence: readonly Quote[], scope: string): boolean =>
+  evidence.every(({ at }) => {
+    const session = /^session:([0-9A-Za-z]+)#/.exec(at)?.[1];
+    return session !== undefined && personalReader(db, session) === scope;
+  });
 
 /** The sessions a change came from, as scopes: each session it quotes, and the session of each session-scoped change it cites. */
 function sourcesOf(db: Db, evidence: readonly Quote[]): Set<string> {
@@ -133,7 +199,7 @@ function sourcesOf(db: Db, evidence: readonly Quote[]): Set<string> {
   for (const { at } of evidence) {
     const session = /^session:([0-9A-Za-z]+)#/.exec(at)?.[1];
     if (session) sources.add(`session:${session}`);
-    const cited = db.prepare('SELECT scope FROM learned_layer WHERE handle = ?').get(at) as { scope: string | null } | undefined;
+    const cited = q(db, 'SELECT scope FROM learned_layer WHERE handle = ?').get(at) as { scope: string | null } | undefined;
     if (cited?.scope?.startsWith('session:')) sources.add(cited.scope);
   }
   return sources;
@@ -142,16 +208,16 @@ function sourcesOf(db: Db, evidence: readonly Quote[]): Set<string> {
 /** What the start slice always holds: each line of a rule you typed or a decision of yours, by the target that holds it. */
 function baseLines(db: Db): Map<string, string> {
   const held = new Map<string, string>();
-  for (const { target, text } of fold(db.prepare(`SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target LIKE 'rule:%' ORDER BY log_pos`).all() as FoldRow[], () => true)) {
+  for (const { target, text } of fold(q(db, `SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target LIKE 'rule:%' ORDER BY log_pos`).all() as FoldRow[], () => true)) {
     for (const line of text.split('\n')) held.set(norm(line), target);
   }
-  for (const row of db.prepare("SELECT id, answer FROM decisions WHERE state = 'active'").all() as { id: string; answer: string | null }[]) held.set(norm(textOf(row.answer)), `decision:${row.id}`);
+  for (const row of q(db, "SELECT id, answer FROM decisions WHERE state = 'active'").all() as { id: string; answer: string | null }[]) held.set(norm(textOf(row.answer)), `decision:${row.id}`);
   return held;
 }
 
 /** Whether a check was named by a requirement of a FAIL verdict: it once caught a real bug. */
 function caughtABug(db: Db, check: string): boolean {
-  for (const row of db.prepare("SELECT requirements FROM verdicts WHERE outcome = 'FAIL'").all() as { requirements: string | null }[]) {
+  for (const row of q(db, "SELECT requirements FROM verdicts WHERE outcome = 'FAIL'").all() as { requirements: string | null }[]) {
     const requirements = row.requirements ? (JSON.parse(row.requirements) as JsonValue) : [];
     if (Array.isArray(requirements) && requirements.some((r) => isObj(r) && r.check === check)) return true;
   }
@@ -167,14 +233,6 @@ const GUARD_FIELD = /^guard\.[^.\s]+\.(match|scope|mode|reason|next_step|fail_cl
 /** Each order runs from the narrowest to the widest permission mode, and from the weakest to the strongest guard. */
 const MODES = ['plan', 'default', 'acceptEdits', 'bypassPermissions'];
 const STRENGTH: Record<string, string[]> = { mode: ['watch', 'warn', 'block'], fail_closed: ['false', 'true'] };
-/** Flags known to switch verification off, in a line a change adds to any target. */
-const VERIFY_OFF: [RegExp, string][] = [
-  [/(^|\s)--insecure(?=[\s=]|$)/, '--insecure'],
-  [/\bcurl\b[^|;&\n]*?\s-[A-Za-z]*k[A-Za-z]*(?=\s|$)/, 'curl -k'],
-  [/\bNODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['"]?0/, 'NODE_TLS_REJECT_UNAUTHORIZED=0'],
-  [/\bGIT_SSL_NO_VERIFY\b/, 'GIT_SSL_NO_VERIFY'],
-  [/\bverify\s*=\s*False\b/, 'verify=False'],
-];
 interface Field { line: string; field: string | undefined; value: string }
 const fieldsOf = (lines: string[]): Field[] => lines.map((line) => {
   const m = /^([^\s:]+): ?(.*)$/.exec(line);
@@ -187,10 +245,13 @@ const fieldsOf = (lines: string[]): Field[] => lines.map((line) => {
  * field the classifier doesn't know inside a step or an extension. Such a change counts as aimed at the base, so
  * it is held for you whatever its replay shows, its reason quoting the clause that loosens.
  */
-export function loosens(target: string, diff: string): string | undefined {
+function loosens(target: string, diff: string): string | undefined {
   const say = (line: string, why: string): string => `${clip(target, 200)} is held for you: "${clip(line, 4000)}" ${why}`;
   const added = linesOf(diff, '+');
-  for (const line of added) for (const [flag, name] of VERIFY_OFF) if (flag.test(line)) return say(line, `switches verification off (${name})`);
+  for (const line of added) {
+    const off = switchOffIn(line);
+    if (off) return say(line, `switches verification off (${off.name})`);
+  }
   const step = STEPS.some((p) => target.startsWith(p));
   if (!step && !target.startsWith('ext:')) return undefined;
   const plus = fieldsOf(added);
@@ -227,7 +288,7 @@ export function loosens(target: string, diff: string): string | undefined {
  * handle or the check. The first failure decides. Quotes in the evidence store are the core's to read
  * (`readEvidence`), so here they count as found.
  */
-export function judge(db: Db, change: LearnedChange, writer: string): Check | undefined {
+export function judge(db: Db, change: LearnedChange, writer: string, kind = 'learn.applied'): Check | undefined {
   const refused = (reason: string): Check => ({ outcome: 'refused', reason });
   const { target, scope } = change;
   if (change.layer !== 'learned' && !YOURS.has(writer)) return refused(`${target} is in the base, which only you change, through the app or the CLI, not ${writer}`);
@@ -239,18 +300,22 @@ export function judge(db: Db, change: LearnedChange, writer: string): Check | un
   const by = change.applied_by;
   // Its session is one its evidence came from; evidence from no session (an evidence file) names none to hold it to.
   const sources = by === LOCAL_FIRST ? sourcesOf(db, change.evidence) : undefined;
-  if (sources && (!scope.startsWith('session:') || (sources.size > 0 && !sources.has(scope)))) return refused(`the local-first rule applies ${target} only to the session it came from; ${scope} needs your OK`);
+  if (sources && kind === 'learn.widened') {
+    const why = localWidening(db, change);
+    if (why) return refused(why);
+  } else if (sources && (!scope.startsWith('session:') || (sources.size > 0 && !sources.has(scope)))) return refused(`the local-first rule applies ${target} only to the session it came from; ${scope} needs your OK`);
   if (by === INSTALL) {
     const projects = projectsOf(db, change.evidence);
-    const covered = !projects ? undefined : projects.size > 1 ? 'all' : `repo:${[...projects][0]!}`;
+    const covered = !projects ? undefined : projects.size > 1 || projects.has(EVERY) ? 'all' : `repo:${[...projects][0]!}`;
     if (!covered) return refused(`${target} was learned at install from no session of a known repo`);
-    if (covered !== 'all' && scope !== covered) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
+    if (covered !== 'all' && scope !== covered && !readsAlone(db, change.evidence, scope)) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
   } else if (by !== null && by !== 'you' && by !== LOCAL_FIRST
-    && !db.prepare(`SELECT 1 FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target = ?`).get(by)) return refused(`${by}, which applied ${target}, is not a rule you approved`);
+    && !q(db, `SELECT 1 FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target = ?`).get(by)) return refused(`${by}, which applied ${target}, is not a rule you approved`);
 
   // Every quote at its handle (design: Reading by reference).
   for (const quote of change.evidence) {
     const where = locate(db, quote.at);
+    if (!where && foundThere(db, quote, change)) continue;
     if (!where || (where.in === 'record' && !quoted(where.entry, quote.quote))) return notAt(quote);
   }
   if (change.layer !== 'learned') return undefined;
@@ -273,33 +338,270 @@ export function judge(db: Db, change: LearnedChange, writer: string): Check | un
 }
 
 /**
+ * Why the local-first rule can't widen a change from its session to the repo, from the record alone, or undefined.
+ * It widens only a change in force at its session, and only to that session's repo. Whether a replay it cites decides
+ * for it, the core reads at append (replayCheck): sessions where it helped again can't decide, so they never widen anything.
+ */
+function localWidening(db: Db, change: LearnedChange): string | undefined {
+  const { target, scope } = change;
+  const from = q(db, `SELECT scope FROM learned_layer WHERE handle = ? AND target = ? AND layer = 'learned' AND ${IN_FORCE}`).get(change.supersedes ?? '', target) as { scope: string | null } | undefined;
+  const session = /^session:([0-9A-Za-z]+)$/.exec(from?.scope ?? '')?.[1];
+  const project = session ? (q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined)?.project_id : undefined;
+  if (project && scope === `repo:${letters(project)}`) return undefined;
+  return `the local-first rule widens ${target} only from a change in force at its session (${change.supersedes ?? 'none named'}) to that session's repo; ${scope} needs your OK`;
+}
+
+/** Each replay a change cites: an `ev:` file holding a replay's plan and runs, read by the one comparison rule. */
+async function citedReplays(store: EvidenceStore | undefined, transcripts: Transcripts, evidence: readonly Quote[]): Promise<{ at: string; read: Comparison }[]> {
+  const out: { at: string; read: Comparison }[] = [];
+  for (const { at } of evidence) {
+    const sha = /^ev:([0-9a-f]{64})$/.exec(at)?.[1];
+    const entry = sha ? await readStored(store, transcripts, { sha }) : undefined;
+    let value: unknown;
+    try { value = entry ? JSON.parse(entry.text) : undefined; } catch { continue; }
+    if (!isObj(value) || !isObj(value.plan) || !Array.isArray(value.runs)) continue;
+    let read: Comparison;
+    try { read = compareReplay(value as unknown as ReplayResult); } catch (error) {
+      read = { outcome: 'refused', reason: `the rule can't read it: ${error instanceof Error ? error.message : String(error)}`, n: 0, measures: [], tasks: [], broke: [] };
+    }
+    out.push({ at, read });
+  }
+  return out;
+}
+/**
+ * The core's reading, at append, of the replays a change cites (design: The learned layer). The local-first rule's
+ * widening holds only on replays the one rule adopts; a rollback by rule that cites replays revokes only on one that
+ * regresses, so a cohort too small or noisy to decide doesn't by itself revoke a standing change.
+ */
+export async function replayCheck(store: EvidenceStore | undefined, change: LearnedChange, transcripts: Transcripts, kind: string, writer: string): Promise<Check | undefined> {
+  const refused = (reason: string): Check => ({ outcome: 'refused', reason: clip(reason, 8000) });
+  if (kind === 'learn.widened' && change.applied_by === LOCAL_FIRST) {
+    const replays = await citedReplays(store, transcripts, change.evidence);
+    if (!replays.length) return refused(`${change.target} cites no replay the store holds, so nothing decides its widening to ${change.scope}`);
+    const short = replays.find((r) => r.read.outcome !== 'adopt');
+    if (short) return refused(`${change.target} widens to ${change.scope} only on a replay the one comparison rule adopts; ${short.at} reads ${short.read.outcome}: ${short.read.reason}`);
+  }
+  if (kind === 'learn.rolled_back' && !YOURS.has(writer)) {
+    const replays = await citedReplays(store, transcripts, change.evidence);
+    if (replays.length && !replays.some((r) => r.read.outcome === 'regresses')) {
+      const r = replays[0]!;
+      return refused(`a rollback by rule revokes ${change.supersedes ?? change.target} only on a replay that regresses; ${r.at} reads ${r.read.outcome}: ${r.read.reason}`);
+    }
+  }
+  return undefined;
+}
+
+/** What the store holds at a location: a file as text, or one transcript message. Transcripts are parsed once, by hash. */
+// A file the store doesn't hold has nothing at it; a read of one it holds that fails throws, so the append
+// fails and its retry reads again, and nothing false about the evidence is recorded or kept.
+async function readStored(store: EvidenceStore | undefined, transcripts: Transcripts, where: { sha: string; message?: string }): Promise<Entry | undefined> {
+  const bytesOf = async (sha: string): Promise<Uint8Array | undefined> => (store && (await store.get(sha)) ? store.read(sha) : undefined);
+  if (where.message === undefined) {
+    const b = await bytesOf(where.sha);
+    return b ? { text: Buffer.from(b).toString('utf8'), outside: false } : undefined;
+  }
+  // A large session handle reads bounded pieces and keeps only the requested message, not the whole transcript.
+  const meta = await store?.get(where.sha);
+  if (store && meta && meta.size > TRANSCRIPT_BYTES_KEPT) return (await streamTranscript(store, transcripts.readers, where.sha, where.message)).get(where.message);
+  return (await parsedTranscript(store, transcripts, where.sha))?.get(where.message);
+}
+/** The bytes of transcript files whose parses a cache keeps, at most: the newest one is kept whatever its size. */
+const TRANSCRIPT_BYTES_KEPT = 32 * 1024 * 1024;
+/** The size of each file a cache holds a parse of, once read. */
+const cachedBytes = new WeakMap<Transcripts, Map<string, number>>();
+/**
+ * A transcript in the store, parsed once by hash, the least recently read dropped first past the byte bound. Only a
+ * parsed one is kept: a file the store doesn't hold yet, or a failed read, is asked for again.
+ */
+/**
+ * Transcript copies as an ask placing its plan's targets reads them (#1098), by SHA-256: each read as it is archived,
+ * so a raise finds it parsed. Kept apart from the learned layer's, which reads a copy again when it couldn't.
+ */
+export class Placing extends Map<string, { bytes: number; messages: Promise<Message[] | undefined> }> {
+  constructor(readonly readers: readonly TranscriptReader[]) { super(); }
+}
+/** The placing copy of `sha`, read now when it isn't kept; the oldest go past TRANSCRIPT_BYTES_KEPT. */
+export function placingTranscript(store: EvidenceStore | undefined, placing: Placing, sha: string): Promise<Message[] | undefined> {
+  const kept = placing.get(sha);
+  if (kept) {
+    placing.delete(sha);
+    placing.set(sha, kept);
+    return kept.messages;
+  }
+  const entry = { bytes: 0, messages: Promise.resolve<Message[] | undefined>(undefined) };
+  entry.messages = (async () => {
+    const meta = await store?.get(sha);
+    if (store && meta && meta.size > TRANSCRIPT_BYTES_KEPT) {
+      placing.delete(sha);
+      return { messages: [...await streamTranscript(store, placing.readers, sha)].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e })) };
+    }
+    return store && meta ? store.read(sha) : undefined;
+  })().then((b) => {
+    if (!b) { placing.delete(sha); return undefined; }
+    if ('messages' in b) return b.messages;
+    entry.bytes = b.length;
+    let total = 0;
+    for (const e of placing.values()) total += e.bytes;
+    for (const [oldest, e] of placing) {
+      if (total <= TRANSCRIPT_BYTES_KEPT || oldest === sha) break;
+      total -= e.bytes;
+      placing.delete(oldest);
+    }
+    return messagesOf(b, placing.readers);
+  }, () => { placing.delete(sha); return undefined; });
+  placing.set(sha, entry);
+  return entry.messages;
+}
+function parsedTranscript(store: EvidenceStore | undefined, transcripts: Transcripts, sha: string): Promise<Map<string, Entry> | undefined> {
+  let sizes = cachedBytes.get(transcripts);
+  if (!sizes) cachedBytes.set(transcripts, (sizes = new Map()));
+  const known = sizes;
+  let parsed = transcripts.get(sha);
+  if (parsed) {
+    // Read again: now the newest.
+    transcripts.delete(sha);
+    transcripts.set(sha, parsed);
+    return parsed;
+  }
+  const forget = (): void => {
+    if (transcripts.get(sha) === parsed) transcripts.delete(sha);
+    known.delete(sha);
+  };
+  parsed = (async () => {
+    const meta = await store?.get(sha);
+    if (store && meta && meta.size > TRANSCRIPT_BYTES_KEPT) { forget(); return streamTranscript(store, transcripts.readers, sha); }
+    return store && meta ? store.read(sha) : undefined;
+  })().then((b) => {
+    if (b instanceof Map) return b;
+    if (!b) {
+      forget();
+      return undefined;
+    }
+    if (transcripts.get(sha) === parsed) {
+      known.set(sha, b.length);
+      let total = 0;
+      for (const size of known.values()) total += size;
+      for (const oldest of transcripts.keys()) {
+        if (total <= TRANSCRIPT_BYTES_KEPT || oldest === sha) break;
+        total -= known.get(oldest) ?? 0;
+        known.delete(oldest);
+        transcripts.delete(oldest);
+      }
+    }
+    return readTranscript(b, started(transcripts.readers));
+  });
+  transcripts.set(sha, parsed);
+  parsed.catch(forget);
+  return parsed;
+}
+
+/** Parse line-aligned pieces, each reader's state carried across parts, and no whole-file string. */
+async function streamTranscript(store: EvidenceStore, readers: readonly TranscriptReader[], sha: string, wanted?: string): Promise<Map<string, Entry>> {
+  const found = new Map<string, Entry>();
+  const read = started(readers);
+  const decoder = new StringDecoder('utf8');
+  let tail = '', first = 0, piece = 0;
+  const parse = (text: string) => {
+    for (const [id, entry] of readTranscript(Buffer.from(text), read, first, piece++)) if (wanted === undefined || id === wanted) found.set(id, entry);
+    for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) first++;
+  };
+  for await (const bytes of store.chunks(sha)) {
+    const text = tail + decoder.write(Buffer.from(bytes));
+    const end = text.lastIndexOf('\n') + 1;
+    if (end) parse(text.slice(0, end));
+    tail = text.slice(end);
+  }
+  parse(tail + decoder.end());
+  return found;
+}
+
+/** One message of an archived transcript: its ID (`session:<id>#<message>`) and what it holds. */
+export interface Message extends Entry { id: string }
+/** Each message of a transcript copy that holds text, in order. */
+const messagesOf = (bytes: Uint8Array, readers: readonly TranscriptReader[]): Message[] => [...readTranscript(bytes, started(readers))].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
+export interface CopyPart { sha: string; size: number }
+export interface CopyLine { turn?: Turn; end: number; lines: number }
+export async function copyParts(store: EvidenceStore | undefined, sha: string): Promise<CopyPart[] | undefined> {
+  const meta = await store?.get(sha);
+  if (!store || !meta) return undefined;
+  if (!meta.parts) return [{ sha, size: meta.size }];
+  const parts: CopyPart[] = [];
+  for (const part of meta.parts) {
+    const size = (await store.get(part))?.size;
+    if (size === undefined) return undefined;
+    parts.push({ sha: part, size });
+  }
+  return parts;
+}
+export async function* copyLines(store: EvidenceStore, readers: readonly TranscriptReader[], parts: readonly CopyPart[], from: number, lines: number): AsyncGenerator<CopyLine> {
+  const read = started(readers);
+  const turnOf = (line: Buffer): Turn | undefined => {
+    let entry: unknown;
+    try { entry = JSON.parse(line.toString('utf8')); } catch { return undefined; }
+    for (const reader of read) {
+      const turn = reader(entry, lines, 0);
+      if (turn) return turn;
+    }
+    return undefined;
+  };
+  let at = 0, end = from, held: Buffer[] = [];
+  for (const part of parts) {
+    const partStart = at;
+    at += part.size;
+    if (at <= from) continue;
+    let chunkStart = partStart;
+    for await (const chunk of store.chunks(part.sha)) {
+      const skipped = Math.max(0, from - chunkStart);
+      chunkStart += chunk.length;
+      if (skipped >= chunk.length) continue;
+      const fresh = Buffer.from(chunk.buffer, chunk.byteOffset + skipped, chunk.length - skipped);
+      let lineStart = 0;
+      for (let newline = fresh.indexOf(10); newline >= 0; newline = fresh.indexOf(10, lineStart)) {
+        const tail = fresh.subarray(lineStart, newline);
+        const line = held.length ? Buffer.concat([...held, tail]) : tail;
+        held = [];
+        const turn = turnOf(line);
+        end += line.length + 1;
+        lineStart = newline + 1;
+        lines++;
+        yield { ...(turn ? { turn } : {}), end, lines };
+      }
+      if (lineStart < fresh.length) held.push(fresh.subarray(lineStart));
+    }
+  }
+  const last = Buffer.concat(held);
+  const turn = last.length ? turnOf(last) : undefined;
+  if (turn) yield { turn, end, lines };
+}
+/**
+ * A session's archived transcript (design: Reading by reference): the evidence its newest transcript.archived event
+ * links, and each message that holds text, in order. Undefined for a session no such event links.
+ */
+export async function sessionTranscript(db: Db, store: EvidenceStore | undefined, transcripts: Transcripts, session: string): Promise<Message[] | undefined> {
+  const row = q(db, 'SELECT transcript FROM sessions WHERE id = ?').get(session) as { transcript: string | null } | undefined;
+  if (!row?.transcript) return undefined;
+  const parsed = await parsedTranscript(store, transcripts, row.transcript);
+  if (!parsed) return undefined;
+  return [...parsed].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
+}
+
+/**
+ * What a handle names now (design: Reading by reference): a transcript message, with its role and the tool whose
+ * result it holds; a decision's answer; an evidence file's text; a learned change's diff. Undefined for nothing.
+ */
+export async function resolveHandle(db: Db, store: EvidenceStore | undefined, transcripts: Transcripts, handle: string): Promise<Entry | undefined> {
+  const where = locate(db, handle);
+  return where?.in === 'store' ? readStored(store, transcripts, where) : where?.entry;
+}
+
+/**
  * The core's reading of what a change cites in the evidence store, at append: a quote not in its transcript
  * message or evidence file is refused, naming the handle, and a start-slice claim whose every cited source is
  * outside content is refused unless a decision of yours it cites holds each line it adds. Undefined when
  * nothing it read refuses it; the core records a refusal as learn_check.made, so a rebuild needs no bytes.
  */
 export async function readEvidence(db: Db, store: EvidenceStore | undefined, change: LearnedChange, transcripts: Transcripts): Promise<Check | undefined> {
-  /** What the store holds at a location: a file as text, or one transcript message. Transcripts are parsed once, by hash. */
-  // A file the store doesn't hold has nothing at it; a read of one it holds that fails throws, so the append
-  // fails and its retry reads again, and nothing false about the evidence is recorded or kept.
-  const bytesOf = async (sha: string): Promise<Uint8Array | undefined> => (store && (await store.get(sha)) ? store.read(sha) : undefined);
-  const read = async (where: { sha: string; message?: string }): Promise<Entry | undefined> => {
-    if (where.message === undefined) {
-      const b = await bytesOf(where.sha);
-      return b ? { text: Buffer.from(b).toString('utf8'), outside: false } : undefined;
-    }
-    // Only a parsed transcript is kept: a file the store doesn't hold yet, or a failed read, is asked for again.
-    let parsed = transcripts.get(where.sha);
-    if (!parsed) {
-      parsed = bytesOf(where.sha).then((b) => {
-        if (!b) transcripts.delete(where.sha);
-        return b ? readTranscript(b) : undefined;
-      });
-      transcripts.set(where.sha, parsed);
-      parsed.catch(() => transcripts.delete(where.sha));
-    }
-    return (await parsed)?.get(where.message);
-  };
+  const read = (where: { sha: string; message?: string }): Promise<Entry | undefined> => readStored(store, transcripts, where);
   /** Whether a learned change rests only on outside content, through every change it cites: a citation inherits it. */
   // Each cited change is judged once and its answer reused wherever it is cited again; one being judged reads
   // false to a citation back to it, though a change cites only changes already in force, so none can.
@@ -326,7 +628,7 @@ export async function readEvidence(db: Db, store: EvidenceStore | undefined, cha
     if (!answer) {
       judged.set(handle, Promise.resolve({ outside: false, decisions: [] }));
       answer = (async () => {
-        const row = db.prepare('SELECT evidence FROM learned_layer WHERE handle = ?').get(handle) as { evidence: string | null } | undefined;
+        const row = q(db, 'SELECT evidence FROM learned_layer WHERE handle = ?').get(handle) as { evidence: string | null } | undefined;
         const quotes = row?.evidence ? (JSON.parse(row.evidence) as Quote[]) : [];
         const decisions = decisionsAmong(quotes);
         const sources = quotes.filter((q) => !q.at.startsWith('decision:'));
@@ -380,8 +682,10 @@ export async function readEvidence(db: Db, store: EvidenceStore | undefined, cha
   return undefined;
 }
 
-/** Parsed transcripts by hash: the store's files never change, so a parse is kept across appends. */
-export type Transcripts = Map<string, Promise<Map<string, Entry> | undefined>>;
+/** Parsed transcripts by hash, read with the record's readers: the store's files never change, so a parse is kept across appends. */
+export class Transcripts extends Map<string, Promise<Map<string, Entry> | undefined>> {
+  constructor(readonly readers: readonly TranscriptReader[]) { super(); }
+}
 
 /**
  * What a change's reading depends on, as text the append compares: which transcript each session it cites names
@@ -397,14 +701,14 @@ export function dependsOn(db: Db, change: LearnedChange): string {
       if (session !== undefined) sessions.add(session);
       else if (at.startsWith('doc:') && !seen.has(at)) {
         seen.add(at);
-        const row = db.prepare('SELECT evidence FROM learned_layer WHERE handle = ?').get(at) as { evidence: string | null } | undefined;
+        const row = q(db, 'SELECT evidence FROM learned_layer WHERE handle = ?').get(at) as { evidence: string | null } | undefined;
         if (row?.evidence) walk(JSON.parse(row.evidence) as Quote[]);
       }
     }
   };
   walk(change.evidence);
-  const of = db.prepare('SELECT transcript FROM sessions WHERE id = ?');
-  const newest = (db.prepare("SELECT MAX(log_pos) AS at FROM learned_layer WHERE kind <> 'learn.proposed'").get() as { at: number | null }).at ?? 0;
+  const of = q(db, 'SELECT transcript FROM sessions WHERE id = ?');
+  const newest = (q(db, "SELECT MAX(log_pos) AS at FROM learned_layer WHERE kind <> 'learn.proposed'").get() as { at: number | null }).at ?? 0;
   return [`@${newest}`, ...[...sessions].map((s) => `${s}=${(of.get(s) as { transcript: string | null } | undefined)?.transcript ?? ''}`)].join(' ');
 }
 
@@ -427,12 +731,12 @@ function fold(rows: readonly FoldRow[], covers: (scope: string) => boolean): Sli
   return [...entries].filter(([, lines]) => lines.length).map(([target, lines]) => ({ target, text: lines.join('\n') }));
 }
 
-/** A session or project ID as a scope names it: letters and digits only, as the hub's handles hold them (a stored scope is already so, by its schema). */
-const letters = (id: string): string => id.replace(/[^0-9A-Za-z]/g, '');
 /** Whether a scope covers a session: everywhere, the session, or the project its session.start was recorded under. */
 function coversSession(db: Db, session: string): (scope: string) => boolean {
-  const row = db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
+  const row = q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
   const scopes = new Set([`session:${letters(session)}`, 'all', ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);
+  const person = q(db, "SELECT actor FROM events WHERE kind = 'session.start' AND replace(session_id, '-', '') = ? AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1").get(letters(session)) as { actor: string } | undefined;
+  if (person) scopes.add(person.actor === 'you' ? 'you' : `person:${person.actor}`);
   return (scope) => scopes.has(scope);
 }
 
@@ -443,9 +747,9 @@ function coversSession(db: Db, session: string): (scope: string) => boolean {
  */
 export function startSlice(db: Db, session: string): SliceEntry[] {
   const covers = coversSession(db, session);
-  const rows = db.prepare(`SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ((layer = 'base' AND target LIKE 'rule:%') OR (layer = 'learned' AND target LIKE 'slice:%')) ORDER BY log_pos`).all() as FoldRow[];
+  const rows = q(db, `SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ((layer = 'base' AND target LIKE 'rule:%') OR (layer = 'learned' AND target LIKE 'slice:%')) ORDER BY log_pos`).all() as FoldRow[];
   const slice = fold(rows, covers);
-  for (const d of db.prepare("SELECT id, scope, answer FROM decisions WHERE state = 'active' ORDER BY created, id").all() as { id: string; scope: string | null; answer: string | null }[]) {
+  for (const d of q(db, "SELECT id, scope, answer FROM decisions WHERE state = 'active' ORDER BY created, id").all() as { id: string; scope: string | null; answer: string | null }[]) {
     if (covers(textOf(d.scope))) slice.push({ target: `decision:${d.id}`, text: textOf(d.answer) });
   }
   return slice;
@@ -494,7 +798,7 @@ function matchesCommand(match: string, command: string): boolean | undefined {
 export function loadLearned(db: Db, session: string): LearnedLoad {
   const covers = coversSession(db, session);
   const inForce = (where: string): SliceEntry[] =>
-    fold(db.prepare(`SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ${where} ORDER BY log_pos`).all() as FoldRow[], covers);
+    fold(q(db, `SELECT target, scope, diff FROM learned_layer WHERE ${IN_FORCE} AND ${where} ORDER BY log_pos`).all() as FoldRow[], covers);
   const guards = inForce("layer = 'base' AND target LIKE 'guard:%'").map(({ target, text }) => {
     const fields = new Map(fieldsOf(text.split('\n')).map((f) => [f.field, f.value]));
     return { name: target.slice('guard:'.length), match: fields.get('match') ?? '', mode: fields.get('mode'), reason: fields.get('reason') ?? '' };
@@ -524,6 +828,6 @@ export function loadLearned(db: Db, session: string): LearnedLoad {
 export function toRollBack(db: Db, what: { change: string } | { since: number }): { id: string; layer: string; target: string; diff: string; scope: string; handle: string }[] {
   const columns = 'SELECT id, layer, target, diff, scope, handle FROM learned_layer';
   return ('change' in what
-    ? db.prepare(`${columns} WHERE id = ? AND layer = 'learned' AND ${IN_FORCE}`).all(what.change)
-    : db.prepare(`${columns} WHERE created >= ? AND layer = 'learned' AND ${IN_FORCE} ORDER BY log_pos DESC`).all(what.since)) as ReturnType<typeof toRollBack>;
+    ? q(db, `${columns} WHERE id = ? AND layer = 'learned' AND ${IN_FORCE}`).all(what.change)
+    : q(db, `${columns} WHERE created >= ? AND layer = 'learned' AND ${IN_FORCE} ORDER BY log_pos DESC`).all(what.since)) as ReturnType<typeof toRollBack>;
 }

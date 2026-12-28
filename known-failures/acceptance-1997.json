@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1997/ac4-shadow.test.mjs › AC4 #1997.027a3102 a shadow-casting sun whose direction has zero length at t = 1s is refused at check, naming the light and the time",
+      "note": "",
+      "reason": "retired by #1997: the first draft's clean twin has no id, description or layers and its items name no layer, so it never checks clean and the test stops before its judge (tests/acceptance/1997-redraft-ac4/DISPUTE.md); tests/acceptance/1997-redraft-ac4/ and tests/acceptance/1997-redraft-ac4-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1997-redraft-ac4 and 1997-redraft-ac4-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1997-redraft-ac4/zero_direction.rs"
+    },
+    {
+      "id": "tests/acceptance/1997/ac4-shadow.test.mjs › AC4 #1997.027a3102 a planted unguarded normalize in the shadow fit puts a non-finite value in the matrix for one of those suns and fails, naming it",
+      "note": "",
+      "reason": "retired by #1997: the first draft's planted fit divides by the length of cross([0, 1, 0], −toward) with a toward from cos and sin, whose 6.1e-17 residue keeps that length non-zero, so the planted fit is finite for every sun at the base and on the work (tests/acceptance/1997-redraft-ac4/DISPUTE.md); tests/acceptance/1997-redraft-ac4/ and tests/acceptance/1997-redraft-ac4-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1997-redraft-ac4 and 1997-redraft-ac4-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+    },
+    {
+      "id": "tests/acceptance/1997/ac3-arch-lint.test.mjs › AC3 #1997.8a4b28f2 the table's results hash the same on arm64, x86_64 and wasm32",
+      "note": "",
+      "reason": "retired by #1997: the first draft hashes the planted normalize's 0/0 beside the table's rows, and IEEE 754 leaves a NaN's sign to the hardware, so arm64 writes 7ff8… and x86_64 fff8… for the same row (tests/acceptance/1997-redraft-ac3/DISPUTE.md); tests/acceptance/1997-redraft-ac3/ and tests/acceptance/1997-redraft-ac3-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1997-redraft-ac3 and 1997-redraft-ac3-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1997-redraft-ac3/three-architectures.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/1997/ac1-decode.test.mjs › AC1 #1997.ef6987a4 the GPU layer's golden.rs decode returns the core's value for all 256 codes",
+      "note": "",
+      "reason": "retired by #1997: the first draft has no judge, only a BLOCKED call, and its unblock (a public reach of golden.rs's decode, or the fold into the core) is #1908's, out of the issue's scope (tests/acceptance/1997-redraft-golden-lint/DISPUTE.md); tests/acceptance/1997-redraft-golden-lint/ and tests/acceptance/1997-redraft-golden-lint-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1997-redraft-golden-lint and 1997-redraft-golden-lint-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1997-redraft-golden-lint/golden-decode.test.mjs"
+    },
+    {
+      "id": "tests/acceptance/1997/ac3-arch-lint.test.mjs › AC3 #1997.8a4b28f2 the canvas lint reaches each of these crates, and its findings there are zero or each listed in scripts/known-failures.json with an issue",
+      "note": "",
+      "reason": "retired by #1997: the first draft takes a crate as reached only by the lint's PASS line or a finding in it, and the PASS line never prints while #4299's findings in other crates remain, so with no finding in these crates it fails on any program (tests/acceptance/1997-redraft-golden-lint/DISPUTE.md); tests/acceptance/1997-redraft-golden-lint/ and tests/acceptance/1997-redraft-golden-lint-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1997-redraft-golden-lint and 1997-redraft-golden-lint-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1997-redraft-golden-lint/lint-findings.test.mjs"
+    }
+  ]
+}

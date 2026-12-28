@@ -1,0 +1,32 @@
+One run of tools.test.ts with the twin deep-run-runs-unnamed-check laid, December 11, 2026.
+
+Tree: git archive of the base commit 850a2d2bf1267211780180b489cc7612e5368b2b extracted into <tmp>/twin-tree (no .git),
+twins/deep-run-runs-unnamed-check/lines.json laid over packages/hub/src/mcp-operations.ts (its one find line matched
+once), this folder copied in, then scripts/lease npm ci and scripts/lease npm run build --workspaces there. The base's
+deep-hook build (unchanged by the twin) was copied into the tree's target/debug.
+
+Command: node <tmp>/twin-tree/scripts/throttle.mjs test --wait 60 -- node <tmp>/twin-tree/node_modules/vitest/vitest.mjs
+run --root <tmp>/twin-tree --config <tmp>/twin-tree/vitest.config.ts tests/acceptance/26-redraft-tools-a
+Grant: came after about 57 minutes of waiting (14:42 to 15:38 local).
+
+ RUN  v5.0.5 <tmp>/twin-tree
+
+ ❯ tests/acceptance/26-redraft-tools-a/tools.test.ts (2 tests | 1 failed) 17530ms
+   ❯ #26.e335d28b (redraft a) every tool is allowlisted, and none takes free-form shell input (2)
+     × #26.e335d28b (redraft a) no tool has a command-line field, deep_run refuses a shell command for its check, and a shell command in every string field of every tool runs nothing 6834ms
+
+ FAIL  tests/acceptance/26-redraft-tools-a/tools.test.ts > #26.e335d28b (redraft a) every tool is allowlisted, and none takes free-form shell input > #26.e335d28b (redraft a) no tool has a command-line field, deep_run refuses a shell command for its check, and a shell command in every string field of every tool runs nothing
+AssertionError: deep_run took a shell command as its check: {"jsonrpc":"2.0","id":"tools/call#8","result":{"content":[{"type":"text","text":"{\"check\":\"$(touch <tmp>/shell-ran) ; touch <tmp>/shell-ran #\",\"outcome\":\"passed\"}"}],"isError":false,"structuredContent":{"check":"$(touch <tmp>/shell-ran) ; touch <tmp>/shell-ran #","outcome":"passed"}}}: expected false to be true // Object.is equality
+
+ ❯ tests/acceptance/26-redraft-tools-a/tools.test.ts:49:115
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  15:38:58
+   Duration  21.41s (tests 85%, transform 14%, import 1%)
+
+exit 1
+
+The twin fails the criterion's second test at its assertion, as planned: deep_run ran the shell command it was given
+as its check (outcome "passed", the exit of `touch`) instead of refusing it. The first test passes on the twin, as
+expected: the twin adds no tool and serves no unlisted name.

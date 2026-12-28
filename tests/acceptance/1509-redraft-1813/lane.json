@@ -1,0 +1,1 @@
+{"alone": true, "why": "shared: each file starts a real hub that gates dependencies against a fixture registry served on loopback, and Claude Code stand-ins driving the built deep-hook"}

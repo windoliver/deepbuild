@@ -1,0 +1,20 @@
+{
+  "#517.4d63eb8b": [
+    "copies-mesh-per-instance"
+  ],
+  "#517.87680799": [
+    "nearest-binding"
+  ],
+  "#517.4a92f27a": [
+    "assumes-30"
+  ],
+  "#517.3009e595": [
+    "ignores-variant-param"
+  ],
+  "#517.7b2dab30": [
+    "drops-animation"
+  ],
+  "#517.7598b17e": [
+    "missing-layer-empty"
+  ]
+}

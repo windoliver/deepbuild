@@ -1,0 +1,6 @@
+{
+  "packages/otlp/src/doctor.ts": 9,
+  "packages/otlp/src/index.ts": 35,
+  "packages/otlp/src/wire.ts": 20,
+  "packages/otlp/test/receiver.test.ts": 16
+}

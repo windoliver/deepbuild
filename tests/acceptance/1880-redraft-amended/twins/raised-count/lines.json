@@ -1,0 +1,22 @@
+{
+  "packages/hub/src/wiki-build.ts": [
+    {
+      "find": [
+        "      const adapted = new Set(rows.filter((r) => r.agent !== 'pi' && r.agent !== 'cursor').map((r) => r.id));"
+      ],
+      "wrong": [
+        "      const adapted = new Set(rows.filter((r) => r.agent !== 'pi' && r.agent !== 'cursor' && !(r.agent === 'codex' && !r.id)).map((r) => r.id));"
+      ]
+    }
+  ],
+  "tests/agent-name-branches.json": [
+    {
+      "find": [
+        "    \"packages/hub/src/wiki-build.ts r.agent === 'codex'\": 1,"
+      ],
+      "wrong": [
+        "    \"packages/hub/src/wiki-build.ts r.agent === 'codex'\": 2,"
+      ]
+    }
+  ]
+}

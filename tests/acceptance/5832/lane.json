@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and Chrome; web-won.test.ts and breakout-bricks.test.ts open web bundles in headless Chrome with WebGPU, and every file builds deep-show with cargo into this checkout's target/", "slow": ["web-won.test.ts", "breakout-bricks.test.ts"] }

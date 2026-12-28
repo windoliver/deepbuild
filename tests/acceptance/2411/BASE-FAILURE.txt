@@ -1,0 +1,43 @@
+Base commit: 14e7fcca3c ("Merge pull request #5211 from windoliver/worktree-github-issue-1552-df0fc6"); no
+             implementation of #2411 in it.
+Date: 2026-12-09, PST.
+Machine: macOS 27.2 on arm64, shared with other sessions; node v26.14.0, vitest 5.0.5.
+
+RESULT: NOT RUN. No grant came, so the suite has no run at the base. This is not a pass and not a failure: every test is
+INCONCLUSIVE at the base until a run is made.
+
+1. Build, 17:31 to 18:01:
+   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu --bin deep-show
+   printed:
+     INCONCLUSIVE no grant: no build grant came within 30 min
+       Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+   exit 3. cargo never started; no target folder was made.
+
+2. Suite, 18:01 to 18:31 (each file builds the two binaries itself, inside the test grant):
+   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- npx vitest run
+   --root tests/acceptance/2411 --no-file-parallelism --testTimeout=600000
+   printed:
+     INCONCLUSIVE no grant: no test grant came within 30 min
+       Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+   exit 3. Vitest never started.
+
+The hour AGENTS.md gives testing a change, grant waits included, was spent, so neither was run again. The throttle's
+load report read once after the first wait: 54.2% of its minutes above the cores, a mean load of 65.42.
+
+Type-check: node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/2411/tsconfig.json passes (exit 0, no
+            output).
+
+What a run at the base is expected to show, read from the code and not seen: the live view's guards pass, and each
+of the three tests fails at its own `none` assertion, since the still, the export frames and both sides of seek
+against play are `canonical_rgba`'s frames over the look's flat `ground` role, one color in every pixel, where the
+live view draws the textured sheet.
+
+The suite's files at this record, by SHA-256 (README.md and this file aside):
+  64b583ad3e42dc58a6c577ec61471f3ebec6e7fc0aafae6870269569c67af30a  tests/acceptance/2411/export-frames.test.ts
+  82c43fdd73b754ea2cfd060f262d8628ab93fd99f9f69be38ef4ebc21b51aab8  tests/acceptance/2411/helpers.ts
+  b2ee0de6ee0f7dbdc02d6c8d7600c39ad298f0548d98c34cab9e22bc9f2892ae  tests/acceptance/2411/seek-play.test.ts
+  ffb439b2a8a4ce679917c24819a83a7d1024db9304f9f72b64fefb7382ba4c27  tests/acceptance/2411/still.test.ts
+  4832c12534d5781dbbad97b56bd296f8dfb77b12335b83645dc8c0d940b7a21a  tests/acceptance/2411/lane.json
+  c5b0031dc2191959d86202363d79087b03e941d881587792b08e308dc9e69c0a  tests/acceptance/2411/tsconfig.json
+  36f343ef7fc7ead6acb0cb49eb9d2838f32a9250280988e20940ea24d3eb7e82  tests/acceptance/2411/fixtures/aged-sheet.json
+  876d3230fda478b26438868fdc91dbf7cca608726619ebed5d6a22a52b6069c0  tests/acceptance/2411/fixtures/look.json

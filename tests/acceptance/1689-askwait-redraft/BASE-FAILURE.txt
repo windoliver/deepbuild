@@ -1,0 +1,27 @@
+Base 45f1c109b, macOS arm64, Node 24.22.0, run once under node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 'tests/acceptance/1689-askwait-redraft/*.test.mjs' (exit 1).
+Both controls held (no BLOCKED): Codex's deep_ask said waiting before its 20 s tool_timeout_sec, Claude Code's only after it. The fake fails at its first assertion:
+
+✖ #1689.a9974a50 AC2: a fake adapter declaring Codex's facts and parts has its unanswered deep_ask say still waiting before the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does (42407.342625ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 43159.94475
+
+✖ failing tests:
+
+test at tests/acceptance/1689-askwait-redraft/ac2-ask-wait.test.mjs:7:1
+✖ #1689.a9974a50 AC2: a fake adapter declaring Codex's facts and parts has its unanswered deep_ask say still waiting before the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does (42407.342625ms)
+  AssertionError [ERR_ASSERTION]: #1689.a9974a50 quillmere, the fake declaring Codex's facts and parts: its unanswered deep_ask must reply before the 20 s tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's did, not wait out Claude Code's 40 s; it replied only after the 20 s tool_timeout_sec: {"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ask\":\"ask:01M9BZRWWZGT7FSHYYV1488TZP\",\"status\":\"waiting\",\"note\":\"Still waiting for the person's answer; wait again with deep_wait.\",\"answer\":null,\"deadline\":1796945292191,\"default\":\"blue\"}"}],"isError":false,"structuredContent":{"ask":"ask:01M9BZRWWZGT7FSHYYV1488TZP","status":"waiting","note":"Still waiting for the person's answer; wait again with deep_wait.","answer":null,"deadline":1796945292191,"default":"blue"}}}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+Recorded with a `// deadline:` line above the test, since removed (it marked no timer); the test then started at line 8, and its line number above is given as it is now. Nothing else changed.

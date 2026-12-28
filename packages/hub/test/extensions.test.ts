@@ -4,23 +4,19 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openAsks } from '@deepbuild/asks';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { openExtensionHost, openTrust, packageDigest } from '@deepbuild/extension-host';
 import { openRecord } from '@deepbuild/record';
 import { openSupervisor } from '@deepbuild/supervisor';
-import { hookLine, withHub } from './hub.js';
+import { bashCall, rows, withHub } from './hub.js';
 
 const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
 const ID = 'test/guard';
 
 /** A hook request as deep-hook writes it, for a Bash call. */
-function request(id: string, command: string, extra: Record<string, unknown> = {}): string {
-  const payload = { session_id: SESSION, cwd: '/tmp', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: `toolu_${id}` };
-  return hookLine(id, 'PreToolUse', payload, extra);
-}
+const request = (id: string, command: string, extra?: Record<string, unknown>) => bashCall(SESSION, id, command, extra);
 
 /** Sends one hook request the way deep-hook does and reads both lines back: the acknowledgement and the reply. */
 function exchange(socket: string, line: string): Promise<{ ack: Record<string, unknown>; reply: Record<string, unknown>; sent: number; replied: number }> {
@@ -42,10 +38,11 @@ function exchange(socket: string, line: string): Promise<{ ack: Record<string, u
 }
 
 // An outside package: it denies a command that names `deny-me`, sleeps past any deadline on one that names
-// `late-me`, and adds one templated block to every other call.
+// `late-me`, answers nothing on one that names `quiet-me`, and adds one templated block to every other call.
 const MANIFEST = {
   id: ID, version: '1.0.0', digest: 'd1:0000000000000000000000000000000000000000000000000000000000000000',
   access: { words: ['record'] },
+  requires: { preview: ['deep.on'] },
   templates: [
     { name: 'blocked', hook: 'tool.before', text: 'this is a {what} call', fields: { what: { type: 'one_of', values: ['force-push'] } } },
     { name: 'open', hook: 'tool.before', text: '{count} notes are open', fields: { count: { type: 'number' } } },
@@ -56,6 +53,7 @@ const CODE = `export default function (deep: any): void {
     const command = String(req?.data?.command ?? '');
     if (command.includes('deny-me')) return { deny: { template: 'blocked', values: { what: 'force-push' } } };
     if (command.includes('late-me')) { await new Promise((r) => setTimeout(r, 10_000)); return null; }
+    if (command.includes('quiet-me')) return null;
     return { context: { template: 'open', values: { count: 3 } } };
   });
 }
@@ -128,14 +126,35 @@ describe('an extension on the hub answers tool.before', () => {
       expect(late.replied, 'the reply came before the hold deep-hook was given').toBeLessThan(Number(late.ack.hold_until_ms));
 
       // Held or not, each hook's event is in the record.
-      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
-      try {
-        const commands = () => (db.prepare("SELECT json_extract(data, '$.command') AS c FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { c: string }[]).map((r) => r.c);
-        for (const until = Date.now() + 3000; Date.now() < until && commands().length < 5; await new Promise((r) => setTimeout(r, 20)));
-        expect(commands()).toEqual(['ls', 'pkill -f deny-me', 'git push --force deny-me', 'ls', 'late-me']);
-      } finally {
-        db.close();
-      }
+      const commands = () => rows<{ c: string }>(root, "SELECT json_extract(data, '$.command') AS c FROM events WHERE kind = 'tool.before' ORDER BY log_pos").map((r) => r.c);
+      for (const until = Date.now() + 3000; Date.now() < until && commands().length < 5; await new Promise((r) => setTimeout(r, 20)));
+      expect(commands()).toEqual(['ls', 'pkill -f deny-me', 'git push --force deny-me', 'ls', 'late-me']);
+    });
+  }, 120_000);
+
+  it('is still asked when a warn-mode guard entry matches: its deny wins, and its context joins the warning', async () => {
+    await withHub(async (root, home, hub) => {
+      const socket = join(root, 'hub.sock');
+      await install(home, root);
+      const guard = { match: 'run:git push', scope: 'all_repos', mode: 'warn', reason: 'Pushes go to a shared branch.', next_step: 'Check the branch first.', fail_closed: false };
+      writeFileSync(join(root, 'rules.json'), JSON.stringify({ v: 1, entries: { 'check-branch': guard } }), { mode: 0o600 });
+      await hub.restart();
+
+      const denied = await exchange(socket, request('01K74FKZVKZGATTBZAEGPRET91', 'git push --force deny-me', { matched: ['check-branch'] }));
+      expect(denied.reply.exit, `a warn entry doesn't let the extension's deny go: ${JSON.stringify(denied.reply)}`).toBe(2);
+      expect(String(denied.reply.stderr)).toContain('this is a force-push call');
+
+      const told = await exchange(socket, request('01K74FKZVKZGATTBZAEGPRET92', 'git push origin main', { matched: ['check-branch'] }));
+      expect(told.reply.exit).toBe(0);
+      const context = (JSON.parse(String(told.reply.stdout)) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
+      expect(context).toContain('DeepBuild warns: Pushes go to a shared branch. Check the branch first. (guard check-branch)');
+      expect(context).toContain('3 notes are open');
+
+      // A handler with nothing to add, or one that never answers: the warning still goes out, as with no extension.
+      const quiet = await exchange(socket, request('01K74FKZVKZGATTBZAEGPRET94', 'git push quiet-me', { matched: ['check-branch'] }));
+      expect(String(quiet.reply.stdout)).toContain('(guard check-branch)');
+      const late = await exchange(socket, request('01K74FKZVKZGATTBZAEGPRET93', 'git push late-me', { matched: ['check-branch'] }));
+      expect(String(late.reply.stdout)).toContain('(guard check-branch)');
     });
   }, 120_000);
 });

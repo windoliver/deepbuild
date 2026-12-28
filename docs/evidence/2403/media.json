@@ -1,0 +1,38 @@
+[
+  {
+    "name": "empty-state-en-US.png",
+    "bytes": 131940,
+    "sha256": "d04c2bb341849398ae95ea8ed5a5920148c87f6eaa20771607b4011cc7c3188a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "empty-state-zh-Hans.png",
+    "bytes": 133311,
+    "sha256": "09588add8cf250510c2fa2ab167b07a00492d28f9b2cf55cbbadb6c2ff68a30f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "needs-you-card-en-US.png",
+    "bytes": 467609,
+    "sha256": "1debd3c6b7dd0e0eda207efdcaaded484ac98cecde6d7c19795fd7e4f967d9c0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "needs-you-card-zh-Hans.png",
+    "bytes": 480774,
+    "sha256": "2df71b2d58c81bb0854324f3ee72c1c6c2aee2fee5639c24c002f569e6ffe065",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "session-page-en-US.png",
+    "bytes": 477491,
+    "sha256": "e4a2cd7322eebf267e16c347defb1bb24f749e9fd80afad95c0761374bb2753d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "session-page-zh-Hans.png",
+    "bytes": 495004,
+    "sha256": "de8d00b13cb36502accefc280bffe37e334c9407c761416d3afb1ef22b8d4d8e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

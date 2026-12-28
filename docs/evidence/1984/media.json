@@ -1,0 +1,50 @@
+[
+  {
+    "name": "pictures/all.png",
+    "bytes": 326359,
+    "sha256": "ed83e520074bd8510d87d12557d9d2eeb7a5f87a8421e7e8e17c6541c1650257",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/draco.png",
+    "bytes": 148649,
+    "sha256": "97650ad3212890f07ea1a63ab39043807b18e467fc83dd3ca08b7b14870df510",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/fbx.png",
+    "bytes": 67161,
+    "sha256": "60127e7af78acb967917520ef827b446ed978f42118e6fa24a3d62164079fcc3",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/meshopt.png",
+    "bytes": 176627,
+    "sha256": "2393fb2c1f6ce8968234282f5c226627271ce8914d59f33ade106a77653543bb",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/obj.png",
+    "bytes": 169565,
+    "sha256": "c9476a14891a8369dba3c6bc7f9bd40702c68c3229164d67d9734513d31bd12b",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/orbit.mp4",
+    "bytes": 1043067,
+    "sha256": "eb310c19d2e6c29289b8acc722b163ef6de895ec23a9ba8a215bb1df38674b96",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/ply.png",
+    "bytes": 68121,
+    "sha256": "6d0085f5eb2183689982422e90dda33ec2314a2f92501f27939a17022d889f1e",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "pictures/stl.png",
+    "bytes": 66035,
+    "sha256": "f0e8f1d426ca82b99fd5253702461e94fe2f156e2655b805849bad78cc71228e",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "#2377.a77a4f0a": ["ignores_direction"],
+  "#2377.94525d15": ["ping_pong_pass_is_round_trip"],
+  "#2377.cf09a3ef": ["keeps_first_box"],
+  "#2377.4fdd9f8f": ["pivot_from_frame_corner", "drops_centers"],
+  "#2377.a73be481": ["sheet_reads_no_slices"]
+}

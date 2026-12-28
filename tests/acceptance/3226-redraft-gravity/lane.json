@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: gravity.test.ts builds deep-show --features full with cargo into this checkout's target/, as tests/acceptance/3226/ does" }

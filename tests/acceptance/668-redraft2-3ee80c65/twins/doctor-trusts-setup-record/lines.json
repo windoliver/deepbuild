@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "  const present = (event: string, command: string) => Array.isArray(hooks[event]) && (hooks[event] as unknown[]).some((g) => isObj(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObj(h) && h.command === command));"
+      ],
+      "wrong": [
+        "  const present = (event: string, command: string) => event.length > 0 || command.length > 0 || isObj(hooks);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,340 @@
+# Base failure of tests/acceptance/2300 (blind suite 96a604c315) on base fc50244c18, Spark run b2300b (2026-12-15T21:57Z),
+# deep-show built at the base (DEEP_BIN_DIR). 6 files, 15 of 16 tests fail at their assertions: the core's document check refuses
+# a text control's pad field (document.validate unknown_field), and the planted names answer bad_input. One passes at the base:
+# AC5's "a pad with a 17-grapheme row is refused at check", which the base's unknown_field refusal satisfies; it goes to blind
+# redrafts (tests/acceptance/2300-redraft-ac5-*). Raw vitest output below.
+
+
+ RUN  v5.0.5 ~/runs/b2300b/repo/tests/acceptance/2300
+
+ ❯ ac5-layout-and-labels.test.ts (4 tests | 3 failed) 912ms
+   ❯ AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced (4)
+     × AC5 #2300.9a94a66f at the reference window every cell of an 8-row, 16-grapheme grid lies inside the safe area and no two cells overlap 254ms
+     × AC5 #2300.9a94a66f at a 390 px wide view every cell of an 8-row, 16-grapheme grid lies inside the safe area and no two cells overlap 192ms
+     ✓ AC5 #2300.9a94a66f a pad with a 17-grapheme row is refused at check, naming the control and the row 192ms
+     × AC5 #2300.9a94a66f each of the first criterion's moves announces the grapheme it lands on 272ms
+ ❯ ac6-taste.test.ts (1 test | 1 failed) 213ms
+   ❯ AC6 #2300.20ea469c the check run's frames of the grid, and the one taste call on them (1)
+     × AC6 #2300.20ea469c the check run takes the frames of the grid closed, open on its first cell and after two letters from the canvas's own frames, and the recorded call on exactly those frames says they look right; with none the run is INCONCLUSIVE, never PASS 211ms
+ ❯ ac4-frame-rates.test.ts (3 tests | 3 failed) 622ms
+   ❯ AC4 #2300.f3f5dce9 the grid's entries don't depend on the frame rate (3)
+     × AC4 #2300.f3f5dce9 the same recorded pad presses give the same entry and the same track hash at 30, 60 and 144 frames a second 217ms
+     × AC4 #2300.f3f5dce9 the recorded track replayed with no pad reaches the same full-state hash 211ms
+     × AC4 #2300.f3f5dce9 a planted grid that moves its focus once a frame while a direction is held lands on another cell at 144 frames a second and fails, naming the entry 192ms
+ ❯ ac1-grid-entry.test.ts (2 tests | 2 failed) 407ms
+   ❯ AC1 #2300.008a0936 the grid writes one entry at commit (2)
+     × AC1 #2300.008a0936 south opens the grid on "A"; right, right, south, down, south and start write exactly one entry of bytes 43 46 at the step after start, and none before it 219ms
+     × AC1 #2300.008a0936 a planted grid that writes an entry for each letter writes two and fails, naming the control 186ms
+ ❯ ac2-delete-and-discard.test.ts (3 tests | 3 failed) 595ms
+   ❯ AC2 #2300.93259d4e west deletes the last letter and east discards (3)
+     × AC2 #2300.93259d4e "A", "B", west and start write one entry "A" 199ms
+     × AC2 #2300.93259d4e opening the grid over a committed "A", typing "B" and pressing east writes no entry and leaves "A" 207ms
+     × AC2 #2300.93259d4e a planted grid that commits on east writes "AB" and fails 187ms
+ ❯ ac3-cap-and-range.test.ts (3 tests | 3 failed) 662ms
+   ❯ AC3 #2300.66ad23e4 max_bytes holds in the grid, and a grapheme the entry text's fonts can't draw is refused at check (3)
+     × AC3 #2300.66ad23e4 with max_bytes 3, typing "ABCD" leaves "ABC" with the notice naming the cap, and start writes 3 bytes 248ms
+     × AC3 #2300.66ad23e4 a pad whose rows list "é" on a control an entry text shows through a font with no "é" is refused at check, naming the control and the grapheme 213ms
+     × AC3 #2300.66ad23e4 a planted check that tests a grapheme only when it is typed passes that document at check and fails this test 200ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-grid-entry.test.ts > AC1 #2300.008a0936 the grid writes one entry at commit > AC1 #2300.008a0936 south opens the grid on "A"; right, right, south, down, south and start write exactly one entry of bytes 43 46 at the step after start, and none before it
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ failures ac1-grid-entry.test.ts:37:3
+ ❯ ac1-grid-entry.test.ts:71:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  ac1-grid-entry.test.ts > AC1 #2300.008a0936 the grid writes one entry at commit > AC1 #2300.008a0936 a planted grid that writes an entry for each letter writes two and fails, naming the control
+AssertionError: AC1 the grid types "CF" (planted pad_entry_per_letter): deep-show run answers the scenario ok (it takes the planted pad_entry_per_letter); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:179:174
+    177|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    178|   const out = obj(parsed, `${tag}: the answer`);
+    179|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    180|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    181|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ failures ac1-grid-entry.test.ts:36:13
+ ❯ ac1-grid-entry.test.ts:75:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  ac2-delete-and-discard.test.ts > AC2 #2300.93259d4e west deletes the last letter and east discards > AC2 #2300.93259d4e "A", "B", west and start write one entry "A"
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ deleted ac2-delete-and-discard.test.ts:24:3
+ ❯ ac2-delete-and-discard.test.ts:71:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  ac2-delete-and-discard.test.ts > AC2 #2300.93259d4e west deletes the last letter and east discards > AC2 #2300.93259d4e opening the grid over a committed "A", typing "B" and pressing east writes no entry and leaves "A"
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ discarded ac2-delete-and-discard.test.ts:50:3
+ ❯ ac2-delete-and-discard.test.ts:75:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  ac2-delete-and-discard.test.ts > AC2 #2300.93259d4e west deletes the last letter and east discards > AC2 #2300.93259d4e a planted grid that commits on east writes "AB" and fails
+AssertionError: AC2 the grid opened over a committed "A", "B" typed, then east (planted pad_commits_on_east): deep-show run answers the scenario ok (it takes the planted pad_commits_on_east); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:179:174
+    177|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    178|   const out = obj(parsed, `${tag}: the answer`);
+    179|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    180|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    181|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ discarded ac2-delete-and-discard.test.ts:49:13
+ ❯ ac2-delete-and-discard.test.ts:79:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  ac3-cap-and-range.test.ts > AC3 #2300.66ad23e4 max_bytes holds in the grid, and a grapheme the entry text's fonts can't draw is refused at check > AC3 #2300.66ad23e4 with max_bytes 3, typing "ABCD" leaves "ABC" with the notice naming the cap, and start writes 3 bytes
+AssertionError: the initials fixture with max_bytes 3 is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ capped ac3-cap-and-range.test.ts:24:3
+ ❯ ac3-cap-and-range.test.ts:60:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  ac3-cap-and-range.test.ts > AC3 #2300.66ad23e4 max_bytes holds in the grid, and a grapheme the entry text's fonts can't draw is refused at check > AC3 #2300.66ad23e4 a pad whose rows list "é" on a control an entry text shows through a font with no "é" is refused at check, naming the control and the grapheme
+AssertionError: the same document whose nameplate is set in the body face, which draws "é" is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["nick"],"path":"controls/nick/pad","actual":{"rows":["é"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ checked ac3-cap-and-range.test.ts:48:3
+ ❯ ac3-cap-and-range.test.ts:64:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  ac3-cap-and-range.test.ts > AC3 #2300.66ad23e4 max_bytes holds in the grid, and a grapheme the entry text's fonts can't draw is refused at check > AC3 #2300.66ad23e4 a planted check that tests a grapheme only when it is typed passes that document at check and fails this test
+AssertionError: AC3 a pad listing "é" over an entry text set in the body face (planted pad_checks_when_typed): deep-show run answers the scenario ok (it takes the planted pad_checks_when_typed); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:179:174
+    177|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    178|   const out = obj(parsed, `${tag}: the answer`);
+    179|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    180|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    181|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ presentedOnce ac3-cap-and-range.test.ts:46:12
+ ❯ checked ac3-cap-and-range.test.ts:48:13
+ ❯ ac3-cap-and-range.test.ts:68:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  ac4-frame-rates.test.ts > AC4 #2300.f3f5dce9 the grid's entries don't depend on the frame rate > AC4 #2300.f3f5dce9 the same recorded pad presses give the same entry and the same track hash at 30, 60 and 144 frames a second
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABCDEFGHIJKLMNOP","QRSTUVWXYZ012345"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ play ac4-frame-rates.test.ts:25:3
+ ❯ ac4-frame-rates.test.ts:33:47
+ ❯ rates ac4-frame-rates.test.ts:33:30
+ ❯ ac4-frame-rates.test.ts:52:27
+ ❯ helpers.ts:68:35
+ ❯ ac4-frame-rates.test.ts:56:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  ac4-frame-rates.test.ts > AC4 #2300.f3f5dce9 the grid's entries don't depend on the frame rate > AC4 #2300.f3f5dce9 the recorded track replayed with no pad reaches the same full-state hash
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABCDEFGHIJKLMNOP","QRSTUVWXYZ012345"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ play ac4-frame-rates.test.ts:25:3
+ ❯ ac4-frame-rates.test.ts:33:47
+ ❯ rates ac4-frame-rates.test.ts:33:30
+ ❯ ac4-frame-rates.test.ts:52:27
+ ❯ helpers.ts:68:35
+ ❯ ac4-frame-rates.test.ts:60:37
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  ac4-frame-rates.test.ts > AC4 #2300.f3f5dce9 the grid's entries don't depend on the frame rate > AC4 #2300.f3f5dce9 a planted grid that moves its focus once a frame while a direction is held lands on another cell at 144 frames a second and fails, naming the entry
+AssertionError: AC4 the recorded pad presses at 30 frames a second (planted pad_moves_each_frame): deep-show run answers the scenario ok (it takes the planted pad_moves_each_frame); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:179:174
+    177|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    178|   const out = obj(parsed, `${tag}: the answer`);
+    179|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    180|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    181|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ play ac4-frame-rates.test.ts:24:13
+ ❯ ac4-frame-rates.test.ts:33:47
+ ❯ rates ac4-frame-rates.test.ts:33:30
+ ❯ ac4-frame-rates.test.ts:78:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  ac5-layout-and-labels.test.ts > AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced > AC5 #2300.9a94a66f at the reference window every cell of an 8-row, 16-grapheme grid lies inside the safe area and no two cells overlap
+AssertionError: the 8 × 16 grid fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABCDEFGHIJKLMNOP","QRSTUVWXYZ012345","abcdefghijklmnop","qrstuvwxyz6789!?","ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏ","ÑÒÓÔÕÖØÙÚÛÜÝàáâã","äåæçèéêëìíîïñòóô","õöøùúûüýÿ#$%&*+="]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ boxes ac5-layout-and-labels.test.ts:24:3
+ ❯ ac5-layout-and-labels.test.ts:45:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  ac5-layout-and-labels.test.ts > AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced > AC5 #2300.9a94a66f at a 390 px wide view every cell of an 8-row, 16-grapheme grid lies inside the safe area and no two cells overlap
+AssertionError: the 8 × 16 grid fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABCDEFGHIJKLMNOP","QRSTUVWXYZ012345","abcdefghijklmnop","qrstuvwxyz6789!?","ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏ","ÑÒÓÔÕÖØÙÚÛÜÝàáâã","äåæçèéêëìíîïñòóô","õöøùúûüýÿ#$%&*+="]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ boxes ac5-layout-and-labels.test.ts:24:3
+ ❯ ac5-layout-and-labels.test.ts:49:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+ FAIL  ac5-layout-and-labels.test.ts > AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced > AC5 #2300.9a94a66f each of the first criterion's moves announces the grapheme it lands on
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ ac5-layout-and-labels.test.ts:74:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/15]⎯
+
+ FAIL  ac6-taste.test.ts > AC6 #2300.20ea469c the check run's frames of the grid, and the one taste call on them > AC6 #2300.20ea469c the check run takes the frames of the grid closed, open on its first cell and after two letters from the canvas's own frames, and the recorded call on exactly those frames says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: the initials fixture is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["initials"],"path":"controls/initials/pad","actual":{"rows":["ABC","DEF"]},"what":"not a field of a control","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented helpers.ts:187:93
+    185| export function presented(reply: JsonObject, what: string): void {
+    186|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    187|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    188|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    189| }
+ ❯ ac6-taste.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/15]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  15 failed | 1 passed (16)
+   Start at  13:57:00
+   Duration  3.99s (tests 95%, transform 3%, import 2%)
+
+    Isolate  6 workers spawned · ~56ms startup each (spawn + environment, per file)
+             at least ~278ms faster with isolate: false — reuses workers across files instead of one per file
+

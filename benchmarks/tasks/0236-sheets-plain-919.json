@@ -1,0 +1,14 @@
+{
+  "id": "sheets-plain-919",
+  "command": [
+    "node",
+    "tests/acceptance/919/budget-run.mjs",
+    "plain"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #919 first measurement (#919.f956c323): a piece with no sheet export gains no work against the merge base. One deep-show run draws the twelve effects' 30 frames with eval and no sheet export; p50 includes Node's and the binary's start. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#919.f956c323"
+  ]
+}

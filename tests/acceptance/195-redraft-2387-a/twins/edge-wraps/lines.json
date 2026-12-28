@@ -1,0 +1,12 @@
+{
+  "packages/jobs/asset-tools/pixel/run-atlas.mjs": [
+    {
+      "find": [
+        "        const from = (Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4;"
+      ],
+      "wrong": [
+        "        const from = (((y + h) % h) * w + ((x + w) % w)) * 4;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: PATH: reference-mac.test.ts puts fake sysctl, pmset, osascript and sw_vers first on its own process PATH while it asks suites 29, 31, 46 and 315 for their budget gates, so a file sharing that process would read the fake Mac17,10; nothing here is timed and no file is slow","timed":[],"slow":[]}

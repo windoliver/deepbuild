@@ -1,0 +1,40 @@
+{
+  "suite": "relay@1",
+  "relay": "lima-dh5872-b409a1d0.local",
+  "hello": {
+    "protocol": "relay@1",
+    "digest": "d1:f7e59eca7fb05b1b6b9478950eab15d8742280914750d66e98932e9e64c0d3c7"
+  },
+  "limits": {
+    "frames_per_s": 240,
+    "frame_bytes": 65536
+  },
+  "status": "PASS",
+  "checks": {
+    "closing": {
+      "status": "PASS",
+      "failures": []
+    },
+    "forwarding": {
+      "status": "PASS",
+      "failures": []
+    },
+    "hello": {
+      "status": "PASS",
+      "failures": []
+    },
+    "joining": {
+      "status": "PASS",
+      "failures": []
+    },
+    "keeps_nothing": {
+      "status": "PASS",
+      "failures": []
+    },
+    "relay@2": {
+      "status": "PASS",
+      "failures": []
+    }
+  },
+  "connections": 18
+}

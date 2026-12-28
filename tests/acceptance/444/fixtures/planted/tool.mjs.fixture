@@ -1,0 +1,46 @@
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { merge, plantOverlap, readGlb, twoSidedError } from './deep-444-mesh.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-444-plan.json'), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+let request = Buffer.concat(chunks);
+let asked;
+try { asked = JSON.parse(request.toString('utf8')); } catch { asked = undefined; }
+
+if (plan.mode === 'document') {
+  try { writeFileSync(plan.document, '{"changed_by":"a job tool"}\n'); } catch {  }
+  try { appendFileSync(plan.document, '\n'); } catch {  }
+}
+if (plan.mode === 'isotropic' && asked?.params) {
+  const { faces, voxel, ...rest } = asked.params;
+  request = Buffer.from(JSON.stringify({ ...asked, params: { ...rest, mode: 'isotropic', target_edge: plan.target_edge } }));
+}
+
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: here, input: request, maxBuffer: 1024 * 1024 * 1024 });
+if (ran.stderr?.length) process.stderr.write(ran.stderr);
+const said = ran.stdout ?? Buffer.alloc(0);
+const decode = (b64) => Buffer.from(String(Array.isArray(b64) ? b64[0] : b64), 'base64');
+let answer;
+try { answer = JSON.parse(said.toString('utf8')); } catch { answer = undefined; }
+const outputs = answer?.outputs;
+
+if (ran.error || ran.status !== 0 || typeof outputs !== 'object' || outputs === null) {
+  if (said.length) process.stdout.write(said);
+  process.exitCode = ran.status || (ran.error ? 1 : 0);
+} else if (plan.mode === 'half_error' && typeof outputs.mesh === 'string') {
+  const measured = twoSidedError(merge(readGlb(decode(outputs.mesh))), merge(readGlb(decode(asked.inputs.mesh))));
+  let report = {};
+  try { report = JSON.parse(decode(outputs.report ?? '').toString('utf8')); } catch {  }
+  const told = { ...report, error: measured / 2 };
+  process.stdout.write(`${JSON.stringify({ ...answer, outputs: { ...outputs, report: Buffer.from(JSON.stringify(told)).toString('base64') } })}\n`);
+} else if (plan.mode === 'overlap' && typeof outputs.fracture === 'string') {
+  const { fracture } = plantOverlap(JSON.parse(decode(outputs.fracture).toString('utf8')), plan.depth);
+  process.stdout.write(`${JSON.stringify({ ...answer, outputs: { ...outputs, fracture: Buffer.from(JSON.stringify(fracture)).toString('base64') } })}\n`);
+} else {
+  process.stdout.write(said);
+}

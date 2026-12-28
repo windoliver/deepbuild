@@ -1,0 +1,131 @@
+Four planted wrong programs on the base 9f0724dc2c, 22 December 2026. Each is an edit of one product file, run once and put back. All four FAIL, each for the reason its heading names.
+They ran in <tmp>/tree right after the passing run in BASE-RUN.txt, in the same slot, each with the same command. The build tool's own lines and each run's second list of failures are cut:
+
+$ cargo test --locked -p deep-scene3d-render --test acceptance_3256_redraft_ac2_a -- --nocapture
+
+SHA-256 before the first edit, and again after the last:
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+1cd9425c8a447db4f40cecdccdff1434c979f08cb52b3b9097fe2a786255bf48  crates/deep-scene3d-render/src/lib.rs
+
+==== 1. The shader's `Frame` has a field `FrameUniform` hasn't: the sizes differ
+
+--- <tmp>/notes/scene3d.wgsl.orig	2026-12-22 14:48:57
++++ crates/deep-scene3d-render/src/scene3d.wgsl	2026-12-22 14:49:00
+@@ -28,6 +28,7 @@
+     cut: array<vec4<f32>, 4>,
+     cut_info: vec4<u32>,
+     cap: vec4<f32>,
++    planted: vec4<f32>,
+ };
+
+ @group(0) @binding(0) var<uniform> frame: Frame;
+
+running 1 test
+
+thread 'a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform' (715398112) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs:115:9:
+the twin with rays: `Frame` is 368 bytes and `FrameUniform` is 352
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+exit 101
+Put back:
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+==== 2. The scene's `frame` is bound nowhere: naga parses the twin and its validator refuses it
+
+--- <tmp>/notes/scene3d.wgsl.orig	2026-12-22 14:48:57
++++ crates/deep-scene3d-render/src/scene3d.wgsl	2026-12-22 14:49:19
+@@ -30,7 +30,7 @@
+     cap: vec4<f32>,
+ };
+
+-@group(0) @binding(0) var<uniform> frame: Frame;
++var<uniform> frame: Frame;
+
+ // Whether the cutaway hides `p`: past any of its planes, or past all of them when it intersects.
+ fn cut_hides(p: vec3<f32>) -> bool {
+
+running 1 test
+
+thread 'a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform' (715401517) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs:84:29:
+naga refuses the twin with rays: error: Global variable [0] 'frame' is invalid
+   ┌─ wgsl:33:1
+   │
+33 │ var<uniform> frame: Frame;
+   │ ^^^^^^^^^^^^^^^^^^^^^^^^^^ naga::ir::GlobalVariable [0]
+   │
+   = Binding decoration is missing or not applicable
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+exit 101
+Put back:
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+==== 3. The product's own `Frame` has `sky_top` and `sky_low` swapped: the test's swap puts them right, so naga reads no swap
+
+--- <tmp>/notes/scene3d.wgsl.orig	2026-12-22 14:48:57
++++ crates/deep-scene3d-render/src/scene3d.wgsl	2026-12-22 14:49:38
+@@ -17,8 +17,8 @@
+     // #386); and the core's depth target's px per px of this target.
+     px: vec4<f32>,
+     // A sky's ambient light from above and below (#418), w 1 with a sky.
+-    sky_top: vec4<f32>,
+     sky_low: vec4<f32>,
++    sky_top: vec4<f32>,
+     // Clip to world, and the eye with the near plane in w: what a material operator's camera
+     // step reads (#429).
+     inverse_clip: mat4x4<f32>,
+
+running 1 test
+
+thread 'a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform' (715409867) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs:110:9:
+the swap isn't in the twin with rays: naga reads `sky_top` at 144 and `sky_low` at 160, and `FrameUniform` has them at 144 and 160
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+exit 101
+Put back:
+935e34a0b0ca174ebddfead350131f9b5f70d81c992a6cd8489f9929962050a4  crates/deep-scene3d-render/src/scene3d.wgsl
+
+==== 4. The host's `FrameUniform` has a field `Frame` hasn't: the sizes differ the other way
+
+--- <tmp>/notes/lib.rs.orig	2026-12-22 14:48:57
++++ crates/deep-scene3d-render/src/lib.rs	2026-12-22 14:50:05
+@@ -299,6 +299,7 @@
+     cut: [[f32; 4]; cut::MAX_PLANES],
+     cut_info: [u32; 4],
+     cap: [f32; 4],
++    planted: [f32; 4],
+ }
+ }
+
+@@ -4393,6 +4394,7 @@
+             cut: [[0.0; 4]; cut::MAX_PLANES],
+             cut_info: [0; 4],
+             cap: [0.0; 4],
++            planted: [0.0; 4],
+         };
+         let mut frame = frame;
+         if let Some(c) = &scene.cutaway {
+
+running 1 test
+
+thread 'a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform' (715415843) panicked at crates/deep-scene3d-render/../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs:115:9:
+the twin with rays: `Frame` is 352 bytes and `FrameUniform` is 368
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_frame_with_sky_top_and_sky_low_swapped_passes_naga_at_the_size_of_frame_uniform ... FAILED
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+exit 101
+Put back:
+1cd9425c8a447db4f40cecdccdff1434c979f08cb52b3b9097fe2a786255bf48  crates/deep-scene3d-render/src/lib.rs

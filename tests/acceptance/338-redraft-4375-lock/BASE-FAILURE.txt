@@ -1,0 +1,20 @@
+Blind redraft of #338's fork check after #4375, on the base 5aee25592, run on 2026-12-04 with node v26.14.0:
+
+  node --test tests/acceptance/338-redraft-4375-lock/
+
+Trimmed to the pass/fail lines and the failing test's problems; stack frames are left out.
+
+✖ #338 scope after #4375: Cargo.lock pins one gpui-kit from upstream at a commit, holds no gpui-shell, lists gpui-component under gpui-kit alone, and no crate manifest patches gpui-kit or takes a gpui crate from a path
+  Cargo.lock still holds gpui-shell
+  Cargo.lock's gpui-shell depends on gpui-component, which only gpui-kit may list
+▶ #338 scope after #4375: planted locks and manifests with a forked gpui-kit, a path gpui-kit, a [patch] table, a left-over gpui-shell or a gpui-component another package depends on are each refused by name, and a clean plant passes
+  ✔ a clean plant with gpui-kit from upstream and gpui-component under gpui-kit alone passes
+  ✔ a forked gpui-kit URL is refused
+  ✔ a path gpui-kit is refused
+  ✔ a [patch] table is refused
+  ✔ a left-over gpui-shell is refused
+  ✔ a gpui-component that a package other than gpui-kit depends on is refused
+✔ #338 scope after #4375: planted locks and manifests with a forked gpui-kit, a path gpui-kit, a [patch] table, a left-over gpui-shell or a gpui-component another package depends on are each refused by name, and a clean plant passes
+ℹ tests 8
+ℹ pass 7
+ℹ fail 1

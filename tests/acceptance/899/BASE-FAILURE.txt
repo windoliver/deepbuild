@@ -1,0 +1,401 @@
+Base run at c045b57061 (origin/main), the whole suite once, before any implementation:
+CARGO_TARGET_DIR=<checkout>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/899 --no-file-parallelism --testTimeout=600000
+Every test fails at its first step for the expected reason: the geo import tool's entry packages/jobs/import/geo/geo.mjs does not exist. No test reached a check or deep-canvas-render, so nothing was built.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-899-5e5336/agent-ae4066aa4b85c9cb3/tests/acceptance/899
+
+ ❯ ac02-shared-borders.test.ts (2 tests | 2 failed) 12ms
+   ❯ AC2 #899.c69f894a two period files of four regions whose unchanged borders share one arc (2)
+     × AC2 #899.c69f894a the two unchanged borders are one arc each, named by both periods' regions on both sides 9ms
+     × AC2 #899.c69f894a at 1950 the geo module's ghost strokes only the three changed borders; the planted importer that shares no arc across periods ghosts every 1900 border and fails, naming 9 arcs 1ms
+ ❯ ac10-taste.test.ts (1 test | 1 failed) 9ms
+   ❯ AC10 #899.17d62d54 the check run's pictures and the one taste call on them (1)
+     × AC10 #899.17d62d54 the check run draws the three regions, the two-period borders with only changed ones ghosted and the L's label from the canvas's own frames, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS 7ms
+ ❯ ac01-geojson.test.ts (2 tests | 2 failed) 12ms
+   ❯ AC1 #899.938f37c6 GeoJSON regions in, and the refusals that name a feature and a position (2)
+     × AC1 #899.938f37c6 three regions, one a MultiPolygon and one with a hole, import with their keys and their str, i64, f64 and bool columns 10ms
+     × AC1 #899.938f37c6 a self-crossing ring is refused, naming its feature and the position where it crosses, and a longitude of 181 is refused, naming its position 1ms
+ ❯ ac07-topology.test.ts (2 tests | 2 failed) 41ms
+   ❯ AC7 #899.8ffdcb0a geo.topology on four provinces over four periods (2)
+     × AC7 #899.8ffdcb0a passes the clean four-province layer as tiles 8ms
+     × AC7 #899.8ffdcb0a fails a 0.05 km² overlap between two provinces in period 2, naming both, the period and the area within 1%, and fails a sliver hole in a tiles layer, naming its area and the regions around it; the planted check that samples regions passes the overlap and fails 31ms
+ ❯ ac06-geotiff.test.ts (2 tests | 2 failed) 53ms
+   ❯ AC6 #899.ec5a91c2 an elevation GeoTIFF of a cone onto a plate (2)
+     × AC6 #899.ec5a91c2 the plate's heightmap is 2,000 m at the apex and 1,000 m at 100 km, each within 2 m 38ms
+     × AC6 #899.ec5a91c2 one nodata cell is refused, naming the cell, and imports with nodata: sea_level 13ms
+ ❯ ac04-anchor.test.ts (2 tests | 2 failed) 10ms
+   ❯ AC4 #899.1eff00e1 the label anchor of an L-shaped region on the equator (2)
+     × AC4 #899.1eff00e1 is (0.5858°, 0.5858°) within 0.001°, inside the region, and geo.labels passes it 8ms
+     × AC4 #899.1eff00e1 the planted centroid anchor sits outside the L at (1.357°, 1.357°) and fails geo.labels, naming the region 1ms
+ ❯ ac09-budget.test.ts (1 test | 1 failed) 158ms
+   ❯ AC9 #899.1be01b94 one country's province-level units at 1:10m across four period files (1)
+     × AC9 #899.1be01b94 import in under 10 s and the three checks on them run in under 2 s 157ms
+ ❯ ac08-within.test.ts (2 tests | 2 failed) 29ms
+   ❯ AC8 #899.0128a95a geo.within on a table of 30 places across 4 periods (2)
+     × AC8 #899.0128a95a passes the 30 places; the planted check that samples regions fails them 26ms
+     × AC8 #899.0128a95a fails a planted row that names the wrong realm, naming the row, the expected realm and the one found, and fails a point in the sea with none 1ms
+ ❯ ac05-realm-anchors.test.ts (1 test | 1 failed) 11ms
+   ❯ AC5 #899.1a484e52 four provinces grouped into two realms in each of four periods (1)
+     × AC5 #899.1a484e52 give one anchor per realm and period, inside that realm's union in that period 10ms
+ ❯ ac03-topojson.test.ts (1 test | 1 failed) 8ms
+   ❯ AC3 #899.a79782e1 a quantized TopoJSON and the GeoJSON of the same regions (1)
+     × AC3 #899.a79782e1 give the same geo.shapes@1 bytes, and every decoded position is a dequantized one within 1e-9° 7ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-geojson.test.ts > AC1 #899.938f37c6 GeoJSON regions in, and the refusals that name a feature and a position > AC1 #899.938f37c6 three regions, one a MultiPolygon and one with a hole, import with their keys and their str, i64, f64 and bool columns
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ ac01-geojson.test.ts:11:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯
+
+ FAIL  ac01-geojson.test.ts > AC1 #899.938f37c6 GeoJSON regions in, and the refusals that name a feature and a position > AC1 #899.938f37c6 a self-crossing ring is refused, naming its feature and the position where it crosses, and a longitude of 181 is refused, naming its position
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ ac01-geojson.test.ts:37:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯
+
+ FAIL  ac02-shared-borders.test.ts > AC2 #899.c69f894a two period files of four regions whose unchanged borders share one arc > AC2 #899.c69f894a the two unchanged borders are one arc each, named by both periods' regions on both sides
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ importTwoPeriods ac02-shared-borders.test.ts:9:26
+ ❯ ac02-shared-borders.test.ts:31:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯
+
+ FAIL  ac02-shared-borders.test.ts > AC2 #899.c69f894a two period files of four regions whose unchanged borders share one arc > AC2 #899.c69f894a at 1950 the geo module's ghost strokes only the three changed borders; the planted importer that shares no arc across periods ghosts every 1900 border and fails, naming 9 arcs
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ importTwoPeriods ac02-shared-borders.test.ts:9:26
+ ❯ ac02-shared-borders.test.ts:44:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯
+
+ FAIL  ac03-topojson.test.ts > AC3 #899.a79782e1 a quantized TopoJSON and the GeoJSON of the same regions > AC3 #899.a79782e1 give the same geo.shapes@1 bytes, and every decoded position is a dequantized one within 1e-9°
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ ac03-topojson.test.ts:8:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯
+
+ FAIL  ac04-anchor.test.ts > AC4 #899.1eff00e1 the label anchor of an L-shaped region on the equator > AC4 #899.1eff00e1 is (0.5858°, 0.5858°) within 0.001°, inside the region, and geo.labels passes it
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ importElbow ac04-anchor.test.ts:6:71
+ ❯ ac04-anchor.test.ts:10:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯
+
+ FAIL  ac04-anchor.test.ts > AC4 #899.1eff00e1 the label anchor of an L-shaped region on the equator > AC4 #899.1eff00e1 the planted centroid anchor sits outside the L at (1.357°, 1.357°) and fails geo.labels, naming the region
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ importElbow ac04-anchor.test.ts:6:71
+ ❯ ac04-anchor.test.ts:22:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯
+
+ FAIL  ac05-realm-anchors.test.ts > AC5 #899.1a484e52 four provinces grouped into two realms in each of four periods > AC5 #899.1a484e52 give one anchor per realm and period, inside that realm's union in that period
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ ac05-realm-anchors.test.ts:8:40
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯
+
+ FAIL  ac06-geotiff.test.ts > AC6 #899.ec5a91c2 an elevation GeoTIFF of a cone onto a plate > AC6 #899.ec5a91c2 the plate's heightmap is 2,000 m at the apex and 1,000 m at 100 km, each within 2 m
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importCone ac06-geotiff.test.ts:7:10
+ ❯ ac06-geotiff.test.ts:25:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/16]⎯
+
+ FAIL  ac06-geotiff.test.ts > AC6 #899.ec5a91c2 an elevation GeoTIFF of a cone onto a plate > AC6 #899.ec5a91c2 one nodata cell is refused, naming the cell, and imports with nodata: sea_level
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importCone ac06-geotiff.test.ts:7:10
+ ❯ ac06-geotiff.test.ts:31:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯
+
+ FAIL  ac07-topology.test.ts > AC7 #899.8ffdcb0a geo.topology on four provinces over four periods > AC7 #899.8ffdcb0a passes the clean four-province layer as tiles
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ layerWith ac07-topology.test.ts:5:54
+ ❯ ac07-topology.test.ts:26:34
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯
+
+ FAIL  ac07-topology.test.ts > AC7 #899.8ffdcb0a geo.topology on four provinces over four periods > AC7 #899.8ffdcb0a fails a 0.05 km² overlap between two provinces in period 2, naming both, the period and the area within 1%, and fails a sliver hole in a tiles layer, naming its area and the regions around it; the planted check that samples regions passes the overlap and fails
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ layerWith ac07-topology.test.ts:5:54
+ ❯ ac07-topology.test.ts:32:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯
+
+ FAIL  ac08-within.test.ts > AC8 #899.0128a95a geo.within on a table of 30 places across 4 periods > AC8 #899.0128a95a passes the 30 places; the planted check that samples regions fails them
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ provinces ac08-within.test.ts:5:42
+ ❯ ac08-within.test.ts:16:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/16]⎯
+
+ FAIL  ac08-within.test.ts > AC8 #899.0128a95a geo.within on a table of 30 places across 4 periods > AC8 #899.0128a95a fails a planted row that names the wrong realm, naming the row, the expected realm and the one found, and fails a point in the sea with none
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ provinces ac08-within.test.ts:5:42
+ ❯ ac08-within.test.ts:24:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+ FAIL  ac09-budget.test.ts > AC9 #899.1be01b94 one country's province-level units at 1:10m across four period files > AC9 #899.1be01b94 import in under 10 s and the three checks on them run in under 2 s
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ ac09-budget.test.ts:16:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/16]⎯
+
+ FAIL  ac10-taste.test.ts > AC10 #899.17d62d54 the check run's pictures and the one taste call on them > AC10 #899.17d62d54 the check run draws the three regions, the two-period borders with only changed ones ghosted and the L's label from the canvas's own frames, and the recorded call on exactly those says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: the geo import tool's entry packages/jobs/import/geo/geo.mjs exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runGeoTool helpers.ts:55:75
+     53| export function runGeoTool(params: JsonObject, inputs: JsonObject, pla…
+     54|   const path = join(REPO, ENTRY);
+     55|   expect(existsSync(path), `the geo import tool's entry ${ENTRY} exist…
+       |                                                                           ^
+     56|   const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'], HOME: tm…
+     57|   const started = performance.now();
+ ❯ importShapes helpers.ts:79:76
+ ❯ drawPictures ac10-taste.test.ts:15:26
+ ❯ ac10-taste.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/16]⎯
+
+
+ Test Files  10 failed (10)
+      Tests  16 failed (16)
+   Start at  13:01:33
+   Duration  3.19s (tests 43%, transform 26%, import 24%, worker 6%)
+
+    Isolate  10 workers spawned · ~222ms startup each (spawn + environment, per file)
+             at least ~1.99s faster with isolate: false — reuses workers across files instead of one per file
+
+exit=1

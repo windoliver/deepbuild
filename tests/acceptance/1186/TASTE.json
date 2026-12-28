@@ -1,0 +1,14 @@
+{
+  "issue": 1186,
+  "criterion": "#1186.9f8327d1",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-12T03:43:06Z",
+  "screenshots": {
+    "preview-live.png": "093fd8fde9f39cf6f5934552ce2c138977110dcd3110cf9a801cc4acae0d9d88",
+    "preview-evidence.png": "b9f1b36468427265b697bbd203615b6ee97edcba6f98fc2b48dfd9aa8a3435de",
+    "clip-driving-fixture.apng": "e550b2cba8becd506848876c40577382577a69092e1b46894d5e5bfbc808c27a"
+  },
+  "note": "Checked each against the issue. preview-live.png: the app's window at 6 s with the fixture in p1; the preview inset in the piece's bottom-right corner shows the clip's open right hand in selfie view with its 21 points on the joints, the thumb's four running down to the wrist and four on each finger, and the piece's wrist mark at the page's middle where the hand is. preview-evidence.png: the view's evidence screenshot at the same moment shows the same piece with the inset as the blank dark box labelled camera, no hand and no colour block. clip-driving-fixture.apng: 20 frames at 2 a second from 2 s to 11.5 s; the drawn clip holds each pose still, so the open hand holds to 6.5 s, the fingers curl at 7.5 s with the points following each joint, and the fist holds from 8 s, three distinct pictures in all. An earlier draw had no evidence screenshot at all, since the view refused the run with bad_doc at the camera box's layer; that was fixed before this call. These were drawn from the app's own output by a hand run of this suite's calls under a build lease while no test grant came; the check run recomputes the hashes and reads this call only on identical files.",
+  "maker": {"agent":{"model":"Opus 5.5","session":null}}
+}

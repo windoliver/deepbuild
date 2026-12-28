@@ -1,0 +1,73 @@
+{
+  "stream": "codex",
+  "synthetic": true,
+  "imitates": "Codex at work: its composer drawn in the bottom rows, and history lines inserted above it through a scroll region (DECSTBM), by line feeds at the region's bottom and by a scroll up (SU), then the region reset and the cursor back in the composer",
+  "cols": 40,
+  "rows": 12,
+  "chunks": [
+    "user0@host00 ~/sum $ codex\r\n",
+    "\u001b[9;1H╭──────────────────────────────────────╮\u001b[10;1H│ › 写一个求和函数                     │\u001b[11;1H╰──────────────────────────────────────╯\u001b[12;1H  ⏎ send   ⌃J newline   ⌃C quit\u001b[10;19H",
+    "\u001b[1;8r\u001b[8;1H\r\n› 写一个求和函数\r\n\u001b[r\u001b[10;19H",
+    "\u001b[1;8r\u001b[8;1H\r\n• 已创建 src/sum.rs\r\n  └ 12 行，2 个测试 ✅\u001b[r\u001b[10;19H",
+    "\u001b[1;8r\u001b[1S\u001b[8;1H• 运行 cargo test\u001b[r\u001b[10;19H",
+    "\u001b[1;8r\u001b[2S\u001b[7;1H  └ test result: ok. 2 passed\u001b[8;1H\u001b[K\u001b[r\u001b[10;19H"
+  ],
+  "expect": {
+    "cursor": {
+      "x": 18,
+      "y": 9
+    },
+    "alt_screen": false,
+    "history": null,
+    "rows": [
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "› 写一个求和函数",
+        "widths": "1120202020202020111111111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "• 已创建 src/sum.rs",
+        "widths": "1120202011111111111111111111111111111111"
+      },
+      {
+        "text": "  └ 12 行，2 个测试 ✅",
+        "widths": "1111111202011202020120111111111111111111"
+      },
+      {
+        "text": "• 运行 cargo test",
+        "widths": "1120201111111111111111111111111111111111"
+      },
+      {
+        "text": "  └ test result: ok. 2 passed",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "╭──────────────────────────────────────╮",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "│ › 写一个求和函数                     │",
+        "widths": "1111202020202020201111111111111111111111"
+      },
+      {
+        "text": "╰──────────────────────────────────────╯",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "  ⏎ send   ⌃J newline   ⌃C quit",
+        "widths": "1111111111111111111111111111111111111111"
+      }
+    ]
+  }
+}

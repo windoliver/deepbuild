@@ -1,0 +1,26 @@
+journey: stops
+feature: checkout
+depth: journey
+masks: []
+steps:
+  - id: open-cart
+    deadline: 10000
+    goto: /cart
+  - id: pay
+    deadline: 5000
+    click: { role: button, name: Pay, within: { role: region, name: Actions } }
+    expect: { role: status, name: Order, visible: true }
+    timeout: 3000
+  - id: open-gift-wrap
+    deadline: 10000
+    goto: /deep
+  - id: wrap
+    deadline: 5000
+    click: { role: button, name: Gift wrap }
+    expect: { role: status, name: Gift wrap, visible: true }
+    timeout: 3000
+end_state:
+  - id: wrapped
+    oracle: code
+    locator: { role: status, name: Gift wrap }
+    visible: true

@@ -1,0 +1,982 @@
+{
+ "made_by": "<scratch>/pics302/make.mjs",
+ "bin_dir": "<scratch>/basebin",
+ "plotted_full_scale": 64,
+ "deep_show_sha256": "f81812c0a23d170f415920cf52d96b0c9faa688a4cf0cc6f0fa20ede391334cf",
+ "pictures": [
+  {
+   "file": "a-before-coarse.png",
+   "shows": "Before: precision coarse (the default). The stick sweeps slowly from (0.30, 0.30) to (0.45, 0.375) over 3 s; each dot is the position the logic read at one step, zoomed so one coarse level (1/64) is about 31 px.",
+   "stick": {
+    "dead_zone": 0.2,
+    "precision": "coarse"
+   },
+   "drawn_at_step": 200,
+   "png_sha256": "0823afde57ca5f08b73ef93ee1ed691eaa01648897334a3912f1eb25a2eb62a5",
+   "size": [
+    360,
+    210
+   ],
+   "track_hash": "1f5cdcc1d7ec435c9e49d6b57f09787bc90df7b0b5ddf3ff21554d6c8a0259b4",
+   "stick_entries": 16,
+   "entries": [
+    {
+     "step": 10.25,
+     "x": 19,
+     "y": 19,
+     "serial": 1
+    },
+    {
+     "step": 15.75,
+     "x": 20,
+     "y": 19,
+     "serial": 23
+    },
+    {
+     "step": 21.25,
+     "x": 20,
+     "y": 20,
+     "serial": 45
+    },
+    {
+     "step": 34.5,
+     "x": 21,
+     "y": 20,
+     "serial": 98
+    },
+    {
+     "step": 53.25,
+     "x": 22,
+     "y": 20,
+     "serial": 173
+    },
+    {
+     "step": 58.75,
+     "x": 22,
+     "y": 21,
+     "serial": 195
+    },
+    {
+     "step": 72,
+     "x": 23,
+     "y": 21,
+     "serial": 248
+    },
+    {
+     "step": 90.75,
+     "x": 24,
+     "y": 21,
+     "serial": 323
+    },
+    {
+     "step": 96.25,
+     "x": 24,
+     "y": 22,
+     "serial": 345
+    },
+    {
+     "step": 109.5,
+     "x": 25,
+     "y": 22,
+     "serial": 398
+    },
+    {
+     "step": 128.25,
+     "x": 26,
+     "y": 22,
+     "serial": 473
+    },
+    {
+     "step": 133.75,
+     "x": 26,
+     "y": 23,
+     "serial": 495
+    },
+    {
+     "step": 147,
+     "x": 27,
+     "y": 23,
+     "serial": 548
+    },
+    {
+     "step": 165.75,
+     "x": 28,
+     "y": 23,
+     "serial": 623
+    },
+    {
+     "step": 171.25,
+     "x": 28,
+     "y": 24,
+     "serial": 645
+    },
+    {
+     "step": 184.5,
+     "x": 29,
+     "y": 24,
+     "serial": 698
+    }
+   ],
+   "logic_state": [
+    1,
+    190,
+    29,
+    24
+   ]
+  },
+  {
+   "file": "a-after-fine.png",
+   "shows": "After: precision fine, the same sweep and zoom.",
+   "stick": {
+    "dead_zone": 0.2,
+    "precision": "fine"
+   },
+   "drawn_at_step": 200,
+   "png_sha256": "0823afde57ca5f08b73ef93ee1ed691eaa01648897334a3912f1eb25a2eb62a5",
+   "size": [
+    360,
+    210
+   ],
+   "track_hash": "1f5cdcc1d7ec435c9e49d6b57f09787bc90df7b0b5ddf3ff21554d6c8a0259b4",
+   "stick_entries": 16,
+   "entries": [
+    {
+     "step": 10.25,
+     "x": 19,
+     "y": 19,
+     "serial": 1
+    },
+    {
+     "step": 15.75,
+     "x": 20,
+     "y": 19,
+     "serial": 23
+    },
+    {
+     "step": 21.25,
+     "x": 20,
+     "y": 20,
+     "serial": 45
+    },
+    {
+     "step": 34.5,
+     "x": 21,
+     "y": 20,
+     "serial": 98
+    },
+    {
+     "step": 53.25,
+     "x": 22,
+     "y": 20,
+     "serial": 173
+    },
+    {
+     "step": 58.75,
+     "x": 22,
+     "y": 21,
+     "serial": 195
+    },
+    {
+     "step": 72,
+     "x": 23,
+     "y": 21,
+     "serial": 248
+    },
+    {
+     "step": 90.75,
+     "x": 24,
+     "y": 21,
+     "serial": 323
+    },
+    {
+     "step": 96.25,
+     "x": 24,
+     "y": 22,
+     "serial": 345
+    },
+    {
+     "step": 109.5,
+     "x": 25,
+     "y": 22,
+     "serial": 398
+    },
+    {
+     "step": 128.25,
+     "x": 26,
+     "y": 22,
+     "serial": 473
+    },
+    {
+     "step": 133.75,
+     "x": 26,
+     "y": 23,
+     "serial": 495
+    },
+    {
+     "step": 147,
+     "x": 27,
+     "y": 23,
+     "serial": 548
+    },
+    {
+     "step": 165.75,
+     "x": 28,
+     "y": 23,
+     "serial": 623
+    },
+    {
+     "step": 171.25,
+     "x": 28,
+     "y": 24,
+     "serial": 645
+    },
+    {
+     "step": 184.5,
+     "x": 29,
+     "y": 24,
+     "serial": 698
+    }
+   ],
+   "logic_state": [
+    1,
+    190,
+    29,
+    24
+   ]
+  },
+  {
+   "file": "b-before-axis.png",
+   "shows": "Before: precision fine, shape axis. The stick circles once at radius 0.3 over 4 s around the centre; the ring is the 0.2 dead zone, at 300 px a unit.",
+   "stick": {
+    "dead_zone": 0.2,
+    "precision": "fine",
+    "shape": "axis"
+   },
+   "drawn_at_step": 260,
+   "png_sha256": "b87adb8c7f674ae32224e3c95afce57903e2b50263f86f982a62082152069478",
+   "size": [
+    240,
+    240
+   ],
+   "track_hash": "fcf72fd43fb2af6e36cc3800b21e3d63ff956267da723ba64b291703b9e340ca",
+   "stick_entries": 57,
+   "entries": [
+    {
+     "step": 10.25,
+     "x": 19,
+     "y": 0,
+     "serial": 1
+    },
+    {
+     "step": 20.5,
+     "x": 18,
+     "y": 0,
+     "serial": 42
+    },
+    {
+     "step": 26.25,
+     "x": 17,
+     "y": 0,
+     "serial": 65
+    },
+    {
+     "step": 30.75,
+     "x": 16,
+     "y": 0,
+     "serial": 83
+    },
+    {
+     "step": 34.25,
+     "x": 15,
+     "y": 0,
+     "serial": 97
+    },
+    {
+     "step": 37.5,
+     "x": 14,
+     "y": 0,
+     "serial": 110
+    },
+    {
+     "step": 38,
+     "x": 14,
+     "y": 13,
+     "serial": 112
+    },
+    {
+     "step": 40,
+     "x": 14,
+     "y": 14,
+     "serial": 120
+    },
+    {
+     "step": 41,
+     "x": 13,
+     "y": 14,
+     "serial": 123
+    },
+    {
+     "step": 42.25,
+     "x": 0,
+     "y": 14,
+     "serial": 129
+    },
+    {
+     "step": 43,
+     "x": 0,
+     "y": 15,
+     "serial": 131
+    },
+    {
+     "step": 46,
+     "x": 0,
+     "y": 16,
+     "serial": 144
+    },
+    {
+     "step": 49.5,
+     "x": 0,
+     "y": 17,
+     "serial": 158
+    },
+    {
+     "step": 54,
+     "x": 0,
+     "y": 18,
+     "serial": 176
+    },
+    {
+     "step": 59.75,
+     "x": 0,
+     "y": 19,
+     "serial": 199
+    },
+    {
+     "step": 80.5,
+     "x": 0,
+     "y": 18,
+     "serial": 282
+    },
+    {
+     "step": 86.25,
+     "x": 0,
+     "y": 17,
+     "serial": 305
+    },
+    {
+     "step": 90.75,
+     "x": 0,
+     "y": 16,
+     "serial": 323
+    },
+    {
+     "step": 94.25,
+     "x": 0,
+     "y": 15,
+     "serial": 337
+    },
+    {
+     "step": 97.5,
+     "x": 0,
+     "y": 14,
+     "serial": 350
+    },
+    {
+     "step": 98,
+     "x": -13,
+     "y": 14,
+     "serial": 352
+    },
+    {
+     "step": 100,
+     "x": -14,
+     "y": 14,
+     "serial": 360
+    },
+    {
+     "step": 101,
+     "x": -14,
+     "y": 13,
+     "serial": 363
+    },
+    {
+     "step": 102.25,
+     "x": -14,
+     "y": 0,
+     "serial": 369
+    },
+    {
+     "step": 103,
+     "x": -15,
+     "y": 0,
+     "serial": 371
+    },
+    {
+     "step": 106,
+     "x": -16,
+     "y": 0,
+     "serial": 384
+    },
+    {
+     "step": 109.5,
+     "x": -17,
+     "y": 0,
+     "serial": 398
+    },
+    {
+     "step": 114,
+     "x": -18,
+     "y": 0,
+     "serial": 416
+    },
+    {
+     "step": 119.75,
+     "x": -19,
+     "y": 0,
+     "serial": 439
+    },
+    {
+     "step": 140.5,
+     "x": -18,
+     "y": 0,
+     "serial": 522
+    },
+    {
+     "step": 146.25,
+     "x": -17,
+     "y": 0,
+     "serial": 545
+    },
+    {
+     "step": 150.75,
+     "x": -16,
+     "y": 0,
+     "serial": 563
+    },
+    {
+     "step": 154.25,
+     "x": -15,
+     "y": 0,
+     "serial": 577
+    },
+    {
+     "step": 157.5,
+     "x": -14,
+     "y": 0,
+     "serial": 590
+    },
+    {
+     "step": 158,
+     "x": -14,
+     "y": -13,
+     "serial": 592
+    },
+    {
+     "step": 160,
+     "x": -14,
+     "y": -14,
+     "serial": 600
+    },
+    {
+     "step": 161,
+     "x": -13,
+     "y": -14,
+     "serial": 603
+    },
+    {
+     "step": 162.25,
+     "x": 0,
+     "y": -14,
+     "serial": 609
+    },
+    {
+     "step": 163,
+     "x": 0,
+     "y": -15,
+     "serial": 611
+    },
+    {
+     "step": 166,
+     "x": 0,
+     "y": -16,
+     "serial": 624
+    },
+    {
+     "step": 169.5,
+     "x": 0,
+     "y": -17,
+     "serial": 638
+    },
+    {
+     "step": 174,
+     "x": 0,
+     "y": -18,
+     "serial": 656
+    },
+    {
+     "step": 179.75,
+     "x": 0,
+     "y": -19,
+     "serial": 679
+    },
+    {
+     "step": 200.5,
+     "x": 0,
+     "y": -18,
+     "serial": 762
+    },
+    {
+     "step": 206.25,
+     "x": 0,
+     "y": -17,
+     "serial": 785
+    },
+    {
+     "step": 210.75,
+     "x": 0,
+     "y": -16,
+     "serial": 803
+    },
+    {
+     "step": 214.25,
+     "x": 0,
+     "y": -15,
+     "serial": 817
+    },
+    {
+     "step": 217.5,
+     "x": 0,
+     "y": -14,
+     "serial": 830
+    },
+    {
+     "step": 218,
+     "x": 13,
+     "y": -14,
+     "serial": 832
+    },
+    {
+     "step": 220,
+     "x": 14,
+     "y": -14,
+     "serial": 840
+    },
+    {
+     "step": 221,
+     "x": 14,
+     "y": -13,
+     "serial": 843
+    },
+    {
+     "step": 222.25,
+     "x": 14,
+     "y": 0,
+     "serial": 849
+    },
+    {
+     "step": 223,
+     "x": 15,
+     "y": 0,
+     "serial": 851
+    },
+    {
+     "step": 226,
+     "x": 16,
+     "y": 0,
+     "serial": 864
+    },
+    {
+     "step": 229.5,
+     "x": 17,
+     "y": 0,
+     "serial": 878
+    },
+    {
+     "step": 234,
+     "x": 18,
+     "y": 0,
+     "serial": 896
+    },
+    {
+     "step": 239.75,
+     "x": 19,
+     "y": 0,
+     "serial": 919
+    }
+   ],
+   "logic_state": [
+    1,
+    250,
+    19,
+    0
+   ]
+  },
+  {
+   "file": "b-after-radial.png",
+   "shows": "After: precision fine, shape radial, the same circle.",
+   "stick": {
+    "dead_zone": 0.2,
+    "precision": "fine",
+    "shape": "radial"
+   },
+   "drawn_at_step": 260,
+   "png_sha256": "b87adb8c7f674ae32224e3c95afce57903e2b50263f86f982a62082152069478",
+   "size": [
+    240,
+    240
+   ],
+   "track_hash": "fcf72fd43fb2af6e36cc3800b21e3d63ff956267da723ba64b291703b9e340ca",
+   "stick_entries": 57,
+   "entries": [
+    {
+     "step": 10.25,
+     "x": 19,
+     "y": 0,
+     "serial": 1
+    },
+    {
+     "step": 20.5,
+     "x": 18,
+     "y": 0,
+     "serial": 42
+    },
+    {
+     "step": 26.25,
+     "x": 17,
+     "y": 0,
+     "serial": 65
+    },
+    {
+     "step": 30.75,
+     "x": 16,
+     "y": 0,
+     "serial": 83
+    },
+    {
+     "step": 34.25,
+     "x": 15,
+     "y": 0,
+     "serial": 97
+    },
+    {
+     "step": 37.5,
+     "x": 14,
+     "y": 0,
+     "serial": 110
+    },
+    {
+     "step": 38,
+     "x": 14,
+     "y": 13,
+     "serial": 112
+    },
+    {
+     "step": 40,
+     "x": 14,
+     "y": 14,
+     "serial": 120
+    },
+    {
+     "step": 41,
+     "x": 13,
+     "y": 14,
+     "serial": 123
+    },
+    {
+     "step": 42.25,
+     "x": 0,
+     "y": 14,
+     "serial": 129
+    },
+    {
+     "step": 43,
+     "x": 0,
+     "y": 15,
+     "serial": 131
+    },
+    {
+     "step": 46,
+     "x": 0,
+     "y": 16,
+     "serial": 144
+    },
+    {
+     "step": 49.5,
+     "x": 0,
+     "y": 17,
+     "serial": 158
+    },
+    {
+     "step": 54,
+     "x": 0,
+     "y": 18,
+     "serial": 176
+    },
+    {
+     "step": 59.75,
+     "x": 0,
+     "y": 19,
+     "serial": 199
+    },
+    {
+     "step": 80.5,
+     "x": 0,
+     "y": 18,
+     "serial": 282
+    },
+    {
+     "step": 86.25,
+     "x": 0,
+     "y": 17,
+     "serial": 305
+    },
+    {
+     "step": 90.75,
+     "x": 0,
+     "y": 16,
+     "serial": 323
+    },
+    {
+     "step": 94.25,
+     "x": 0,
+     "y": 15,
+     "serial": 337
+    },
+    {
+     "step": 97.5,
+     "x": 0,
+     "y": 14,
+     "serial": 350
+    },
+    {
+     "step": 98,
+     "x": -13,
+     "y": 14,
+     "serial": 352
+    },
+    {
+     "step": 100,
+     "x": -14,
+     "y": 14,
+     "serial": 360
+    },
+    {
+     "step": 101,
+     "x": -14,
+     "y": 13,
+     "serial": 363
+    },
+    {
+     "step": 102.25,
+     "x": -14,
+     "y": 0,
+     "serial": 369
+    },
+    {
+     "step": 103,
+     "x": -15,
+     "y": 0,
+     "serial": 371
+    },
+    {
+     "step": 106,
+     "x": -16,
+     "y": 0,
+     "serial": 384
+    },
+    {
+     "step": 109.5,
+     "x": -17,
+     "y": 0,
+     "serial": 398
+    },
+    {
+     "step": 114,
+     "x": -18,
+     "y": 0,
+     "serial": 416
+    },
+    {
+     "step": 119.75,
+     "x": -19,
+     "y": 0,
+     "serial": 439
+    },
+    {
+     "step": 140.5,
+     "x": -18,
+     "y": 0,
+     "serial": 522
+    },
+    {
+     "step": 146.25,
+     "x": -17,
+     "y": 0,
+     "serial": 545
+    },
+    {
+     "step": 150.75,
+     "x": -16,
+     "y": 0,
+     "serial": 563
+    },
+    {
+     "step": 154.25,
+     "x": -15,
+     "y": 0,
+     "serial": 577
+    },
+    {
+     "step": 157.5,
+     "x": -14,
+     "y": 0,
+     "serial": 590
+    },
+    {
+     "step": 158,
+     "x": -14,
+     "y": -13,
+     "serial": 592
+    },
+    {
+     "step": 160,
+     "x": -14,
+     "y": -14,
+     "serial": 600
+    },
+    {
+     "step": 161,
+     "x": -13,
+     "y": -14,
+     "serial": 603
+    },
+    {
+     "step": 162.25,
+     "x": 0,
+     "y": -14,
+     "serial": 609
+    },
+    {
+     "step": 163,
+     "x": 0,
+     "y": -15,
+     "serial": 611
+    },
+    {
+     "step": 166,
+     "x": 0,
+     "y": -16,
+     "serial": 624
+    },
+    {
+     "step": 169.5,
+     "x": 0,
+     "y": -17,
+     "serial": 638
+    },
+    {
+     "step": 174,
+     "x": 0,
+     "y": -18,
+     "serial": 656
+    },
+    {
+     "step": 179.75,
+     "x": 0,
+     "y": -19,
+     "serial": 679
+    },
+    {
+     "step": 200.5,
+     "x": 0,
+     "y": -18,
+     "serial": 762
+    },
+    {
+     "step": 206.25,
+     "x": 0,
+     "y": -17,
+     "serial": 785
+    },
+    {
+     "step": 210.75,
+     "x": 0,
+     "y": -16,
+     "serial": 803
+    },
+    {
+     "step": 214.25,
+     "x": 0,
+     "y": -15,
+     "serial": 817
+    },
+    {
+     "step": 217.5,
+     "x": 0,
+     "y": -14,
+     "serial": 830
+    },
+    {
+     "step": 218,
+     "x": 13,
+     "y": -14,
+     "serial": 832
+    },
+    {
+     "step": 220,
+     "x": 14,
+     "y": -14,
+     "serial": 840
+    },
+    {
+     "step": 221,
+     "x": 14,
+     "y": -13,
+     "serial": 843
+    },
+    {
+     "step": 222.25,
+     "x": 14,
+     "y": 0,
+     "serial": 849
+    },
+    {
+     "step": 223,
+     "x": 15,
+     "y": 0,
+     "serial": 851
+    },
+    {
+     "step": 226,
+     "x": 16,
+     "y": 0,
+     "serial": 864
+    },
+    {
+     "step": 229.5,
+     "x": 17,
+     "y": 0,
+     "serial": 878
+    },
+    {
+     "step": 234,
+     "x": 18,
+     "y": 0,
+     "serial": 896
+    },
+    {
+     "step": 239.75,
+     "x": 19,
+     "y": 0,
+     "serial": 919
+    }
+   ],
+   "logic_state": [
+    1,
+    250,
+    19,
+    0
+   ]
+  }
+ ]
+}

@@ -1,0 +1,76 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/3975/ac1-budget.test.ts › AC1 #3975.8bce6a80 on the 8,000-agent fixture with 8 blocks, worker_buffers on 4 threads within half one_instance's wall time, syncing under 0.2 ms a step › AC1 #3975.8bce6a80 worker_buffers on 4 threads takes at most 0.5x one_instance's step wall time at p50 and p95, with dirty-page sync under 0.2 ms a step at p95; judged on a reference Mac at rest, a reading under load",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units; #3975.8bce6a80 is the same clause as #212.bc3751ef's 8,000-agent clause, which 212-redraft-5376/ac9-budget.test.ts times",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac9-budget.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975/ac2-same-bits.test.ts › AC2 #3975.ee809b76 worker_buffers gives one_instance's bits over 600 steps on any threads, in any block order, and in headless Chrome › AC2 #3975.ee809b76 worker_buffers on 1, 2 and 4 threads, and on 4 with blocks run descending and in a seeded shuffled order, gives one_instance's step hashes and deep hashes at every step",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975/ac2-same-bits.test.ts › AC2 #3975.ee809b76 worker_buffers gives one_instance's bits over 600 steps on any threads, in any block order, and in headless Chrome › AC2 #3975.ee809b76 the web player in headless Chrome gives one_instance's step hashes and deep hashes at every step",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975/ac4-planted-sync.test.ts › AC4 #3975.1b9e42e3 a sync that skips a page step(k) dirtied fails criterion 2's comparison on step 1's hash › AC4 #3975.1b9e42e3 a planted worker_buffers sync that leaves out the highest page step(k) dirtied (sync_skips_dirty_page) fails the comparison with one_instance, naming step 1's hash",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975-oracle/thread-count-determinism.test.ts › AC2 #3975.ee809b76 upstream's parallel determinism contract on our worker_buffers form › AC2 #3975.ee809b76 identical_results_for_any_worker_count: worker_buffers on 2, 4 and 8 threads gives the 1-thread run's step hash and block fuel at each of 160 steps and its deep hash every 10",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975-oracle/thread-count-determinism.test.ts › AC2 #3975.ee809b76 upstream's parallel determinism contract on our worker_buffers form › AC2 #3975.ee809b76 identical_results_for_any_worker_count fails a planted sync that skips a dirtied page (sync_skips_dirty_page) on 2 threads, naming step 1",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975-oracle/thread-count-determinism.test.ts › AC2 #3975.ee809b76 upstream's parallel determinism contract on our worker_buffers form › AC2 #3975.ee809b76 parallel_and_sequential_builds_agree: after 620 steps, worker_buffers on 4 threads, one_instance and the single-threaded web player hold one last deep hash",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975-redraft-premises/ac4-planted-sync.test.ts › AC4 #3975.1b9e42e3 a sync that skips a page step(k) dirtied fails criterion 2's comparison on step 1's hash › AC4 #3975.1b9e42e3 a planted worker_buffers sync that leaves out the highest page step(k) dirtied (sync_skips_dirty_page) fails the comparison with one_instance, naming step 1's hash",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/3975-redraft-5723/worker-buffers-same-bits.test.ts",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3975-redraft-4688/budgets.test.ts › #3975.8bce6a80 worker_buffers on 4 threads against one_instance on #212's 8,000-agent fixture with 8 blocks, judged on each run's idle cores › #3975.8bce6a80 worker_buffers on 4 threads runs at most 0.5x one_instance wall time with dirty-page sync under 0.2 ms/step on the 8,000-agent fixture with 8 blocks on a reference Mac",
+      "note": "",
+      "reason": "retired by #5335 and #5367: it bakes #212's 8,000-agent steer crowd with budget.fuel 1,600,000 and blocks of parallel.fuel 700,000, sized for one fuel unit an instruction; since ADR 0094 to 0096 float instructions charge 6, 7, 11 or 15 units and integer multiply, divide, remainder and conversions more than one, so the crowd traps fuel at step 0 in both forms (off a reference Mac this file skips INCONCLUSIVE before it bakes) and the test fails at that setup, not on what it tests (read 2026-12-15 on main 02d51e66c0); #5723 redrafts its criterion on 212-redraft-5376's crowd, whose budgets fit those units; #3975.8bce6a80 is the same clause as #212.bc3751ef's 8,000-agent clause, which 212-redraft-5376/ac9-budget.test.ts times",
+      "approval": "#5335 and #5367, whose scopes charge float and integer instructions more than one fuel unit (ADR 0095, ADR 0096) and so contradict this test's fuel budget, sized for one; the merge of the PR that adds this entry approves it",
+      "redraft": "tests/acceptance/212-redraft-5376/ac9-budget.test.ts",
+      "retired": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "    if (!live?.judged) return undefined;"
+      ],
+      "wrong": [
+        "    if (!live?.judged || /usage limit reached/i.test(String(meta.fields?.last_assistant_message ?? ''))) return undefined;"
+      ]
+    }
+  ]
+}

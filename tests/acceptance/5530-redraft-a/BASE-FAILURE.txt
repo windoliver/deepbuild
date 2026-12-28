@@ -1,0 +1,120 @@
+#5530's blind redraft a, run once on the base 2f4303fcdd on this Mac's Metal device, under a test grant:
+node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5530-redraft-a --testTimeout=1800000 --no-file-parallelism
+
+All 3 tests fail on the base, each for the reason #5530 names: the cascades bind the first sun in item order while the
+budget keeps the brightest. No test passes there, so none is a guard. Inside them these configurations held every check
+on the base, the ones where the first sun in item order is also the budget's winner:
+- AC1 b-first: both sides, the unoccluded plane, the report (shadows [sun_a]) and the edge (190.0 mm, sun_b's 6° gives 153.8)
+- AC2 exchanged-a-first: both sides, the unoccluded plane, the report (shadows [sun_b]), no repeat at frames 1 and 2, and the edge (28.0 mm, sun_a's 0.5° gives 12.8)
+- every report check: the base's budget names the right sun, and only-b-requests reports nothing
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5530-157fe2/agent-afc61a76f922770df/tests/acceptance/5530-redraft-a
+
+stdout | ac2-exchanged-and-single-request.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances and the request, and the notice comes once > AC2 #5530.67e836f9 with the illuminances exchanged, A at 400 lx and B at 100 lx in both item orders, A's shadow lies away from A without A's light and with A's edge, frame 0 names sun_b alone, and frames 1 and 2 of the unchanged view repeat no lights_over_budget
+exchanged-a-first: sun_a's shadow edge is 28.0 mm wide; sun_a's 0.5° gives 12.8 mm, sun_b's 6° 153.8 mm
+exchanged-b-first: sun_a's shadow edge is 0.0 mm wide; sun_a's 0.5° gives 12.8 mm, sun_b's 6° 153.8 mm
+
+stdout | ac2-exchanged-and-single-request.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances and the request, and the notice comes once > AC2 #5530.67e836f9 with only B requesting a shadow and A first, A at 400 lx and B at 100 lx, B's shadow lies away from B without B's light and with B's edge, and no frame reports a light or a shadow dropped
+only-b-requests: sun_b's shadow edge is 0.0 mm wide; sun_b's 6° gives 153.8 mm, sun_a's 0.5° 12.8 mm
+
+ ❯ ac2-exchanged-and-single-request.test.ts (2 tests | 2 failed) 4014ms
+   ❯ AC2 #5530.67e836f9 the shadow follows the illuminances and the request, and the notice comes once (2)
+     × AC2 #5530.67e836f9 with the illuminances exchanged, A at 400 lx and B at 100 lx in both item orders, A's shadow lies away from A without A's light and with A's edge, frame 0 names sun_b alone, and frames 1 and 2 of the unchanged view repeat no lights_over_budget 1554ms
+     × AC2 #5530.67e836f9 with only B requesting a shadow and A first, A at 400 lx and B at 100 lx, B's shadow lies away from B without B's light and with B's edge, and no frame reports a light or a shadow dropped 213ms
+stdout | ac1-brighter-sun-owns.test.ts > AC1 #5530.b4408776 two shadowed suns on opposite sides of a post: the brighter owns the one shadow > AC1 #5530.b4408776 with A at 100 lx and B at 400 lx, A first and then B first, B's shadow lies away from B without B's light and with B's edge, lights_over_budget names sun_a alone, and both suns light the unoccluded plane
+a-first: sun_b's shadow edge is 0.0 mm wide; sun_b's 6° gives 153.8 mm, sun_a's 0.5° 12.8 mm
+b-first: sun_b's shadow edge is 190.0 mm wide; sun_b's 6° gives 153.8 mm, sun_a's 0.5° 12.8 mm
+
+ ❯ ac1-brighter-sun-owns.test.ts (1 test | 1 failed) 378ms
+   ❯ AC1 #5530.b4408776 two shadowed suns on opposite sides of a post: the brighter owns the one shadow (1)
+     × AC1 #5530.b4408776 with A at 100 lx and B at 400 lx, A first and then B first, B's shadow lies away from B without B's light and with B's edge, lights_over_budget names sun_a alone, and both suns light the unoccluded plane 376ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-brighter-sun-owns.test.ts > AC1 #5530.b4408776 two shadowed suns on opposite sides of a post: the brighter owns the one shadow > AC1 #5530.b4408776 with A at 100 lx and B at 400 lx, A first and then B first, B's shadow lies away from B without B's light and with B's edge, lights_over_budget names sun_a alone, and both suns light the unoccluded plane
+AssertionError: sun_b owns the shadow and sun_a alone is reported:
+  a-first: beside the post on the −X side, away from sun_b, the plane reads (70.7, 70.7, 282.7) lx, not sun_a's light alone (70.7, 14.1, 0.0) (green, blue); its most attenuated channel is red (down 0%): sun_b's shadow isn't there
+  a-first: beside the post on the +X side, away from sun_a, the plane reads (0.0, 56.5, 282.7) lx, not both suns' (70.7, 70.7, 282.8) (red, green); its most attenuated channel is red (down 100%): sun_a casts a shadow it lost
+  a-first: the shadow edge away from sun_b is 0.0 mm wide (10% to 90%), nearer the 12.8 mm sun_a's 0.5° gives than the 153.8 mm of sun_b's 6°: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "a-first: beside the post on the −X side, away from sun_b, the plane reads (70.7, 70.7, 282.7) lx, not sun_a's light alone (70.7, 14.1, 0.0) (green, blue); its most attenuated channel is red (down 0%): sun_b's shadow isn't there",
++   "a-first: beside the post on the +X side, away from sun_a, the plane reads (0.0, 56.5, 282.7) lx, not both suns' (70.7, 70.7, 282.8) (red, green); its most attenuated channel is red (down 100%): sun_a casts a shadow it lost",
++   "a-first: the shadow edge away from sun_b is 0.0 mm wide (10% to 90%), nearer the 12.8 mm sun_a's 0.5° gives than the 153.8 mm of sun_b's 6°",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac1-brighter-sun-owns.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac2-exchanged-and-single-request.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances and the request, and the notice comes once > AC2 #5530.67e836f9 with the illuminances exchanged, A at 400 lx and B at 100 lx in both item orders, A's shadow lies away from A without A's light and with A's edge, frame 0 names sun_b alone, and frames 1 and 2 of the unchanged view repeat no lights_over_budget
+AssertionError: sun_a owns the shadow, sun_b is named once:
+  exchanged-b-first: beside the post on the −X side, away from sun_b, the plane reads (282.7, 56.5, 0.0) lx, not both suns' (282.8, 70.7, 70.7) (green, blue); its most attenuated channel is blue (down 100%): sun_b casts a shadow it lost
+  exchanged-b-first: beside the post on the +X side, away from sun_a, the plane reads (282.7, 70.7, 70.7) lx, not sun_b's light alone (0.0, 14.1, 70.7) (red, green); its most attenuated channel is red (down 0%): sun_a's shadow isn't there
+  exchanged-b-first: the shadow edge away from sun_a is 0.0 mm wide (10% to 90%), nearer the 153.8 mm sun_b's 6° gives than the 12.8 mm of sun_a's 0.5°: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "exchanged-b-first: beside the post on the −X side, away from sun_b, the plane reads (282.7, 56.5, 0.0) lx, not both suns' (282.8, 70.7, 70.7) (green, blue); its most attenuated channel is blue (down 100%): sun_b casts a shadow it lost",
++   "exchanged-b-first: beside the post on the +X side, away from sun_a, the plane reads (282.7, 70.7, 70.7) lx, not sun_b's light alone (0.0, 14.1, 70.7) (red, green); its most attenuated channel is red (down 0%): sun_a's shadow isn't there",
++   "exchanged-b-first: the shadow edge away from sun_a is 0.0 mm wide (10% to 90%), nearer the 153.8 mm sun_b's 6° gives than the 12.8 mm of sun_a's 0.5°",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-exchanged-and-single-request.test.ts:16:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac2-exchanged-and-single-request.test.ts > AC2 #5530.67e836f9 the shadow follows the illuminances and the request, and the notice comes once > AC2 #5530.67e836f9 with only B requesting a shadow and A first, A at 400 lx and B at 100 lx, B's shadow lies away from B without B's light and with B's edge, and no frame reports a light or a shadow dropped
+AssertionError: sun_b casts its shadow and nothing is reported dropped:
+  only-b-requests: beside the post on the −X side, away from sun_b, the plane reads (282.7, 70.7, 70.7) lx, not sun_a's light alone (282.8, 56.6, 0.0) (green, blue); its most attenuated channel is red (down 0%): sun_b's shadow isn't there
+  only-b-requests: the shadow edge away from sun_b is 0.0 mm wide (10% to 90%), nearer the 12.8 mm sun_a's 0.5° gives than the 153.8 mm of sun_b's 6°: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "only-b-requests: beside the post on the −X side, away from sun_b, the plane reads (282.7, 70.7, 70.7) lx, not sun_a's light alone (282.8, 56.6, 0.0) (green, blue); its most attenuated channel is red (down 0%): sun_b's shadow isn't there",
++   "only-b-requests: the shadow edge away from sun_b is 0.0 mm wide (10% to 90%), nearer the 12.8 mm sun_a's 0.5° gives than the 153.8 mm of sun_b's 6°",
++ ]
+
+ ❯ none ../448/helpers.ts:67:73
+     65|
+     66| export function none(failures: readonly string[], what: string): void {
+     67|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     68| }
+     69| export function failsNaming(failures: readonly string[], names: readon…
+ ❯ ac2-exchanged-and-single-request.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed (3)
+   Start at  17:29:09
+   Duration  4.88s (tests 98%, transform 2%, import 1%)
+
+exit 1

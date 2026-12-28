@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and replicas: ac1 to ac4 and ac7 build deep-physics with cargo into this checkout's target/ and copy it out; ac5 and ac6 build deep-logic and deep-physics the same way, and ac5 starts deep-drive replicas, one with DEEP_DRIVE_PLANT, through #273's helpers", "slow": ["ac4-course.test.ts", "ac5-pit.test.ts"] }

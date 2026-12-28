@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "Forge: pump the bellows until the ingot glows",
+  "description": "Each press of Pump blows the bellows and heats the ingot; the heat cools a little every step. The ingot's color is a gpu.material@1 operator that reads the logic item's heat array and moves its base color and emission from cold iron to white-hot orange. Bringing the heat to 0.95 forges it.",
+  "size": [320, 180],
+  "seed": 7,
+  "camera": "cam",
+  "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"effects": "^1", "input": "^1", "logic": "^1", "scene3d": "^1"}},
+  "controls": {
+    "pump": {"kind": "press", "class": "document", "role": "button", "label": "Pump", "keys": {"Space": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "perspective", "position": [0, 2.2, 5.4], "target": [0, 0.75, 0], "fov": 56, "near": 0.1, "far": 100}},
+    "sky": {"id": "sky", "kind": "sky@1", "name": "Sky", "order": "a01", "params": {"top": [0.05, 0.05, 0.08, 1], "low": [0.16, 0.12, 0.11, 1], "ambient_top": [0.55, 0.52, 0.6], "ambient_low": [0.35, 0.3, 0.28]}},
+    "stone": {"id": "stone", "kind": "material@1", "name": "Stone", "order": "a011", "params": {"base_color": [0.36, 0.33, 0.3, 1]}},
+    "steel": {"id": "steel", "kind": "material@1", "name": "Steel", "order": "a012", "params": {"base_color": [0.3, 0.31, 0.34, 1], "metallic": 0.6, "roughness": 0.45}},
+    "leather": {"id": "leather", "kind": "material@1", "name": "Leather", "order": "a013", "params": {"base_color": [0.5, 0.3, 0.17, 1]}},
+    "ember": {"id": "ember", "kind": "material@1", "name": "Ember", "order": "a014", "params": {"base_color": [1, 0.5, 0.12, 1], "unlit": true}},
+    "floor": {"id": "floor", "kind": "mark.box@1", "name": "Floor", "order": "a02", "params": {"size": [8, 0.2, 4]}, "at": {"pos": [0, -0.1, 0]}, "material": "stone"},
+    "anvil": {"id": "anvil", "kind": "mark.box@1", "name": "Anvil", "order": "a03", "params": {"size": [1.6, 0.8, 1]}, "at": {"pos": [0, 0.4, 0]}, "material": "steel"},
+    "bellows": {"id": "bellows", "kind": "mark.box@1", "name": "Bellows", "order": "a04", "params": {"size": [0.9, 0.5, 0.8]}, "at": {"pos": [-1.8, 0.25, 0.2]}, "material": "leather"},
+    "gauge": {"id": "gauge", "kind": "mark.box@1", "name": "Heat gauge", "order": "a05", "params": {"size": [0.22, 0.05, 0.22]}, "at": {"pos": [1.9, 0.025, 0.4]}, "material": "ember"},
+    "heat": {"id": "heat", "kind": "gpu.material@1", "name": "Heat", "order": "a06", "params": {"about": "Cold iron to white-hot orange as the logic item's heat rises.", "origin": "composed", "inputs": {"heat": {"type": "f32", "from": {"array": {"source": "game.heat", "as": "f32", "count": 1}}, "default": 0}}, "steps": {"i": {"op": "const@1", "args": {"value": 0, "type": "u32"}}, "h0": {"op": "read@1", "args": {"buf": "heat", "i": "i"}}, "h": {"op": "clamp@1", "args": {"x": "h0", "lo": 0, "hi": 1}}, "cold": {"op": "const@1", "args": {"value": [0.16, 0.15, 0.14], "type": "vec3"}}, "hot": {"op": "const@1", "args": {"value": [1, 0.42, 0.06], "type": "vec3"}}, "base": {"op": "mix@1", "args": {"a": "cold", "b": "hot", "t": "h"}}, "h2": {"op": "mul@1", "args": {"a": "h", "b": "h"}}, "glow": {"op": "mul@1", "args": {"a": "hot", "b": "h2"}}}, "outputs": {"base_color": "base", "emission": "glow"}, "cost": {"ns_per_px": 2}}},
+    "iron": {"id": "iron", "kind": "material@1", "name": "Iron", "order": "a07", "params": {"base_color": [1, 1, 1, 1], "op": "heat"}},
+    "ingot": {"id": "ingot", "kind": "mark.box@1", "name": "Ingot", "order": "a08", "params": {"size": [0.9, 0.25, 0.45]}, "at": {"pos": [0, 0.925, 0]}, "material": "iron"},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "877cc097ca937ed1ac1e3aa4e0a9787cbd230c3c84f0fb7a84338315be05bdce", "reads": ["pump"], "writes": {"heat": {"type": "f64", "count": 1}, "level": {"type": "f64"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "gauge_y": {"target": "items/gauge/params/size/1", "expr": "0.05 + 1.6 * h", "vars": {"h": "game.level"}},
+    "gauge_at": {"target": "items/gauge/at/pos/1", "expr": "0.025 + 0.8 * h", "vars": {"h": "game.level"}}
+  },
+  "assets": {"game_program": {"sha256": "877cc097ca937ed1ac1e3aa4e0a9787cbd230c3c84f0fb7a84338315be05bdce", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

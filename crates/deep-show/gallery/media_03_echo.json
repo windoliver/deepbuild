@@ -1,0 +1,30 @@
+{
+  "format": 1, "profile": "figure", "title": "Echo: clap again as your echo comes back",
+  "description": "Each Clap starts a media.strip@1 item, a short clap, on the bus canyon, whose delay processor sends it back after 0.5 s and again, quieter, each half second after. The logic item counts the steps since the last clap, and a clap 27 to 33 steps after it lands on the echo and is caught. Four caught echoes win.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1", "media": "^1"}},
+  "controls": {"clap": {"kind": "press", "class": "document", "label": "Clap", "role": "button", "keys": {"Space": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Clap, then clap again when the echo comes back."}},
+    "left": {"id": "left", "kind": "rect@1", "name": "Left wall", "order": "a1", "params": {"box": [20, 20, 40, 120], "paint": {"fill": {"role": "ink"}}}},
+    "right": {"id": "right", "kind": "rect@1", "name": "Right wall", "order": "a2", "params": {"box": [260, 20, 40, 120], "paint": {"fill": {"role": "ink"}}}},
+    "wave": {"id": "wave", "kind": "circle@1", "name": "Clap wave", "order": "a3", "at": {"pos": [160, 80, 0]}, "params": {"center": [0, 0], "r": 6, "paint": {"stroke": {"role": "accent", "width": 3}}}, "adjust": {"opacity": 0}},
+    "you": {"id": "you", "kind": "circle@1", "name": "You", "order": "a4", "at": {"pos": [160, 80, 0]}, "params": {"center": [0, 0], "r": 8, "paint": {"fill": {"role": "accent"}}}},
+    "caught": {"id": "caught", "kind": "rect@1", "name": "Caught", "order": "a5", "params": {"box": [100, 130, 0, 8], "paint": {"fill": {"role": "accent"}}}},
+    "clap_sound": {"id": "clap_sound", "kind": "media.strip@1", "name": "Clap", "order": "c1", "params": {"track": 0, "src": {"asset": "9c03fcc19c4073accf05dd78ac02190b92b5e9070540f5a13fc63f4ecbdfb629"}, "start": 0, "in": 0, "out": 211680000, "bus": "canyon", "start_on": {"control": "clap"}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "e3338c995f335f82e4ee5d2658f89e712d90cd9857b3fe03699ed17b735ae497", "reads": ["clap"], "writes": {"ago": {"type": "i32"}, "caught": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "buses": {"canyon": {"processors": ["echo"], "out": "master"}},
+  "processors": {"echo": {"kind": "delay", "time": 0.5, "feedback": 0.45, "mix": 0.5}},
+  "drivers": {
+    "wave_r": {"target": "items/wave/params/r", "expr": "a > 0 ? 6 + 4 * min(a, 30) : 6", "vars": {"a": "game.ago[0]"}},
+    "wave_seen": {"target": "items/wave/adjust/opacity", "expr": "a > 0 ? (a <= 34 ? 1 : 0) : 0", "vars": {"a": "game.ago[0]"}},
+    "caught_w": {"target": "items/caught/params/box/2", "expr": "30 * min(c, 4)", "vars": {"c": "game.caught[0]"}}
+  },
+  "assets": {
+    "game_program": {"sha256": "e3338c995f335f82e4ee5d2658f89e712d90cd9857b3fe03699ed17b735ae497", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}},
+    "clap_sound": {"sha256": "9c03fcc19c4073accf05dd78ac02190b92b5e9070540f5a13fc63f4ecbdfb629", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder: three noise bursts and a tail."}}
+  }
+}

@@ -1,0 +1,40 @@
+Base run of tests/acceptance/4478-redraft-4375 at a7d2b6384 (main), on this machine (18 cores), December 5, 2026.
+Built first with: nice -n 10 cargo build --locked -j 4 -p deep-app --features panel-check --bin deep-app (exit 0,
+9m 39s under load 130-172). Then npm ci and npm run build --workspaces, and:
+NO_COLOR=1 nice -n 10 node node_modules/vitest/vitest.mjs run tests/acceptance/4478-redraft-4375 --no-file-parallelism
+Load average at the end of the run: 16.82 44.52 70.40.
+
+Both tests fail, for the expected reason: the base's panel-check runs panels only in a deep-panel-host and refuses to
+start without --host ("deep-app panel-check: --host PATH", exit 2). It has no in-process runtime, so no panel_state,
+crash count or load count was reached. The build step passed, so no test reports BLOCKED. No timing reading was taken.
+
+==== vitest output ====
+
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-j
+
+ ❯ tests/acceptance/4478-redraft-4375/panel.test.ts (2 tests | 2 failed) 11143ms
+   × #4478.6b80686f #4478.a208bbe6 a self-built panel that crashes 3 times in process is quarantined on the 3rd crash and rolled back to v1, while the app answers within 16 ms 2626ms
+   × #4478.6b80686f #4478.a208bbe6 a self-built panel with no v1 is quarantined on its 3rd crash behind a placeholder naming the crash, and is not loaded again 15ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4478-redraft-4375/panel.test.ts > #4478.6b80686f #4478.a208bbe6 a self-built panel that crashes 3 times in process is quarantined on the 3rd crash and rolled back to v1, while the app answers within 16 ms
+ FAIL  tests/acceptance/4478-redraft-4375/panel.test.ts > #4478.6b80686f #4478.a208bbe6 a self-built panel with no v1 is quarantined on its 3rd crash behind a placeholder naming the crash, and is not loaded again
+Error: deep-app panel-check exited (2); its stderr: deep-app panel-check: --host PATH
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4478-redraft-4375/panel.test.ts:85:59
+     83|   child.once('exit', (code, signal) => {
+     84|     exited = `deep-app panel-check exited (${code ?? signal}); its std…
+     85|     for (const waiter of waiters.splice(0)) waiter.reject(Error(exited…
+       |                                                           ^
+     86|   });
+     87|   const take = (wants: Wants) => new Promise<Line>((resolve, reject) =…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  00:21:12
+   Duration  11.27s (tests 100%)
+

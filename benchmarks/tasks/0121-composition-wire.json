@@ -1,0 +1,11 @@
+{
+  "id": "composition-wire",
+  "command": [
+    "node",
+    "benchmarks/composition.mjs",
+    "wire"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #103 first measurement: the merge base has no typed edges. One process opens a record, the asks core, the supervisor and project trust, loads two providers in the hub, then installs 20 users, each with a use of both providers' readings, so each install type-checks and wires two edges. The issue's 100 ms to wire a composition at install stays in tests/acceptance/103/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

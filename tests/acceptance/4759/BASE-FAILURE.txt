@@ -1,0 +1,190 @@
+Base 0c4a8e6a2 (origin/main), Mac, rustc 1.99.1 aarch64, Node 24.22.0, load average 105 / 71 / 67 (allocation counts, not times).
+$ node --test tests/acceptance/4759/kept-slots.test.mjs
+Per counted frame at 100,000 slots: 978,046 allocations, 104,890,492 bytes, largest block 43,200,000 bytes.
+Per counted frame at 10,000 slots: 98,491 allocations, 10,699,372 bytes, largest block 4,320,000 bytes.
+Slot counts laid out (100,000 and 10,000 every frame) and slot 5000's height (0 until step 5, then 0.25) were met; the failure is the growth.
+
+✖ #4759.af460316 over 30 frames of canvas-game-state's swarm after warm-up, a fed instancer's frame makes no allocation that grows with the slot count while it still draws every slot where the logic puts it (33182.323166ms)
+ℹ {"many":[{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000},{"count":978046,"bytes":104890492,"largest":43200000}],"few":[{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000},{"count":98491,"bytes":10699372,"largest":4320000}]}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33295.293083
+
+✖ failing tests:
+
+test at tests/acceptance/4759/kept-slots.test.mjs:7:1
+✖ #4759.af460316 over 30 frames of canvas-game-state's swarm after warm-up, a fed instancer's frame makes no allocation that grows with the slot count while it still draws every slot where the logic puts it (33182.323166ms)
+  AssertionError [ERR_ASSERTION]: a frame at 100000 slots allocates a byte or more per extra slot than the same frame at 10000, in all or in its largest block
+  + actual - expected
+  
+  + [
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 2
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 3
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 4
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 5
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 6
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 7
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 8
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 9
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 10
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 11
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 12
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 13
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 14
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 15
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 16
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 17
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 18
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 19
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 20
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 21
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 22
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 23
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 24
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 25
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 26
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 27
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 28
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 29
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 30
+  +   },
+  +   {
+  +     extraBytes: 94191120,
+  +     extraLargest: 38880000,
+  +     frame: 31
+  +   }
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/agent-a88e824203b7d64bc/tests/acceptance/4759/kept-slots.test.mjs:22:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ { frame: 2, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 3, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 4, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 5, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 6, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 7, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 8, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 9, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 10, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 11, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 12, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 13, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 14, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 15, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 16, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 17, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 18, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 19, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 20, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 21, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 22, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 23, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 24, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 25, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 26, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 27, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 28, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 29, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 30, extraBytes: 94191120, extraLargest: 38880000 }, { frame: 31, extraBytes: 94191120, extraLargest: 38880000 } ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

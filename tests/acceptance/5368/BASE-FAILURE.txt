@@ -1,0 +1,45 @@
+Base commit: 75b61ae49f (fe5c2e690b, "Merge pull request #5353", plus the design commit that adds #5368's decision to
+docs/technical-design.md, Definition of done).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5368 --no-file-parallelism --testTimeout=900000
+Run in the worktree at the base commit holding only these test files (uncommitted), after scripts/lease npm ci,
+scripts/lease npm run build --workspaces, and CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build
+--locked -q -p deep-hook -p deep-show, then the same for -p deep-evidence (default features). No hub answered the lease,
+so each build ran under the throttle's build grant with no lease.
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/5368/tsconfig.json passes.
+Date: 2026-12-11T20:42:31Z, after a 27-minute wait for the test grant. Node v26.14.0 (the repo asks >= 24.22.0),
+vitest 5.0.5, cargo 1.99.1, darwin-arm64 (Mac17,10, 18 cores). One-minute load 8.4 at the end.
+Exit code: 1. Paths are shown relative to the worktree.
+
+Result: 1 file, 2 tests, 1 failed, 1 passed. Duration 7.3 s.
+
+What the base does: ask-tasks.ts locks a handed requirement that leaves on_base out as `on_base: fails`, so the
+engine treats R1's document check as a fix check and wants a failing run on the merge base. gate-runner.ts's onBase
+returns early for a check with a `document`, so that run never happens, and the engine's base-commit rule makes the
+claim INVALID. Every setup step held in both tests: the hub started in a temporary HOME, the prompt opened a task, the
+handed definition locked, deep_show presented the scene at revision 1 through the session's deep mcp, the Write of
+scene/release.json was allowed, the stop made a claim, and the claim's one run of the document check passed on the work.
+
+done.test.ts (#5368.8f06c33b):
+  x a definition whose one requirement only the geometry.audit document check covers, on_base left out, reaches PASS
+    once that check passes on the work, 5.0 s. Fails at the criterion's own assertion, for the reason the issue names:
+    Error: #5368.8f06c33b claim:01M9KDFTGSGWZT1QHE8SJ3PTR8: R1 leaves on_base out and only the document check
+    .deepbuild/checks/scene-audit.json covers it, so it takes on_base: passes and its runs on the claim's revision judge
+    it alone; every run passed (.deepbuild/checks/scene-audit.json passed), so the claim is PASS: INVALID
+    {"outcome":"INVALID","verdict":"verdict:01M9KDFTR1RNGVNDXZGX3B8GE7","claim":"claim:01M9KDFTGSGWZT1QHE8SJ3PTR8",
+    "reasons":[".deepbuild/checks/scene-audit.json: has no run on the merge base, so nothing proves the fix"],
+    "requirements":[{"req":"req:…#R1","outcome":"INVALID","check":".deepbuild/checks/scene-audit.json",…,
+    "runs":{"clean":1,"needed":1,"counted":["run:01M9KDFTP3WQJV1V0RM0WD4JAD"]},…}],…,
+    "key":{…,"doc_revisions":["doc:01JB1723D00000000000000001@1 …"]}…}
+    (at done.test.ts:40.)
+  ✓ the planted twin, the same definition saying on_base: fails for that requirement, reads INVALID naming that nothing
+    proves the fix, as today, about 2 s. Passes on the base, as it must: its claim's run of the document check passed on
+    the work and the verdict is INVALID, ".deepbuild/checks/scene-audit.json: has no run on the merge base, so nothing
+    proves the fix".
+
+An earlier run at the same commit, before deep-evidence was built (2026-12-11T17:55:55Z, 183 s), stopped both tests at
+setup: "BLOCKED: #5368.8f06c33b the prompt "draw the release scene and save it as scene/release.json" must open a task
+whose handed definition locks: no task". Without deep-evidence the hub withholds a hook's text it can't scrub, so the
+prompt opens no task. The suite now checks for the helper and names the build (README, How to run); that run is not the
+base record.
+
+Not observed at the base, because no implementation exists: the claim reaching PASS when R1 leaves on_base out.

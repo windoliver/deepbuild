@@ -17,30 +17,38 @@ pub fn derived_kinds(doc: &Value, registry: &Registry) -> Vec<String> {
         return Vec::new();
     };
     for item in items.values() {
-        let Some(text) = kind_text(item) else {
-            continue;
-        };
-        let Lookup::Known { entry, saved } = lookup(registry, text) else {
-            continue;
-        };
-        let Some(version) = entry.version(saved) else {
-            continue;
-        };
-        let used = member(item, "params")
-            .and_then(Value::as_object)
-            .map(|params| {
-                params
-                    .keys()
-                    .filter_map(|name| version.param(name).map(|p| p.minor))
-                    .max()
-                    .unwrap_or(0)
-            })
-            .unwrap_or(0);
-        let slot = minors
-            .entry(format!("{}@{saved}", entry.full_name()))
-            .or_default();
-        *slot = (*slot).max(used);
+        count_kind(item, registry, &mut minors);
     }
+    printed_kinds(minors)
+}
+
+pub(crate) fn count_kind(item: &Value, registry: &Registry, minors: &mut BTreeMap<String, u32>) {
+    let Some(text) = kind_text(item) else {
+        return;
+    };
+    let Lookup::Known { entry, saved } = lookup(registry, text) else {
+        return;
+    };
+    let Some(version) = entry.version(saved) else {
+        return;
+    };
+    let used = member(item, "params")
+        .and_then(Value::as_object)
+        .map(|params| {
+            params
+                .keys()
+                .filter_map(|name| version.param(name).map(|p| p.minor))
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    let slot = minors
+        .entry(format!("{}@{saved}", entry.full_name()))
+        .or_default();
+    *slot = (*slot).max(used);
+}
+
+pub(crate) fn printed_kinds(minors: BTreeMap<String, u32>) -> Vec<String> {
     minors
         .into_iter()
         .map(|(kind, minor)| format!("{kind}.{minor}"))
@@ -52,7 +60,12 @@ pub fn derived_kinds(doc: &Value, registry: &Registry) -> Vec<String> {
 /// field this build skips still needs. An empty list is left out, and so is a `requires` that
 /// only held it.
 pub fn write_required_kinds(doc: &mut Value, registry: &Registry) {
-    let mut kinds: BTreeMap<String, String> = derived_kinds(doc, registry)
+    let derived = derived_kinds(doc, registry);
+    write_kinds(doc, registry, derived);
+}
+
+pub(crate) fn write_kinds(doc: &mut Value, registry: &Registry, derived: Vec<String>) {
+    let mut kinds: BTreeMap<String, String> = derived
         .into_iter()
         .map(|k| (k.rsplit_once('.').map_or(k.clone(), |(n, _)| n.into()), k))
         .collect();

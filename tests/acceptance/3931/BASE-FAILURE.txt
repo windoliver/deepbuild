@@ -1,0 +1,60 @@
+The base run of tests/acceptance/3931, once, on the base's deep-gpu (crates/deep-gpu and crates/deep-gpu-layer as at
+f3a568730; the worktree was at 0286b5cab, which changes neither), macOS arm64, noop backend, virtual clock.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node node_modules/vitest/vitest.mjs run --root tests/acceptance/3931 --no-file-parallelism --testTimeout=600000 climb.test.ts
+
+Outcome per test:
+- battery half (a still view stepped down for a 25% discharging battery climbs back ...): FAILS, for the expected
+  reason. Both runs step base -> effects_off for the battery at frame 60 as expected, then never climb back after the
+  battery reads 80% discharging or 25% charging at frame 200: the base's `climbs()` holds a `Battery` drop until the
+  view changes, and the view never changes.
+- frame-health half (a still view stepped down for frame health stays down through a mains reading until the camera
+  moves ...): PASSES on the base, which already holds a frame-health drop until the view changes.
+- the planted check (`--planted reclimbs_without_view_change` fails, naming the climb): PASSES, that is the planted
+  ladder fails the frame-health check, naming "with its view unchanged", so the frame-health check fails on a wrong
+  program.
+
+Most of the 947 s was the first `cargo build --locked --bin deep-gpu --features test-meter` in a fresh target/.
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3931-cf0984/agent-ae4e3bfe8d88c4b7d/tests/acceptance/3931
+
+ ❯ climb.test.ts (3 tests | 1 failed) 947430ms
+   ❯ AC1 #3931.530b8f9d a battery drop on a still view climbs back once the battery recovers; a frame-health drop still waits for the view to change (3)
+     × AC1 #3931.530b8f9d a still view stepped down for a 25% discharging battery climbs back to base 120 clean frames after the battery reads 80% or the Mac is on mains, with no view change 35446ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  climb.test.ts > AC1 #3931.530b8f9d a battery drop on a still view climbs back once the battery recovers; a frame-health drop still waits for the view to change > AC1 #3931.530b8f9d a still view stepped down for a 25% discharging battery climbs back to base 120 clean frames after the battery reads 80% or the Mac is on mains, with no view change
+AssertionError: the battery drop climbs back without a view change:
+  back to 80%: after the battery read 80% discharging at frame 200 it never climbed back from effects_off with its view unchanged
+  on mains: after the battery read 25% charging at frame 200 it never climbed back from effects_off with its view unchanged: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "back to 80%: after the battery read 80% discharging at frame 200 it never climbed back from effects_off with its view unchanged",
++   "on mains: after the battery read 25% charging at frame 200 it never climbed back from effects_off with its view unchanged",
++ ]
+
+ ❯ none helpers.ts:37:73
+     35|
+     36| export function none(failures: readonly string[], what: string): void {
+     37|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     38| }
+     39| export function failsNaming(failures: readonly string[], name: string,…
+ ❯ climb.test.ts:77:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  18:28:03
+   Duration  947.63s (tests 100%)
+
+[exited with code 1]

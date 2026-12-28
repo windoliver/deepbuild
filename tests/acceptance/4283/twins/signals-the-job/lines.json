@@ -1,0 +1,12 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "      try { killTree(tree, 'SIGTERM'); } catch {}"
+      ],
+      "wrong": [
+        "      try { killTree(descendants(child.pid), 'SIGTERM'); } catch {}"
+      ]
+    }
+  ]
+}

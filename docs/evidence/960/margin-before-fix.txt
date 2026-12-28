@@ -1,0 +1,15 @@
+Before the margin fix (HEAD c21fdb307 plus the Image mask field, masks never set):
+
+cargo test -p deep-canvas-scene3d --lib icons::tests
+test icons::tests::outside_the_margin_one_band_draws_unmasked ... ok
+test icons::tests::inside_the_margin_the_icon_and_the_mesh_split_each_pixel_between_them ... FAILED
+thread 'icons::tests::inside_the_margin_the_icon_and_the_mesh_split_each_pixel_between_them' panicked at crates/deep-canvas-scene3d/src/icons.rs:422:9:
+  left: None
+ right: Some(Mask { level: 32, lower: true })
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.01s
+
+cargo test -p deep-scene3d-render --test icon_band_mask_960
+test an_icon_inside_its_band_margin_keeps_only_its_share_of_the_pixels_over_its_mesh ... FAILED
+thread 'an_icon_inside_its_band_margin_keeps_only_its_share_of_the_pixels_over_its_mesh' panicked at crates/deep-scene3d-render/tests/icon_band_mask_960.rs:87:5:
+at blend level 32 of 64 the icon keeps about half its 196 pixels, not 196
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s

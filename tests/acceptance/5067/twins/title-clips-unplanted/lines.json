@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/rows.rs": [
+    {
+      "find": ["            clips: crate::plain::planted(\"ask-title-clips\"),"],
+      "wrong": ["            clips: true,"]
+    }
+  ]
+}

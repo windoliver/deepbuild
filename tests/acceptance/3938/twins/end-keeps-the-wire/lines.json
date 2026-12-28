@@ -1,0 +1,8 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": ["        delete kept.wire;"],
+      "wrong": []
+    }
+  ]
+}

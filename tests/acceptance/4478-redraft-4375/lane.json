@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checkout's target/ folder, where panel.test.ts builds deep-app with panel-check, and panel.test.ts times the app's answers in ms while its in-process panel crashes and loads again", "timed": ["panel.test.ts"], "slow": ["panel.test.ts"] }

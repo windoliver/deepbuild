@@ -8,7 +8,7 @@ import { isObject } from './types.js';
 import type { Delivery, Driven, Fill, Flag, Operation } from './types.js';
 
 export const AGENT = 'fake';
-export const VERSION = '1.0.0';
+const VERSION = '1.0.0';
 export const SURFACE = 'app-server';
 
 /** The faults a fake plants; the clean agent has none. Each name is the fake that carries it. */
@@ -24,6 +24,9 @@ export interface Faults {
   allowFromSuggestion?: boolean;
   unparsedStopCause?: boolean;
   noSign?: boolean;
+  contextAsStdout?: boolean;
+  contextAsStderr?: boolean;
+  readsAsChange?: boolean;
   // Declared items.
   dropKind?: string;
   unsupportedFlag?: Flag;
@@ -40,7 +43,7 @@ const section = (readBy: string, conformance: string, rest: JsonObject = {}): Js
 const payload = (required: Record<string, string>, optional: Record<string, string> = {}): JsonObject => ({ required: { session_id: 'string', hook_event_name: 'string', ...required }, optional: { prompt_id: 'string', agent_id: 'string', ...optional } });
 
 /** The fake agent's facts (adapter.facts@1): one version, the hooks it fires, and how each maps. */
-function fakeFacts(): JsonValue {
+function fakeFacts(faults: Faults = {}): JsonValue {
   return {
     schema: 'adapter.facts@1',
     versions: [VERSION],
@@ -83,7 +86,14 @@ function fakeFacts(): JsonValue {
       cause: { readBy: 'the payload\'s error names a cause; a value not listed is unknown', payload: { field: 'error', values: { rate_limit: 'rate_limited', signed_out: 'sign_in_required' } }, otherwise: 'unknown' },
       usage: { readBy: 'the turn\'s assistant entries\' usage', covers: 'turn', records: { match: { type: 'assistant' }, has: 'usage' }, take: 'sum', counts: { input: ['usage.input'], cached: ['usage.cached'], output: ['usage.output'] }, exact: true, model: { record: 'model' } },
     }),
-    toolKinds: section('a tool call\'s kind by tool name', 'fake/toolKinds/unknown-otherwise', { tools: { Bash: 'shell', Read: 'read', Edit: 'edit' }, otherwise: 'unknown' }),
+    toolKinds: section('a tool call\'s kind by tool name; the hub\'s deep_query changes nothing, so it is a read (#1801)', 'facts/reads-count-as-read', { tools: { Bash: 'shell', Read: 'read', Edit: 'edit', mcp__deep__deep_query: faults.readsAsChange ? 'mcp' : 'read' }, otherwise: 'unknown' }),
+    contextOutput: section('which hook outputs reach the model, and the cap on injected text', 'context/reaches-model', {
+      capChars: 10000, previewChars: 2000, versions: [VERSION], source: 'the fake agent\'s own',
+      events: {
+        SessionStart: { additionalContext: 'model', systemMessage: 'user', stdout: 'model', stderr: 'debug', stderrOnBlock: 'user' },
+        PostCompact: { additionalContext: 'none', systemMessage: 'none', stdout: 'debug', stderr: 'debug', stderrOnBlock: 'user' },
+      },
+    }),
   };
 }
 
@@ -104,12 +114,23 @@ type Turn = { id: string; open: boolean; events: AdapterEvent[]; steers: Adapter
 
 /** A fill of the fake agent with the given faults; `revision` is the kit revision it declares. */
 export function fakeFill(revision: number, faults: Faults = {}): Fill {
-  const facts = fakeFacts();
+  const facts = fakeFacts(faults);
   const stopped = new Map<string, Set<string>>();
   const base = factsAdapter(facts, {
     caps: { holdStop: true, wakeIdle: true, steer: true, followUp: true, answerPermission: true, nativeTools: true, mcp: false, rewrite: false, editInput: false, errorTurnHook: false, startTurn: true },
     unsupported: { [SURFACE]: [], cli: [] },
     doctor,
+    // Allow only from decision; the suggestion fault also takes it from beside it, the option's label or your words.
+    permissionReply: (answer) => (answer.decision === 'allow' || (faults.allowFromSuggestion && /\b(allow|yes)\b/i.test(`${answer.label ?? ''} ${answer.words ?? ''}`))
+      ? { behavior: 'allow' }
+      : { behavior: 'deny', ...(answer.words ? { message: answer.words } : {}) }),
+    // Context as additionalContext where it reaches the model; the faults send it as stdout at PostCompact, or as
+    // stderr on exit 0 everywhere (#1296).
+    contextReply: (event, text) => {
+      if (faults.contextAsStderr) return { exit: 0, stdout: '', stderr: text };
+      if (faults.contextAsStdout && event === 'PostCompact') return { exit: 0, stdout: text, stderr: '' };
+      return event === 'SessionStart' ? { exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } }), stderr: '' } : undefined;
+    },
   });
   const adapter = {
     ...base,

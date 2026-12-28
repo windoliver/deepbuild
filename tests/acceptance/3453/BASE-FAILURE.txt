@@ -1,0 +1,60 @@
+#3453 acceptance tests, run once at the base commit 1c55869618 (main; it is its own merge base with origin/main)
+
+Machine: Mac17,10 (not a reference Mac), macOS, Node 26.14.0, under other sessions' builds.
+Command, from the repo root:
+  node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 tests/acceptance/3453/ac1-dark-cells.test.mjs tests/acceptance/3453/ac2-answers.test.mjs tests/acceptance/3453/ac3-light-unchanged.test.mjs tests/acceptance/3453/ac4-true-color.test.mjs tests/acceptance/3453/ac5-change.test.mjs tests/acceptance/3453/ac6-shown.test.mjs
+Builds, each through scripts/lease inside the test grant: deep-drive (--features env-plants) and deep-show into this
+checkout's target; the merge base's deep-show from git archive into <tmp>/dd3453-base-1c55869618fe/target.
+
+Result: tests 9, pass 1, fail 8, duration 1,879 s (the cold builds take most of ac1's 685 s, ac2's 614 s and ac3's 568 s).
+
+## Each test at the base, with the failure it gave
+
+AC1 #3453.dc2528c9, ac1-dark-cells.test.mjs: FAIL, naming the cells
+  the replica launched in dark draws the Terminal tab's empty cell on the dark look's terminal background and "hello" in the dark ink
+    the empty cell (39, 9): the tab names no colors it drew it in (the Terminal tab's cells@1 item: {"kind":"cells@1","revision":1,"text":["hello","","","","","","","","",""],"sprites":5})
+    the default text "h" at cell (0, 0): the tab names no colors it drew it in (the Terminal tab's cells@1 item: {...the same...})
+  Why: the base's drawn item names no colors (README, contract 1). Its replica draws the palette's defaults, #e8e8e8 on
+  #101010, in either theme (crates/deep-replica/src/drive/core.rs); the real tab draws the hub's light reply, #1b1d22 on
+  #ffffff (AC3's reply below). Neither is the dark look's #f2f3f5 on #040405.
+
+AC2 #3453.78ca26ac, ac2-answers.test.mjs: both FAIL, naming the answer
+  (a) in the replica in dark, the program's OSC 11 ; ? and OSC 10 ; ? read back the ground and the default text the Terminal tab draws, the dark look's
+    the answer to OSC 11 ; ?: none; the program read "", wanting the dark look's terminal background #040405
+    the answer to OSC 10 ; ?: none; the program read "", wanting the dark look's default text #f2f3f5
+    the answer to OSC 11 ; ?: none; the program read "", wanting what the tab draws, its terminal background nothing named
+    the answer to OSC 10 ; ?: none; the program read "", wanting what the tab draws, its default text nothing named
+  Why: the replica's copy of the hub's terminal answers none of its program's queries (README, contract 3).
+  (b) a real program on a PTY in a session's terminal on serve, with the app in dark, reads back the dark look's terminal background and ink, the colors serve draws its empty cell and its text in
+    the answer to OSC 11 ; ?: "\x1b]11;rgb:ffff/ffff/ffff\x07" (#ffffff), not the dark look's terminal background #040405
+    the answer to OSC 10 ; ?: "\x1b]10;rgb:1b1b/1d1d/2222\x07" (#1b1d22), not the dark look's default text #f2f3f5
+  Why: the issue's own reading: the host answers the light look's colors whatever the app's appearance (serve ignores
+  the setup's "appearance"). Serve's drawn cells agree with those answers, so only the look's lines fail.
+
+AC3 #3453.441ee376, ac3-light-unchanged.test.mjs: PASS, by design
+  in light, the hub's cells reply to a session's Terminal tab, the cells serve draws and a real program's two answers are byte-equal to the merge base's deep-show
+  At the base the checkout is its merge base, so both builds are the same program. Checked after the run that the
+  compared reply is real, not two empty ones: bg "#ffffff", fg "#1b1d22", row 1 runs [0,3,"#8a073f","#ffffff"],
+  [3,4,"#1b1d22","#ffffff"], [4,6,"#2c2c2c","#000000"], [6,40,"#1b1d22","#ffffff"]; serve's answers are (b)'s above.
+
+AC4 #3453.d3984086, ac4-true-color.test.mjs: both FAIL, for the missing drawn colors, not for the colors
+  in light, the replica's Terminal tab draws "XY", which the program set to #2c2c2c on #000000 in true color, in exactly those colors
+  in dark, the same
+    cell (0, 1) "X": the tab names no colors it drew it in (its cells@1 item: {"kind":"cells@1","revision":1,"text":["hello","XY","","","","","","","",""],"sprites":7})
+    cell (1, 1) "Y": the same
+  Why: contract 1 again. The base keeps a program's true color as sent (the hub's reply above draws #2c2c2c on #000000),
+  so once the item names its colors this criterion may pass with no change to the colors.
+
+AC5 #3453.e76844f0, ac5-change.test.mjs: both FAIL
+  with the Terminal tab open in light, the window's change to dark draws the dark look's colors on the next frame, and OSC 11 ; ? after it answers the dark background
+    the platform telling the window its appearance is now dark: the replica answered {"code":"refused","message":"window is one of {origin: [x, y]}, {visible: true | false}, {display: id} and {active: true | false}"} to {"call":"window","window":{"appearance":"dark"}}
+  Why: the base's window call takes no appearance (README, contract 2). The check stops at the change, before it reads
+  the cells or the answer.
+  the planted host terminal-keeps-start-colors, which keeps the colors its terminal started with, fails the same check, naming the answer
+    deep-drive did not start with DEEP_DRIVE_PLANT=terminal-keeps-start-colors: {"ready":false,"error":"no planted replica terminal-keeps-start-colors"}
+  Why: the plant doesn't exist at the base; the implementer adds it (README, The plant).
+
+AC6 #3453.0449622d, ac6-shown.test.mjs: INCONCLUSIVE
+  the run pictures a running session's Terminal tab from the replica at the reference window in light and in dark, judged only by the recorded taste call on exactly those pictures
+    INCONCLUSIVE: the screenshots are taken on the reference Mac; not a reference Mac (Mac15,7 or Mac15,12): hw.model is Mac17,10; this is not a pass
+  No pictures were taken; TASTE.json holds no call.

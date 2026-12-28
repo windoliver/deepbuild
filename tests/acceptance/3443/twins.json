@@ -1,0 +1,23 @@
+{
+  "#3443.ec560f84": [
+    "soft-only"
+  ],
+  "#3443.52f615ba": [
+    "soft-only"
+  ],
+  "#3443.6f36ec82": [
+    "every-step"
+  ],
+  "#3443.826335b8": [
+    "soft-only"
+  ],
+  "#3443.115d5ec0": [
+    "solid-only"
+  ],
+  "#3443.a01a532a": [
+    "lists-every-body"
+  ],
+  "#3443.56d96881": [
+    "serializes-world-each-step"
+  ]
+}

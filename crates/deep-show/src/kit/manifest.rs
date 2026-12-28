@@ -3,6 +3,7 @@
 //! document with a sidecar of existing check kinds and named oracles from the runner's closed
 //! list. A sidecar is data only: no formula, no code.
 
+use deep_canvas::document::elements_in;
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
@@ -46,21 +47,6 @@ pub const ORACLES: [&str; 9] = [
     "decision_log",
 ];
 
-/// The core's own check kinds (canvas primitives: Check input).
-pub const CORE_CHECK_KINDS: [&str; 11] = [
-    "document.validate",
-    "document.budget",
-    "document.frame_time",
-    "document.layout",
-    "document.determinism",
-    "geometry.audit",
-    "film.audit",
-    "film.flicker",
-    "film.layout",
-    "honest_numbers",
-    "kind_rules",
-];
-
 /// A sidecar's keys, and a sidecar check's.
 pub const SIDECAR_KEYS: [&str; 9] = [
     "checks",
@@ -73,7 +59,7 @@ pub const SIDECAR_KEYS: [&str; 9] = [
     "inputs",
     "at_times",
 ];
-pub const CHECK_KEYS: [&str; 9] = [
+pub const CHECK_KEYS: [&str; 29] = [
     "kind",
     "probe",
     "at_times",
@@ -83,6 +69,28 @@ pub const CHECK_KEYS: [&str; 9] = [
     "render",
     "sweeps",
     "declared_cuts",
+    // `sound_lock`'s palette, the brief's instruments (#2362).
+    "instruments",
+    // logic.tuning's catalog records by hash, which a verdict reads from the store (#194).
+    "catalogs",
+    "count_peak",
+    "bounds",
+    "overdraw",
+    "gpu_ms",
+    "entry",
+    "loudness",
+    "of",
+    "over",
+    "rebuilds",
+    "receipts",
+    "sheet",
+    "items",
+    "share_min",
+    "item",
+    "bones",
+    "from",
+    "facts",
+    "wheels",
 ];
 /// Where a fixture's expected value came from, when not from the implementation itself.
 pub const EXPECTED_FROM: [&str; 4] = ["analytic", "upstream", "issue", "second_implementation"];
@@ -108,27 +116,19 @@ impl Entry {
 
     /// The sidecar's checks.
     pub fn checks(&self) -> Vec<&Map<String, Value>> {
-        self.sidecar
-            .get("checks")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+        elements_in(self.sidecar.get("checks"))
             .filter_map(Value::as_object)
             .collect()
     }
 
     /// The exact codes it names, when it names them.
     pub fn codes(&self) -> Option<Vec<String>> {
-        let list = self.sidecar.get("codes")?.as_array()?;
-        Some(
-            list.iter()
-                .filter_map(|c| c.as_str().map(str::to_string))
-                .collect(),
-        )
+        let list = self.sidecar.get("codes").filter(|c| c.is_array())?;
+        Some(crate::strings_in(Some(list)))
     }
 
     pub fn oracles(&self) -> Vec<String> {
-        strings(self.sidecar.get("oracles"))
+        crate::strings_in(self.sidecar.get("oracles"))
     }
 
     fn to_json(&self) -> Value {
@@ -137,14 +137,6 @@ impl Entry {
             "profile": self.profile, "document": self.document, "sidecar": self.sidecar,
         })
     }
-}
-
-fn strings(v: Option<&Value>) -> Vec<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.as_str().map(str::to_string))
-        .collect()
 }
 
 /// The manifest: the categories, oracles and check kinds, every kind the build registers, and
@@ -159,14 +151,12 @@ pub struct Manifest {
 impl Manifest {
     pub fn of(hub: &Hub<'_>) -> Manifest {
         let sealed = &hub.startup.sealed;
-        let mut check_kinds: Vec<String> = CORE_CHECK_KINDS.iter().map(|s| s.to_string()).collect();
-        for m in &sealed.modules {
-            for c in &m.shapes.checks {
-                if !check_kinds.contains(&c.kind) {
-                    check_kinds.push(c.kind.clone());
-                }
-            }
-        }
+        // The document check registry's kinds (#403): the core's own and each module's.
+        let check_kinds: Vec<String> = sealed
+            .check_kinds()
+            .into_iter()
+            .map(str::to_string)
+            .collect();
         let kinds = Manifest::kinds_of(sealed);
         let mut fixtures = Vec::new();
         for (module, f) in &sealed.fixtures {
@@ -215,9 +205,12 @@ impl Manifest {
     /// Every item kind the build draws: R1's, the core's registered ones (its own test kinds of
     /// #372 and #389 aside) and every canvas module's, each at its current major.
     pub fn kinds_of(sealed: &deep_canvas::registry::Sealed) -> Vec<String> {
-        // R1's drawn kinds, which marks2d draws without a registry entry, first.
+        // R1's drawn kinds, which marks2d draws without a registry entry, first; the data
+        // module's only in a build that holds it.
+        let data = sealed.modules.iter().any(|m| m.name == "data");
         let mut kinds: Vec<String> = deep_canvas_marks::scene::KINDS
             .iter()
+            .filter(|k| data || deep_canvas_marks::scene::module_of(k) != "data")
             .map(|k| k.to_string())
             .collect();
         for e in sealed.kinds().entries() {

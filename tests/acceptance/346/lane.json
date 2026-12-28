@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts a hub under /tmp/dh346-*, which runs deep-hook from this checkout's target/, and drives Claude Code sessions through target/debug/deep-hook; production.test.ts stops its hub mid-test", "timed": [], "slow": ["production.test.ts", "dispatch.test.ts"] }

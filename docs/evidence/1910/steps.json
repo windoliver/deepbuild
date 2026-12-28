@@ -1,0 +1,127 @@
+[
+ {
+  "hub": "both",
+  "cmd": "deep install test/twin-kind, twin-same, twin-differ, twin-drift  (+ twin-one on x64-linux only)",
+  "out": [
+   "each stub claims same_bytes on arm64-darwin and x64-linux; each hub runs the kind's fixtures on its own triple"
+  ],
+  "verdict": ""
+ },
+ {
+  "hub": "both",
+  "cmd": "deep job export <folder>  →  deep job import <folder>   (qualification records only)",
+  "out": [
+   "Took 0 job outputs and 4 qualification runs from /tmp/dh1910-…/export-2; 0 differed from what this hub holds and weren't swapped in, 0 refused."
+  ],
+  "verdict": ""
+ },
+ {
+  "hub": "x64-linux",
+  "cmd": "deep_job {op: \"list\"}",
+  "out": [
+   "twin-same@1.0.0    same_bytes true  triples [\"arm64-darwin\",\"x64-linux\"]",
+   "twin-differ@1.0.0  same_bytes false triples [\"arm64-darwin\",\"x64-linux\"]",
+   "twin-drift@1.0.0   same_bytes true  triples [\"arm64-darwin\",\"x64-linux\"]",
+   "twin-one@1.0.0     same_bytes false triples [\"x64-linux\"]"
+  ],
+  "verdict": "twin-same and twin-drift qualify: equal fixture bytes on both triples. twin-differ does not: its records differ by one byte. twin-one does not: one triple ran."
+ },
+ {
+  "hub": "arm64-darwin",
+  "verdict": "first run: a miss, one tool process",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-same@1.0.0\", input: \"abc\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key 104753df7f44…   triple arm64-darwin   same_bytes true",
+   "outputs text=b5d4045c3f46 note=cd5099974fe5"
+  ]
+ },
+ {
+  "hub": "arm64-darwin",
+  "verdict": "unqualified: key carries the triple and build",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-differ@1.0.0\", input: \"abc\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key 5e690c31b383…   triple arm64-darwin   same_bytes false",
+   "outputs text=b5d4045c3f46 note=cd5099974fe5"
+  ]
+ },
+ {
+  "hub": "arm64-darwin",
+  "verdict": "qualified on its fixtures, but on the input \"drift\" it writes a note that differs by triple",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-drift@1.0.0\", input: \"drift\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key fd04508e73fb…   triple arm64-darwin   same_bytes true",
+   "outputs text=3470efc4572c note=cd5099974fe5"
+  ]
+ },
+ {
+  "hub": "x64-linux",
+  "verdict": "same key as mac, one byte different (note)",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-drift@1.0.0\", input: \"drift\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key fd04508e73fb…   triple x64-linux   same_bytes true",
+   "outputs text=3470efc4572c note=6e1e51866a9a"
+  ]
+ },
+ {
+  "hub": "arm64-darwin",
+  "cmd": "deep job export <folder>",
+  "out": [
+   "Exported 3 job outputs and 7 qualification runs to /tmp/dh1910-…/export-3; deep job import /tmp/dh1910-…/export-3 takes them on another machine."
+  ],
+  "verdict": ""
+ },
+ {
+  "hub": "x64-linux",
+  "cmd": "deep job import <folder>",
+  "out": [
+   "taken 2   differed 1   refused []",
+   "NOTICE bytes_differ twin-drift@1.0.0: held x64-linux note=6e1e51866a9a, mac's note=cd5099974fe5 — not swapped in"
+  ],
+  "verdict": "the import that differs raises a notice; linux keeps its own bytes"
+ },
+ {
+  "hub": "x64-linux",
+  "verdict": "HIT: mac's bytes by hash, no process started, same key",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-same@1.0.0\", input: \"abc\"}",
+  "out": [
+   "status done   cache hit   processes started 0",
+   "key 104753df7f44…   triple x64-linux   same_bytes true",
+   "outputs text=b5d4045c3f46 note=cd5099974fe5"
+  ]
+ },
+ {
+  "hub": "x64-linux",
+  "verdict": "MISS: covered by one triple's run alone, so unqualified and its key keeps the triple and build",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-one@1.0.0\", input: \"abc\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key 0ead0b1f2a3a…   triple x64-linux   same_bytes false",
+   "outputs text=b5d4045c3f46 note=cd5099974fe5"
+  ]
+ },
+ {
+  "hub": "x64-linux",
+  "verdict": "MISS: unqualified, own key, ran here; notice names the differing bytes",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-differ@1.0.0\", input: \"abc\"}",
+  "out": [
+   "status done   cache miss   processes started 1",
+   "key 2a9685fcaded…   triple x64-linux   same_bytes false",
+   "outputs text=b5d4045c3f46 note=6e1e51866a9a",
+   "NOTICE bytes_differ: held arm64-darwin note=cd5099974fe5, rerun x64-linux note=6e1e51866a9a"
+  ]
+ },
+ {
+  "hub": "x64-linux",
+  "verdict": "hit on linux's own held bytes: mac's were never swapped in",
+  "cmd": "deep_job {op: \"run\", tool: \"twin-drift@1.0.0\", input: \"drift\"}",
+  "out": [
+   "status done   cache hit   processes started 0",
+   "key fd04508e73fb…   triple x64-linux   same_bytes true",
+   "outputs text=3470efc4572c note=6e1e51866a9a"
+  ]
+ }
+]

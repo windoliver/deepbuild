@@ -1,0 +1,10 @@
+Base run at 0590d3c01b19b5c1234f5aa3fb9c933498ec9903, 2026-12-05T21:50:14Z, machine arm64 Darwin; cargo exit 0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.07s
+     Running tests/acceptance_4235_redraft4.rs (target/debug/deps/acceptance_4235_redraft4-5172b2b202ea98ee)
+running 1 test
+test acceptance_4235_redraft4::a_world_with_no_acceleration_output_bakes_the_merge_bases_bytes ... bake key: 372e3e76cf3c3dbe8c6e5188bcf9b4d5797dc1ba685fb10ae0289708a6708d6b
+bake record bytes: 36067
+bake record sha256: cc6a79622bbd18d01c7921d593275744ee0ba10c52ee90cb35e05bc961053786
+fixture machine: aarch64-apple-darwin | rustc 1.99.1 (58cf8f9c3 2026-10-13)
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

@@ -1,0 +1,20 @@
+{
+  "issue": 1372,
+  "criterion": "#1372.bc7f3ac6",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #1372",
+  "when": "2026-12-20T22:13:08-08:00",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": "04153698-daaa-4b33-9c22-5d5dbb632b92"
+    }
+  },
+  "screenshots": {
+    "a3-sheet.png": "3be688a945de1348fe867db3ad0b2a8c6663264abb76907f5366cd7d4b506a3b",
+    "series-1.png": "1c1e7be1d702f5472c433e820cd02503353eb96d870fd62d19135376e2783310",
+    "series-2.png": "2c209148e226d3301836334215eeb574ca5b0cfb6b27fdd249d20b13437463f0",
+    "series-3.png": "3e33a392a37e53149a5009d90ca8b84918f5eaf8194b3d06f813a563f492daf6"
+  },
+  "note": "a3-sheet.png: an A3 landscape sheet with its title, framed map, six class cells, 20 km bar, locator, photo, legend and source line, all inside the margins, the text crisp and nothing cut or overlapping. series-1 to series-3: the same sheet as North, Middle and South; only the title, the photo and the locator's box change, and the box moves south page by page. Two things come from the fixture, not the page: the second and third classes read as one color, because the default figure look's accent is its ink, and the No data swatch is the ground color on the ground. The map frames hold no coastline because the fixture has none."
+}

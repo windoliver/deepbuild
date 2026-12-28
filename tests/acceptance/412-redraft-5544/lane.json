@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-show with cargo for the core and full feature sets, as tests/acceptance/412 does, and starts deep mcp from packages/cli/dist, so it runs alone like its parent suite" }

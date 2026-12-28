@@ -1,0 +1,129 @@
+The suite at the base commit e98333d0d, before any implementation, on macOS (18 cores, a 1-minute load of 40 to 150),
+with the workspace packages, deep-logic, the debug deep-drive (env-plants) and #416's assembler built, one file at a
+time under a test grant of the machine's throttle (2026-12-01T03:42Z to 03:50Z; every grant came within its wait):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/939 <file> \
+    --testTimeout=600000 --no-file-parallelism
+
+Test Files  6 failed (6)
+     Tests  17 failed | 2 passed (19)      (ac1 8 s, ac2 1.4 s, ac3 1.9 s, ac4 11 s, ac5 8 s, ac6 2.6 s)
+
+Every failing test fails at an assertion it names. The two that pass hold on the base by their nature: physics2d.lib@1
+as #416 left it, and the taste call's rule (README: Criteria to tests). In ac4 and ac5 this suite's own plays of the
+planted controllers gave what each test says before side.feel was asked for, and it isn't registered.
+
+ac1-form.test.ts
+     × #939.9ba7b849 a side interface locks with its fields, and a brief that names no feel or climb takes the
+         defaults: coyote 0.12 s, buffer 0.10 s, to_run 0.15 s, to_stop 0.10 s, turn 2, air 0.5 and climb 2 m/s 27ms
+     × #939.9ba7b849 side.level@1 is declared, with its validator and a malformed twin, by the first-party pack that
+         declares physics2d.lib@2: the validator takes a level's rows and names the first bad byte of a malformed one
+         261ms
+     × #939.9ba7b849 a side interface whose pos is a vec2 array is taken, and a policy bot plays its level to the exit
+         through the move, climb and jump actions 5927ms
+     × #939.9ba7b849 a side interface whose pos names a vec3 array fails the playtest and side.feel with play.missing
+         before any run, naming the name, and a planted gate that reads the first 2 components of a vec3 lets the runs
+         start and fails, naming the name 65ms
+     × #939.9ba7b849 a side interface on a game project, the walker on a side interface, and the checks and bots of
+         other forms named on one are each refused at check, naming the form or the bot 17ms
+     × #939.9ba7b849 a side interface whose level's hash differs from the asset the logic item names is refused at
+         check, naming both hashes 6ms
+AssertionError: a brief that names no feel and no climb takes the defaults: expected [ undefined, undefined ] to
+    deeply equal [ { coyote: 0.12, …(5) }, 2 ]
+AssertionError: a first-party pack declares physics2d.lib@2: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0: expected undefined to be defined
+AssertionError: the playtest of the side level passes its 2 runs: failed, testsRun 0; failures: [bot 0] refused before
+    any run: bad_input: bot.policy: keys are [t, value] pairs: expected [ 'failed', +0, …(1) ] to deeply equal [
+    'passed', 2, [] ]
+AssertionError: the playtest fails play.missing before any run, naming units.pos: failed, testsRun 0; failures: [bot
+    0] refused before any run: bad_input: bot.policy: keys are [t, value] pairs:
+AssertionError: the walker on a side interface counts no run: failed, testsRun 2; failures: [bot 0 run 0]
+    playtest.goal_missed: bot 0 run 0 (seed 4414397979640889) never reached exit, which each run must | [bot 0 run 1]
+    playtest.goal_missed: bot 0 run 1 (seed 1425274189974548) never reached exit, which each run must: expected 2 to
+    be +0
+AssertionError: the playtest's refusal names the interface's level and the logic item's: refused before any run:
+    bad_input: bot.policy: keys are [t, value] pairs: expected [ false, false ] to deeply equal [ true, true ]
+ Test Files  1 failed (1)
+      Tests  6 failed (6)
+   Duration  7.97s (tests 98%, import 1%, transform 1%)
+
+ac2-one-way.test.ts
+     ✓ #939.ce272605 physics2d.lib@1 stays as #416 left it: its five exports, its slide and fall fixtures, its planted
+         library and its digest 376ms
+     × #939.ce272605 the one_way fixture of physics2d.lib@2 expects a box launched at 7.0 m/s to pass up through the
+         ledge, peak about 2.53 m up and land on it at 2.000 m on step 125, and a library that steps in the issue's
+         order links and does so 4ms
+     × #939.ce272605 the planted library whose one-way shape blocks from below stops the box's bottom at 1.30 m, drops
+         it back to the floor and fails the one_way fixture, naming the fixture and the step it struck 1ms
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Duration  1.44s (tests 88%, transform 9%, import 3%)
+
+ac3-ladder.test.ts
+     × #939.06b7eeb1 the ladder fixture of physics2d.lib@2 expects a body holding climb at full to rise at 2.00 m/s,
+         leave the 4 m ladder after 240 steps and read −0.08175 m/s on the next step, and one with climb at 0 to hold
+         its height for 1 s; a library that follows the rule links and does so 374ms
+     × #939.06b7eeb1 the planted library that keeps gravity off after the ladder reads 0 m/s for 30 steps after
+         leaving and fails the ladder fixture, naming the step 1ms
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  1.86s (tests 79%, transform 18%, import 3%)
+
+ac4-side-move.test.ts
+     × #939.dce7ca86 the side_move fixture of physics2d.lib@2 expects, at 60 Hz with run 6 m/s and the default feel,
+         2.667 m/s after 4 steps and 6.000 after 9 within 1e-9, 0 six steps after the release, 0 three steps after the
+         flip and 3.000 m/s in the air after 9, and a library that follows the rule links and reads them 273ms
+     × #939.dce7ca86 side.feel passes the controller that takes 9 steps to run speed and 6 to stop at 60 Hz, and a
+         planted controller that sets the speed to the stick × run reads 6 m/s after 1 step and fails side.feel,
+         naming the measure and the step 8466ms
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+AssertionError: side.feel passes the controller at 60 Hz: missing, testsRun 0; failures: [extension host] no loaded
+    extension registered the check kind side.feel: expected [ 'missing', …(1) ] to deeply equal [ 'passed', [] ]
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  11.30s (tests 92%, transform 7%, import 1%)
+
+ac5-windows.test.ts
+     × #939.fec0c9ce at 60 Hz a jump entry stamped 7 steps after the last grounded step jumps and one stamped 8 steps
+         after doesn't, a second press 2 steps after a coyote jump doesn't jump again, a press 6 steps before landing
+         jumps on the landing step, one 7 steps before doesn't, and one press gives one jump 594ms
+     × #939.fec0c9ce at 30 and 120 Hz the windows are 4 and 14 steps and the buffers 3 and 12 27ms
+     × #939.fec0c9ce side.feel reads the latest jump the coyote window takes and the earliest press the buffer keeps
+         at 30, 60 and 120 Hz, and passes the controller that counts them as round(seconds × rate) 5156ms
+     × #939.fec0c9ce planted controllers that ignore the coyote window, keep the buffer after it fires, or count 7 and
+         6 steps at every rate each fail side.feel, naming the window, the rate and the step 57ms
+AssertionError: the side piece at 60 Hz, no press baked the piece (ok: true):
+    {"ok":false,"code":"link_refused","item":"hero","refusals":[{"rule":"interface","interface":"physics2d.lib@2","lib
+    rary":"side2d@1","what":"side2d@1 implements physics2d.lib@2, which no installed pack declares"}]}: expected false
+    to be true
+AssertionError: the side piece at 30 Hz, no press baked the piece (ok: true):
+    {"ok":false,"code":"link_refused","item":"hero","refusals":[{"rule":"interface","interface":"physics2d.lib@2","lib
+    rary":"side2d@1","what":"side2d@1 implements physics2d.lib@2, which no installed pack declares"}]}: expected false
+    to be true
+AssertionError: side.feel passes the controller at 30 Hz: missing, testsRun 0; failures: [extension host] no loaded
+    extension registered the check kind side.feel: expected [ 'missing', …(1) ] to deeply equal [ 'passed', [] ]
+AssertionError: side.feel fails the controller no_coyote at 60 Hz: missing, testsRun 0; failures: [extension host] no
+    loaded extension registered the check kind side.feel: expected 'missing' to be 'failed'
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Duration  7.78s (tests 95%, transform 3%, import 1%)
+
+ac6-shown.test.ts
+     × #939.6c301ddf the check run takes the three screenshots and the recording from the replica's own frames, and
+         the run reads INCONCLUSIVE unless a recorded taste call on exactly these files says they look right 255ms
+     ✓ #939.6c301ddf the taste call's rule: nothing recorded, or a call on other files, is INCONCLUSIVE; looks_wrong
+         fails; only looks_right on exactly these files passes 0ms
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Duration  2.57s (tests 84%, transform 12%, import 4%)

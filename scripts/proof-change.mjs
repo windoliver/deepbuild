@@ -1,12 +1,14 @@
 // What the proof lanes read from the repository they check (#569): its change against the merge
 // base, commit by commit, the issue the change names, and the approvals signed for its commits.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import ts from 'typescript';
-import { testPaths } from './lanes.mjs';
+import { named, testPaths } from './lanes.mjs';
+import { git, show } from './proof-approvals.mjs';
+
+export { APPROVERS, git, readAll, readApprovals, show, signersIn } from './proof-approvals.mjs';
 
 const TAG = /#(\d+)\.([0-9a-f]{8})\b/g;
 export const tagsIn = (text) => [...new Set([...text.matchAll(TAG)].map(([tag]) => tag))];
@@ -21,29 +23,30 @@ export const underTestPaths = (path) => (testPattern.test(path) || TEST_DATA.tes
 // a disk that ignores case finds Vitest.config.mjs for vitest.config.mjs.
 export const RUNNER_CONFIG = /(?:^|\/)(?:vitest|vite)(?:\.[\w-]+)*\.(?:config|workspace)(?:\.[\w-]+)*\.[cm]?[jt]s$/i;
 export const isTestFile = (path) => underTestPaths(path) && /\.test\.(?:mjs|js|ts)$/.test(path);
+export const isRustTestFile = (path) => /^tests\/acceptance\/\d[^/]*\/(?:.*\/)?[^/]+\.rs$/.test(path) && !path.split('/').includes('twins');
+export const rustTags = (path, text) => [...new Set([...text.matchAll(/\bcriterion_([0-9a-f]{8})_/g)].map(([, id]) => `#${path.match(/^tests\/acceptance\/(\d+)/)[1]}.${id}`))];
+export const tagsOf = (path, text) => (isRustTestFile(path) ? rustTags(path, text) : tagsIn(text));
+export function rustTests(source) {
+  const code = source.replace(/\/\/.*|\/\*[\s\S]*?\*\/|b?r(#*)"[\s\S]*?"\1|b?"(?:\\[\s\S]|[^"\\])*"|b?'(?:\\[^'\n]+|[^'\\\n])'/g, (text) => text.replace(/[^\n]/g, ' '));
+  const line = (offset) => code.slice(0, offset).split('\n').length;
+  return [...code.matchAll(/((?:#!?\[[^\]]*\]\s*)+)(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)[^{;]*\{/g)].filter(([, attributes]) => /#\[(?:\w+::)*test\b/.test(attributes)).map((found) => {
+    const [whole, attributes, name] = found;
+    let to = found.index + whole.length, depth = 1;
+    for (; depth && to < code.length; to += 1) depth += code[to] === '{' ? 1 : code[to] === '}' ? -1 : 0;
+    return { name, kind: 'test', from: found.index, to: to - 1, start: line(found.index), end: line(to - 1), skipped: /#\[ignore\b/.test(attributes), only: false, runs: true, leaf: true };
+  });
+}
 // A test's name in every line and approval: its file's repo path, then its full name.
-export const named = (path, name) => `${path} › ${name}`;
+export { named };
 
 export class Blocked extends Error {}
 
-export function git(root, args, options = {}) {
-  return execFileSync('git', ['-c', 'core.quotePath=false', ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'], ...options });
-}
 const z = (text) => text.split('\0').filter(Boolean);
 
 /** The files git lists in the worktree, tracked or not, less those it ignores and those deleted. */
 export const listFiles = (root) => [...new Set(z(git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])))]
   .filter((path) => { try { return !lstatSync(join(root, path)).isDirectory(); } catch { return false; } });
 
-/** A file as `rev` holds it, or null when it doesn't. `rev` null reads the worktree. */
-export function show(root, rev, path) {
-  if (rev === null) {
-    const file = join(root, path);
-    return existsSync(file) && statSync(file).isFile() ? readFileSync(file, 'utf8') : null;
-  }
-  const result = spawnSync('git', ['cat-file', 'blob', `${rev}:${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
-  return result.status === 0 ? result.stdout : null;
-}
 
 function hunks(text) {
   const found = [];
@@ -184,14 +187,18 @@ export function readIssue(root, change) {
     if (result.status === 0) body = result.stdout;
   }
   if (body === null) return { number, word, blocked: `cannot read issue #${number}` };
-  const section = body.split(/^###\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0] ?? '';
+  const section = body.split(/^#{2,3}\s+Acceptance criteria\s*$/m)[1]?.split(/^#{1,6}\s/m)[0] ?? '';
   const criteria = [...section.matchAll(/^\s*- \[[ xX]\] (.+)$/gm)].map(([, text]) => ({ id: criterionId(number, text), text: text.trim() }));
   return { number, word, criteria };
 }
 
-// A module path as vite and node resolve it: as written, with a script extension, or a folder's index.
 const EXTENSIONS = ['.ts', '.mts', '.cts', '.tsx', '.js', '.mjs', '.cjs', '.jsx'];
-export const resolveModule = (root, rev, path) => [path, ...EXTENSIONS.map((extension) => path + extension), ...EXTENSIONS.map((extension) => `${path}/index${extension}`)]
+const SOURCES = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'], '.jsx': ['.tsx'] };
+const sources = (path) => {
+  const extension = path.match(/\.(?:[cm]?js|jsx)$/)?.[0];
+  return extension ? SOURCES[extension].map((source) => path.slice(0, -extension.length) + source) : [];
+};
+export const resolveModule = (root, rev, path) => [path, ...sources(path), ...EXTENSIONS.map((extension) => path + extension), ...EXTENSIONS.map((extension) => `${path}/index${extension}`)]
   .find((candidate) => show(root, rev, candidate) !== null) ?? path;
 
 /**
@@ -244,41 +251,6 @@ export function keyedStrings(source, keys) {
 /** The tags a test file holds, with those of the files under the test paths it imports, as in test(`${ID.coverage} …`) with ID from a helper. */
 export const tagsWithImports = (root, rev, path) => [...new Set([...testImports(root, rev, path).values()].flatMap(tagsIn))];
 
-/**
- * Approval items by the commit they approve. An approval is an annotated tag under
- * refs/tags/deep/approved/ on a commit of the change, SSH-signed by a key the approvers file
- * ($DEEP_APPROVERS, else ~/.deepbuild/approvers) lists, with one `Approves: <item>` line per item.
- * Nothing in the change itself can make one: it needs the maintainer's private key. The signature is
- * checked with ssh-keygen itself, never through git verify-tag, whose verifier the repository's own
- * config could replace.
- */
-export function readApprovals(root, change) {
-  const approvals = new Map();
-  const approvers = resolve(process.env.DEEP_APPROVERS || join(homedir(), '.deepbuild', 'approvers'));
-  if (!existsSync(approvers)) return approvals;
-  const shas = new Set(change.commits.map(({ sha }) => sha).filter(Boolean));
-  const directory = mkdtempSync(join(tmpdir(), 'deep-proof-approval-'));
-  try {
-    for (const row of git(root, ['for-each-ref', '--format=%(refname)%09%(objecttype)%09%(*objectname)', 'refs/tags/deep/approved/']).split('\n').filter(Boolean)) {
-      const [ref, type, target] = row.split('\t');
-      if (type !== 'tag' || !shas.has(target)) continue;
-      const tag = git(root, ['cat-file', 'tag', ref]);
-      const at = tag.indexOf('-----BEGIN SSH SIGNATURE-----\n');
-      if (at < 0 || !tag.trimEnd().endsWith('-----END SSH SIGNATURE-----')) continue;
-      const signature = join(directory, 'signature');
-      writeFileSync(signature, tag.slice(at));
-      const ssh = (args, input) => spawnSync('ssh-keygen', ['-Y', ...args, '-f', approvers, '-s', signature], { input, encoding: 'utf8' });
-      const principal = ssh(['find-principals']).stdout?.split('\n')[0]?.trim();
-      if (!principal || ssh(['verify', '-n', 'git', '-I', principal], tag.slice(0, at)).status !== 0) continue;
-      const message = tag.slice(0, at).split('\n\n').slice(1).join('\n\n');
-      const items = [...message.matchAll(/^Approves: (.+?)\s*$/gm)].map(([, item]) => item);
-      approvals.set(target, [...(approvals.get(target) ?? []), ...items]);
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-  return approvals;
-}
 
 /**
  * The tests a source file declares: each `describe`, `it` or `test` call, or a call of one of its

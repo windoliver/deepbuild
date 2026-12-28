@@ -1,0 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-515-plan.json'), 'utf8'));
+const env = { ...process.env };
+if (plan.plant) env.DEEP_515_PLANT = plan.plant;
+const ran = spawnSync(process.execPath, [join(here, plan.entry), ...process.argv.slice(2)], { cwd: process.cwd(), env, stdio: 'inherit' });
+process.exitCode = ran.error ? 1 : ran.status ?? 1;

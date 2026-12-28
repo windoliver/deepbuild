@@ -1,0 +1,29 @@
+[package]
+name = "acceptance-1930-suite"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lib]
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[[test]]
+name = "acceptance_1930_recipes"
+path = "../recipes.rs"
+
+[dependencies]
+deep-canvas = { path = "../../../../crates/deep-canvas" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[workspace]

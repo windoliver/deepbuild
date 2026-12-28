@@ -1,0 +1,32 @@
+Base commit: 8afde86fe (main) with this suite (cde07eb44) added, run as scratch tree 2de6a21ae in unit i3929c on
+December 9, 2026: Linux aarch64, Node 24.22.0, deep-show built with cargo -j 1 --locked, target/debug/deep-hook and
+packages/cli/dist built. Each file ran alone under timeout.
+
+Type check: npx tsc -p tests/acceptance/3929 reports no errors.
+
+flock.test.ts (npx vitest run tests/acceptance/3929/flock.test.ts): 2 failed
+  "a gpu kit holding the file lease holds an OS lock on a file in ~/.cache/deepbuild-gpu, and the kernel drops it
+  when the kit is SIGKILLed" fails at its assertion, for the bug (the base takes the lease file with no OS lock):
+    AssertionError: while the kit (PID 3508775) holds the lease, /proc/locks shows a lock held by it on a file in
+    ~/.cache/deepbuild-gpu; lock holders there: []: expected [] to include 3508775
+  "planted twin: a gpu kit started after the holder was SIGKILLed takes the lease and says it was the file's"
+    Error: Test timed out in 900000ms. (the gpu kit gave no reply on this Linux machine; environment, see below)
+
+hub-down.test.ts: 3 failed
+  "... neither takes the file lease nor draws when the hub is SIGKILLed" fails at its assertion, for the bug:
+    after the hub got SIGKILL, the kit (PID 3596850) took the file lease ~/.cache/deepbuild-gpu/lease while
+    process A held the table's exclusive gpu lease
+  "... neither takes the file lease nor draws when the hub is SIGSTOPped and its calls time out" fails at its
+  assertion, for the bug:
+    after the hub got SIGSTOP, the kit (PID 3596923) took the file lease ~/.cache/deepbuild-gpu/lease while
+    process A held the table's exclusive gpu lease
+  "planted twin: with no hub ever run in its HOME a gpu kit holds the file lease and says {"gpu":true,"from":"file"}"
+    Error: Test timed out in 900000ms. (environment, see below)
+
+race.test.ts: the file ran past its 1500 s timeout with no test finished (exit 124). Its criterion needs two gpu
+kits to finish their work on the lease, which the gpu kit does not do in time on this machine.
+
+The planted twins and race.test.ts cannot pass at the base here: a deep-show gpu kit on this Linux machine gives no
+reply within 900 s, so a test that waits for one to finish times out. Under the design's rule they are dropped as
+environment, not counted for or against the criteria. The criterion tests above fail at their assertions, for the
+bug, without waiting for a kit to finish.

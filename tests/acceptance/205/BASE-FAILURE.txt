@@ -1,0 +1,147 @@
+Base: 6f374693a (main). The suite run once at the base after both binaries built, on this Mac under load:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/205 --no-file-parallelism --testTimeout=3600000
+  node node_modules/typescript/bin/tsc -p tests/acceptance/205/tsconfig.json   # exit 0
+
+An earlier run declared `struct In` and `struct Out` in each WGSL source and failed on the base's #380 front end
+("redefinition of `In`"); the fixtures were moved to its convention, the core writing the prelude, and run again.
+This is that second run. Home folders read ~, temporary folders <tmp>.
+
+Test Files  18 failed (18)
+Tests  33 failed | 1 passed (34)
+(The reporter lists only failed tests in a failed file; the one that passed is ac07-derivative.test.ts's planted test.
+That test was then made to read the plant's own refusal, operator_compile with no line, and the parallax fixtures to
+clamp uv0 before their derivatives (the values stage reads uv0@1 as the whole f32 range); ac07 run again at the base:
+
+  scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/205 --no-file-parallelism --testTimeout=3600000 ac07-derivative
+     × AC7 #205.7f6f1e60 a fixed-count loop that breaks on its height and calls textureSample at line 9 is operator_kind_rule naming line 9 and the sample step; with textureSampleGrad and gradients taken before the loop it lowers to sample_grad and checks
+     × AC7 #205.7f6f1e60 the planted check no_divergence_rule, which leaves the case to naga, refuses the first source at operator_compile with no line and fails
+  AssertionError: the loop with textureSample is refused, but not with operator_kind_rule naming line 9 and its sample step: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":3,"column":22,"message":"invalid field accessor `uv0`"}]
+  AssertionError: the plant leaves the case to naga, which refuses it at operator_compile with no line: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":3,"column":22,"message":"invalid field accessor `uv0`"}]
+        Tests  2 failed (2)
+
+So every one of the 34 tests fails at the base.)
+
+     × AC15 #205.108cbb24 texture(name, uv) binds only to a declared texture input, and each sample counts against the fetch budget as the WGSL subset's does 3155ms
+     × AC15 #205.108cbb24 deep_query returns a GLSL pass's lowered graph with the GLSL line on each step 3920ms
+     × AC5 #205.41775433 toon@1 with the material graph toon.cel@1, the pass toon.outline@1 and the compute graph toon.scatter@1 passes its pack check, and a figure that names all three draws 6786ms
+     × AC5 #205.41775433 a toon@1 version whose compute graph calls ddx is refused at its pack check with operator_kind_rule, naming the graph and the step 202ms
+     × AC5 #205.41775433 a pack graph named fx.levels@1 or blur@1 is refused, naming the clash 207ms
+     × AC9 #205.addd3dca budgets.json holds a task for this criterion with the issue's three numbers, compared with the merge base, and the lane's validator accepts it 9ms
+     × AC9 #205.addd3dca a 300-line source is parsed and lowered off the UI thread, and a pack of 50 graphs and 50 step functions answers its check's time 2765ms
+     × AC16 #205.d93ee581 a pack operator with let m = a & b + c; on line 7 is refused with operator_source at line 7 naming & and +, as are a & b | c and a ^ b << c, while (a & b) + c lowers; and every pair of binary operators follows the spec's precedence table 3295ms
+     × AC16 #205.d93ee581 the planted lowering precedence_from_parse, which takes the front end's parse alone, accepts all three and fails, naming the line 37ms
+     × AC12 #205.3a9f06d5 each of 20 GLSL fixtures (plasma, rings, value noise, a distance-field scene, a checker) lowers to its WGSL twin's canonical steps and pipeline key and matches its frame by pixel hash, coord mapped to pixel, time to t and resolution to screen_size 2789ms
+     × AC11 #205.abe3ef0f in test code the source also runs as written through naga on the same GPU, and its lowered graph lands within one 10-bit code value of it 3561ms
+     × AC11 #205.abe3ef0f the planted lowering drops_clamp, which drops a clamp from the source, fails, naming the line 38ms
+     × AC3 #205.9307bbfd loop at line 7 column 3 is operator_source naming loop, a for bound by a sampled n is operator_unbounded at its line, a binding of its own is operator_source naming the binding, and a read atomicAdd result is refused naming the builtin 3050ms
+     × AC3 #205.9307bbfd the planted front end loop_left_to_wgpu, which accepts the loop and leaves wgpu's loop bounding to end it, fails, naming the source 29ms
+     × AC17 #205.59cbf1c2 the levels fixture and a toon@1 figure drawn with its material, outline and scatter graphs, taken from the renderer's own output, and the recorded taste call says they look right 4483ms
+     × AC7 #205.7f6f1e60 a fixed-count loop that breaks on its height and calls textureSample at line 9 is operator_kind_rule naming line 9 and the sample step; with textureSampleGrad and gradients taken before the loop it lowers to sample_grad and checks 2802ms
+     × AC8 #205.20909fc1 toon.cel@1, declared at 10 ns and estimated at 9.6 under test op table 1, checks and draws under version 2 (noise octave 16 → 24, 13.2 ns) with the notice cost_understated naming it and both versions, while a document's own graph with the same steps is refused 2835ms
+     × AC8 #205.20909fc1 the planted check reestimates_published, which re-estimates the published version under version 2, refuses toon.cel@1 and fails, naming the graph 27ms
+     × AC2 #205.10d896d7 for a source whose ramp function is secret_ramp, the module in the pipeline cache equals, byte for byte, the module emitted for the hand-written graph of the same steps and holds no identifier from the source 2717ms
+     × AC2 #205.10d896d7 the planted compile path source_to_naga, which hands the source to naga's backends, puts secret_ramp in the module and fails, naming the operator 27ms
+     × AC6 #205.1eb3cb5d toon.ramp@1 gives the same band bit for bit from toon.cel@1 and toon.outline@1; a ddx function called from compute is operator_kind_rule naming the call; a.f@1 → a.g@1 → a.f@1 is operator_cycle naming both; 5 deep is operator_limit; an exact operator calling one f32 add is not_exact naming the function and the step 3180ms
+     × AC6 #205.1eb3cb5d the planted pack check function_declared_exact, which takes a function's declared exactness, lets the exact operator through and fails, naming the function 29ms
+     × AC10 #205.80831c82 if (x > 0.5) { c = a; } else { c = b; } lowers to a select that returns a at x = 0.75 and b at 0.25, bit for bit as the hand-written graph 3022ms
+     × AC10 #205.80831c82 the planted lowering select_arms_swapped, which passes the arms in select(f, t, cond) order swapped, returns b at 0.75 and fails, naming the line 32ms
+     × AC1 #205.758764b1 fx.levels@1 written in the subset lowers to steps whose canonical hash equals fx@1's graph, and the two give one pixel hash on the levels fixture 2855ms
+     × AC1 #205.758764b1 a figure that uses fx.levels@1 by name and the same graph in the subset holds no more operator pipelines than one that uses fx.levels@1 alone 309ms
+     × AC1 #205.758764b1 the planted lowering drops_clamp, which drops the clamp on the input range, gives another canonical hash and fails, naming the first step that differs 42ms
+     × AC13 #205.254bd3bc mod(-1.0, 3.0) lowers to 2.0, and mod(x, y) is x − y·floor(x ÷ y) at 1,000 seeded inputs within 1e-6 of an f64 reference 2750ms
+     × AC13 #205.254bd3bc the planted lowering glsl_mod_as_rem, which lowers mod to WGSL's %, returns −1.0 and fails, naming the line 32ms
+     × AC4 #205.5b63f4f6 a source declared exact that multiplies two f32 values at line 12 is refused with not_exact naming line 12, the same source declared same_machine checks, an all-integer source computes as exact, and a declared cost 30% under the lowered estimate is refused with cost_understated 2581ms
+     × AC14 #205.0508b9c8 while, a for bound neither constant nor an input with a max of at most 64, an undeclared sampler or uniform, #extension, recursion and a derivative under divergent flow each raise operator_source {line, column, construct} 2593ms
+     × AC14 #205.0508b9c8 the planted front end while_as_64_trips, which turns while into a fixed 64-trip loop, fails, naming the line 34ms
+     × AC9 #205.addd3dca parsing and lowering a 300-line source takes under 2 ms off the UI thread, a pack of 50 graphs and 50 step functions checks in under 1 s, and a subset operator's GPU time per frame is its hand-written graph's within 2% 474ms
+
+Why each fails, the first assertion of each failed test:
+
+- ac01-levels.test.ts: AC1 #205.758764b1 fx.levels@1 written in the subset lowers to steps whose canonical hash equals fx@1's graph, and the two give one pixel has
+    AssertionError: fx.levels@1 written in the subset is not accepted: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":3,"column":30,"message":"no definition in scope for identifier: `src`"}]: expected [ Array(1) ] to deeply equal []
+- ac01-levels.test.ts: AC1 #205.758764b1 a figure that uses fx.levels@1 by name and the same graph in the subset holds no more operator pipelines than one that use
+    AssertionError: the figure with fx.levels@1 alone is answered, not refused: {"code":"refused","issues":[{"check":"document.validate","code":"operator_type","severity":"error","ids":["levels"],"path":"items/levels/params/about","actual":null,"what":"about is required, at most 400 chars","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"operator_type","severity":"error","ids":["levels"],"path":"items/levels/params/op","actual":"fx.levels@1","what":"not a field of an operator","fix":"Change the operator or the check as the message says."},{"check"
+- ac01-levels.test.ts: AC1 #205.758764b1 the planted lowering drops_clamp, which drops the clamp on the input range, gives another canonical hash and fails, naming
+    AssertionError: deep-gpu run --planted drops_clamp exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac02-core-wgsl.test.ts: AC2 #205.10d896d7 for a source whose ramp function is secret_ramp, the module in the pipeline cache equals, byte for byte, the module emitte
+    AssertionError: ramp-in-the-subset is not accepted: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":6,"column":36,"message":"invalid field accessor `screen_uv`"}]: expected [ Array(1) ] to deeply equal []
+- ac02-core-wgsl.test.ts: AC2 #205.10d896d7 the planted compile path source_to_naga, which hands the source to naga's backends, puts secret_ramp in the module and fai
+    AssertionError: deep-gpu run --planted source_to_naga exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac03-refusals.test.ts: AC3 #205.9307bbfd loop at line 7 column 3 is operator_source naming loop, a for bound by a sampled n is operator_unbounded at its line, a bi
+    AssertionError: the source unbounded (6c2241c43aed3c1d69384de36719452aacec583b59d611b91ea52e72a49660b6) is refused, but not with operator_unbounded at line 4: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":2,"column":34,"message":"no definition in scope for identifier: `counts`"}]
+- ac03-refusals.test.ts: AC3 #205.9307bbfd the planted front end loop_left_to_wgpu, which accepts the loop and leaves wgpu's loop bounding to end it, fails, naming t
+    AssertionError: deep-gpu run --planted loop_left_to_wgpu exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac04-class-cost.test.ts: AC4 #205.5b63f4f6 a source declared exact that multiplies two f32 values at line 12 is refused with not_exact naming line 12, the same sourc
+    AssertionError: its not_exact names line 12: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":4,"column":13,"message":"invalid field accessor `element`"}]: expected [] to include 12
+- ac05-kinds.test.ts: AC5 #205.41775433 toon@1 with the material graph toon.cel@1, the pass toon.outline@1 and the compute graph toon.scatter@1 passes its pack ch
+    AssertionError: the toon figure is answered, not refused: {"code":"refused","issues":[{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/about","actual":null,"what":"about is required, at most 400 chars","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/op","actual":"toon.cel@1","what":"not a field of an operator","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"op
+- ac05-kinds.test.ts: AC5 #205.41775433 a toon@1 version whose compute graph calls ddx is refused at its pack check with operator_kind_rule, naming the graph and 
+    AssertionError: an operator_kind_rule error names toon.scatter@1 and its step slope: [{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"operators/toon.scatter@1","actual":{"id":"toon.scatter@1","kind":"compute","origin":"pack","about":"A seeded value per element, for dots a look may scatter.","inputs":{},"steps":{"e":{"op":"element@1","args":{}},"h":{"op":"hash@1","args":{"a":"e"}},"r":{"op":"rand@1","args":{"key":"h"}},"slope":{"op":"ddx@1","args":{"x":"r"}},"w":{"op":"write@1","args":{"buf":"dots","i":"e","v":"slope"}}},"outputs":{"dots":{"storage":{"type
+- ac05-kinds.test.ts: AC5 #205.41775433 a pack graph named fx.levels@1 or blur@1 is refused, naming the clash
+    AssertionError: toon@1 with a graph named fx.levels@1 is refused: {"outcome":"installed","pack":"deepbuild/toon","version":"1.0.0","issues":[],"layouts":[],"check_ms":4.192833,"core":"core@0.0.0","set_digest":"7a0e730e969de63051662deeb4f2b647ef7a20c03420f2b7a3a1d19e864f02ed"}: expected 'installed' to be 'refused' // Object.is equality
+- ac06-functions.test.ts: AC6 #205.1eb3cb5d toon.ramp@1 gives the same band bit for bit from toon.cel@1 and toon.outline@1; a ddx function called from compute is oper
+    AssertionError: a ddx function called from a compute graph is operator_kind_rule naming the call slopecall: [{"code":"operator_kind_rule","severity":"error","step":"slopecall__d","message":"ddx@1 can't appear in a compute operator"}]: expected [] to not deeply equal []
+- ac06-functions.test.ts: AC6 #205.1eb3cb5d the planted pack check function_declared_exact, which takes a function's declared exactness, lets the exact operator throu
+    AssertionError: deep-gpu run --planted function_declared_exact exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac07-derivative.test.ts: AC7 #205.7f6f1e60 a fixed-count loop that breaks on its height and calls textureSample at line 9 is operator_kind_rule naming line 9 and the
+    AssertionError: the loop with textureSample is refused, but not with operator_kind_rule naming line 9 and its sample step: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":4,"column":19,"message":"invalid field accessor `uv0`"}]: expected [ Array(1) ] to deeply equal []
+- ac08-reweighed.test.ts: AC8 #205.20909fc1 toon.cel@1, declared at 10 ns and estimated at 9.6 under test op table 1, checks and draws under version 2 (noise octave 1
+    AssertionError: toon.cel@1: not drawn under op table version 1: {"code":"refused","issues":[{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/about","actual":null,"what":"about is required, at most 400 chars","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/op","actual":"toon.cel@1","what":"not a field of an operator","fix":"Change the operator or the check as the message says."},{"check":"document.validate","cod
+- ac08-reweighed.test.ts: AC8 #205.20909fc1 the planted check reestimates_published, which re-estimates the published version under version 2, refuses toon.cel@1 and 
+    AssertionError: deep-gpu run --planted reestimates_published exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac09-budgets.test.ts: AC9 #205.addd3dca budgets.json holds a task for this criterion with the issue's three numbers, compared with the merge base, and the lane's 
+    AssertionError: benchmarks/budgets.json has one task proving #205.addd3dca: expected +0 to be 1 // Object.is equality
+- ac09-budgets.test.ts: AC9 #205.addd3dca a 300-line source is parsed and lowered off the UI thread, and a pack of 50 graphs and 50 step functions answers its check
+    AssertionError: the 300-line source checks: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":292,"column":17,"message":"invalid field accessor `screen_uv`"}]: expected 'refused' to be 'accepted' // Object.is equality
+- ac09-timed.test.ts: AC9 #205.addd3dca parsing and lowering a 300-line source takes under 2 ms off the UI thread, a pack of 50 graphs and 50 step functions check
+    AssertionError: INCONCLUSIVE: these times count only on a reference Mac at rest: a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 78.75439453125 at a run's start or end is above the 18 cores; this is not a pass
+- ac10-select.test.ts: AC10 #205.80831c82 if (x > 0.5) { c = a; } else { c = b; } lowers to a select that returns a at x = 0.75 and b at 0.25, bit for bit as the h
+    AssertionError: at x = 0.75: the source is refused and the hand-written graph accepted: [[{"code":"operator_source","severity":"error","path":"source/wgsl","message":"this build lowers no WGSL-subset source to steps yet (composed graphs land in R6)"}],[]]
+- ac10-select.test.ts: AC10 #205.80831c82 the planted lowering select_arms_swapped, which passes the arms in select(f, t, cond) order swapped, returns b at 0.75 an
+    AssertionError: deep-gpu run --planted select_arms_swapped exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac11-as-written.test.ts: AC11 #205.abe3ef0f in test code the source also runs as written through naga on the same GPU, and its lowered graph lands within one 10-bit 
+    AssertionError: the source is refused: [{"code":"operator_source","severity":"error","path":"source/wgsl","construct":"parse","line":2,"column":13,"message":"invalid field accessor `screen_uv`"}]: expected [ Array(1) ] to deeply equal []
+- ac11-as-written.test.ts: AC11 #205.abe3ef0f the planted lowering drops_clamp, which drops a clamp from the source, fails, naming the line
+    AssertionError: deep-gpu run --planted drops_clamp exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac12-glsl-twins.test.ts: AC12 #205.3a9f06d5 each of 20 GLSL fixtures (plasma, rings, value noise, a distance-field scene, a checker) lowers to its WGSL twin's canoni
+    AssertionError: plasma-a: GLSL refused, WGSL refused: [[{"code":"operator_source","severity":"error","path":"source/wgsl","message":"source names a WGSL-subset asset by its ID, never inline text"},{"code":"operator_type","severity":"error","path":"inputs/resolution","message":"an input's from is not one of the closed list"},{"code":"operator_type","severity":"error","path":"steps","message":"an operator has steps or a source"}],[{"code":"operator_type","severity":"error","path":"inputs/resolution","message":"an input's from is not one of the closed
+- ac13-glsl-mod.test.ts: AC13 #205.254bd3bc mod(-1.0, 3.0) lowers to 2.0, and mod(x, y) is x − y·floor(x ÷ y) at 1,000 seeded inputs within 1e-6 of an f64 reference
+    AssertionError: the mod source is refused: [{"code":"operator_source","severity":"error","path":"source/wgsl","message":"source names a WGSL-subset asset by its ID, never inline text"},{"code":"operator_type","severity":"error","path":"steps","message":"an operator has steps or a source"}]: expected [ Array(1) ] to deeply equal []
+- ac13-glsl-mod.test.ts: AC13 #205.254bd3bc the planted lowering glsl_mod_as_rem, which lowers mod to WGSL's %, returns −1.0 and fails, naming the line
+    AssertionError: deep-gpu run --planted glsl_mod_as_rem exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac14-glsl-refusals.test.ts: AC14 #205.0508b9c8 while, a for bound neither constant nor an input with a max of at most 64, an undeclared sampler or uniform, #extension, 
+    AssertionError: line 5: while is refused, but no operator_source gives that line, a column on it and a construct naming /while/: [{"code":"operator_source","severity":"error","path":"source/wgsl","message":"source names a WGSL-subset asset by its ID, never inline text"},{"code":"operator_type","severity":"error","path":"steps","message":"an operator has steps or a source"}]
+- ac14-glsl-refusals.test.ts: AC14 #205.0508b9c8 the planted front end while_as_64_trips, which turns while into a fixed 64-trip loop, fails, naming the line
+    AssertionError: deep-gpu run --planted while_as_64_trips exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac15-glsl-texture.test.ts: AC15 #205.108cbb24 texture(name, uv) binds only to a declared texture input, and each sample counts against the fetch budget as the WGSL sub
+    AssertionError: texture(src, uv) on the declared texture input src checks: [{"code":"operator_source","severity":"error","path":"source/wgsl","message":"source names a WGSL-subset asset by its ID, never inline text"},{"code":"operator_type","severity":"error","path":"steps","message":"an operator has steps or a source"}]: expected 'refused' to be 'accepted' // Object.is equality
+- ac15-glsl-texture.test.ts: AC15 #205.108cbb24 deep_query returns a GLSL pass's lowered graph with the GLSL line on each step
+    AssertionError: deep-show run takes the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- ac16-precedence.test.ts: AC16 #205.d93ee581 a pack operator with let m = a & b + c; on line 7 is refused with operator_source at line 7 naming & and +, as are a & b 
+    AssertionError: line 7: a & b + c is refused, not refused with operator_source naming & and + unparenthesized: [{"code":"operator_source","severity":"error","path":"source/wgsl","message":"this build lowers no WGSL-subset source to steps yet (composed graphs land in R6)"}]
+- ac16-precedence.test.ts: AC16 #205.d93ee581 the planted lowering precedence_from_parse, which takes the front end's parse alone, accepts all three and fails, naming 
+    AssertionError: deep-gpu run --planted precedence_from_parse exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+- ac17-taste.test.ts: AC17 #205.59cbf1c2 the levels fixture and a toon@1 figure drawn with its material, outline and scatter graphs, taken from the renderer's own
+    AssertionError: the toon figure is answered, not refused: {"code":"refused","issues":[{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/about","actual":null,"what":"about is required, at most 400 chars","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"operator_type","severity":"error","ids":["cel"],"path":"items/cel/params/op","actual":"toon.cel@1","what":"not a field of an operator","fix":"Change the operator or the check as the message says."},{"check":"document.validate","code":"op
+
+Reading, per criterion:
+- Every planted test fails at its first step: deep-gpu has no plant of that name and answers {"ok":false,"code":"bad_input"}
+  with a non-zero exit, the expected reason; no wrong program exists yet to prove its check against.
+- AC7's planted test (no_divergence_rule, #431's plant, which the base has) now fails at the base: the base refuses
+  the parallax source at parse (its In has no `uv0`), not at operator_compile with no line.
+- WGSL criteria (1-4, 7, 9-11, 16): the base's front end parses each source behind its own In, which holds only the
+  declared value inputs, so `i.screen_uv`, `i.uv0`, `i.element` are invalid field accessors and texture inputs
+  (`src`, `counts`) are undefined; a source that parses is refused as a whole ("this build lowers no WGSL-subset source
+  to steps yet"). No reply carries canonical, key, wgsl or as_written.
+- GLSL criteria (12-15): the base reads only source.wgsl ("source names a WGSL-subset asset by its ID") and refuses an
+  input `from: {view: screen_size}`; deep_query has no `what: "operators"` (the scenario is refused as bad_input; the
+  same scenario with what: "rows" is answered, presented, at the base).
+- Pack graphs (5, 6, 8, 17): a document item naming a pack graph by `params.op` is refused (its params are read as a
+  whole operator: about required); toon@1 with a graph named fx.levels@1 is installed; the ddx twin is refused as
+  out_of_range, not operator_kind_rule; a ddx call is refused at the inlined step slopecall__d, not the call; cycles
+  and depth are operator_unknown_op.
+- AC9: budgets.json holds no task for #205.addd3dca; the timed test is INCONCLUSIVE here (not a reference Mac at rest),
+  as it would be with the feature built.
+- AC17 fails before its taste call: the toon figure is refused; with it, it reads INCONCLUSIVE until a call is recorded.

@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "rootDir": "../../.."
+  },
+  "include": ["./**/*.ts", "../1338/helpers.ts", "../16/helpers.ts", "../26/helpers.ts"]
+}

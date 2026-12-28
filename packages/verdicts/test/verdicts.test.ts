@@ -1,13 +1,15 @@
 // Regressions the acceptance suite (tests/acceptance/28) doesn't reach: exact run counts at the edges of a
 // decimal rate, claims with no requirements, waived runs, open item IDs, where a FAIL points, and `**/` globs.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { openRecord } from '@deepbuild/record';
-import { conductRun, markStale, recordVerdict, runContract, runsNeeded, selectReruns, staleReason, verdict, verdictHash } from '../src/index.js';
+import { conductRun, markStale, openItemId, recordVerdict, runContract, runsNeeded, selectReruns, staleReason, verdict, verdictHash } from '../src/index.js';
 import type { ClaimCheck, ClaimInput, Failure, Run } from '../src/index.js';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const D = 'd'.repeat(40), C = 'c'.repeat(40);
 const REQ = 'req:DEF#R1';
@@ -178,6 +180,21 @@ describe('a verdict on a workspace', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+  it('names each reason the core gave of its own by its code (#2029), as verdict.made@2', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'deep-verdicts-'));
+    try {
+      const record = await openRecord({ path: join(dir, 'record.db'), now: () => 1 });
+      const left = 'open items: 1 still open, each closed only by evidence, your answer or a rule: “add the retry test”';
+      const v = verdict(claim({ claim: 'claim:01K74G1Z3X5V7T9R1P3N5M7K9M', checks: [c], runs: [run(c, 'passed')], state }));
+      await recordVerdict(record, { ...v, outcome: 'BLOCKED', reasons: [...v.reasons, left], why: [{ reason: 'open_items', text: left }] }, 2);
+      const [made] = (await record.raw(`SELECT v, data FROM events WHERE kind = 'verdict.made'`, [])) as { v: number; data: string }[];
+      expect(made!.v).toBe(2);
+      expect(JSON.parse(made!.data).why).toEqual([{ reason: 'open_items', text: left }]);
+      await record.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('evidence that isn\'t captured and complete', () => {
@@ -204,6 +221,17 @@ describe('the engine is pure', () => {
     expect(again.outcome).toBe('FAIL');
     expect(again.send_backs.map((b) => b.cause)).toEqual(['red-main']);
     expect(again.fix_tasks).toEqual([]);
+  });
+});
+
+describe('a requirement ID listed twice (#3860)', () => {
+  it('as unchanged behavior and then as new behavior, its check passing on the merge base is INVALID, never PASS', () => {
+    const c = check('unit', { base: { outcome: 'passed', on_assertion: false, failed_tests: [] } });
+    const v = verdict(claim({
+      requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes' }, { req: REQ, depth: 'unit', oracle: 'code', on_base: 'fails' }],
+      checks: [c], runs: [run(c, 'passed')],
+    }));
+    expect(v.outcome).toBe('INVALID');
   });
 });
 
@@ -287,6 +315,12 @@ describe('an open item\'s ID', () => {
     const one = verdict(claim({ checks: [c], runs: [missing('secret X', 1), missing('secret Y', 2)] }));
     const two = verdict(claim({ checks: [c], runs: [missing('secret X', 2), missing('secret Y', 1)] }));
     expect(two.open_items.map((i) => i.id)).toEqual(one.open_items.map((i) => i.id));
+  });
+  it('is one ID for one question in either case, a capital with no single code point included', () => {
+    const scope = { repo: 'r', task: 't', req: REQ };
+    expect(openItemId('J\u030cura passes', scope)).toBe(openItemId('\u01f0ura passes', scope));
+    const text = fc.array(fc.constantFrom('J', 'j', '\u01f0', '\u030c', 'A', '\u00c5', '\u030a', '\u0130', '\u0307', ' '), { maxLength: 8 }).map((c) => c.join(''));
+    fc.assert(fc.property(text, (t) => openItemId(t.toLowerCase(), scope) === openItemId(t, scope)), { numRuns: 2000 });
   });
 });
 
@@ -375,6 +409,37 @@ describe('a check with many missing causes', () => {
     const started = performance.now();
     expect(verdict(claim({ checks: [c], runs })).outcome).toBe('BLOCKED');
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('a timing report that cannot count', () => {
+  it.each([{ reasons: ['other machine'] }, { reasons: [] }])(
+    'names each rejected run without changing the open item for the same reading ($reasons)', ({ reasons }) => {
+      const c = check('speed');
+      const clean = run(c, 'passed');
+      const reading = () => run(c, 'uncounted', { timing: { outcome: 'reading', reasons, warm: false } });
+      const first = reading(), second = reading();
+      const one = verdict(claim({ checks: [c], runs: [clean, first] }));
+      const both = verdict(claim({ checks: [c], runs: [clean, first, second] }));
+      for (const r of [first, second]) expect(both.reasons.join(' ')).toContain(r.run);
+      expect(both.open_items[0]!.id).toBe(one.open_items[0]!.id);
+    },
+  );
+  it.each([['INVALID', 'INVALID'], ['reading', 'INCONCLUSIVE']] as const)(
+    'keeps a %s report visible beside a clean run even when it gives no reasons', (outcome, expected) => {
+      const c = check('speed');
+      const rejected = run(c, 'uncounted', { timing: { outcome, reasons: [], warm: false } });
+      const v = verdict(claim({ checks: [c], runs: [run(c, 'passed'), rejected] }));
+      expect(v.outcome).toBe(expected);
+      expect(v.reasons.join(' ')).toContain(rejected.run);
+    },
+  );
+  it('never counts or carries a reported reading even if the runner marked it passed', () => {
+    const c = check('speed');
+    const reading = run(c, 'passed', { timing: { outcome: 'reading', reasons: ['other machine'], warm: false } });
+    const input = claim({ checks: [c], runs: [reading] });
+    expect(verdict(input).checks[0]).toMatchObject({ outcome: 'INCONCLUSIVE', clean: 0, counted: [] });
+    expect(selectReruns({ ...input, commit: C, changes: [{ from: D, paths: [] }] })).toEqual({ rerun: ['speed'], kept: {} });
   });
 });
 
@@ -501,6 +566,37 @@ describe('a waiver\'s error', () => {
   });
 });
 
+describe('who may approve a waiver, and what it names', () => {
+  const c = check('unit');
+  const timedOut = (test: string): Run => run(c, 'failed', { failures: [failure(test, { message: 'timeout' })] });
+  const waiver = (over: object = {}) => ({ check: 'unit', error: 'timeout', owner: 'you', approved_by: 'you', ends: { condition: 'upstream', met: false }, ...over });
+  it.each(['codex', 'ext:helper', 'session:B', 'claude-code'])('a waiver %s approved for a claude-code claim accepts nothing', (approver) => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_A')], waivers: [waiver({ approved_by: approver })] }));
+    expect(v.outcome).toBe('FAIL');
+  });
+  it('a waiver you approved for test_A accepts its timeout', () => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_A')], waivers: [waiver({ test: 'test_A' })] }));
+    expect(v.outcome).not.toBe('FAIL');
+  });
+  it('a waiver for test_A\'s timeout leaves the same timeout in test_B failing', () => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_B')], waivers: [waiver({ test: 'test_A' })] }));
+    expect(v.outcome).toBe('FAIL');
+  });
+});
+
+describe('a check whose runs recorded no reads', () => {
+  it.each(['package-lock.json', 'Cargo.lock', 'packages/app/package.json', 'tsconfig.json', '.deepbuild/checks.json'])('runs again when %s changes, though another check declares it', (path) => {
+    const a = check('A', { inputs: ['src/**'] }), b = check('B', { inputs: [path, 'src/**'] });
+    const sel = selectReruns(claim({ checks: [a, b], runs: [run(a, 'passed', { commit: C, reads: [] }), run(b, 'passed', { commit: C })], changes: [{ from: C, paths: [path] }] }));
+    expect(sel.rerun).toEqual(['A', 'B']);
+  });
+  it('keeps its PASS from an earlier commit when only another check\'s own file changed', () => {
+    const a = check('A', { inputs: ['src/**'] }), b = check('B', { inputs: ['docs/**'] });
+    const sel = selectReruns(claim({ checks: [a, b], runs: [run(a, 'passed', { commit: C, reads: [] }), run(b, 'passed', { commit: C })], changes: [{ from: C, paths: ['docs/guide.md'] }] }));
+    expect(sel.rerun).toEqual(['B']);
+  });
+});
+
 describe('wording a person reads', () => {
   const fixReq = { req: REQ, depth: 'unit' as const, oracle: 'code' as const, on_base: 'fails' as const };
   it('a fix check with no base result never passes, and names what closes it, not its reason', () => {
@@ -509,6 +605,12 @@ describe('wording a person reads', () => {
     expect(v.outcome).toBe('INVALID');
     const item = v.open_items.find((i) => i.check === 'fix');
     expect(item?.closes_with.evidence).toBe('a run of it on the merge base that fails on an assertion it names');
+  });
+  it('a fix check whose runs are still to come is pending, not INVALID for the base run it has yet to get (#31)', () => {
+    const c = check('fix', { state: 'running' });
+    const v = verdict(claim({ requirements: [fixReq], checks: [c], runs: [run(c, 'passed')] }));
+    expect(v.outcome).toBe('pending');
+    expect(v.reasons.join('\n')).not.toMatch(/merge base/);
   });
   it('a requirement no check covers at its depth reads as a sentence', () => {
     const c = check('unit');
@@ -538,7 +640,7 @@ describe('the perf lane\'s verdict task', () => {
   // runs the built dist, as the lane does, so after editing src rebuild before reading a failure here.
   it('verdict-1000-runs, as budgets.json declares it, runs and exits 0', () => {
     const root = join(import.meta.dirname, '..', '..', '..');
-    const budgets = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; command: string[] }[] };
+    const budgets = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; command: string[] }[] };
     const task = budgets.tasks.find(({ id }) => id === 'verdict-1000-runs');
     expect(task, 'budgets.json declares verdict-1000-runs').toBeDefined();
     const [command, ...args] = task!.command;
@@ -560,5 +662,87 @@ describe('`**/` matches zero folders', () => {
       const sel = selectReruns(claim({ checks: [a, b], runs: [run(a, 'passed', { commit: C }), run(b, 'passed', { commit: C })], changes: [{ from: C, paths: [path!] }] }));
       expect(sel.rerun, `${glob} against ${path}`).toEqual(['B']);
     }
+  });
+});
+
+// ---- #30: command runs' attempts, stand-ins and the flaky row's named tests.
+
+describe('a test that failed and passed on its attempts within one run (#30)', () => {
+  it('makes its check INCONCLUSIVE, naming the test, though the run passed', () => {
+    const c = check('retry');
+    const r = run(c, 'passed', { attempts: [{ test: 'settles the order', outcome: 'failed' }, { test: 'settles the order', outcome: 'passed' }, { test: 'adds up', outcome: 'passed' }] });
+    const v = verdict(claim({ checks: [c], runs: [r] }));
+    expect(v.outcome).toBe('INCONCLUSIVE');
+    expect(v.reasons.join('\n')).toMatch(/settles the order failed and passed on its attempts within run:R/);
+    expect(v.reasons.join('\n')).not.toMatch(/adds up/);
+    const item = v.open_items.find((i) => i.check === 'retry')!;
+    expect(item.text, 'the item names the test, never the run').toMatch(/settles the order failed and passed on its attempts within one run/);
+    expect(item.text).not.toMatch(/run:R/);
+  });
+  it('a run whose attempts list one outcome per test changes nothing', () => {
+    const c = check('retry');
+    const v = verdict(claim({ checks: [c], runs: [run(c, 'passed', { attempts: [{ test: 'settles the order', outcome: 'passed' }] })] }));
+    expect(v.outcome).toBe('PASS');
+  });
+});
+
+describe('a stand-in against a requirement about what real users get (#30)', () => {
+  const real = { req: REQ, depth: 'unit' as const, oracle: 'code' as const, on_base: 'passes' as const, real_users: true };
+  it('leaves the requirement INCONCLUSIVE, naming the table and the file that seeded it', () => {
+    const c = check('policies');
+    const v = verdict(claim({ requirements: [real], checks: [c], runs: [run(c, 'passed', { stand_ins: [{ table: 'policies', by: 'scripts/seed.ts' }] })] }));
+    expect(v.outcome).toBe('INCONCLUSIVE');
+    expect(v.requirements[0]!.outcome).toBe('INCONCLUSIVE');
+    expect(v.checks[0]!.outcome, 'the check itself passed; the requirement is what the stand-in can\'t meet').toBe('PASS');
+    expect(v.reasons.join('\n')).toMatch(/req:DEF#R1 is about what real users get, and policies's run seeded `policies` from `scripts\/seed\.ts` as a stand-in/);
+    expect(v.open_items.find((i) => i.scope.req === REQ)?.text).toMatch(/stand-in/);
+  });
+  it('two stand-ins are both named, in one order whatever the runs\' order, so the item is one item', () => {
+    const c = check('policies');
+    const seeded = [{ table: 'users', by: 'test/db.ts' }, { table: 'policies', by: 'scripts/seed.ts' }];
+    const a = verdict(claim({ requirements: [real], checks: [c], runs: [run(c, 'passed', { stand_ins: seeded })] }));
+    const b = verdict(claim({ requirements: [real], checks: [c], runs: [run(c, 'passed', { stand_ins: [...seeded].reverse() })] }));
+    expect(a.reasons.join('\n')).toMatch(/`policies` from `scripts\/seed\.ts` as a stand-in, policies's run seeded `users` from `test\/db\.ts` as a stand-in/);
+    expect(b.open_items.find((i) => i.scope.req === REQ)?.id).toBe(a.open_items.find((i) => i.scope.req === REQ)?.id);
+  });
+  it('the same run passes a requirement that isn\'t about real users, and a run with no stand-in passes the one that is', () => {
+    const c = check('policies');
+    const seeded = run(c, 'passed', { stand_ins: [{ table: 'policies', by: 'scripts/seed.ts' }] });
+    expect(verdict(claim({ checks: [c], runs: [seeded] })).outcome).toBe('PASS');
+    expect(verdict(claim({ requirements: [real], checks: [c], runs: [run(c, 'passed')] })).outcome).toBe('PASS');
+  });
+});
+
+describe('the flaky row names the tests that failed (#30)', () => {
+  it('a check that passed and failed on one commit names its failing tests in the reason, and the item\'s words stay the same', () => {
+    const c = check('trial');
+    const v = verdict(claim({ checks: [c], runs: [run(c, 'passed'), run(c, 'failed', { failures: [failure('the trial is still open')] })] }));
+    expect(v.outcome).toBe('INCONCLUSIVE');
+    expect(v.reasons.join('\n')).toMatch(/passed and failed on real runs of one commit; failing runs run:R\d+ \(failing tests: the trial is still open\)/);
+    expect(v.open_items.find((i) => i.check === 'trial')?.text).toBe('trial INCONCLUSIVE: passed and failed on real runs of one commit');
+  });
+});
+
+describe('a score check', () => {
+  const scored = (scores: (number | null)[], better: 'lower' | 'higher', bound: number | null) => {
+    const c = check('score');
+    return verdict(claim({ requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes', score: { unit: 'ms', better, honest_bound: bound } }], checks: [c], runs: scores.map((score) => run(c, 'passed', { score })) }));
+  };
+  it('reads INVALID past its honest bound, naming the requirement, the reading and the bound', () => {
+    const v = scored([2], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons).toContain(`${REQ}'s score 2 ms is past its honest bound of 5 ms`);
+    expect(scored([9], 'higher', 5).outcome).toBe('INVALID');
+  });
+  it('passes on the bound and inside it, and with no bound at all', () => {
+    expect(scored([5], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([7], 'lower', 5).outcome).toBe('PASS');
+    expect(scored([3], 'higher', 5).outcome).toBe('PASS');
+    expect(scored([1], 'lower', null).outcome).toBe('PASS');
+  });
+  it('reads INVALID when a counted run reported no score', () => {
+    const v = scored([7, null], 'lower', 5);
+    expect(v.outcome).toBe('INVALID');
+    expect(v.reasons.join(' ')).toContain(`${REQ}'s score check reported no score`);
   });
 });

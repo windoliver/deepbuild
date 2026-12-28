@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-popup/src/dieline.rs": [
+    {
+      "find": [
+        "            \"<g transform=\\\"translate({} {}){turn}\\\">\\n\","
+      ],
+      "wrong": [
+        "            \"<g transform=\\\"translate({} {}){turn} scale(0.5)\\\">\\n\","
+      ]
+    }
+  ]
+}

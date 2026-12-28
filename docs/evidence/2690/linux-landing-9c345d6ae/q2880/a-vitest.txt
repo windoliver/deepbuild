@@ -1,0 +1,114 @@
+
+ RUN  v5.0.5 <tree>
+
+ ❯ tests/acceptance/1425/imports.test.ts (2 tests | 1 failed) 660529ms
+   ✓ #1425.3d839088 all 12 panels and the guide's sample import only @deepbuild/panel 10ms
+   × #1425.3d839088 each one's panel tree is byte-equal to the merge base's 660445ms
+stdout | tests/acceptance/1463/words.test.ts > #1463.cc5d1e3f > #1463.cc5d1e3f: 992/agree still holds
+tests/acceptance/992 agree.test.ts: exit 1, 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ ❯ tests/acceptance/1463/words.test.ts (2 tests | 2 failed) 11536ms
+   ❯ #1463.cc5d1e3f (2)
+     × #1463.cc5d1e3f: 992/agree still holds 4099ms
+     × #1463.cc5d1e3f: every word comes from states::TABLE 6888ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1425/imports.test.ts > #1425.3d839088 each one's panel tree is byte-equal to the merge base's
+AssertionError: claude-code: no tree: crates/deep-app/panels/claude-code: the host exited 2 after 0 trees
+deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
+
+codex: no tree: crates/deep-app/panels/codex: the host exited 2 after 0 trees
+deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
+: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "claude-code: no tree: crates/deep-app/panels/claude-code: the host exited 2 after 0 trees
++ deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
++ ",
++   "codex: no tree: crates/deep-app/panels/codex: the host exited 2 after 0 trees
++ deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
++ ",
++ ]
+
+ ❯ tests/acceptance/1425/imports.test.ts:52:37
+     50|     differ.push(`${name}: differs from the merge base's at line ${line…
+     51|   }
+     52|   expect(differ, differ.join('\n')).toEqual([]);
+       |                                     ^
+     53| }, BUILD_MS);
+     54|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/1463/words.test.ts > #1463.cc5d1e3f > #1463.cc5d1e3f: 992/agree still holds
+AssertionError: tests/acceptance/992's agree.test.ts must pass as it is: exit 1, 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ RUN  v5.0.5 <tree>/tests/acceptance/992
+
+ ❯ agree.test.ts (1 test | 1 failed) 3155ms
+   ❯ AC3 #992.45c506d1 (1)
+     × AC3 #992.45c506d1: for each of 12 recorded sessions covering every state, deep status and the app's row name the same state; a planted app that maps waiting to Working fails, naming the session 3061ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  agree.test.ts > AC3 #992.45c506d1 > AC3 #992.45c506d1: for each of 12 recorded sessions covering every state, deep status and the app's row name the same state; a planted app that maps waiting to Working fails, naming the session
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked ../1463/helpers.ts:54:56
+     52| } as const;
+     53|
+     54| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     55| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     56|
+ ❯ driveBinaries ../1463/helpers.ts:95:38
+ ❯ appSee ../2668/agree-readers.ts:56:16
+ ❯ read agree.test.ts:60:21
+ ❯ agree.test.ts:73:39
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  04:14:49
+   Duration  3.65s (tests 89%, transform 6%, import 4%)
+
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1463/words.test.ts:24:202
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/1463/words.test.ts > #1463.cc5d1e3f > #1463.cc5d1e3f: every word comes from states::TABLE
+Error: BLOCKED: the replica draws on macOS only; this is linux
+ ❯ blocked tests/acceptance/1463/helpers.ts:54:56
+     52| } as const;
+     53|
+     54| export const blocked = (why: string): never => { throw Error(`BLOCKED:…
+       |                                                        ^
+     55| export const cleanup = async (): Promise<void> => { await cleanup16();…
+     56|
+ ❯ driveBinaries tests/acceptance/1463/helpers.ts:95:38
+ ❯ appList tests/acceptance/1463/helpers.ts:327:35
+ ❯ tests/acceptance/1463/words.test.ts:41:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  3 failed | 1 passed (4)
+   Start at  14:33:48
+   Duration  672.86s (tests 100%)
+

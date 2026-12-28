@@ -1,0 +1,12 @@
+{
+  "scripts/proof-runs.mjs": [
+    {
+      "find": [
+        "    if (!own.length || tests.length) {"
+      ],
+      "wrong": [
+        "    if (!own.length) {"
+      ]
+    }
+  ]
+}

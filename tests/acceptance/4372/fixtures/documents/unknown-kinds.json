@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "doc-4372-unknown",
+  "profile": "board",
+  "title": "Unknown kinds among known ones",
+  "description": "A board a newer release saved: two writers' items of kinds this build doesn't know, with fields in no sorted order, beside known rects under fractional order keys.",
+  "size": [640, 360],
+  "layers": {
+    "you-main": { "writer": "you:you", "title": "You", "order": "a0" },
+    "alpha-main": { "writer": "agent:thread-alpha", "title": "Alpha", "order": "a1" },
+    "bravo-main": { "writer": "agent:thread-bravo", "title": "Bravo", "order": "a2" }
+  },
+  "items": {
+    "you.n1": {
+      "id": "you.n1", "kind": "rect@1", "layer": "you-main", "name": "Node 1", "order": "a0",
+      "params": { "box": [0, 0, 120, 48], "paint": { "fill": { "role": "muted" } } },
+      "at": { "pos": [40, 40, 0] }
+    },
+    "alpha.n2": {
+      "id": "alpha.n2", "kind": "rect@1", "layer": "alpha-main", "name": "Café sign", "order": "a0V",
+      "params": { "box": [0, 0, 96, 32], "paint": { "fill": { "role": "ink" } } },
+      "at": { "pos": [200, 40, 0] }
+    },
+    "alpha.slab": { "id": "alpha.slab", "kind": "test.slab@3", "layer": "alpha-main", "name": "Slab", "order": "a0V2", "params": { "width": 5 } },
+    "alpha.n3": {
+      "id": "alpha.n3", "kind": "rect@1", "layer": "alpha-main", "name": "Node 3", "order": "a0V8",
+      "params": { "box": [0, 0, 64, 64], "paint": { "fill": { "role": "muted" } } },
+      "at": { "pos": [200, 200, 0] }
+    },
+    "bravo.gizmo": {
+      "kind": "acme.gizmo@2", "id": "bravo.gizmo", "order": "Zz", "layer": "bravo-main", "name": "Gizmo",
+      "params": { "teeth": 12, "pitch": 1.5, "finish": { "tone": "brass", "gloss": true }, "spokes": [3, 5, 8], "note": "Café kept as written", "zeta": null, "alpha": -0.0001234, "big": 12345678901234 },
+      "at": { "pos": [400, 120, 0], "rot": [0, 0, 15] }
+    },
+    "bravo.widget": {
+      "id": "bravo.widget", "kind": "acme.widget@1", "layer": "bravo-main", "name": "Widget", "order": "b00001",
+      "params": { "rows": [{ "k": "b", "v": 2 }, { "v": 1, "k": "a" }], "matrix": [[1, 0.5], [0.25, 0.125]], "flags": { "z": true, "a": false }, "label": "two words" }
+    },
+    "alpha.rig": {
+      "params": { "joints": 4, "names": ["hip", "knee", "ankle", "toe"], "limits": { "knee": [-140, 0], "hip": [-30, 120] } },
+      "order": "a0V4", "name": "Rig", "layer": "alpha-main", "kind": "lab.rig@7", "id": "alpha.rig"
+    }
+  }
+}

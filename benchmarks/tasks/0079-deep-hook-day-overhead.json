@@ -1,0 +1,11 @@
+{
+  "id": "deep-hook-day-overhead",
+  "command": [
+    "node",
+    "benchmarks/deep-hook.mjs",
+    "day-overhead"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #21 first measurement: the merge base has no day of real tool calls through deep-hook. One process starts the hub on a temp home with the shipped guard entries, runs each distinct recorded call of the fixture corpus once through a forwarder to leave out the calls the hub holds, replays 1,000 of the rest into one session, each call's PreToolUse and PostToolUse through the release deep-hook with a native no-op run between them as the floor, and prints the hooks' p95 minus the floor's p95 as overheadP95Ms, so p50 is the bench's whole run including the pre-pass; the issue's 10 ms at p95 over process start over 1,000 real tool calls stays in tests/acceptance/21/, and the run that set it is docs/spikes/21/record.json. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

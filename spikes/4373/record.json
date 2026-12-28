@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-02",
+  "machine": "Mac17,10",
+  "cores": 18,
+  "load": [
+    26.5,
+    16.41,
+    12.75
+  ],
+  "node": "v24.22.2",
+  "runs": 15,
+  "method": "Each side spawned from this script, one warm-up run each, then alternating runs: launch the headless shell, open a 1280x720 page, load a local page, one PNG screenshot, close. wallMs is spawn to exit. Peak RSS is the driver process alone (getrusage RUSAGE_SELF / process.resourceUsage), never the browser.",
+  "summary": {
+    "playwright": {
+      "wallMsP50": 431,
+      "untilLoadedMsP50": 362,
+      "peakRssMbMax": 141,
+      "peakRssMbP50": 140.4,
+      "browser": "156.0.8078.4"
+    },
+    "rust": {
+      "wallMsP50": 273,
+      "untilLoadedMsP50": 159,
+      "peakRssMbMax": 3,
+      "peakRssMbP50": 3,
+      "browser": "HeadlessChrome/156.0.8078.4",
+      "browserTcpListenersMax": 0
+    }
+  },
+  "savedMsP50": 158,
+  "roundTrip": {
+    "method": "Median of 3 runs of 500 sequential Runtime.evaluate(\"document.title\") calls (Rust, over the pipe) against page.evaluate (Playwright), per call.",
+    "rustMs": 0.084,
+    "playwrightMs": 0.476
+  },
+  "video": {
+    "method": "5 s of a CSS animation at 1280x720, 15 fps. Rust: Page.startScreencast JPEG frames decoded by zune-jpeg and encoded in process by rav1e 0.8.1 (speed 10, one thread, its NEON asm, quantizer 120, low latency) into an AV1 WebM. Playwright: recordVideo, its ffmpeg child sampled every 100 ms with ps.",
+    "rust": {
+      "peakRssMb": 155.5,
+      "bytes": 211784,
+      "encodeMsPerFrame": 31.529590013333316,
+      "encodedFrames": 75,
+      "screencastFrames": 301,
+      "tailMs": 140.332291,
+      "ebmlHeader": true
+    },
+    "playwright": {
+      "driverPeakRssMb": 180.5,
+      "ffmpegPeakRssMb": 108.1
+    }
+  }
+}

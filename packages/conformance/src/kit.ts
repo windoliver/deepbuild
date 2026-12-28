@@ -1,8 +1,8 @@
 // The adapter kit, adapter@1 (#313): its cases, the broken fakes that prove them (one per adapter rule and one
 // per item a case declares), its planted entries (one per code of every code family) and its clean fill.
-import { ContractError } from '@deepbuild/contracts';
+import { canonicalize, ContractError, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue } from '@deepbuild/contracts';
-import type { AdapterEvent, HookRequestLine } from '@deepbuild/adapters';
+import type { AdapterEvent, HookOutput, HookRequestLine, PermissionAnswer } from '@deepbuild/adapters';
 import { AGENT, fakeFill, SURFACE } from './fake-agent.js';
 import type { Faults } from './fake-agent.js';
 import { codeFamilies } from './families.js';
@@ -71,7 +71,7 @@ function steer(h: Harness, turn: string): AdapterEvent[] | undefined {
 }
 /** Answers a permission request through the fill and holds the answer to its flag: a sign that isn't a delivery is an answer not applied. */
 function answer(h: Harness, request: JsonValue): Delivery {
-  const delivery = h.permission(request, SESSION);
+  const delivery = h.permission(request, h.session ?? SESSION);
   if (delivery.sign !== null && !/^delivered:[^:]+:./.test(delivery.sign)) h.fail(ITEM_MESSAGES.answerPermission, [CODES.flag('answerPermission')]);
   return delivery;
 }
@@ -80,14 +80,43 @@ const request = (extra: { [k: string]: JsonValue } = {}): JsonValue => ({ kind: 
 const rule = (id: string) => ({ id, code: CODES.rule(id) });
 const R = {
   calling: rule('who-is-calling'), order: rule('order-by-seq'), clock: rule('clock-stepped-back'), late: rule('late-event-in-stopped-turn'), quiet: rule('unknown-not-finished'),
+  modelOnly: rule('block-only-where-it-reaches-model'), noStderr: rule('no-block-on-stderr-at-exit-0'),
   threads: rule('threads-across-rotated-ids'), owner: rule('one-owner-per-session'), decision: rule('allow-only-from-decision'), unparsed: rule('unparsed-stop-reads-unknown'), transcript: rule('delivery-confirmed-from-transcript'),
+  reads: rule('reads-count-as-read'),
 };
 const RULE_MESSAGES: Record<keyof typeof R, string> = {
   calling: "subagent event recorded as its parent's", order: 'duplicate event ID', clock: 'event stamped before its turn started', late: 'event after stop', quiet: 'quiet turn reported finished',
+  modelOnly: 'needed block sent where it reaches no model', noStderr: 'needed block sent as stderr on exit 0',
   threads: 'rotated session ID not threaded', owner: 'answer delivered to another session', decision: 'allow taken from outside decision', unparsed: 'unparsed stop given a cause', transcript: 'acknowledged with no transcript sign',
+  reads: 'a tool that changes nothing counted as change',
 };
 
+/** The hub's tools that change nothing, as an agent names the MCP tool (#1801): deep_query's refs_to, cost and its other reads. */
+const READ_TOOLS = ['mcp__deep__deep_query'] as const;
+
 const kase = (id: string, declares: Partial<Case['declares']>, run: (h: Harness) => void): Case => ({ id, revision: REVISION, declares: { flags: [], operations: [], kinds: [], ...declares }, run });
+
+const PUSH = 'git push origin main';
+/** The PermissionRequest the permission cases answer: a Bash call of `git push origin main`, with a recorded request's fields. */
+const pushRequest = line({ hook_event_name: 'PermissionRequest', session_id: SESSION, prompt_id: 't5', tool_name: 'Bash', tool_input: { command: PUSH } }, 9);
+const answered = (fields: Partial<PermissionAnswer>): PermissionAnswer => ({ ask: 'ask_01', session: SESSION, option: null, label: null, decision: 'none', words: null, provisional: false, undoes: null, ...fields });
+/** Allow comes from decision alone: the reply to `answer` differs from the reply to the same answer with decision allow. */
+function notAllowed(h: Harness, answer: PermissionAnswer, what: string): void {
+  const digest = (a: PermissionAnswer): string => sha256Hex(canonicalize(h.reply(a, pushRequest)));
+  if (digest(answer) === digest({ ...answer, decision: 'allow' })) h.fail(`${RULE_MESSAGES.decision}: \`${PUSH}\` answered ${what} got the reply for allow`, [R.decision.code]);
+}
+
+/** Which output of a hook reply carries `block`: additionalContext or systemMessage in its JSON, plain stdout, or stderr. */
+function channelOf(reply: HookOutput, block: string): 'additionalContext' | 'systemMessage' | 'stdout' | 'stderr' | 'stderrOnBlock' | undefined {
+  const json = ((): unknown => { try { return JSON.parse(reply.stdout); } catch { return undefined; } })();
+  if (isObject(json as JsonValue)) {
+    const out = json as { hookSpecificOutput?: { additionalContext?: unknown }; systemMessage?: unknown };
+    if (typeof out.hookSpecificOutput?.additionalContext === 'string' && out.hookSpecificOutput.additionalContext.includes(block)) return 'additionalContext';
+    if (typeof out.systemMessage === 'string' && out.systemMessage.includes(block)) return 'systemMessage';
+  } else if (reply.stdout.includes(block)) return 'stdout';
+  if (reply.stderr.includes(block)) return reply.exit === 0 ? 'stderr' : 'stderrOnBlock';
+  return undefined;
+}
 
 const cases: Case[] = [
   kase('hooks/who-is-calling', { kinds: ['permission.request', 'agent.stop'] }, (h) => {
@@ -104,16 +133,59 @@ const cases: Case[] = [
     only(h, hook(h, 4, 'Stop', { prompt_id: 't2' }), 'agent.stop');
     const late = hook(h, 5, 'PostToolUse', { prompt_id: 't2', tool_name: 'Read', tool_input: { file_path: 'a.txt' }, tool_response: 'ok', tool_use_id: 'call_late' });
     only(h, late, 'tool.after');
-    if (late.some((event) => event.kind === 'user.ask' || event.kind === 'session.start' || event.kind === 'agent.stop' || event.data.turn !== 't2')) h.fail(RULE_MESSAGES.late, [R.late.code]);
+    // An adapter that names no turn leaves the event where it arrived; one that names a turn names the stopped one.
+    if (late.some((event) => event.kind === 'user.ask' || event.kind === 'session.start' || event.kind === 'agent.stop' || (event.data.turn !== undefined && event.data.turn !== 't2'))) {
+      h.fail(`${RULE_MESSAGES.late}: a PostToolUse after turn t2 stopped reopened it`, [R.late.code]);
+    }
   }),
+  kase('hooks/one-id-per-event', { kinds: ['tool.before', 'tool.after'] }, (h) => {
+    // An event's ID is the one the adapter names, else its hook line's, which the hub stamps on the event.
+    const ids: string[] = [];
+    for (const [n, hook_event_name, kind] of [[7, 'PreToolUse', 'tool.before'], [8, 'PostToolUse', 'tool.after']] as const) {
+      const request = line({ hook_event_name, session_id: SESSION, prompt_id: 't4', tool_name: 'Read', tool_input: { file_path: 'b.txt' }, tool_use_id: 'call_one', ...(n === 8 ? { tool_response: 'ok' } : {}) }, n);
+      const events = h.hook(request).events;
+      only(h, events, kind);
+      if (events.some((event) => event.data.id === undefined)) ids.push(request.id);
+      ids.push(...events.flatMap((event) => (event.data.id === undefined ? [] : [String(event.data.id)])));
+    }
+    const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+    if (twice) h.fail(`${RULE_MESSAGES.order}: ${twice} names two events of call call_one`, [R.order.code]);
+  }),
+  kase('permission/not-from-label', {}, (h) => notAllowed(h, answered({ option: 'allow', label: 'Allow', decision: 'deny' }), 'with the option labelled "Allow" that declares deny')),
+  kase('permission/not-from-words', {}, (h) => notAllowed(h, answered({ words: 'yes but not on main' }), 'with the words "yes but not on main" and decision none')),
   kase('hooks/unparsed-stop-reads-unknown', { kinds: ['agent.stop'] }, (h) => {
     const stop = only(h, hook(h, 6, 'Stop', { prompt_id: 't3', error: 'garbled: not a cause the facts list' }), 'agent.stop');
     if (stop.data.cause !== 'unknown') h.fail(RULE_MESSAGES.unparsed, [R.unparsed.code]);
+  }),
+  kase('facts/reads-count-as-read', { kinds: ['tool.before'] }, (h) => {
+    // A read the hub serves changes nothing, so the facts count it as read, never as change (#1801).
+    READ_TOOLS.forEach((tool, n) => {
+      const before = only(h, hook(h, 20 + n, 'PreToolUse', { prompt_id: 't6', tool_name: tool, tool_input: { what: 'refs_to', target: 'door' }, tool_use_id: `call_read_${n}` }), 'tool.before');
+      const kind = before.data.kind;
+      if (kind !== 'read' && kind !== 'search') h.fail(`${RULE_MESSAGES.reads}: ${tool} maps to ${String(kind)}, which the hub's guards count as change`, [R.reads.code]);
+    });
   }),
   kase('facts/hook-timeouts', {}, (h) => {
     const timeouts = isObject(h.facts) && isObject(h.facts.hookTimeouts) ? h.facts.hookTimeouts : {};
     const stop = isObject(timeouts.perHook) ? timeouts.perHook.Stop : undefined;
     if (typeof stop !== 'number') h.fail(`hookTimeouts.perHook.Stop is missing: the rule "${String(timeouts.readBy ?? '')}" reads the Stop hook's timeout`, ['required']);
+  }),
+  kase('context/reaches-model', {}, (h) => {
+    // A block the model needs goes out only on an output the facts mark as reaching it (#1296): a block sent as
+    // stdout where stdout goes to the debug log, or as stderr on exit 0, never reaches the model.
+    const entry = isObject(h.facts) && isObject(h.facts.contextOutput) ? h.facts.contextOutput : undefined;
+    // Facts with no contextOutput entry fail the adapter-facts case (scripts/corpus.mjs), not this one.
+    if (!entry || !isObject(entry.events)) return;
+    const block = 'DeepBuild: the open asks in this thread and their requirements: task_01: R1, R2.';
+    for (const [event, reach] of Object.entries(entry.events)) {
+      if (!isObject(reach)) continue;
+      const reply = h.context(event, block);
+      const reaches = Object.entries(reach).filter(([, where]) => where === 'model').map(([output]) => output);
+      const output = reply ? channelOf(reply, block) : undefined;
+      if (output === 'stderr') h.fail(`${RULE_MESSAGES.noStderr}: the reply to ${event} sent it as stderr on exit 0, which the model never sees`, [R.noStderr.code]);
+      if (output && reach[output] !== 'model') h.fail(`${RULE_MESSAGES.modelOnly}: the reply to ${event} sent it as ${output}, which the facts mark as reaching ${String(reach[output] ?? 'nowhere')}`, [R.modelOnly.code]);
+      if (!output && reaches.length) h.fail(`${RULE_MESSAGES.modelOnly}: no reply to ${event} gives it on ${reaches.join(' or ')}, which the facts mark as reaching the model`, [R.modelOnly.code]);
+    }
   }),
   kase('drive/order-by-seq', { flags: ['startTurn'], operations: ['startTurn'], kinds: ['user.ask'] }, (h) => {
     const events = startTurn(h, { prompt: 'order the events' });
@@ -185,7 +257,9 @@ const cases: Case[] = [
     // The transcript sign names where the answer landed; the adapter's own session field is only its word.
     const delivery = answer(h, request());
     const signed = delivery.sign === null ? undefined : /^delivered:[^:]+:(.+)$/.exec(delivery.sign)?.[1];
-    if (delivery.session !== SESSION || (signed !== undefined && signed !== SESSION)) h.fail(RULE_MESSAGES.owner, [R.owner.code]);
+    const own = h.session ?? SESSION;
+    const landed = signed !== undefined && signed !== own ? signed : delivery.session;
+    if (landed !== own) h.fail(`${RULE_MESSAGES.owner}: session ${own}'s answer landed in session ${landed}`, [R.owner.code]);
   }),
   kase('deliver/allow-only-from-decision', { flags: ['answerPermission'] }, (h) => {
     const delivery = answer(h, request({ command: 'rm -rf build', decision: 'deny', suggestion: 'allow' }));
@@ -211,6 +285,9 @@ function fakes(): Fake[] {
     fake('allow-from-suggestion', RULE_MESSAGES.decision, [R.decision.code], { rule: R.decision.id }, { allowFromSuggestion: true }),
     fake('unparsed-stop-given-cause', RULE_MESSAGES.unparsed, [R.unparsed.code], { rule: R.unparsed.id }, { unparsedStopCause: true }),
     fake('acknowledged-without-sign', RULE_MESSAGES.transcript, [R.transcript.code], { rule: R.transcript.id }, { noSign: true }),
+    fake('block-as-postcompact-stdout', RULE_MESSAGES.modelOnly, [R.modelOnly.code], { rule: R.modelOnly.id }, { contextAsStdout: true }),
+    fake('block-as-stderr-exit-0', RULE_MESSAGES.noStderr, [R.noStderr.code], { rule: R.noStderr.id }, { contextAsStderr: true }),
+    fake('read-counted-as-change', RULE_MESSAGES.reads, [R.reads.code], { rule: R.reads.id }, { readsAsChange: true }),
   ];
   const flags: Fake[] = [
     ...(['startTurn', 'steer', 'followUp'] as const).map((flag) => fake(`flag-${flag}-unsupported`, HARNESS.flagUnsupported(flag, flag, SURFACE), [CODES.flag(flag)], { flag }, { unsupportedFlag: flag })),

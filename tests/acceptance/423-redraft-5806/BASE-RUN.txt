@@ -1,0 +1,98 @@
+Blind redraft of #423's AC2 (NegativeScaleTest), AC3 and AC4 for #5806: the suite at the base commit 1675e699fe.
+
+deep-gpu built under scripts/lease (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-gpu),
+in this checkout's own target folder, on macOS's Metal device.
+
+Command:
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/423-redraft-5806 --no-file-parallelism --reporter verbose
+
+Result: 3 files, 5 tests, all passed. The planted tests run the base binary with --planted and pass because the
+check fails on each planted program, naming what the criterion names; their failures are printed below.
+
+Twins:
+- #423.5a4d9d3b winding_ignores_determinant: the check fails with 9 failures, naming NegativeScaleFront (below).
+- #423.4c6dcf97 mr_from_srgb: the check fails with 3 failures, naming row metallic-roughness and column 1×1 texture,
+  gamma and ICC profile (below).
+- #423.4c6dcf97 applies_image_gamma: the check fails with 9 failures, naming column gamma in rows base color,
+  emission and metallic-roughness (below).
+- #423.57db7d87 drops-texture-transforms (twins/drops-texture-transforms/lines.json): laid over
+  crates/deep-canvas-scene3d/src/gltf/walk.rs by hand, deep-gpu rebuilt, texture-transforms.test.ts run, then the file
+  restored with git checkout and rebuilt. The AC3 test fails with 12 failures, one per map whose UV transform the file
+  declares (second section below).
+
+==== The suite at the base
+
+RUN  v5.0.5 <checkout>/tests/acceptance/423-redraft-5806
+
+ ✓ texture-transforms.test.ts > AC3 #423.57db7d87 TextureTransformMultiTest > AC3 #423.57db7d87 the licensed TextureTransformMultiTest keeps each texture map with its UV transform, texCoord set and wrap, accounts for every texture it doesn't draw in dropped, and stores each texture by hash with its license 1910ms
+stdout | texture-encoding.test.ts > AC4 #423.4c6dcf97 TextureEncodingTest > AC4 #423.4c6dcf97 TextureEncodingTest fetched by hash and never committed: the four models of each row render within one 8-bit code value of each other with tone map none
+AC4 #423.4c6dcf97 TextureEncodingTest: 0 failures
+
+stdout | texture-encoding.test.ts > AC4 #423.4c6dcf97 TextureEncodingTest > AC4 #423.4c6dcf97 a planted importer that decodes the metallic-roughness map from sRGB, or one that applies the image's gamma, fails, naming the row and the column
+AC4 #423.4c6dcf97 TextureEncodingTest --planted mr_from_srgb: 3 failures
+  TextureEncodingTest row metallic-roughness: column factors only and column 1×1 texture differ by 151 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (252, 252, 252) and (101, 101, 101)
+  TextureEncodingTest row metallic-roughness: column factors only and column gamma differ by 151 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (252, 252, 252) and (101, 101, 101)
+  TextureEncodingTest row metallic-roughness: column factors only and column ICC profile differ by 151 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (252, 252, 252) and (101, 101, 101)
+
+stdout | texture-encoding.test.ts > AC4 #423.4c6dcf97 TextureEncodingTest > AC4 #423.4c6dcf97 a planted importer that decodes the metallic-roughness map from sRGB, or one that applies the image's gamma, fails, naming the row and the column
+AC4 #423.4c6dcf97 TextureEncodingTest --planted applies_image_gamma: 9 failures
+  TextureEncodingTest row base color: column factors only and column gamma differ by 57 8-bit code values at (-4.0, -12.0) px from their spheres' centres: (0, 87, 0) and (0, 30, 0)
+  TextureEncodingTest row base color: column 1×1 texture and column gamma differ by 57 8-bit code values at (-4.0, -12.0) px from their spheres' centres: (0, 87, 0) and (0, 30, 0)
+  TextureEncodingTest row base color: column gamma and column ICC profile differ by 57 8-bit code values at (-4.0, -12.0) px from their spheres' centres: (0, 30, 0) and (0, 87, 0)
+  TextureEncodingTest row emission: column factors only and column gamma differ by 75 8-bit code values at (-6.0, -36.0) px from their spheres' centres: (0, 136, 0) and (0, 61, 0)
+  TextureEncodingTest row emission: column 1×1 texture and column gamma differ by 75 8-bit code values at (-6.0, -36.0) px from their spheres' centres: (0, 136, 0) and (0, 61, 0)
+  TextureEncodingTest row emission: column gamma and column ICC profile differ by 75 8-bit code values at (-6.0, -36.0) px from their spheres' centres: (0, 61, 0) and (0, 136, 0)
+  TextureEncodingTest row metallic-roughness: column factors only and column gamma differ by 156 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (252, 252, 252) and (96, 96, 96)
+  TextureEncodingTest row metallic-roughness: column 1×1 texture and column gamma differ by 156 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (252, 252, 252) and (96, 96, 96)
+  TextureEncodingTest row metallic-roughness: column gamma and column ICC profile differ by 156 8-bit code values at (-1.0, -12.0) px from their spheres' centres: (96, 96, 96) and (252, 252, 252)
+
+ ✓ texture-encoding.test.ts > AC4 #423.4c6dcf97 TextureEncodingTest > AC4 #423.4c6dcf97 TextureEncodingTest fetched by hash and never committed: the four models of each row render within one 8-bit code value of each other with tone map none 1445ms
+ ✓ texture-encoding.test.ts > AC4 #423.4c6dcf97 TextureEncodingTest > AC4 #423.4c6dcf97 a planted importer that decodes the metallic-roughness map from sRGB, or one that applies the image's gamma, fails, naming the row and the column 673ms
+stdout | negative-scale.test.ts > AC2 #423.5a4d9d3b NegativeScaleTest > AC2 #423.5a4d9d3b NegativeScaleTest fetched by hash and never committed: each mirrored sphere shows at its world place and shades as its unmirrored twin, and the single-sided planes show their front faces and cull their back faces
+AC2 #423.5a4d9d3b NegativeScaleTest: 0 failures
+
+stdout | negative-scale.test.ts > AC2 #423.5a4d9d3b NegativeScaleTest > AC2 #423.5a4d9d3b a planted renderer that winds mirrored parts without their determinant fails, naming the mirrored plane
+AC2 #423.5a4d9d3b NegativeScaleTest --planted winding_ignores_determinant: 9 failures
+  NotShinyMinus1, mirrored, shades (0.6003, 0.6507, 0.7719) where its unmirrored twin NotShiny1 shades (1.1450, 1.1837, 1.2760) (mean linear over 0.8 of their radius)
+  Shiny1, mirrored, shades (0.5984, 0.6489, 0.7707) where its unmirrored twin ShinyMinus1 shades (0.8013, 0.8426, 0.9421) (mean linear over 0.8 of their radius)
+  Dark1, mirrored, shades (0.5535, 0.6002, 0.7129) where its unmirrored twin DarkMinus1 shades (0.0466, 0.0546, 0.0791) (mean linear over 0.8 of their radius)
+  the middle row's panel 1 (NegativeScaleFront): 702 of 702 pixels show asset#NegativeScaleBack where NegativeScaleFront faces the camera
+  the middle row's panel 1 (NegativeScaleFront) draws (1.3490, 0.7225, 0.7443), more red than green, where the face toward the camera carries texels of mean albedo (0.5789, 0.8243, 0.5789)
+  the middle row's panel 2 (NegativeScaleBack): 676 of 676 pixels show asset#NegativeScaleFront where NegativeScaleBack faces the camera
+  the middle row's panel 2 (NegativeScaleBack) draws (0.5317, 0.3020, 0.3391), more red than green, where the face toward the camera carries texels of mean albedo (0.5938, 0.8310, 0.5938)
+  the middle row's panel 1 shades (1.3490, 0.7225, 0.7443) where the unmirrored panel above it shades (0.9424, 1.3690, 1.0322)
+  the middle row's panel 2 shades (0.5317, 0.3020, 0.3391) where the unmirrored panel above it shades (0.9704, 1.3810, 1.0630)
+
+ ✓ negative-scale.test.ts > AC2 #423.5a4d9d3b NegativeScaleTest > AC2 #423.5a4d9d3b NegativeScaleTest fetched by hash and never committed: each mirrored sphere shows at its world place and shades as its unmirrored twin, and the single-sided planes show their front faces and cull their back faces 1532ms
+ ✓ negative-scale.test.ts > AC2 #423.5a4d9d3b NegativeScaleTest > AC2 #423.5a4d9d3b a planted renderer that winds mirrored parts without their determinant fails, naming the mirrored plane 384ms
+
+ Test Files  3 passed (3)
+      Tests  5 passed (5)
+   Start at  09:21:29
+   Duration  7.82s (tests 99%)
+
+exit 0
+
+==== AC3's twin drops-texture-transforms
+
+RUN  v5.0.5 <checkout>/tests/acceptance/423-redraft-5806
+
+ × texture-transforms.test.ts > AC3 #423.57db7d87 TextureTransformMultiTest > AC3 #423.57db7d87 the licensed TextureTransformMultiTest keeps each texture map with its UV transform, texCoord set and wrap, accounts for every texture it doesn't draw in dropped, and stores each texture by hash with its license 1972ms
+   → TextureTransformMultiTest keeps its texture maps and UV transforms, each texture stored by hash with its license:
+  TextureTransformMultiTest material 0 (BaseColorTest0Mat) base_color: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 1 (BaseColorTest1Mat) base_color: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 5 (EmissionTest0Mat) emission: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 6 (EmissionTest1Mat) emission: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 8 (NormalTest0Mat) normal_map: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 9 (NormalTest1Mat) normal_map: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 11 (MetalRoughTest0Mat) metallic_roughness: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 12 (MetalRoughTest1Mat) metallic_roughness: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 14 (OcclusionTest0Mat) occlusion: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 15 (OcclusionTest1Mat) occlusion: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 17 (UnlitTest0Mat) base_color: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°
+  TextureTransformMultiTest material 18 (UnlitTest1Mat) base_color: UV transform {"offset":[0,0],"scale":[1,1],"rotation":0} where the file declares offset [0.7049999535083774,0.28500004152502995], scale [0.3499999940395355,0.3499999940395355], rotation 90.0000°: expected [ …(12) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+exit 1

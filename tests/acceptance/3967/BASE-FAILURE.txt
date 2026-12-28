@@ -1,0 +1,62 @@
+Base run of tests/acceptance/3967 at f982cff48a ("Merge pull request #5180"), Mac17,10, Dec 9, 2026, under the
+throttle's test grant on a loaded machine.
+
+deep-show was built at the base under the lease:
+
+  CARGO_TARGET_DIR=target/acc3967 scripts/lease cargo build --locked --bin deep-show --no-default-features --features full
+
+Each file was run alone, with DEEP_BIN_DIR and DEEP_BASE_BIN_DIR both naming that build:
+
+  DEEP_BIN_DIR=~/<worktree>/target/acc3967/debug DEEP_BASE_BIN_DIR=~/<worktree>/target/acc3967/debug NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/3967 \
+    --no-file-parallelism --testTimeout=3600000 <file>
+
+ac1-hdr-export.test.ts: exit 1, 2 failed (2). FAILS for the expected reason: the base ignores `video.color` and
+`bit_depth` and writes 8-bit BT.709 HEVC (nclx 1-1-1).
+
+  × AC1 #3967.438c8d71 bt2020_pq is tagged nclx 9-16-9 with BT.2020 mdcv and the ramp's clli, and ffmpeg decodes all 32 patches within ±2 10-bit codes of ST 2084
+    AssertionError: the bt2020_pq delivery: the container's nclx is not 9-16-9, range tv, 10-bit HEVC: ffprobe reads
+    `profile` "Main", not "Main 10"; ffprobe reads `pix_fmt` "yuv420p", not "yuv420p10le"; ffprobe reads
+    `color_primaries` "bt709", not "bt2020"; ffprobe reads `color_transfer` "bt709", not "smpte2084"; ffprobe reads
+    `color_space` "bt709", not "bt2020nc" | mdcv: ffprobe reads no mastering display metadata: null | clli: ffprobe
+    reads no content light level metadata: null
+  × AC1 #3967.438c8d71 bt2020_hlg is tagged nclx 9-18-9 and ffmpeg decodes all 32 patches within ±2 10-bit codes of BT.2100 HLG at 1,000 cd/m²
+    AssertionError: the bt2020_hlg delivery: the container's nclx is not 9-18-9, range tv, 10-bit HEVC: ffprobe reads
+    `profile` "Main", not "Main 10"; ffprobe reads `pix_fmt` "yuv420p", not "yuv420p10le"; ffprobe reads
+    `color_primaries` "bt709", not "bt2020"; ffprobe reads `color_transfer` "bt709", not "arib-std-b67"; ffprobe
+    reads `color_space` "bt709", not "bt2020nc"
+
+  The 32 patches' codes are not read when the stream isn't 10-bit; the judgment was checked separately on files
+  ffmpeg made to the issue's mapping (lossless libx265, BT.2020 mdcv, clli 1000/281): it passes them and fails each
+  with exactly one failure when patch 31 is moved by 3 codes. That check is not part of the suite.
+
+ac2-hdr-decode.test.ts: exit 1, 2 failed (2). FAILS for the expected reason: the base's decode ignores
+`format: "rgba32f"` and writes the 10-bit video as 8-bit I420 (128 × 64 × 1.5 = 12,288 bytes).
+
+  × AC2 #3967.33faacfc the 10-bit PQ video's 1,000 cd/m² band decodes as rgba32f above 1.0 in R, G and B
+    AssertionError: the PQ video decoded scene-linear: the pq decode's frame 0 holds 12288 bytes, not 128 × 64 × 16 of
+    little-endian f32 RGBA
+  × AC2 #3967.33faacfc the 10-bit HLG video's 1,000 cd/m² band decodes as rgba32f above 1.0 in R, G and B
+    AssertionError: the HLG video decoded scene-linear: the hlg decode's frame 0 holds 12288 bytes, not 128 × 64 × 16
+    of little-endian f32 RGBA
+
+ac3-sdr-base.test.ts: exit 0, 1 passed (1). PASSES at the base by construction: both folders hold the same build, so
+this no-regression guard has nothing to differ from (README: Readings, 4). The run shows the guard is stable: two
+separate bt709 HEVC exports of the ramp through VideoToolbox gave equal receipt frame hashes, equal ffmpeg framemd5
+for all six frames and equal ffprobe tags.
+
+  ✓ AC3 #3967.5164c65c the ramp's bt709 HEVC export has the merge base's frame hashes, ffmpeg-decoded frames and ffprobe tags
+
+ac4-planted.test.ts: exit 1, 2 failed (2). FAILS for the expected reason: neither planted name is in the base.
+
+  × AC4 #3967.cf4fe788 planted hdr_tags_bt709: the bt2020_pq export fails with export.color_tag_mismatch, expected 9-16-9 and actual 1-1-1, leaving nothing at out
+    AssertionError: the ramp's pq-planted export: the planted program `hdr_tags_bt709` isn't in this binary:
+    deep-show run --planted hdr_tags_bt709 answered {"ok":false,"code":"bad_input"}
+  × AC4 #3967.cf4fe788 planted hdr_video_clamps: the PQ and HLG videos decode with their 1,000 cd/m² band at no more than 1.0, failing criterion 2
+    AssertionError: the pq-planted media_decode as rgba32f: the planted program `hdr_video_clamps` isn't in this
+    binary: deep-show run --planted hdr_video_clamps answered {"ok":false,"code":"bad_input"}
+
+The fixtures came out as their recipes say in every run (no BLOCKED): the PQ and HLG input videos are HEVC Main 10,
+yuv420p10le, bt2020 / smpte2084 or arib-std-b67 / bt2020nc / tv, and ffmpeg's decode of frame 0 equals the samples
+given. The ramp's scene-linear values were read once at the base through the `exr` export's readback: every patch
+interior within 0.003 of k ÷ 31 × 1,000 ÷ 203, the black backdrop 0, the frame's mean largest component 281.16 cd/m².

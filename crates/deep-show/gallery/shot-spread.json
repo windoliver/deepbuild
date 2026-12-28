@@ -1,0 +1,305 @@
+{
+  "format": 1,
+  "profile": "figure",
+  "title": "Logic: each shot's spread keyed by its seat and number",
+  "description": "The logic guide's rolls for real-time play: each shot's spread comes from hash(the seed init gets, the seat, the shot's number), never the step's seed, so a fire entry stamped one step later draws the same spread. Its program's source is shot-spread.wat.",
+  "size": [
+    320,
+    180
+  ],
+  "seed": 275,
+  "camera": "cam",
+  "transport": {
+    "span": "4s",
+    "frame_rate": [
+      60,
+      1
+    ]
+  },
+  "requires": {
+    "modules": {
+      "input": "^1",
+      "logic": "^1",
+      "marks2d": "^1"
+    }
+  },
+  "controls": {
+    "fire": {
+      "kind": "slider",
+      "class": "document",
+      "label": "Fire",
+      "role": "slider",
+      "range": [
+        0,
+        1
+      ],
+      "default": 0,
+      "increment": 1
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          160,
+          90,
+          0
+        ],
+        "view_width": 320
+      }
+    },
+    "shots": {
+      "id": "shots",
+      "kind": "logic@1",
+      "name": "Shots",
+      "order": "a9",
+      "params": {
+        "program": "3b98b0febcc19a478e8ab66732e12be707e165edf644aec49103333362dc7171",
+        "step_rate": 60,
+        "reads": [
+          "fire"
+        ],
+        "writes": {
+          "spread": {
+            "type": "i32",
+            "count": 2
+          },
+          "shots": {
+            "type": "i32",
+            "count": 2
+          }
+        }
+      }
+    },
+    "stage": {
+      "id": "stage",
+      "kind": "rect@1",
+      "name": "Stage",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          320,
+          180
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.3
+      }
+    },
+    "gun1": {
+      "id": "gun1",
+      "kind": "rect@1",
+      "name": "Seat 1's gun",
+      "order": "a02",
+      "params": {
+        "box": [
+          24,
+          54,
+          16,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "gun2": {
+      "id": "gun2",
+      "kind": "rect@1",
+      "name": "Seat 2's gun",
+      "order": "a03",
+      "params": {
+        "box": [
+          24,
+          114,
+          16,
+          12
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "aim1": {
+      "id": "aim1",
+      "kind": "rect@1",
+      "name": "Seat 1's aim",
+      "order": "a04",
+      "params": {
+        "box": [
+          40,
+          59.5,
+          244,
+          1
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "aim2": {
+      "id": "aim2",
+      "kind": "rect@1",
+      "name": "Seat 2's aim",
+      "order": "a05",
+      "params": {
+        "box": [
+          40,
+          119.5,
+          244,
+          1
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "adjust": {
+        "opacity": 0.35
+      }
+    },
+    "shot1": {
+      "id": "shot1",
+      "kind": "rect@1",
+      "name": "Seat 1's latest shot",
+      "order": "a06",
+      "params": {
+        "box": [
+          -4,
+          -4,
+          8,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          284,
+          60,
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 0
+      }
+    },
+    "shot2": {
+      "id": "shot2",
+      "kind": "rect@1",
+      "name": "Seat 2's latest shot",
+      "order": "a07",
+      "params": {
+        "box": [
+          -4,
+          -4,
+          8,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      },
+      "at": {
+        "pos": [
+          284,
+          120,
+          0
+        ]
+      },
+      "adjust": {
+        "opacity": 0
+      }
+    },
+    "caption": {
+      "id": "caption",
+      "kind": "text@1",
+      "name": "Caption",
+      "order": "z1",
+      "at": {
+        "pos": [
+          12,
+          160,
+          0
+        ]
+      },
+      "params": {
+        "font": "body",
+        "size": 10,
+        "box": {
+          "w": 296,
+          "h": 14
+        },
+        "text": "Each seat's latest shot, off its aim by its spread."
+      }
+    }
+  },
+  "assets": {
+    "shots_program": {
+      "sha256": "3b98b0febcc19a478e8ab66732e12be707e165edf644aec49103333362dc7171",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "The logic guide's arena examples."
+      }
+    }
+  },
+  "drivers": {
+    "shot1_y": {
+      "target": "items/shot1/at/pos/1",
+      "expr": "60 + 0.4 * s",
+      "vars": {
+        "s": "shots.spread[0]"
+      }
+    },
+    "shot2_y": {
+      "target": "items/shot2/at/pos/1",
+      "expr": "120 + 0.4 * s",
+      "vars": {
+        "s": "shots.spread[1]"
+      }
+    },
+    "shot1_seen": {
+      "target": "items/shot1/adjust/opacity",
+      "expr": "n > 0 ? 1 : 0",
+      "vars": {
+        "n": "shots.shots[0]"
+      }
+    },
+    "shot2_seen": {
+      "target": "items/shot2/adjust/opacity",
+      "expr": "n > 0 ? 1 : 0",
+      "vars": {
+        "n": "shots.shots[1]"
+      }
+    }
+  }
+}

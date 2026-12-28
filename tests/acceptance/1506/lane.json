@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: guard.test.ts runs this checkout's target/debug/deep-hook in temp homes, and sandbox.test.ts runs the supervisor's built helper (packages/supervisor/dist/helper) under bubblewrap or Seatbelt" }

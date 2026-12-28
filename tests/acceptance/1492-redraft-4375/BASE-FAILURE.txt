@@ -1,0 +1,8 @@
+Base run of tests/acceptance/1492-redraft-4375 at HEAD 3a263e36f (origin/main, detached; no implementation of #4375), 2026-12-03, macOS, 18 cores, load about 24.
+
+BLOCKED: not run. This worktree has no node_modules, so `vitest` isn't installed. Installing it means `npm ci` (heavy), and the job's 60-minute timebox was spent once the lease for #1491's run gave no grant in 15 minutes. If it had run, it would have failed as BLOCKED: `appWithRuntime()` runs `cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check`. At this base that build stops with
+  error: package ID specification `deep-panel-runtime` did not match any packages
+(read in tests/acceptance/1491-redraft-4375/BASE-FAILURE.txt, the same command), and the helper throws `BLOCKED: cargo build … failed`.
+
+To run it after `npm ci`:
+  sh scripts/lease npx vitest run --root tests/acceptance/1492-redraft-4375 --no-file-parallelism --testTimeout=600000

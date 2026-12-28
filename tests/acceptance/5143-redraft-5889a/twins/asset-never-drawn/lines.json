@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/scene.rs": [
+    {
+      "find": [
+        "                \"mesh.sequence@1\" if assets.is_none() => {}"
+      ],
+      "wrong": [
+        "                \"mesh.sequence@1\" => {}"
+      ]
+    }
+  ]
+}

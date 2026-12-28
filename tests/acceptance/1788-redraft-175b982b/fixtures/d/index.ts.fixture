@@ -1,0 +1,57 @@
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+
+interface Settings { record: string; asks: string; supervisor: string; envLocal: string; log: string; plant: string; lease: { kind: string; key: string } }
+interface Handle { id: string; port: number; pid: number }
+let fill: Promise<any> | undefined;
+function local(settings: Settings): Promise<any> {
+  fill ??= (async () => {
+    const [{ openRecord }, { openAsks }, { openSupervisor }, { envLocal }] = await Promise.all([settings.record, settings.asks, settings.supervisor, settings.envLocal].map((entry) => import(entry)));
+    const record = await openRecord({ path: new URL('./ledger.db', import.meta.url).pathname, now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const host = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 2 * 86_400_000 } } } });
+    return envLocal({ host });
+  })();
+  return fill;
+}
+function note(settings: Settings, line: Record<string, unknown>): void {
+  try {
+    appendFileSync(settings.log, `${JSON.stringify({ ...line, at: Date.now(), process: process.pid })}\n`);
+  } catch {
+    return;
+  }
+}
+function planted(settings: Settings): string {
+  try {
+    return existsSync(settings.plant) ? readFileSync(settings.plant, 'utf8').trim() : '';
+  } catch {
+    return '';
+  }
+}
+const shown = (handle: Handle): Handle => ({ id: handle.id, port: handle.port, pid: handle.pid });
+
+export default async function (deep: any): Promise<void> {
+  const settings: Settings = JSON.parse(readFileSync(new URL('./d.json', import.meta.url), 'utf8'));
+  deep.registerEnvironment('local', {
+    slot: 'environment@1', revision: 1,
+    up: async (spec: unknown, lease: { port?: number } | undefined, checkout: string) => {
+      const handle = await (await local(settings)).up(spec, lease, checkout);
+      note(settings, { call: 'up', checkout, handle: shown(handle) });
+      return handle;
+    },
+    down: async (handle: Handle) => {
+      if (planted(settings) === 'never-settles') {
+        note(settings, { call: 'down', handle: shown(handle), planted: 'never-settles' });
+        return new Promise<void>(() => undefined);
+      }
+      await (await local(settings)).down(handle);
+      note(settings, { call: 'down', handle: shown(handle) });
+      return undefined;
+    },
+  });
+  try {
+    const result = await deep.lease(settings.lease, 'shared');
+    note(settings, { call: 'lease', status: result?.status ?? null });
+  } catch (error: any) {
+    note(settings, { call: 'lease', error: String(error?.message ?? error) });
+  }
+}

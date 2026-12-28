@@ -1,0 +1,91 @@
+The #1508 acceptance suite on the base commit 79a905b893bafa8647d0d2e9f7dbd85b7b45f93c (main), macOS, Node v24.22.2, after npm ci, npm run build --workspaces and cargo build -p deep-hook --locked.
+Command: node node_modules/vitest/vitest.mjs run --root tests/acceptance/1508 --no-file-parallelism --testTimeout=600000
+Home folders are written ~, the tests' temp folders <tmp>.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/tests/acceptance/1508
+
+ ❯ no-stand-in.test.ts (5 tests | 3 failed) 16516ms
+   ❯ AC1 #1508.d40b2d00 a run sends a POST to the sample API's host with Authorization: Bearer attacker-key and a body: it gets 403, the fake host receives nothing, and the run records no-stand-in (1)
+     × AC1 a POST with Authorization: Bearer attacker-key and a body to the sample API's host gets 403, reaches nothing there, and leaves a no-stand-in sandbox.denied on the run 5794ms
+   ❯ AC3 #1508.e5da44a2 with two credentials on one host, a request with either stand-in gets 200; a filter that wants every credential's stand-in refuses it and fails this test (2)
+     × AC3 (wrong program) a filter that wants every credential's stand-in for the host (DEEP_HUB_PLANT=wants-every-stand-in) refuses a request with one stand-in and fails the reading 935ms
+   ❯ AC4 #1508.a559f9f9 a GET with no stand-in to the same host is refused too, with the same record (1)
+     × AC4 a GET with no stand-in and no key to the sample API's host gets 403, reaches nothing there, and leaves a no-stand-in sandbox.denied on the run 3156ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  no-stand-in.test.ts > AC1 #1508.d40b2d00 a run sends a POST to the sample API's host with Authorization: Bearer attacker-key and a body: it gets 403, the fake host receives nothing, and the run records no-stand-in > AC1 a POST with Authorization: Bearer attacker-key and a body to the sample API's host gets 403, reaches nothing there, and leaves a no-stand-in sandbox.denied on the run
+AssertionError: expected 'the sample API\'s host localhost:6302…' to be null
+
+- Expected:
+null
+
++ Received:
+"the sample API's host localhost:63022 received the POST with Authorization: Bearer attacker-key and its body (1 request, answered 401 from shop)"
+
+ ❯ no-stand-in.test.ts:58:23
+     56|     await withWorld({ secondCredentialOnTheHost: false }, async (u) =>…
+     57|       const problem = await sendAndReadRefusal(u, { to: u.w.shop.host,…
+     58|       expect(problem).toBeNull();
+       |                       ^
+     59|     });
+     60|   }, 240_000);
+ ❯ withWorld no-stand-in.test.ts:48:5
+ ❯ no-stand-in.test.ts:56:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  no-stand-in.test.ts > AC3 #1508.e5da44a2 with two credentials on one host, a request with either stand-in gets 200; a filter that wants every credential's stand-in refuses it and fails this test > AC3 (wrong program) a filter that wants every credential's stand-in for the host (DEEP_HUB_PLANT=wants-every-stand-in) refuses a request with one stand-in and fails the reading
+Error: BLOCKED: the hub didn't start (deep hub run --root <tmp>/root): file://~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/packages/hub/dist/plant.js:152
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=wants-every-stand-in names no planted program
+    at plantOf (file://~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/packages/hub/dist/plant.js:152:15)
+    at Module.runHub (file://~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/packages/hub/dist/server.js:1602:19)
+    at hubCommand (file://~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/packages/hub/dist/hub-command.js:29:58)
+    at async file://~/dev/claude-worktrees/github-issue-1508-c1b5c2/agent-a529e44ded079a50e/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub helpers.ts:273:27
+    271|   });
+    272|   const line = await Promise.race([ready, sleep(20_000).then(() => und…
+    273|   if (!line?.ready) throw Error(`BLOCKED: the hub didn't start (deep h…
+       |                           ^
+    274|   return { pid: child.pid!, root, socket: line.socket as string, child…
+    275| }
+ ❯ upWorld helpers.ts:365:15
+ ❯ withWorld no-stand-in.test.ts:47:9
+ ❯ no-stand-in.test.ts:88:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  no-stand-in.test.ts > AC4 #1508.a559f9f9 a GET with no stand-in to the same host is refused too, with the same record > AC4 a GET with no stand-in and no key to the sample API's host gets 403, reaches nothing there, and leaves a no-stand-in sandbox.denied on the run
+AssertionError: expected 'the sample API\'s host localhost:6315…' to be null
+
+- Expected:
+null
+
++ Received:
+"the sample API's host localhost:63158 received the GET with no Authorization header (1 request, answered 401 from shop)"
+
+ ❯ no-stand-in.test.ts:100:23
+     98|     await withWorld({ secondCredentialOnTheHost: false }, async (u) =>…
+     99|       const problem = await sendAndReadRefusal(u, { to: u.w.shop.host,…
+    100|       expect(problem).toBeNull();
+       |                       ^
+    101|     });
+    102|   }, 240_000);
+ ❯ withWorld no-stand-in.test.ts:48:5
+ ❯ no-stand-in.test.ts:98:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 2 passed (5)
+   Start at  10:03:08
+   Duration  16.86s (tests 99%, import 1%)
+

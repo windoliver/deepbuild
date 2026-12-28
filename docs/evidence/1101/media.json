@@ -1,0 +1,20 @@
+[
+  {
+    "name": "countdown.png",
+    "bytes": 3489171,
+    "sha256": "432de0299f60f6a63e688c2e6bb1af09b782ff7ec6e83eb0914412e52eeca952",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "held-push-card.png",
+    "bytes": 174705,
+    "sha256": "17f0756acdef6ff24f8986f5872fb6ea21a713dfb787bc11476d6e97fbd2f2af",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "receipt-after-ran.png",
+    "bytes": 199709,
+    "sha256": "6e326dd66cc9716ee12e4ffb6f668b93f099ba3a5bf7a8f2ac8f2582f0af3fb2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

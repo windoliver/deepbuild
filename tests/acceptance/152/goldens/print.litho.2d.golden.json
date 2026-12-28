@@ -1,0 +1,10 @@
+{
+ "fixture": "print.litho.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "6ee1b21f610156ab9943b01b3345f51a3f9863a464297e5008eaa02059775581"
+}

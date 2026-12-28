@@ -1,0 +1,50 @@
+ 8:34  up 4 days,  9:30, 12 users, load averages: 37.08 58.48 53.07
+✖ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (47989.576167ms)
+✔ #3567.3092e5a6 the bound counts from the run's start, its wait for a grant included: a run that waited 10 s for its test grant before its one file, which never ends, could start still ends within the bound and 15 s more of its start (46197.244792ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 94961.686917
+
+✖ failing tests:
+
+test at tests/acceptance/3567/bound.test.mjs:30:1
+✖ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (47989.576167ms)
+  AssertionError [ERR_ASSERTION]: affected.mjs ended 45.7 s after its start, not within its 30 s bound and 15 s more (45 s), waiting for tests/fixture-3567-stuck.test.mjs, which never ends
+  affected.mjs: exit 2 45.7 s after its start
+  stdout:
+  parallel node: tests/fixture-3567-stuck.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-3567-stuck.test.mjs: not finished: the run reached its bound of 0.5 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 0.5 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-D7q8KY/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 0 passed, in 42 s at load 132; logs in <sandbox>/tmp/deep-affected-D7q8KY
+  
+  stderr:
+  
+  noted processes:
+  {"role":"stuck","pid":16165,"at":1796229296467,"start":"Wed Dec  2 16:34:56 2026"}
+  {"role":"stuck-child","pid":16193,"at":1796229296473,"start":"Wed Dec  2 16:34:56 2026"}
+  throttle table:
+  {"grants":[],"requests":[],"seq":35}
+  throttle log, turns apart:
+  {"at":"2026-12-02T16:34:49.623Z","event":"granted","class":"test","grant":"top-level","id":"bd60dbfea0c7d19d","pid":13111,"index":1,"load":37.314453125,"cores":18,"wait":0.47883333333333333,"waited":4,"run":true,"readings":null}
+  {"at":"2026-12-02T16:35:32.172Z","event":"released","class":"test","id":"bd60dbfea0c7d19d","pid":13147,"run":true}
+      at expectEnded (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/base-78ec/tests/acceptance/3567/helpers.mjs:320:10)
+      at expectStopped (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/base-78ec/tests/acceptance/3567/bound.test.mjs:16:3)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/base-78ec/tests/acceptance/3567/bound.test.mjs:34:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+EXIT 1
+ 8:36  up 4 days,  9:32, 12 users, load averages: 135.49 89.74 65.86

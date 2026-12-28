@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts its own hub from packages/cli/dist through tests/acceptance/1328/helpers.ts, which runs deep-hook from target/, with the real runner, supervisor and sandbox running stand-in jobs for minutes, as tests/acceptance/1328/ does" }

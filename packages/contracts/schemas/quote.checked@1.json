@@ -1,0 +1,116 @@
+{
+  "title": "quote.checked@1",
+  "description": "A learned change's quote in a session's transcript the project's hub doesn't hold, checked on the machine that holds it (#3396; design: One hub for a project, Where a quote is checked): asked when the change is held for that machine, then found or missing as that machine reported it over the connection of the person the session's events name. It keeps the handle and the result, never the quote. Only the core appends it.",
+  "x-since": "R6",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "quote.checked"
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "pattern": "^doc:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The learned change the quote is evidence for, by its handle."
+        },
+        "handle": {
+          "type": "string",
+          "pattern": "^session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*$",
+          "maxLength": 8192,
+          "description": "Where the quote is: a message in the session's transcript."
+        },
+        "result": {
+          "type": "string",
+          "enum": [
+            "asked",
+            "found",
+            "missing"
+          ],
+          "description": "asked: the change waits for the machine; found or missing: what that machine reported.",
+          "x-closure": {
+            "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "machine": {
+          "type": "string",
+          "maxLength": 8192,
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The machine that holds the transcript, by the ID of the key its credential is bound to."
+        }
+      },
+      "required": [
+        "change",
+        "handle",
+        "result",
+        "machine"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

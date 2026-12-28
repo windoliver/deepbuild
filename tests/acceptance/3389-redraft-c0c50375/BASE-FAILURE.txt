@@ -1,0 +1,63 @@
+# #3389's blind redraft of criterion #3389.c0c50375 (tests/acceptance/3389-redraft-c0c50375/), on its base: main 587836859
+# with this folder added (branch head 14353c3c4, tree 66b6c9ec14d0), then each of its two twins laid over that tree.
+#
+#   node --test tests/acceptance/3389-redraft-c0c50375/one-session.test.mjs
+#
+# Run on 2026-12-01 on the Spark (Linux, Node v24.22.0) in a fresh GitHub clone, run l3389r (13:14-13:41Z): npm ci,
+# the workspace build and cargo build -j 1 --locked -p deep-hook (each exit 0), then the suite on cores 4-15.
+# A twin was laid by its lines.json (each find matched at exactly one place by whole lines, as scripts/proof-runs.mjs
+# lays it), then npm run build --workspaces (exit 0 for each), then the suite; the tree was checked out clean between
+# twins. Stack traces are left out; home folders are written as ~.
+#
+# At the head: 1 of 1 passes. Each twin: 1 of 1 fails, at its named assertion.
+
+## At the head (14353c3c4)
+▶ #3389 one more session beside 60 at rest
+  ✔ #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it (4820.741781ms)
+✔ #3389 one more session beside 60 at rest (4822.143161ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18108.325404
+
+## Twin append-of-no-session-reads-every-session
+▶ #3389 one more session beside 60 at rest
+  ✖ #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it (7103.447372ms)
+✖ #3389 one more session beside 60 at rest (7109.406815ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20833.995433
+
+✖ failing tests:
+
+test at tests/acceptance/3389-redraft-c0c50375/one-session.test.mjs:121:3
+✖ #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it (7103.447372ms)
+  AssertionError [ERR_ASSERTION]: 6 of 8 state passes from the session's first hook to its end read other sessions. The first, at 2026-12-01T13:28:44.569Z, read 60 of the 60 others (33890000-0000-4000-8000-c0c503750001, 33890000-0000-4000-8000-c0c503750002, 33890000-0000-4000-8000-c0c503750003, ...) besides the session; the append before it: session.end at log_pos 419 (session 3389aaaa-0000-4000-8000-c0c503750061, subject none)
+
+## Twin names-lead-to-every-session
+▶ #3389 one more session beside 60 at rest
+  ✖ #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it (4454.272263ms)
+✖ #3389 one more session beside 60 at rest (4456.166557ms)
+ℹ tests 1
+ℹ suites 1
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18476.446531
+
+✖ failing tests:
+
+test at tests/acceptance/3389-redraft-c0c50375/one-session.test.mjs:121:3
+✖ #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it (4454.272263ms)
+  AssertionError [ERR_ASSERTION]: 5 of 5 state passes from the session's first hook to its end read other sessions. The first, at 2026-12-01T13:34:35.739Z, read 60 of the 60 others (33890000-0000-4000-8000-c0c503750001, 33890000-0000-4000-8000-c0c503750002, 33890000-0000-4000-8000-c0c503750003, ...) besides the session; the append before it: session.end at log_pos 412 (session 3389aaaa-0000-4000-8000-c0c503750061, subject none)

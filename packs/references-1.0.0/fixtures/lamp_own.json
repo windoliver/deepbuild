@@ -1,0 +1,228 @@
+{
+  "name": "lamp_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "5ede7834aac7b2ce2dbfd8700c02a3c4a882edf8d333356fa5b460c9cbb9573d",
+      "writes": {
+        "state": {
+          "type": "i32"
+        }
+      },
+      "links": [
+        {
+          "name": "fsm_ref@1.0.0",
+          "asset": "341f2e05bb682d4781b223023f6e03386f35acc182e7716742d6ddfd00e9df83"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 40,
+  "expect": {
+    "arrays": {
+      "0": {
+        "state": [
+          0
+        ]
+      },
+      "1": {
+        "state": [
+          0
+        ]
+      },
+      "2": {
+        "state": [
+          0
+        ]
+      },
+      "3": {
+        "state": [
+          0
+        ]
+      },
+      "4": {
+        "state": [
+          0
+        ]
+      },
+      "5": {
+        "state": [
+          1
+        ]
+      },
+      "6": {
+        "state": [
+          1
+        ]
+      },
+      "7": {
+        "state": [
+          1
+        ]
+      },
+      "8": {
+        "state": [
+          1
+        ]
+      },
+      "9": {
+        "state": [
+          1
+        ]
+      },
+      "10": {
+        "state": [
+          1
+        ]
+      },
+      "11": {
+        "state": [
+          1
+        ]
+      },
+      "12": {
+        "state": [
+          1
+        ]
+      },
+      "13": {
+        "state": [
+          1
+        ]
+      },
+      "14": {
+        "state": [
+          1
+        ]
+      },
+      "15": {
+        "state": [
+          1
+        ]
+      },
+      "16": {
+        "state": [
+          1
+        ]
+      },
+      "17": {
+        "state": [
+          1
+        ]
+      },
+      "18": {
+        "state": [
+          1
+        ]
+      },
+      "19": {
+        "state": [
+          1
+        ]
+      },
+      "20": {
+        "state": [
+          1
+        ]
+      },
+      "21": {
+        "state": [
+          1
+        ]
+      },
+      "22": {
+        "state": [
+          1
+        ]
+      },
+      "23": {
+        "state": [
+          1
+        ]
+      },
+      "24": {
+        "state": [
+          1
+        ]
+      },
+      "25": {
+        "state": [
+          0
+        ]
+      },
+      "26": {
+        "state": [
+          0
+        ]
+      },
+      "27": {
+        "state": [
+          0
+        ]
+      },
+      "28": {
+        "state": [
+          0
+        ]
+      },
+      "29": {
+        "state": [
+          0
+        ]
+      },
+      "30": {
+        "state": [
+          0
+        ]
+      },
+      "31": {
+        "state": [
+          0
+        ]
+      },
+      "32": {
+        "state": [
+          0
+        ]
+      },
+      "33": {
+        "state": [
+          0
+        ]
+      },
+      "34": {
+        "state": [
+          0
+        ]
+      },
+      "35": {
+        "state": [
+          0
+        ]
+      },
+      "36": {
+        "state": [
+          0
+        ]
+      },
+      "37": {
+        "state": [
+          0
+        ]
+      },
+      "38": {
+        "state": [
+          0
+        ]
+      },
+      "39": {
+        "state": [
+          0
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "fsm@1's rule on a lamp, importing fsm_ref by its own name: off at step 0; the press at step 5 turns it on, entered at step 5; its 20-step timer is due at 5 + 20, so it is on from step 5 to 24 and off from step 25."
+}

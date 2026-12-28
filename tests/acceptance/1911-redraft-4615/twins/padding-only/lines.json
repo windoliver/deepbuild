@@ -1,0 +1,12 @@
+{
+  "packages/jobs/unwrap/check/charts.mjs": [
+    {
+      "find": [
+        "  return found;"
+      ],
+      "wrong": [
+        "  return found.filter((message) => message.includes('under the padding'));"
+      ]
+    }
+  ]
+}

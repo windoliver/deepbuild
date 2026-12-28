@@ -1,0 +1,5 @@
+{
+  "#2318.2782b2be": ["wrapper_keeps_rotation_as_written"],
+  "#2318.0492d31e": ["wrapper_sets_pose_outright"],
+  "#2318.0fc340bf": ["reader_normalizes_rotation"]
+}

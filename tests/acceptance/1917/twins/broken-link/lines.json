@@ -1,0 +1,14 @@
+{
+  "docs/technical-design.md": [
+    {
+      "find": [
+        "### An ask, and your answer getting back"
+      ],
+      "wrong": [
+        "### An ask, and your answer getting back",
+        "",
+        "[A planted link to a heading the design lacks](#a-heading-the-design-lacks-1917)"
+      ]
+    }
+  ]
+}

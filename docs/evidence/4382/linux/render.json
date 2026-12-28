@@ -1,0 +1,24 @@
+{
+  "backend": "vulkan",
+  "adapter": "llvmpipe (LLVM 15.0.6, 128 bits)",
+  "driver": "llvmpipe",
+  "driver_info": "Mesa 25.0.7-2~bpo12+1 (LLVM 15.0.6)",
+  "device_type": "Cpu",
+  "layers": [
+    "chrome",
+    "scene3d"
+  ],
+  "scene3d": {
+    "bounds": [
+      520,
+      0,
+      1920,
+      1200
+    ],
+    "colors": 29
+  },
+  "size": [
+    3024,
+    1964
+  ]
+}

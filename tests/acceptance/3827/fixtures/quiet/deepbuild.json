@@ -1,0 +1,9 @@
+{
+  "id": "acceptance/quiet",
+  "version": "1.0.0",
+  "digest": "d1:0000000000000000000000000000000000000000000000000000000000000000",
+  "access": { "words": ["record"] },
+  "checks": ["ext.quiet.report"],
+  "actions": ["ext.quiet.echo"],
+  "requires": { "preview": ["deep.on", "deep.registerAction", "deep.registerCheck"] }
+}

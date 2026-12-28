@@ -1,0 +1,11 @@
+{
+  "id": "canvas-frame-history",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "history"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #173 first measurement: the merge base resolves no window of frames by reprojection. One process draws a 1080p live view of 48 boxes whose camera orbits, with frame history's 8-frame antialias window, in `deep-gpu`'s live window, five runs of 90 frames after a warm-up one, reading each frame's `look.history` pass by its timestamps; p50 includes Node's and the binary's start. The issue's 1 ms resolve, 50 ms jump and 100 MB window stay in tests/acceptance/173/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

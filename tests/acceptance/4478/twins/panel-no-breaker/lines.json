@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/panel_check.rs": [
+    {
+      "find": [
+        "        if crate::hosted::struck(&runs.current, Instant::now()) {"
+      ],
+      "wrong": [
+        "        if false {"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the hub's job journal, the sandbox log stream and a loopback provider per world; each test starts a real hub that installs deepbuild/meshgen and asset-tools, runs meshgen's hosted tool and its output checks, and reinstalls a changed copy of asset-tools",
+  "timed": [],
+  "slow": ["ac1-clip-profile.test.ts"]
+}

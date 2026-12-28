@@ -1,0 +1,12 @@
+{
+  "scripts/lanes-lists.mjs": [
+    {
+      "find": ["redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redraft-b/';"],
+      "wrong": [
+        "redrafted['tests/acceptance/1554/stable.test.mjs'] = 'tests/acceptance/1554-redraft-b/';",
+        "redrafted['tests/acceptance/377/deps.test.ts'] = 'tests/acceptance/5539/';",
+        "byHand.push('tests/acceptance/377/deps.test.ts');"
+      ]
+    }
+  ]
+}

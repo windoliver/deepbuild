@@ -1,0 +1,11 @@
+head d0c655c531: bc8c007ed9 with main 3a7a463a4b merged; main's deep-show changes touch hub notices, not the imported call
+machine Mac17,10, Apple M5 Max, 18 cores, 2026-12-20
+
+PASS physics-build: rapier3d 0.36.1 [alloc, dim3, enhanced-determinism, f32, serde-serialize, std], parry3d 0.31.1, rapier2d 0.36.1 [alloc, dim2, enhanced-determinism, f32, serde-serialize, std], parry2d 0.31.1, none of simd8, parallel, block-solver, fem, unsync-callbacks, fast-math, and no rustflags with target-cpu=native or +fma; target/debug/deep-physics imports no trigonometric, exponential, logarithm or power function of the system's math library, and float-remainder by its row
+  target/debug/deep-physics built under scripts/lease at d0c655c531 in 6 min 35 s
+
+INCONCLUSIVE lane rerun at d0c655c531 against the installed importer: no test grant within 90 min (queued 20:11:03Z, timed out 21:41:03Z, load 34.7); not queued again
+INCONCLUSIVE blind suite at the base 54d8107bce: no test grant (queued 20:17:23Z at load 27.3, stopped by PID at 21:42Z); the base build there passed
+
+pictures and video (media.json): verdicts and the importer's numbers from the run in proof.json at bc8c007ed9; our side read from deep-show built at d0c655c531
+  worst difference, importer against ours at d0c655c531: bind 5.7e-8 (limit 1e-5), clips 1.6e-7 (limit 1e-5), key off the grid 5.6e-8 s (limit 1e-6)

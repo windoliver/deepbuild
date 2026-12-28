@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: it builds deep-logic and #416's assembler with cargo into target/, as ../925/ does" }

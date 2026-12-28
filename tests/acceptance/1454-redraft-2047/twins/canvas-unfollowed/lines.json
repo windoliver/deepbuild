@@ -1,0 +1,10 @@
+{
+  "crates/deep-app/src/main.rs": [
+    {
+      "find": [
+        "                deep_app::show::follow(canvas, cx);"
+      ],
+      "wrong": []
+    }
+  ]
+}

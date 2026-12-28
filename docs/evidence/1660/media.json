@@ -1,0 +1,14 @@
+[
+  {
+    "name": "ao-planted-twins.png",
+    "bytes": 255206,
+    "sha256": "1251dff3cb58a07c0ffe630e86982551c52ff97dc539a23bd23e4cfeedfbfbe4",
+    "commit": "9fc903b50543b3f15fad26256d098754df1547bf"
+  },
+  {
+    "name": "ao-right-program.png",
+    "bytes": 136607,
+    "sha256": "12db506ffbf58d1b2dad06b0050adedf7cf023a89c7c615e10d8fd105760d0bd",
+    "commit": "9fc903b50543b3f15fad26256d098754df1547bf"
+  }
+]

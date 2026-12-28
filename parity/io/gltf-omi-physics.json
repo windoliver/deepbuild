@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "io-gltf-omi-physics",
+  "profile": "scene",
+  "title": "io-gltf-omi-physics",
+  "description": "io-gltf-omi-physics: an import-lane fixture document whose world's bodies export as OMI physics.",
+  "size": [960,540],
+  "camera": "cam",
+  "requires": {"modules":{"scene3d":"^1"}},
+  "items": {
+    "cam": {"id":"cam","name":"cam","order":"a000","kind":"camera@1","params":{"projection":"perspective","position":[6,4,8],"target":[0,1,0],"fov":45}},
+    "wood": {"id":"wood","name":"wood","order":"a001","kind":"material@1","params":{"base_color":[0.6,0.4,0.2,1],"roughness":0.7}},
+    "crate": {"id":"crate","name":"crate","order":"a002","kind":"mark.box@1","params":{"size":[1,0.5,2]},"at":{"pos":[0,0.25,0]},"material":"wood"},
+    "pillar": {"id":"pillar","name":"pillar","order":"a003","kind":"mark.cylinder@1","params":{"size":[0.6,1.8,0.6]},"at":{"pos":[2,0.9,0]},"material":"wood"},
+    "drum": {"id":"drum","name":"drum","order":"a004","kind":"mark.cylinder@1","params":{"size":[0.6,1.2,0.6]},"at":{"pos":[-2,0.6,0]},"material":"wood"}
+  },
+  "worlds": {
+    "phys": {
+      "kind": "physics.world@1", "dimensions": 3, "step_rate": 60, "gravity": [0,-9.81,0],
+      "capacity": {"bodies":8,"shapes":8,"joints":0,"contacts":32,"particles":0}, "backend": {"name":"rapier3d","version":"=0.36.1"},
+      "shapes": {
+        "crate": {"kind":"box","half":[0.5,0.25,1]},
+        "pillar": {"kind":"capsule","half_height":0.6,"radius":0.3},
+        "drum": {"kind":"cylinder","half_height":0.6,"radius":0.3}
+      },
+      "bodies": {
+        "crate": {"kind":"dynamic","shapes":[{"shape":"crate"}],"pose":{"pos":[0,0.25,0]},"mass":2},
+        "pillar": {"kind":"static","shapes":[{"shape":"pillar"}],"pose":{"pos":[2,0.9,0]}},
+        "drum": {"kind":"static","shapes":[{"shape":"drum"}],"pose":{"pos":[-2,0.6,0]}}
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "const waived = (claim: ClaimInput, r: Run): boolean =>",
+        "  r.outcome === 'failed' && r.failures.length > 0 && r.failures.every((f) => waivedFailure(claim, r.check, f));"
+      ],
+      "wrong": [
+        "const waived = (claim: ClaimInput, r: Run): boolean =>",
+        "  r.outcome === 'failed' && r.failures.length > 0 && r.failures.every((f) => claim.waivers.some((w) => w.check === r.check && w.test === f.test && w.approved_by !== claim.agent && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message)));"
+      ]
+    }
+  ]
+}

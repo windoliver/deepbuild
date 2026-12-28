@@ -1,0 +1,26 @@
+[
+  {
+    "name": "code-roles-highlight.png",
+    "bytes": 33601,
+    "sha256": "b4db27e8fe03caf250b2ec5b1d2d5bb70c4dfdb2f24f8a677b3bcbac26014fbf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "diff-and-terminal.apng",
+    "bytes": 330892,
+    "sha256": "8fab32813a2f86cda71355c421321ff33f1eb1dcfc6706395792092370cf1ce5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "moving-diff.png",
+    "bytes": 13441,
+    "sha256": "698df0260b8335fb0978dc166e9d2c58673f3de5514c24f592cd6684471d8b17",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "terminal-recording.png",
+    "bytes": 20916,
+    "sha256": "0e8e1b384212063fcaac60f6713e4c240c5cdccdada6a7eed1edc006ba0d8400",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

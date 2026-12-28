@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub, which runs deep-hook from its checkout's target/, restarts it once on a config with audit.rate 0, and runs real Vitest checks through deep land judge and deep land, as tests/acceptance/1331/ whose helpers it imports", "slow": ["carry.test.ts"] }

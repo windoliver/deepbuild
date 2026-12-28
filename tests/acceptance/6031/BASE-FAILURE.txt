@@ -1,0 +1,36 @@
+The base run: NOT RUN. INCONCLUSIVE, which is not a pass and not a recorded failure.
+
+Base: ba7c153d67 (main merged with #5940's head ef1fa73ecd), with this suite's files only.
+Command, from the worktree's root, started Dec 17 21:13 PST:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    DEEP_LEASE_WAIT=120 node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/6031 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Its whole output, at Dec 17 23:13 PST:
+
+  INCONCLUSIVE no grant: no test grant came within 120 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+No test started and no binary was built. The hour this job has for testing was spent waiting, so it was not run
+again and never run bare. The suite typechecks:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/6031/tsconfig.json   (exit 0, no output)
+
+What the base is expected to do, read from its code and NOT observed in a run:
+
+- replica.test.ts: the base reads documents with key order kept (serde_json "preserve_order" in deep-logic and
+  deep-show) and numbers a screen's controls in that order (crates/deep-logic/src/shell.rs, the loop over
+  `controls`), and focus_stack holds the opener's number (crates/deep-logic/src/shell/rules.rs). deep_button is
+  control 2 as written and 0 in the copy, so the expected failure is the comparison's
+  "step <k>: the full-state hash is … with the controls as written and … with them reordered; layers […], opened by
+  deep_button", k the first step the deep modal is open.
+- web-player.test.ts: the same, from the same rules in the web player, on the step the deep modal opens.
+- planted.test.ts: crates/deep-replica/src/deep_drive.rs answers {"ready": false, "error": "no planted replica
+  controls-by-key-order"} to a name Plant::parse doesn't know, so the expected failure is "deep-drive starts with
+  DEEP_DRIVE_PLANT=controls-by-key-order". Once a right program exists, the plant must make the copy's hash differ
+  from the step deep_button opens deep, and the test then passes only if the failure names that step and
+  deep_button.
+
+The run at the base is still owed; once a test grant comes, its output belongs in this file.

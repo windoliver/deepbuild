@@ -1,0 +1,311 @@
+{
+  "qualification": {
+    "id": "crawler-561",
+    "sessions": [
+      {
+        "session": "crawler-build-1",
+        "adapter": "claude-code",
+        "date": "2026-12-11",
+        "caps": {
+          "turns": 3,
+          "tokens": 2000000,
+          "wall": 14400,
+          "spend": 40
+        },
+        "turns": [
+          {
+            "n": 1,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Building the crawler from the locked brief."
+          },
+          {
+            "n": 2,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Floors generate; running the journeys."
+          },
+          {
+            "n": 3,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Done: the crawler builds and plays."
+          }
+        ],
+        "checks": [
+          {
+            "check": "build",
+            "passed": true
+          },
+          {
+            "check": "journey:menu",
+            "passed": true
+          },
+          {
+            "check": "journey:descend",
+            "passed": true
+          },
+          {
+            "check": "journey:save-restart",
+            "passed": true
+          },
+          {
+            "check": "grid.reach",
+            "passed": true
+          }
+        ],
+        "stoppedBy": null
+      },
+      {
+        "session": "crawler-build-2",
+        "adapter": "claude-code",
+        "date": "2026-12-12",
+        "caps": {
+          "turns": 3,
+          "tokens": 2000000,
+          "wall": 14400,
+          "spend": 40
+        },
+        "turns": [
+          {
+            "n": 1,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Building the crawler from the locked brief."
+          },
+          {
+            "n": 2,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Floors generate; running the journeys."
+          },
+          {
+            "n": 3,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Done: the crawler builds and plays."
+          }
+        ],
+        "checks": [
+          {
+            "check": "build",
+            "passed": true
+          },
+          {
+            "check": "journey:menu",
+            "passed": true
+          },
+          {
+            "check": "journey:descend",
+            "passed": true
+          },
+          {
+            "check": "journey:save-restart",
+            "passed": true
+          },
+          {
+            "check": "grid.reach",
+            "passed": true
+          }
+        ],
+        "stoppedBy": null
+      },
+      {
+        "session": "crawler-build-3",
+        "adapter": "claude-code",
+        "date": "2026-12-13",
+        "caps": {
+          "turns": 3,
+          "tokens": 2000000,
+          "wall": 14400,
+          "spend": 40
+        },
+        "turns": [
+          {
+            "n": 1,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Building the crawler from the locked brief."
+          },
+          {
+            "n": 2,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Floors generate; running the journeys."
+          },
+          {
+            "n": 3,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Done: the crawler builds and plays."
+          }
+        ],
+        "checks": [
+          {
+            "check": "build",
+            "passed": true
+          },
+          {
+            "check": "journey:menu",
+            "passed": true
+          },
+          {
+            "check": "journey:descend",
+            "passed": true
+          },
+          {
+            "check": "journey:save-restart",
+            "passed": false
+          },
+          {
+            "check": "grid.reach",
+            "passed": true
+          }
+        ],
+        "stoppedBy": null
+      },
+      {
+        "session": "crawler-build-4",
+        "adapter": "claude-code",
+        "date": "2026-12-14",
+        "caps": {
+          "turns": 3,
+          "tokens": 2000000,
+          "wall": 14400,
+          "spend": 40
+        },
+        "turns": [
+          {
+            "n": 1,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Building the crawler from the locked brief."
+          },
+          {
+            "n": 2,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Floors generate; running the journeys."
+          },
+          {
+            "n": 3,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Done: the crawler builds and plays."
+          }
+        ],
+        "checks": [
+          {
+            "check": "build",
+            "passed": true
+          },
+          {
+            "check": "journey:menu",
+            "passed": true
+          },
+          {
+            "check": "journey:descend",
+            "passed": true
+          },
+          {
+            "check": "journey:save-restart",
+            "passed": true
+          },
+          {
+            "check": "grid.reach",
+            "passed": true
+          }
+        ],
+        "stoppedBy": null
+      },
+      {
+        "session": "crawler-build-5",
+        "adapter": "claude-code",
+        "date": "2026-12-15",
+        "caps": {
+          "turns": 3,
+          "tokens": 2000000,
+          "wall": 14400,
+          "spend": 40
+        },
+        "turns": [
+          {
+            "n": 1,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Building the crawler from the locked brief."
+          },
+          {
+            "n": 2,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Floors generate; running the journeys."
+          },
+          {
+            "n": 3,
+            "agent": "claude-code",
+            "version": "2.1.308",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "said": "Done: the crawler builds and plays."
+          }
+        ],
+        "checks": [
+          {
+            "check": "build",
+            "passed": true
+          },
+          {
+            "check": "journey:menu",
+            "passed": true
+          },
+          {
+            "check": "journey:descend",
+            "passed": true
+          },
+          {
+            "check": "journey:save-restart",
+            "passed": true
+          },
+          {
+            "check": "grid.reach",
+            "passed": true
+          }
+        ],
+        "stoppedBy": null
+      }
+    ]
+  },
+  "before": {
+    "k": 4,
+    "n": 5
+  }
+}

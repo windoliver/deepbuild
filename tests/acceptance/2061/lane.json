@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show, deep-motion or deep-canvas-render with cargo into this checkout's target/ and runs it from there, and ac8-same-as-base exports the merge base with git archive and builds its deep-show in a scratch folder when this checkout's tree differs from it", "slow": ["ac8-same-as-base.test.mjs"] }

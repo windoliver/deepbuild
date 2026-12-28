@@ -1,0 +1,148 @@
+Base commit: 38361284cf7b87a9c1d7d24496b3cd317ed627ca (pull request #6032, #5949); no implementation of #6065 in it. Suite at 77a719c595c2ccb684e5297321628b61f52cc193.
+Date: 2026-12-18, one run, Mac round mac6065b on Mac18,1 under macOS 27.2.1; load average about 18 at the run.
+Build: DEEP_LEASE_WAIT=60 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+Command: node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/6065 --testTimeout=600000 --reporter=verbose --silent=false
+Result: 2 failed, 8 passed. Both tests of criterion 1 fail in film2d and in the live view: with at.scale [2, 2, 1] the marks,
+the axis, the series and the text keep their size and place, while the rect@1 box beside them grows. Both twins of
+criterion 1 pass, the right one drawn through #5949's camera path. Criterion 2 and its twins pass: the base hashes were
+recorded by the earlier round mac6065a at 3e7e531ce7, on the same base code.
+
+The files at this run, by SHA-256:
+  e434cfecba44300e293c19f307260aaf07df21146d024a5979847a28ff030399  tests/acceptance/6065/item-scale.test.ts
+  fde12522962c4beba7a858f1363c527bce71fb2d62594f3a8f1e724accda8b1d  tests/acceptance/6065/helpers.ts
+  c5b0031dc2191959d86202363d79087b03e941d881587792b08e308dc9e69c0a  tests/acceptance/6065/tsconfig.json
+
+
+ RUN  v5.0.5 ~/mac-runs/mac6065b-base.noindex/tests/acceptance/6065
+
+ × item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f film2d draws each of the four kinds at twice its distance from the item's position and twice its size 1326ms
+   → film2d: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+ × item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f the live view draws each of the four kinds at twice its distance from the item's position and twice its size 374ms
+   → the live view: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+ ✓ item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f planted renderer that ignores the item's scale: each of the four kinds fails, and the scaled box does not 123ms
+ ✓ item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f planted right picture: the unscaled items under a camera that doubles about their position pass the check 119ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 film2d draws the items with no at.scale in the base's bytes 102ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 the live view draws the items with no at.scale in the base's bytes 356ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 film2d draws the items at scale [1, 1, 1] in the base's bytes 102ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 the live view draws the items at scale [1, 1, 1] in the base's bytes 345ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 planted text one unit larger: film2d's bytes are not the base's 101ms
+ ✓ item-scale.test.ts > AC2 #6065.c6ffc928 no at.scale or a scale of 1 changes nothing > AC2 #6065.c6ffc928 planted text one unit larger: the live view's bytes are not the base's 348ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f film2d draws each of the four kinds at twice its distance from the item's position and twice its size
+AssertionError: film2d: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "marks@1 point 1: centered at (50.00, 180.00) px, twice its distance from the item's position is (60.00, 350.00)",
++   "marks@1 point 1: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 1: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: centered at (70.00, 160.00) px, twice its distance from the item's position is (100.00, 310.00)",
++   "marks@1 point 2: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: centered at (90.00, 140.00) px, twice its distance from the item's position is (140.00, 270.00)",
++   "marks@1 point 3: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: centered at (110.00, 120.00) px, twice its distance from the item's position is (180.00, 230.00)",
++   "marks@1 point 4: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: centered at (130.00, 100.00) px, twice its distance from the item's position is (220.00, 190.00)",
++   "marks@1 point 5: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: height 10.20 px, twice its size is 20.40",
++   "axis@1 line and ticks: centered at (230.00, 177.17) px, twice its distance from the item's position is (420.00, 344.34)",
++   "axis@1 line and ticks: width 144.04 px, twice its size is 288.08",
++   "axis@1 line and ticks: height 3.31 px, twice its size is 6.61",
++   "axis@1 line and ticks: thickness 1.00 px, twice its size is 2.00",
++   "axis@1 label 1: centered at (160.00, 190.01) px, twice its distance from the item's position is (280.00, 370.02)",
++   "axis@1 label 2: centered at (188.45, 189.39) px, twice its distance from the item's position is (336.90, 368.78)",
++   "axis@1 label 3: centered at (216.10, 190.26) px, twice its distance from the item's position is (392.21, 370.52)",
++   "axis@1 label 4: centered at (244.42, 190.08) px, twice its distance from the item's position is (448.84, 370.17)",
++   "axis@1 label 5: centered at (272.34, 190.13) px, twice its distance from the item's position is (504.69, 370.26)",
++   "axis@1 label 6: centered at (299.98, 189.90) px, twice its distance from the item's position is (559.96, 369.80)",
++   "axis@1 labels on average: centered at (230.22, 189.96) px, twice its distance from the item's position is (420.43, 369.92)",
++   "axis@1 labels on average: width 4.85 px, twice its size is 9.71",
++   "axis@1 labels on average: height 8.57 px, twice its size is 17.13",
++   "series@1 line: centered at (220.50, 50.03) px, twice its distance from the item's position is (401.00, 90.05)",
++   "series@1 line: width 43.22 px, twice its size is 86.43",
++   "series@1 line: height 62.04 px, twice its size is 124.07",
++   "series@1 line: thickness 1.00 px, twice its size is 2.01",
++   "text@1 glyphs: centered at (77.80, 51.24) px, twice its distance from the item's position is (115.61, 92.49)",
++   "text@1 glyphs: width 81.02 px, twice its size is 162.03",
++   "text@1 glyphs: height 43.79 px, twice its size is 87.59",
++ ]
+
+ ❯ item-scale.test.ts:37:138
+     35|   it.each(Object.keys(PATHS) as Path[])(`${AC[1]} %s draws each of the…
+     36|     const one = partsAtScaleOne(path);
+     37|     expect(offTwiceAboutThePosition(partsOf(draw(path, DOUBLED)), one)…
+       |                                                                                                                                          ^
+     38|   }, TIMEOUT);
+     39|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  item-scale.test.ts > AC1 #6065.9f0ef49f an item's at.scale of 2 doubles a text, an axis, a series and a point set about the item's position > AC1 #6065.9f0ef49f the live view draws each of the four kinds at twice its distance from the item's position and twice its size
+AssertionError: the live view: parts over 0.5 px from twice their distance and size: expected [ …(35) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "marks@1 point 1: centered at (50.00, 180.00) px, twice its distance from the item's position is (60.00, 350.00)",
++   "marks@1 point 1: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 1: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: centered at (70.00, 160.00) px, twice its distance from the item's position is (100.00, 310.00)",
++   "marks@1 point 2: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 2: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: centered at (90.00, 140.00) px, twice its distance from the item's position is (140.00, 270.00)",
++   "marks@1 point 3: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 3: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: centered at (110.00, 120.00) px, twice its distance from the item's position is (180.00, 230.00)",
++   "marks@1 point 4: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 4: height 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: centered at (130.00, 100.00) px, twice its distance from the item's position is (220.00, 190.00)",
++   "marks@1 point 5: width 10.20 px, twice its size is 20.40",
++   "marks@1 point 5: height 10.20 px, twice its size is 20.40",
++   "axis@1 line and ticks: centered at (230.00, 177.17) px, twice its distance from the item's position is (420.00, 344.34)",
++   "axis@1 line and ticks: width 144.04 px, twice its size is 288.08",
++   "axis@1 line and ticks: height 3.31 px, twice its size is 6.61",
++   "axis@1 line and ticks: thickness 1.00 px, twice its size is 2.00",
++   "axis@1 label 1: centered at (160.00, 190.01) px, twice its distance from the item's position is (280.00, 370.02)",
++   "axis@1 label 2: centered at (188.45, 189.39) px, twice its distance from the item's position is (336.90, 368.78)",
++   "axis@1 label 3: centered at (216.10, 190.26) px, twice its distance from the item's position is (392.21, 370.52)",
++   "axis@1 label 4: centered at (244.42, 190.08) px, twice its distance from the item's position is (448.84, 370.17)",
++   "axis@1 label 5: centered at (272.34, 190.13) px, twice its distance from the item's position is (504.69, 370.26)",
++   "axis@1 label 6: centered at (299.98, 189.90) px, twice its distance from the item's position is (559.96, 369.80)",
++   "axis@1 labels on average: centered at (230.22, 189.96) px, twice its distance from the item's position is (420.43, 369.92)",
++   "axis@1 labels on average: width 4.85 px, twice its size is 9.71",
++   "axis@1 labels on average: height 8.57 px, twice its size is 17.13",
++   "series@1 line: centered at (220.50, 50.03) px, twice its distance from the item's position is (401.00, 90.05)",
++   "series@1 line: width 43.22 px, twice its size is 86.43",
++   "series@1 line: height 62.04 px, twice its size is 124.07",
++   "series@1 line: thickness 1.00 px, twice its size is 2.01",
++   "text@1 glyphs: centered at (77.80, 51.24) px, twice its distance from the item's position is (115.61, 92.49)",
++   "text@1 glyphs: width 81.02 px, twice its size is 162.03",
++   "text@1 glyphs: height 43.79 px, twice its size is 87.59",
++ ]
+
+ ❯ item-scale.test.ts:37:138
+     35|   it.each(Object.keys(PATHS) as Path[])(`${AC[1]} %s draws each of the…
+     36|     const one = partsAtScaleOne(path);
+     37|     expect(offTwiceAboutThePosition(partsOf(draw(path, DOUBLED)), one)…
+       |                                                                                                                                          ^
+     38|   }, TIMEOUT);
+     39|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 8 passed (10)
+   Start at  05:07:55
+   Duration  3.93s (tests 99%, transform 1%)
+

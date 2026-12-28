@@ -1,0 +1,20 @@
+[
+  {
+    "name": "benzene.png",
+    "bytes": 83990,
+    "sha256": "e8db53e80839f3a0dda2eb812e29e3e5aab67bb8e3a4996193b6d34743d6b78b",
+    "commit": "157bf2a28d0685bd795f195f25ae349d2c7be754"
+  },
+  {
+    "name": "chairs.png",
+    "bytes": 49760,
+    "sha256": "8dc19c37aa144720de34a95ee88bef6a3710a6d31931e2ed6f2efe2dd76108d7",
+    "commit": "157bf2a28d0685bd795f195f25ae349d2c7be754"
+  },
+  {
+    "name": "water.png",
+    "bytes": 82240,
+    "sha256": "a8bedd88d72937d4f9a9d12044650158241a71796f085c83d2727c4418527583",
+    "commit": "157bf2a28d0685bd795f195f25ae349d2c7be754"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/models.ts": [
+    {
+      "find": [
+        "    const cost_gpu_hours = 'failure' in held ? 0 : (held.devices * (to - held.at)) / HOUR_MS;"
+      ],
+      "wrong": [
+        "    const cost_gpu_hours = 'failure' in held ? 0 : held.devices / HOUR_MS;"
+      ]
+    }
+  ]
+}

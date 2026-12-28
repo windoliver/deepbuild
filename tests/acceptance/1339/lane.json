@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac3-linger.test.ts builds deep-hook with cargo and runs deep setup through the login service's stand-in, as #668's fast tests do, and every file starts hubs from this checkout's packages/cli/dist, which refuse to start without target/debug/deep-hook" }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores; lint-lane.test.mjs copies the whole checkout into a scratch git repository and runs the lint lane's node commands on it twice, six at a time, and unit-lane.test.mjs runs the unit lane on a fixture", "slow": ["lint-lane.test.mjs", "unit-lane.test.mjs"] }

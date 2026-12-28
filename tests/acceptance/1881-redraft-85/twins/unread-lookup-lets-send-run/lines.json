@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": ["    if (result === null) {"],
+      "wrong": ["    if (!result) {"]
+    }
+  ]
+}

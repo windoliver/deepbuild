@@ -5,7 +5,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checks } from '../scripts/lanes.mjs';
+import { fileURLToPath } from 'node:url';
+import { byHand, checks, listed, ownLane } from '../scripts/lanes.mjs';
 
 const runner = new URL('../scripts/lanes.mjs', import.meta.url).href;
 const scripts = new URL('../scripts/', import.meta.url);
@@ -15,33 +16,34 @@ function entry(t, { checks, perf = '', limit = 300_000 }) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-preflight-entry-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   for (const directory of ['scripts', 'benchmarks']) mkdirSync(join(cwd, directory));
-  for (const file of readdirSync(scripts)) copyFileSync(new URL(file, scripts), join(cwd, 'scripts', file));
+  for (const file of readdirSync(scripts, { withFileTypes: true })) if (file.isFile()) copyFileSync(new URL(file.name, scripts), join(cwd, 'scripts', file.name));
   writeFileSync(join(cwd, 'scripts/checks.mjs'), checks);
   writeFileSync(join(cwd, 'scripts/perf.mjs'), perf);
   writeFileSync(join(cwd, 'benchmarks/budgets.json'), JSON.stringify({ preflight: { margin: 0.5, limits: { elapsedMs: limit }, initialReason: 'Fixture.' }, tasks: [] }));
   writeFileSync(join(cwd, 'package.json'), '{ "private": true }');
   return cwd;
 }
-const preflight = (cwd) => spawnSync(process.execPath, [join(cwd, 'scripts/preflight.mjs')], { encoding: 'utf8' });
+const ownTable = (cwd) => (process.env.DEEP_THROTTLE?.startsWith('timed:') ? process.env : { ...process.env, DEEP_THROTTLE_TABLE: join(realpathSync(cwd), 'throttle') });
+const preflight = (cwd) => spawnSync(process.execPath, [join(cwd, 'scripts/preflight.mjs')], { encoding: 'utf8', env: ownTable(cwd) });
 
 function fixture(t, steps) {
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => ({
-    name,
-    fix: `Repair ${name}.`,
-    commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, '-e', `
+  const lanes = steps.map(({ name, error, missing, prelude = 'check started', laterOutput }) => {
+    const body = join(cwd, `${name.replace(/\W/g, '-')}.cjs`);
+    if (!missing) writeFileSync(body, `
       require('node:fs').appendFileSync('ran', ${JSON.stringify(`${name}\n`)});
       console.log(${JSON.stringify(prelude)});
       ${error ? `console.error(${JSON.stringify(error)}); process.exitCode = 1;` : ''}
       ${laterOutput ? `console.log(${JSON.stringify(laterOutput)});` : ''}
-    `]],
-  }));
+    `);
+    return { name, fix: `Repair ${name}.`, commands: [missing ? [join(cwd, 'missing-executable')] : [process.execPath, body]] };
+  });
   writeFileSync(join(cwd, 'run.mjs'), `
     import { runLanes } from ${JSON.stringify(runner)};
     process.exitCode = await runLanes(${JSON.stringify(lanes)}, { cwd: process.cwd() });
   `);
-  const result = spawnSync(process.execPath, ['run.mjs'], { cwd, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['run.mjs'], { cwd, encoding: 'utf8', env: ownTable(cwd) });
   return { ...result, ran: () => readFileSync(join(cwd, 'ran'), 'utf8') };
 }
 
@@ -106,7 +108,7 @@ test('lane output streams while the measured workload is still running', async (
     while (!existsSync('release') && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 20));
     console.log(existsSync('release') ? 'released by streamed output' : 'never released');
   ` });
-  const child = spawn(process.execPath, [join(cwd, 'scripts/preflight.mjs')]);
+  const child = spawn(process.execPath, [join(cwd, 'scripts/preflight.mjs')], { env: ownTable(cwd) });
   let stdout = '';
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stdout += chunk;
@@ -133,6 +135,18 @@ test('the check budget comes from budgets.json and excludes the perf comparison'
   assert.equal(slowPerf.status, 0, slowPerf.stdout);
 });
 
+test('no preflight copy or lane fixture asks the throttle table its HOME names', (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'deep-preflight-home-')));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const copies = 'every lane runs after|successful checks|unavailable check|failure summary|first failure|symlinked path|still running|block perf|check budget comes from budgets';
+  const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', `--test-name-pattern=${copies}`, fileURLToPath(import.meta.url)], {
+    encoding: 'utf8', env: { ...process.env, HOME: home, NODE_TEST_CONTEXT: undefined, DEEP_THROTTLE_TABLE: undefined, DEEP_THROTTLE: undefined },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /# pass 9\n/);
+  assert.equal(existsSync(join(home, '.deepbuild', 'throttle')), false);
+});
+
 test('the unit lane runs every tooling test file', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-tooling-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -148,7 +162,7 @@ test('the unit lane runs only test files inside the declared test paths, which p
   const cwd = mkdtempSync(join(tmpdir(), 'deep-preflight-test-paths-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, 'scripts'));
-  for (const file of ['scripts/lanes.mjs', 'vitest.config.ts']) copyFileSync(new URL(`../${file}`, import.meta.url), join(cwd, file));
+  for (const file of ['scripts/lanes.mjs', 'scripts/lanes-lists.mjs', 'scripts/config-eval.mjs', 'scripts/verdict-proofs.mjs', 'scripts/known-lists.mjs', 'scripts/lanes-4688.mjs', 'vitest.config.ts']) copyFileSync(new URL(`../${file}`, import.meta.url), join(cwd, file));
   symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(cwd, 'node_modules'));
   writeFileSync(join(cwd, 'package.json'), '{ "type": "module" }');
   const write = (file, body) => { mkdirSync(join(cwd, file, '..'), { recursive: true }); writeFileSync(join(cwd, file), body); };
@@ -183,18 +197,24 @@ test('the unit lane runs each reference-Mac budget file alone, after the paralle
   // A file gated by environmentProblem() times the issue's budget on the reference Mac; a sibling
   // file running beside it starves it, so it ran under its frozen budget inside the lane while
   // passing on its own.
-  const gated = readdirSync(new URL('tests/acceptance/', root))
-    .flatMap((issue) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
-    .filter((file) => file.endsWith('.test.ts') && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
-  assert.ok(gated.includes('tests/acceptance/14/budgets.test.ts'), gated.join('\n'));
+  const ruledParallel = ['tests/acceptance/237/'];
+  const gated = readdirSync(new URL('tests/acceptance/', root), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap(({ name: issue }) => readdirSync(new URL(`tests/acceptance/${issue}/`, root)).map((file) => `tests/acceptance/${issue}/${file}`))
+    .filter((file) => file.endsWith('.test.ts') && !listed([...byHand, ...ownLane, ...ruledParallel], file)
+      && readFileSync(new URL(file, root), 'utf8').includes('environmentProblem()'));
+  assert.ok(gated.includes('tests/acceptance/42/budgets.test.ts'), gated.join('\n'));
   const vitest = checks.find(({ name }) => name === 'unit').commands.filter((parts) => parts[1]?.endsWith('vitest.mjs'));
   const [parallel, alone] = vitest;
   assert.ok(!parallel.includes('--no-file-parallelism') && alone.includes('--no-file-parallelism'), 'the parallel block runs first');
   const covers = (pattern, file) => pattern === file || (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : file.startsWith(pattern));
   const excluded = parallel.flatMap((part, i) => (parallel[i - 1] === '--exclude' ? [part] : []));
-  const named = alone.slice(alone.indexOf('--no-file-parallelism') + 1);
+  const serial = alone.slice(alone.indexOf('--no-file-parallelism') + 1);
+  const named = serial.filter((part, i) => !part.startsWith('--') && serial[i - 1] !== '--exclude');
+  const serialExcluded = serial.filter((_, i) => serial[i - 1] === '--exclude');
   for (const file of gated) {
     assert.ok(excluded.some((pattern) => covers(pattern, file)), `${file} runs in the parallel block`);
     assert.ok(named.some((pattern) => covers(pattern, file)), `${file} is not run alone`);
+    assert.ok(!serialExcluded.some((pattern) => covers(pattern, file)), `${file} is excluded from the serial block`);
   }
 });

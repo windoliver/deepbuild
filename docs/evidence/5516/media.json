@@ -1,0 +1,38 @@
+[
+  {
+    "name": "after-step-30.png",
+    "bytes": 33488,
+    "sha256": "2bdf61dd2f8fb0428383881fb75f3b84f92aa4df2a6c54d85a1d93aa01fcdf05",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  },
+  {
+    "name": "after-step-45.png",
+    "bytes": 26819,
+    "sha256": "1b85e2f7f4f6edada600af40fb701e58465d061749aa8cad28d6d9a95e2d6488",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  },
+  {
+    "name": "after-step-60.png",
+    "bytes": 31794,
+    "sha256": "f2460d4e55348f9caba3015d4d783094fc55800b7d59581faf3cb65f78a4c3f4",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  },
+  {
+    "name": "before-step-30.png",
+    "bytes": 28418,
+    "sha256": "fe6d4bfee91878d1477c119da0b050bbb0c6630059c3512cfa5a43ba376d32d7",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  },
+  {
+    "name": "before-step-45.png",
+    "bytes": 28140,
+    "sha256": "113d5546c79df7424fd01006df549744c2c60c5d3d8a0a60650cd136e799e60c",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  },
+  {
+    "name": "before-step-60.png",
+    "bytes": 29242,
+    "sha256": "0886d4472d68d72891bb4f50d8e657a05645442aa59c986f85d0eb83a0000625",
+    "commit": "e3d0f20651007ab43ab60a61bde79e574c5ab01c"
+  }
+]

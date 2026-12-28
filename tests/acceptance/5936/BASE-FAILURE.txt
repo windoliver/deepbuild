@@ -1,0 +1,157 @@
+# #5936's acceptance tests on the base 2500bfa8d8 (origin/main)
+
+Each file run once on the base, on a Mac17,10 (a reference Mac by crates/deep-show/reference-macs.json), Node v26.14.0,
+deep-gpu built at the base with `cargo build --locked --bin deep-gpu` (dev profile) under scripts/lease, into a target
+folder of this job's own. Every home folder is written `~` and every temporary folder `<tmp>`.
+
+## Results
+
+- `ac1-slab-shadow-edge.test.ts` (AC1 `#5936.3b6f5c99`): both tests FAIL at their assertion, naming the worst row, as
+  the criterion asks of the sun settings the castle ships today (3 cascades, `split` 0.6, `shadow_far` 140; the
+  fixture draws under the same settings). The fixture: 540 px in 123 rows; worst row 619, x = 286, lit fraction 0.25
+  where the CPU rays call it shadowed, 4.33 px from their edge. The castle: 329 px in 30 rows; worst row 595, x = 822,
+  lit fraction 0.70 where the CPU rays call it lit, 8.33 px from their edge. Every guard held (shadow pass, cascade
+  maps, object IDs, sunlit pixels, the lawn's and the island top's vertices).
+- `ac2-suites-unchanged.test.ts` (AC2 `#5936.c1d859f3`): #2033's four files PASS (4 of 4, in 70 s). #1297's files are
+  INCONCLUSIVE (the test skips, never a pass): 3 of their tests pass, and #1297-redraft-2047's #422 showpiece test is
+  INCONCLUSIVE on its own, since #422's budget counts only on a Mac15,7 or Mac15,12.
+
+## AC1, 04:09 on Dec 18 (load averages 57.64 36.99 23.90 two minutes before)
+
+```
+CARGO_TARGET_DIR=<tmp>/target-5936 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --stall 120 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5936/ac1-slab-shadow-edge.test.ts --testTimeout=3600000 --no-file-parallelism --reporter=verbose
+```
+
+```
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5936-25e5cb/agent-aba114930ec5851c1
+
+stdout | tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the fixture: a slab on a plane under a 12° sun at 1280 × 800, under the castle's sun settings, draws its shadow's edge within 1 px of the CPU rays' edge, or fails naming the worst row
+AC1 #5936.3b6f5c99 the fixture: judged 20660 px (more than 1 px inside the shadow 456, more than 1 px outside 19838, within 1 px 366); 540 px in 123 rows more than 1 px from the CPU rays' edge drawn partly or wholly on its other side (lit under 3/4 of the sun's light, shadowed over 1/4)
+  row 619: the pixel at x = 286 is drawn partly shadowed (lit fraction 0.25) where the CPU rays call it shadowed, 4.33 px from the edge they give
+  row 607: the pixel at x = 285 is drawn partly shadowed (lit fraction 0.73) where the CPU rays call it lit, 4.23 px from the edge they give
+  row 584: the pixel at x = 316 is drawn partly shadowed (lit fraction 0.28) where the CPU rays call it shadowed, 3.98 px from the edge they give
+  row 615: the pixel at x = 289 is drawn partly shadowed (lit fraction 0.26) where the CPU rays call it shadowed, 3.98 px from the edge they give
+  row 620: the pixel at x = 274 is drawn partly shadowed (lit fraction 0.73) where the CPU rays call it lit, 3.98 px from the edge they give
+  row 611: the pixel at x = 282 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 3.88 px from the edge they give
+  row 564: the pixel at x = 323 is drawn partly shadowed (lit fraction 0.75) where the CPU rays call it lit, 3.80 px from the edge they give
+  row 595: the pixel at x = 296 is drawn partly shadowed (lit fraction 0.75) where the CPU rays call it lit, 3.80 px from the edge they give
+  row 624: the pixel at x = 281 is drawn partly shadowed (lit fraction 0.27) where the CPU rays call it shadowed, 3.80 px from the edge they give
+  row 577: the pixel at x = 312 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 3.63 px from the edge they give
+  row 588: the pixel at x = 312 is drawn partly shadowed (lit fraction 0.27) where the CPU rays call it shadowed, 3.63 px from the edge they give
+  row 603: the pixel at x = 299 is drawn partly shadowed (lit fraction 0.31) where the CPU rays call it shadowed, 3.63 px from the edge they give
+  row 514: the pixel at x = 367 is drawn partly shadowed (lit fraction 0.75) where the CPU rays call it lit, 3.48 px from the edge they give
+  row 529: the pixel at x = 354 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 3.45 px from the edge they give
+  row 537: the pixel at x = 347 is drawn partly shadowed (lit fraction 0.71) where the CPU rays call it lit, 3.45 px from the edge they give
+
+stdout | tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the castle as it ships at 1280 × 800: the lawn's shadow on the island draws its edge within 1 px of the CPU rays' edge, or fails naming the worst row
+AC1 #5936.3b6f5c99 the castle: judged 8854 px (more than 1 px inside the shadow 0, more than 1 px outside 8815, within 1 px 39); 329 px in 30 rows more than 1 px from the CPU rays' edge drawn partly or wholly on its other side (lit under 3/4 of the sun's light, shadowed over 1/4)
+  row 595: the pixel at x = 822 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 8.33 px from the edge they give
+  row 632: the pixel at x = 840 is drawn partly shadowed (lit fraction 0.73) where the CPU rays call it lit, 5.43 px from the edge they give
+  row 619: the pixel at x = 834 is drawn partly shadowed (lit fraction 0.74) where the CPU rays call it lit, 5.34 px from the edge they give
+  row 607: the pixel at x = 828 is drawn partly shadowed (lit fraction 0.75) where the CPU rays call it lit, 4.87 px from the edge they give
+  row 599: the pixel at x = 823 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 4.75 px from the edge they give
+  row 603: the pixel at x = 826 is drawn partly shadowed (lit fraction 0.74) where the CPU rays call it lit, 4.75 px from the edge they give
+  row 628: the pixel at x = 837 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 4.32 px from the edge they give
+  row 615: the pixel at x = 831 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 4.31 px from the edge they give
+  row 637: the pixel at x = 841 is drawn partly shadowed (lit fraction 0.71) where the CPU rays call it lit, 4.23 px from the edge they give
+  row 611: the pixel at x = 829 is drawn partly shadowed (lit fraction 0.71) where the CPU rays call it lit, 4.16 px from the edge they give
+  row 627: the pixel at x = 281 is drawn partly shadowed (lit fraction 0.71) where the CPU rays call it lit, 4.03 px from the edge they give
+  row 631: the pixel at x = 838 is drawn partly shadowed (lit fraction 0.74) where the CPU rays call it lit, 3.99 px from the edge they give
+  row 618: the pixel at x = 832 is drawn partly shadowed (lit fraction 0.75) where the CPU rays call it lit, 3.97 px from the edge they give
+  row 623: the pixel at x = 834 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 3.75 px from the edge they give
+  row 636: the pixel at x = 274 is drawn partly shadowed (lit fraction 0.72) where the CPU rays call it lit, 3.63 px from the edge they give
+
+ × tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the fixture: a slab on a plane under a 12° sun at 1280 × 800, under the castle's sun settings, draws its shadow's edge within 1 px of the CPU rays' edge, or fails naming the worst row 4613ms
+   → the slab on a plane under a 12° sun:
+  the fixture: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 123 rows (540 px); the worst is row 619: the pixel at x = 286 is drawn partly shadowed (lit fraction 0.25) where the CPU rays call it shadowed, 4.33 px from the edge they give; next: row 607 4.23 px, row 584 3.98 px, row 615 3.98 px, row 620 3.98 px, row 611 3.88 px, row 564 3.80 px, row 595 3.80 px: expected [ Array(1) ] to deeply equal []
+ × tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the castle as it ships at 1280 × 800: the lawn's shadow on the island draws its edge within 1 px of the CPU rays' edge, or fails naming the worst row 4600ms
+   → the castle's lawn:
+  the castle: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 30 rows (329 px); the worst is row 595: the pixel at x = 822 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 8.33 px from the edge they give; next: row 632 5.43 px, row 619 5.34 px, row 607 4.87 px, row 599 4.75 px, row 603 4.75 px, row 628 4.32 px, row 615 4.31 px: expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the fixture: a slab on a plane under a 12° sun at 1280 × 800, under the castle's sun settings, draws its shadow's edge within 1 px of the CPU rays' edge, or fails naming the worst row
+AssertionError: the slab on a plane under a 12° sun:
+  the fixture: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 123 rows (540 px); the worst is row 619: the pixel at x = 286 is drawn partly shadowed (lit fraction 0.25) where the CPU rays call it shadowed, 4.33 px from the edge they give; next: row 607 4.23 px, row 584 3.98 px, row 615 3.98 px, row 620 3.98 px, row 611 3.88 px, row 564 3.80 px, row 595 3.80 px: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the fixture: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 123 rows (540 px); the worst is row 619: the pixel at x = 286 is drawn partly shadowed (lit fraction 0.25) where the CPU rays call it shadowed, 4.33 px from the edge they give; next: row 607 4.23 px, row 584 3.98 px, row 615 3.98 px, row 620 3.98 px, row 611 3.88 px, row 564 3.80 px, row 595 3.80 px",
++ ]
+
+ ❯ none tests/acceptance/5936/helpers.ts:41:60
+     39| }
+     40| export function none(problems: readonly string[], what: string): void {
+     41|   expect(problems, `${what}:\n  ${problems.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     42| }
+     43| export const repoJson = (path: string): JsonObject => obj(JSON.parse(r…
+ ❯ tests/acceptance/5936/ac1-slab-shadow-edge.test.ts:78:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/5936/ac1-slab-shadow-edge.test.ts > AC1 #5936.3b6f5c99 the slab's shadow edge stays within 1 px of the edge CPU rays give > AC1 #5936.3b6f5c99 the castle as it ships at 1280 × 800: the lawn's shadow on the island draws its edge within 1 px of the CPU rays' edge, or fails naming the worst row
+AssertionError: the castle's lawn:
+  the castle: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 30 rows (329 px); the worst is row 595: the pixel at x = 822 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 8.33 px from the edge they give; next: row 632 5.43 px, row 619 5.34 px, row 607 4.87 px, row 599 4.75 px, row 603 4.75 px, row 628 4.32 px, row 615 4.31 px: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the castle: the drawn edge of the slab's shadow strays more than 1 px from the edge the CPU rays give in 30 rows (329 px); the worst is row 595: the pixel at x = 822 is drawn partly shadowed (lit fraction 0.70) where the CPU rays call it lit, 8.33 px from the edge they give; next: row 632 5.43 px, row 619 5.34 px, row 607 4.87 px, row 599 4.75 px, row 603 4.75 px, row 628 4.32 px, row 615 4.31 px",
++ ]
+
+ ❯ none tests/acceptance/5936/helpers.ts:41:60
+     39| }
+     40| export function none(problems: readonly string[], what: string): void {
+     41|   expect(problems, `${what}:\n  ${problems.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+     42| }
+     43| export const repoJson = (path: string): JsonObject => obj(JSON.parse(r…
+ ❯ tests/acceptance/5936/ac1-slab-shadow-edge.test.ts:114:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  04:09:44
+   Duration  11.81s (tests 99%, transform 1%)
+
+exit 1
+```
+
+## AC2, 02:54 on Dec 18 (load averages 13.85 13.95 15.41)
+
+Run in one grant after an earlier draft of the AC1 file, whose output is left out: that draft modelled no window and
+judged the edge at the mid level; the AC1 run above replaces it. The AC2 file is unchanged since.
+
+```
+CARGO_TARGET_DIR=<tmp>/target-5936 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --stall 120 -- node node_modules/vitest/vitest.mjs run tests/acceptance/5936/ac1-slab-shadow-edge.test.ts tests/acceptance/5936/ac2-suites-unchanged.test.ts --testTimeout=25200000 --no-file-parallelism --reporter=verbose
+```
+
+```
+stdout | tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #2033's four files (sun and local lights, lit pixels and the plane behind the wall) pass unchanged
+AC2 #5936.c1d859f3 #2033: 4 passed, 0 failed, 0 not judged here, in 70 s
+  passed: tests/acceptance/2033/ac1-sun-lit.test.ts › AC1 #2033.572c2d31 sun-lit pixels match the frame with the sun's shadow off › AC1 #2033.572c2d31 at every elevation 15°–75° and with the fixture in each of 4 ca
+  passed: tests/acceptance/2033/ac2-sun-wall.test.ts › AC2 #2033.6912f5fe the plane behind the wall stays as dark as with the sun off › AC2 #2033.6912f5fe at every elevation 15°–75° and with the fixture in each of 4
+  passed: tests/acceptance/2033/ac3-local-lit.test.ts › AC3 #2033.51cea4a6 pixels a local light lights match the frame with its shadow off › AC3 #2033.51cea4a6 for the spot and the point light at 1, 4 and 16 m, every
+  passed: tests/acceptance/2033/ac4-local-wall.test.ts › AC4 #2033.4b94b05f the plane behind the wall stays as dark as with the local light off › AC4 #2033.4b94b05f for the spot and the point light at 1, 4 and 16 m, e
+
+ ✓ tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #2033's four files (sun and local lights, lit pixels and the plane behind the wall) pass unchanged 69994ms
+stdout | tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #1297's files (the convex sphere under a casting sun, and the flat face's shadow edge through #424's and #422's suites) pass unchanged
+AC2 #5936.c1d859f3 #1297: 3 passed, 0 failed, 1 not judged here, in 56 s
+  passed: tests/acceptance/1297/convex-sun.test.ts › AC1 #1297.d09869dd a convex smooth-shaded mesh under a casting key sun draws as with the shadow off › AC1 #1297.d09869dd the repro's icosphere, subdivided twice
+  passed: tests/acceptance/1297/convex-sun.test.ts › AC1 #1297.d09869dd a convex smooth-shaded mesh under a casting key sun draws as with the shadow off › AC1 #1297.d09869dd guard: the comparison sees a shadow; a 
+  passed: tests/acceptance/1297-redraft-2047/ac2-shadow-edge.test.ts › AC2 #1297.b4935a37 a flat face keeps its shadow edge where #424 put it › AC2 #1297.b4935a37 #424's cutaway suites (redraft/section.test.ts, cutaway.test.ts, sha
+  failed: tests/acceptance/1297-redraft-2047/ac2-shadow-edge.test.ts › AC2 #1297.b4935a37 a flat face keeps its shadow edge where #424 put it › AC2 #1297.b4935a37 #422's showpiece fixture, its cascaded sun shadows within the showpi (AssertionError: INCONCLUSIVE: tests/acceptance/422/showpiece-fixture.test.ts › AC4 #422.05bcdd2b the prefiltered environment, height fog and cascaded sun shadows › AC4 #422.05bcdd2b the fixture draws its environment, height fog and four ca: AssertionError: INCONCLUSIVE: not a reference Mac (Mac15,7 )
+
+ ↓ tests/acceptance/5936/ac2-suites-unchanged.test.ts > AC2 #5936.c1d859f3 #2033's and #1297's tests still pass unchanged > AC2 #5936.c1d859f3 #1297's files (the convex sphere under a casting sun, and the flat face's shadow edge through #424's and #422's suites) pass unchanged 56308ms [INCONCLUSIVE: #1297's tests that this machine can't judge:
+  tests/acceptance/1297-redraft-2047/ac2-shadow-edge.test.ts › AC2 #1297.b4935a37 a flat face keeps its shadow edge where #424 put it › AC2 #1297.b4935a37 #422's showpiece fixture, its cascaded sun shadows within the showpiece budget, passes unchanged on a refere: AssertionError: INCONCLUSIVE: tests/acceptance/422/showpiece-fixture.test.ts › AC4 #422.05bcdd2b the prefiltered environment, height fog and cascaded sun shadows › AC4 #422.05bcdd2b the fixture draws its environment, height fog and four ca: AssertionError: INCONCLUSIVE: not a reference Mac (Mac15,7 or Mac15,12): hw.model is Mac17,10; this is not a pass /     at inconclusive (~/dev/claude-worktrees/github-issue-5936-25e5cb/agent-aba114930ec5851c1/tests/acceptance/422/helpers.ts:98:10
+this is not a pass]
+```

@@ -1,0 +1,32 @@
+Base 3568465da1 ("Design: a logic-moved source is read from the logic bake, only a live drag is refused, and the
+oldest-step rule (#3010)"), 2026-12-15, on this worktree, a shared Mac under load (one-minute load 25.8 on asking).
+
+Build, under the build grant (the tree's crates rebuilt into the shared target folder):
+export PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=<the coordinator's target>
+scripts/lease node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-gpu
+    Finished `dev` profile [unoptimized] target(s) in 3m 25s
+exit 0
+
+Run, in one test grant with the twins (TWINS-RUN.txt), asked 12:26:06, granted 13:12:23:
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node <tmp>/blind-166a/run-twins.mjs base wake-keeps-last-frame ...
+which, for the base, runs on this worktree with CARGO_TARGET_DIR=<the coordinator's target>:
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/166-redraft-3010-a --testTimeout=600000 --reporter=verbose
+
+== base, Tue Dec 15 2026 13:12:23 GMT-0800 (Pacific Standard Time)
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3010-4e44f2/agent-a141f51cebbe1d8a3/tests/acceptance/166-redraft-3010-a
+
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a logic array moves is read from the logic item's bake, not refused: seeked and played it gives one pixel hash at 20 s and at 3 s, the one a boat hold channels move through the same steps gives 43575ms
+ ✓ wake.test.ts > #166.59c5001c a wake behind an item a logic array moves, and one behind an item a live drag moves > #166.59c5001c a wake behind a boat a live drag moves is refused at check naming boat, and the same dragged boat with no wake is drawn 247ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  13:12:24
+   Duration  76.51s (tests 100%)
+
+== base vitest exit 0, Tue Dec 15 2026 13:13:40 GMT-0800 (Pacific Standard Time)
+
+Both pass at the base, which already holds what the amended lines describe. An earlier run of the first draft (granted
+11:52:59) passed too; the draft then compared the keyed boat with the played frame rather than the seeked one, which put
+a seek-against-play failure under two reasons on one twin, so the comparison moved to the seeked frame and this run is
+of the committed tests.

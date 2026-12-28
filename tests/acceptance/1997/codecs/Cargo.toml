@@ -1,0 +1,22 @@
+[package]
+name = "acceptance-1997-codecs"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-1997-codecs"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas = { path = "../../../../crates/deep-canvas" }
+deep-codecs = { path = "../../../../crates/deep-codecs" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.release]
+opt-level = 1
+debug = 0
+
+[workspace]

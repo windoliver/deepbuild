@@ -1,0 +1,2 @@
+RULE (fixed before the run): a locked screen or a Claude window on screen in any sample (start, every 15 s, end) makes that run INVALID whatever its exit, a pass included. The frontmost-app rule is not applied here: deep-live's window is hidden on purpose in two of the three runs, so another app is frontmost by design, and the plain run lasts under 2 s.
+An attempt where deep-live finishes its capture before the hide takes hold is not a hidden run and is not counted; it is logged and repeated, at most 6 attempts per run.

@@ -1,0 +1,96 @@
+Base 7eea0e46c (origin/main), debug build of deep-show in this checkout's target/, given as DEEP_BIN_DIR.
+Each file run once, alone, through node scripts/throttle.mjs test --wait 30 -- node --test <file>, on 2026-12-06.
+
+=== node --test tests/acceptance/4926/ac1-evals-equal-fresh.test.mjs (exit 1)
+TAP version 13
+# Subtest: AC1 \#4926.9fe5e297 after a new value of reading:01JB3000000000000000000002, which no document names, the eval of each of four documents equals that of a fresh hub that played the same kept calls in the new world, epoch and frame_ms aside
+not ok 1 - AC1 \#4926.9fe5e297 after a new value of reading:01JB3000000000000000000002, which no document names, the eval of each of four documents equals that of a fresh hub that played the same kept calls in the new world, epoch and frame_ms aside
+  ---
+  duration_ms: 6367.812958
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac1-evals-equal-fresh.test.mjs:6:3'
+  failureType: 'testCodeFailure'
+  error: 'AC1 #4926.9fe5e297: after a new value of reading:01JB3000000000000000000002, which no document names, call 13 (eval on doc 01JC3200000000000000000001) is the first call whose reply differs from that of a fresh hub that played the 12 kept calls before it: `reply.nodes[33].run` is "ran" from the side and "kept" from a fresh hub'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac1-evals-equal-fresh.test.mjs:12:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# 3 shows and one eval of each document, then a new value of reading:01JB3000000000000000000002, which no document names, then an eval of each; 4 evals compared against 1 fresh hub
+# Subtest: AC1 \#4926.9fe5e297 after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, the eval of each of four documents equals that of a fresh hub that played the same kept calls in the new world, epoch and frame_ms aside
+not ok 2 - AC1 \#4926.9fe5e297 after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, the eval of each of four documents equals that of a fresh hub that played the same kept calls in the new world, epoch and frame_ms aside
+  ---
+  duration_ms: 5973.421292
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac1-evals-equal-fresh.test.mjs:6:3'
+  failureType: 'testCodeFailure'
+  error: 'AC1 #4926.9fe5e297: after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, call 13 (eval on doc 01JC3200000000000000000001) is the first call whose reply differs from that of a fresh hub that played the 12 kept calls before it: `reply.nodes[33].run` is "ran" from the side and "kept" from a fresh hub'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac1-evals-equal-fresh.test.mjs:12:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# 3 shows and one eval of each document, then a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, then an eval of each; 4 evals compared against 1 fresh hub
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12437.86975
+
+=== node --test tests/acceptance/4926/ac2-plays-no-unbound-call.test.mjs (exit 1)
+TAP version 13
+# Subtest: AC2 \#4926.2bf76e38 after a new value of a reading no document names, and after a new value of a reading one document binds, neither the world line nor the next call plays a kept call of a document that doesn't bind the reading
+not ok 1 - AC2 \#4926.2bf76e38 after a new value of a reading no document names, and after a new value of a reading one document binds, neither the world line nor the next call plays a kept call of a document that doesn't bind the reading
+  ---
+  duration_ms: 5907.984375
+  type: 'test'
+  location: '~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac2-plays-no-unbound-call.test.mjs:5:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    AC2 #4926.2bf76e38 with 3 shows and an eval of each of four documents kept: after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, the world line and the next call (an eval of 01JC3200000000000000000001) played 12 kept calls of documents that don't bind it: ["01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004"]
+    + actual - expected
+    
+    + [
+    +   `after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, the world line and the next call (an eval of 01JC3200000000000000000001) played 12 kept calls of documents that don't bind it: ["01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004"]`
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: `after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds, the world line and the next call (an eval of 01JC3200000000000000000001) played 12 kept calls of documents that don't bind it: ["01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000003","01JC3200000000000000000004"]`
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://~/private/deepbuild-core/.claude/worktrees/issue-4238-kit-step-rates-7fad5a/tests/acceptance/4926/ac2-plays-no-unbound-call.test.mjs:11:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# after a new value of reading:01JB3000000000000000000002, which no document names: the world line played [], the next call (an eval of 01JC3200000000000000000001) ["01JC3200000000000000000001"]
+# after a new value of reading:01JB3000000000000000000001, which only 01JC3200000000000000000002 binds: the world line played [], the next call (an eval of 01JC3200000000000000000001) ["01JC3200000000000000000001","01JC3200000000000000000002","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000002","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000002","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001","01JC3200000000000000000002","01JC3200000000000000000003","01JC3200000000000000000004","01JC3200000000000000000001"]
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5981.105958
+

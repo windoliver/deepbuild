@@ -1,0 +1,14 @@
+[
+  {
+    "name": "presenter.mp4",
+    "bytes": 709159,
+    "sha256": "1df814229cbbfc0e6389d7cd20c881e2a0f54785cce19177f93bea18db86adab",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "sheet.png",
+    "bytes": 108198,
+    "sha256": "799990ce638282badac11f9aadcb51062b7eb200a1b3147517794979d8e2ebc4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

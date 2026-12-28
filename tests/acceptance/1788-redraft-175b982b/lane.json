@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream and a dev hub's sandboxed package processes, as a, b and c run under the supervisor's Seatbelt; its one test also times the hub's stop to within 1 s past tests/d's 8 s environment deadline", "timed": [], "slow": ["stop.test.ts"] }

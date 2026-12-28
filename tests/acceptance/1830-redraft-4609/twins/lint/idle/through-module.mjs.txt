@@ -1,0 +1,11 @@
+// A planted suite's helpers for #1830 AC1 under #4609: judgeLimit through its module, a variable and a lane string.
+// Each line marked `no idle` gives loads and no idle.
+import * as bench from '../../../scripts/benchmark.mjs';
+
+const runs = [11, 12, 11, 13, 12];
+const loads = runs.map(() => ({ start: 1, end: 1 }));
+const judge = bench.judgeLimit;
+export const first = bench.judgeLimit({ limit: 20, runs, fingerprint: bench.fingerprint(), loads }); // no idle
+export const second = judge({ limit: 20, runs, fingerprint: bench.fingerprint(), loads }); // no idle
+export const third = judge({ limit: 20, runs, fingerprint: bench.fingerprint(), loads, idle: runs.map(() => 2000) });
+export const lane = 'return bench.judgeLimit({ limit: 1, runs: [1, 1, 1, 1, 1], fingerprint: bench.fingerprint(), loads: [] });'; // no idle

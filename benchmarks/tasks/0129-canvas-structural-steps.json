@@ -1,0 +1,11 @@
+{
+  "id": "canvas-structural-steps",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "structural"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #483 first measurement: the merge base has no sort_by_key, scan or compact step. One deep-gpu process runs check_operator frames of sort_by_key over 1,048,576 keys and scan and compact over 1,048,576 elements, dispatched 300 times each, five runs after one of warm-up, each run the p95 of each step's GPU time from its passes' own timestamps, held to 2 ms (sort) and 0.5 ms (scan, compact) in tests/acceptance/483/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

@@ -1,0 +1,50 @@
+{
+  "id": "mech.mesh",
+  "version": "1.0",
+  "title": "Mesh",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A driving gear paired with a driven gear or rack. Its ratio is what a driver on the driven part reads: the driver's teeth over the driven gear's, or for a rack the driver's pitch radius in mm per radian. It draws nothing; its rules hold the pair to one module and pressure angle, to parallel axes and to its center distance.",
+  "inputs": {
+    "driver": {
+      "type": "ID",
+      "default": null,
+      "about": "the driving mech.gear"
+    },
+    "driven": {
+      "type": "ID",
+      "default": null,
+      "about": "the driven mech.gear or mech.rack"
+    }
+  },
+  "let": {
+    "to_rack": "has(driven_params, height)",
+    "angle_a": "has(driver_params, pressure_angle) ? driver_params.pressure_angle : 20",
+    "angle_b": "has(driven_params, pressure_angle) ? driven_params.pressure_angle : 20",
+    "pitch_a": "driver_params.teeth * driver_params.module / 2",
+    "pitch_b": "to_rack ? 0 : driven_params.teeth * driven_params.module / 2",
+    "ax": "cos(rad(driver_at.rot[2])) * sin(rad(driver_at.rot[1])) * cos(rad(driver_at.rot[0])) + sin(rad(driver_at.rot[2])) * sin(rad(driver_at.rot[0]))",
+    "ay": "sin(rad(driver_at.rot[2])) * sin(rad(driver_at.rot[1])) * cos(rad(driver_at.rot[0])) - cos(rad(driver_at.rot[2])) * sin(rad(driver_at.rot[0]))",
+    "az": "cos(rad(driver_at.rot[1])) * cos(rad(driver_at.rot[0]))",
+    "bx": "cos(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[1])) * cos(rad(driven_at.rot[0])) + sin(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[0]))",
+    "by": "sin(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[1])) * cos(rad(driven_at.rot[0])) - cos(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[0]))",
+    "bz": "cos(rad(driven_at.rot[1])) * cos(rad(driven_at.rot[0]))",
+    "ux": "cos(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[1])) * sin(rad(driven_at.rot[0])) - sin(rad(driven_at.rot[2])) * cos(rad(driven_at.rot[0]))",
+    "uy": "sin(rad(driven_at.rot[2])) * sin(rad(driven_at.rot[1])) * sin(rad(driven_at.rot[0])) + cos(rad(driven_at.rot[2])) * cos(rad(driven_at.rot[0]))",
+    "uz": "cos(rad(driven_at.rot[1])) * sin(rad(driven_at.rot[0]))",
+    "dx": "1000 * (driven_at.pos[0] - driver_at.pos[0])",
+    "dy": "1000 * (driven_at.pos[1] - driver_at.pos[1])",
+    "dz": "1000 * (driven_at.pos[2] - driver_at.pos[2])",
+    "along": "(dx) * (ax) + (dy) * (ay) + (dz) * (az)"
+  },
+  "steps": {},
+  "outputs": {
+    "values": {
+      "ratio": "to_rack ? pitch_a : driver_params.teeth / driven_params.teeth",
+      "same_module": "driver_params.module == driven_params.module && angle_a == angle_b",
+      "parallel": "1 - pow((ax) * (bx) + (ay) * (by) + (az) * (bz), 2) <= 0.00000001",
+      "distance": "to_rack ? 0 - ((dx) * (ux) + (dy) * (uy) + (dz) * (uz)) : sqrt(max(0, dx * dx + dy * dy + dz * dz - along * along))",
+      "wanted": "pitch_a + pitch_b"
+    }
+  }
+}

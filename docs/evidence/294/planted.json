@@ -1,0 +1,58 @@
+{
+  "web_skips_worker_decode": {
+    "check": "the refusal of a file whose stream ends early",
+    "failures": [
+      "the web export of the piece with the cut stem: the export is delivered, not refused; its receipt lists audio {\"bytes\":153712,\"decoded_bytes\":0,\"files\":[{\"file\":\"d0cee2bdb97c8adc1b728cadfd8a73818cfb651182dd58779efb11b67bef839d\",\"bytes\":153712,\"decoded_bytes\":0}]} in 13855194 bytes"
+    ]
+  },
+  "web_passes_mp3": {
+    "check": "the refusal of a strip whose asset is MP3",
+    "failures": [
+      "the piece with a WAV effect and an MP3: the file effect.mp3 (813f07491f0f177a252c9271488eaf790fb6fc0ead94b01ee473f27242005d0e): the export is delivered, not refused; its receipt lists audio {\"bytes\":406236,\"decoded_bytes\":384000,\"files\":[{\"file\":\"2388d0f0113f40b046e765cb7e0c6cb093681602af3a6e5e871579fafc7c02fa\",\"bytes\":357821,\"decoded_bytes\":384000},{\"file\":\"813f07491f0f177a252c9271488eaf790fb6fc0ead94b01ee473f27242005d0e\",\"bytes\":48415,\"decoded_bytes\":0}]} in 24518069 bytes"
+    ]
+  },
+  "web_counts_compressed_bytes": {
+    "check": "the refusal of a piece past audio_max",
+    "failures": [
+      "the piece whose decoded sound is 300 MiB: the export is delivered, not refused; its receipt lists audio {\"bytes\":460210,\"decoded_bytes\":314572800,\"files\":[{\"file\":\"618121ecdda5318cb554c056c84127038b47cc192c0cafc5f92a182c70491474\",\"bytes\":26367,\"decoded_bytes\":16252928},{\"file\":\"d3382139ea90792f365c1ca0d8df5d2bbbd2558cd810214d80d8f17768f41db5\",\"bytes\":27355,\"decoded_bytes\":17301504},{\"file\":\"3d81a720e6bf8e32462e76822eb74feb8082fd5addf02d38452e3e7705d3250b\",\"bytes\":28297,\"decoded_bytes\":18350080},{\"fi in 14168376 bytes"
+    ]
+  },
+  "opus_other_arithmetic": {
+    "check": "the player's samples against the decode worker's",
+    "failures": [
+      "the Opus fixture in the planted decode worker: the file fixture.opus (79043960e320360dd7b475fc6184cafae45a239eb9e91f8ab5d33c0075c2e383) differs first at sample 0 (frame 0, channel 0): -0.017757361754775047 as the player decodes it, -0.01776123046875 as the decode worker does; the player's 576000 samples hash to f44544b9abcb1226a94e0aa229e3997fb9c5da7cc7698d9181d3ad24f13a48a8, the worker's 576000 to f98332bbe12a475dee15fca44ef7f19ac392a496a4bbd4d85c8803e932f2d1dc"
+    ]
+  },
+  "web_opus_other_arithmetic": {
+    "check": "the player's samples against the decode worker's",
+    "failures": [
+      "the Opus fixture in the planted player: the file fixture.opus (79043960e320360dd7b475fc6184cafae45a239eb9e91f8ab5d33c0075c2e383) differs first at sample 0 (frame 0, channel 0): -0.01776123046875 as the player decodes it, -0.017757361754775047 as the decode worker does; the player's 576000 samples hash to b4f2ade39d0927f50662bbcf5bcf58354be28782d1db7270e4879c598eeff107, the worker's 576000 to f44544b9abcb1226a94e0aa229e3997fb9c5da7cc7698d9181d3ad24f13a48a8"
+    ]
+  },
+  "web_decodes_with_browser": {
+    "check": "the player's samples against the decode worker's",
+    "failures": [
+      "the Opus fixture in the planted player: the file fixture.opus (79043960e320360dd7b475fc6184cafae45a239eb9e91f8ab5d33c0075c2e383) differs first at sample 0 (frame 0, channel 0): -0.017757168039679527 as the player decodes it, -0.017757361754775047 as the decode worker does; the player's 576000 samples hash to 848fd1e49cd1bec10148ef2bdf66f072f09b68016f0220c1b2c08d7a9d11c766, the worker's 576000 to f44544b9abcb1226a94e0aa229e3997fb9c5da7cc7698d9181d3ad24f13a48a8"
+    ]
+  },
+  "web_ships_opus_decoded": {
+    "check": "the Opus file in the bundle by hash, in under 10% of its decoded bytes",
+    "failures": [
+      "the Opus fixture: no file of the bundle carries fixture.opus (6e3076935b902d6659082484c4781d591b1a0d18b2214c1e69a5e274b2a4f09c) by hash",
+      "the Opus fixture: the bundle's 3423f810635c193be1f761b92be68b2dce2629bff01efd661c02d41fec6925a6.gz is a WAVE file: decoded PCM in the bundle",
+      "the Opus fixture: the bundle's 3423f810635c193be1f761b92be68b2dce2629bff01efd661c02d41fec6925a6.gz holds the decoded samples of the file fixture.opus (6e3076935b902d6659082484c4781d591b1a0d18b2214c1e69a5e274b2a4f09c) as 32-bit float, at byte 384044"
+    ]
+  },
+  "web_decodes_on_first_play": {
+    "check": "no underrun in the first second",
+    "failures": [
+      "the ten-stem piece in the planted player, its first second: the player counts 70 underruns, not 0 (0 before, 70 after)"
+    ]
+  },
+  "web_mixes_in_frame_loop": {
+    "check": "no underrun under the frame load",
+    "failures": [
+      "the ten-stem piece in the planted player, its first 2 s with every frame held at 6 ms: the player counts 30 underruns, not 0 (0 before, 30 after)"
+    ]
+  }
+}

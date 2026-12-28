@@ -1,0 +1,66 @@
+{
+ "format": 1,
+ "id": "cone",
+ "profile": "scene",
+ "title": "A cone on a plate",
+ "description": "A plate a GeoTIFF cone imports onto.",
+ "size": [
+  640,
+  360
+ ],
+ "layers": {
+  "main": {
+   "writer": "import",
+   "title": "Cone",
+   "order": "a0"
+  }
+ },
+ "items": {
+  "map": {
+   "id": "map",
+   "layer": "main",
+   "order": "a0",
+   "name": "map",
+   "kind": "projection@1",
+   "params": {
+    "kind": "equirectangular",
+    "center": [
+     0,
+     0
+    ],
+    "scale": 1,
+    "placement": {
+     "plate": {
+      "plate": "ground",
+      "scale": 1,
+      "exaggerate": 1
+     }
+    }
+   },
+   "at": {
+    "pos": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "ground": {
+   "id": "ground",
+   "layer": "main",
+   "order": "a1",
+   "name": "ground",
+   "kind": "plate@1",
+   "params": {
+    "terrain": {
+     "height": 0,
+     "size": [
+      200,
+      200
+     ],
+     "spacing": 10
+    }
+   }
+  }
+ }
+}

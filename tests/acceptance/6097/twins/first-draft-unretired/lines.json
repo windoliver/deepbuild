@@ -1,0 +1,13 @@
+{
+  "scripts/known-failures.json": [
+    {
+      "find": [
+        "      \"approval\": \"#3293, the design's Dogfooding rule: \\\"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\\\"\",",
+        "      \"redraft\": \"tests/acceptance/3293-redraft-a/\""
+      ],
+      "wrong": [
+        "      \"approval\": \"#3293, the design's Dogfooding rule: \\\"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\\\"\""
+      ]
+    }
+  ]
+}

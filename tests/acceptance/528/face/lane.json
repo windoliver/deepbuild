@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu through scripts/lease and runs it; the view3d runs draw on the machine's Metal device", "timed": [], "slow": ["ac2-visemes.test.ts", "ac3-stack.test.ts"] }

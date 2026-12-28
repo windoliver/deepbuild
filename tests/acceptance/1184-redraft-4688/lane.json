@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-gpu with cargo and times the reading lens and its card on the showpiece class through benchmarks/reading-lens.mjs, five runs after a warm-up, judged by benchmarks/canvas.mjs judge (judgeLimit) on each run's idle cores", "timed": ["budget.test.ts"] }

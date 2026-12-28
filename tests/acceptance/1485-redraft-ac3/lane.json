@@ -1,0 +1,5 @@
+{
+  "alone": true,
+  "why": "shared: the screen; frames.test.ts shows the app's canvas panel in its real window on this Mac's screen, drawn through Metal, builds deep-app in release with cargo and reads each frame's UI-thread CPU time",
+  "timed": ["frames.test.ts"]
+}

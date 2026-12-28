@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/451/ac2-world-anchor.test.ts › AC2 #451.6846b36f a world-space emitter's anchor: refused when logic or a drag moves it, emitting at the same buckets on two displays when a channel does › AC2 #451.6846b36f a world-space emitter whose anchor a logic array or a live drag moves is refused at check, naming the anchor",
+      "note": "",
+      "reason": "retired by #3010's two blind redrafts of #451.6846b36f's refusal clause: since #265 (PR #3026) a world-space emitter whose anchor a logic array moves is checked and reads the anchor from the logic item's bake at each birth bucket, and #3010 amended Particles: space and paths to say so and to refuse only a live drag, so the first draft, which expects that emitter refused at check, fails on the work. tests/acceptance/451-redraft-3010-a/ (2 of 2) and tests/acceptance/451-redraft-3010-b/ (2 of 2), written blind from the issue and the design at 3568465da1, pass on the work at that base and at the merged head; each checks the logic-moved anchor is drawn where the bake had it at each birth bucket and refuses a dragged one naming the anchor, and their eight planted twins each fail them. The file's channel-anchor test stays. It still runs and reads as LISTED.",
+      "approval": "#3010, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/451-redraft-3010-a/",
+      "retired": true
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac1-redraft-lookup.test.mjs runs deep-logic, which the 3529 redraft's logic module builds from this checkout with cargo into target/ unless DEEP_BIN_DIR is given, through the check of every shipped pack with libraries or interfaces" }

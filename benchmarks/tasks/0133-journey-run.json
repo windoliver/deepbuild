@@ -1,0 +1,11 @@
+{
+  "id": "journey-run",
+  "command": [
+    "node",
+    "benchmarks/journeys.mjs",
+    "run"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #37 first measurement: the merge base has no journey runner. One process opens the supervisor and an evidence store and runs a three-step browser journey (a navigation, a click and an expect, then an end-state check) through the journey check kind against a small Node page that env-local starts, five runs after a warm-up, and prints the medians of Playwright's own time, what the runner adds beyond it and the evidence one run stores; p50 includes Node's start and the browser's launch. The issue's 20 MB and 10% stay in tests/acceptance/37/redraft-ac16/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

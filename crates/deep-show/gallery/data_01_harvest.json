@@ -1,0 +1,28 @@
+{
+  "format": 1, "profile": "figure", "title": "Harvest: water the three rows until all are ripe",
+  "description": "A marks@1 bar set draws one bar a row of the field, its height read from the logic item's crop array through a linear scale@1, with an axis@1 on the same scale. Each key waters its row; every row dries a little each step, and all three standing above the line at once wins. The sources@1 list names the public files the bars' numbers trace to; these numbers are the game's own, so it lists none.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"data": "^1", "input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "beans": {"kind": "press", "class": "document", "role": "button", "label": "Water beans", "keys": {"b": 1}},
+    "corn": {"kind": "press", "class": "document", "role": "button", "label": "Water corn", "keys": {"c": 1}},
+    "peas": {"kind": "press", "class": "document", "role": "button", "label": "Water peas", "keys": {"p": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "rows": {"id": "rows", "kind": "scale@1", "name": "Rows", "order": "a02", "params": {"type": "linear", "domain": [0, 3], "range": [70, 290], "nice": false}},
+    "height": {"id": "height", "kind": "scale@1", "name": "Height", "order": "a03", "params": {"type": "linear", "domain": [0, 10], "range": [140, 20], "nice": false}},
+    "ticks": {"id": "ticks", "kind": "axis@1", "name": "Ticks", "order": "a04", "params": {"scale": "height", "side": "left", "at": 56}},
+    "line": {"id": "line", "kind": "rect@1", "name": "Ripe line", "order": "a05", "params": {"box": [60, 55, 236, 2], "paint": {"fill": {"role": "accent"}}}},
+    "crops": {"id": "crops", "kind": "marks@1", "name": "Crops", "order": "a1", "params": {"mark": "bar",
+      "columns": {"lo": {"array": "game.lo", "as": "f64"}, "hi": {"array": "game.hi", "as": "f64"}, "crop": {"array": "game.crop", "as": "f64"}},
+      "encode": {"x": {"column": "lo", "scale": "rows"}, "x2": {"column": "hi", "scale": "rows"}, "y": {"column": "crop", "scale": "height"}},
+      "paint": {"fill": {"role": "ink"}}}},
+    "sources": {"id": "sources", "kind": "sources@1", "name": "Sources", "order": "a2", "at": {"pos": [200, 160, 0]}, "params": {"of": ["crops"], "fields": ["title", "publisher", "license"]}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Water each row until all stand above the line."}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "45e31ec3dc90c96e473129c327d4e0c97a9729a54ca535ac181541ef39fdff8f", "reads": ["beans", "corn", "peas"],
+      "writes": {"lo": {"type": "f64", "count": 3}, "hi": {"type": "f64", "count": 3}, "crop": {"type": "f64", "count": 3}, "won": {"type": "i32"}}}}
+  },
+  "assets": {"game_program": {"sha256": "45e31ec3dc90c96e473129c327d4e0c97a9729a54ca535ac181541ef39fdff8f", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

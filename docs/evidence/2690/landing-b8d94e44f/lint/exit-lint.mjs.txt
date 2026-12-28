@@ -1,0 +1,231 @@
+The exits a deep command can reach, read from the code; exit.code@1 holds 0, 1, 2, 3:
+exit 2 packages/cli/src/main.ts:19  not understood, nothing ran
+exit 2 packages/cli/src/main.ts:52  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:68  done
+exit 2 packages/cli/src/main.ts:80  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:192  done
+exit 0 packages/cli/src/main.ts:212  done
+exit 3 packages/cli/src/main.ts:212  not decided or not checked
+exit 2 packages/cli/src/main.ts:381  not understood, nothing ran
+exit 0 packages/cli/src/main.ts:396  done
+exit 2 packages/cli/src/main.ts:413  not understood, nothing ran
+exit 1 packages/cli/src/main.ts:480  failed or refused
+exit 0 packages/cli/src/main.ts:484  done
+exit 1 packages/cli/src/main.ts:484  failed or refused
+exit 2 packages/cli/src/main.ts:512  not understood, nothing ran
+exit 3 packages/conformance/src/bin.ts:54  not decided or not checked
+exit 1 packages/conformance/src/families.ts:124  failed or refused
+exit 0 packages/conformance/src/families.ts:125  done
+exit 3 packages/conformance/src/families.ts:125  not decided or not checked
+exit 3 packages/hub/src/authority.ts:57  not decided or not checked
+exit 0 packages/hub/src/authority.ts:62  done
+exit 3 packages/hub/src/authority.ts:72  not decided or not checked
+exit 0 packages/hub/src/authority.ts:81  done
+exit 2 packages/hub/src/backup.ts:31  not understood, nothing ran
+exit 1 packages/hub/src/backup.ts:39  failed or refused
+exit 0 packages/hub/src/backup.ts:45  done
+exit 2 packages/hub/src/backup.ts:76  not understood, nothing ran
+exit 1 packages/hub/src/backup.ts:87  failed or refused
+exit 2 packages/hub/src/backup.ts:92  not understood, nothing ran
+exit 1 packages/hub/src/backup.ts:98  failed or refused
+exit 1 packages/hub/src/backup.ts:106  failed or refused
+exit 3 packages/hub/src/backup.ts:123  not decided or not checked
+exit 0 packages/hub/src/backup.ts:175  done
+exit 1 packages/hub/src/backup.ts:178  failed or refused
+exit 3 packages/hub/src/canvas.ts:49  not decided or not checked
+exit 3 packages/hub/src/canvas.ts:53  not decided or not checked
+exit 3 packages/hub/src/canvas.ts:54  not decided or not checked
+exit 2 packages/hub/src/canvas.ts:85  not understood, nothing ran
+exit 3 packages/hub/src/canvas.ts:93  not decided or not checked
+exit 0 packages/hub/src/canvas.ts:96  done
+exit 1 packages/hub/src/canvas.ts:99  failed or refused
+exit 1 packages/hub/src/canvas.ts:108  failed or refused
+exit 0 packages/hub/src/canvas.ts:111  done
+exit 1 packages/hub/src/canvas.ts:114  failed or refused
+exit 2 packages/hub/src/canvas.ts:146  not understood, nothing ran
+exit 3 packages/hub/src/client.ts:66  not decided or not checked
+exit 2 packages/hub/src/client.ts:167  not understood, nothing ran
+exit 3 packages/hub/src/client.ts:167  not decided or not checked
+exit 1 packages/hub/src/client.ts:171  failed or refused
+exit 2 packages/hub/src/confirmed-command.ts:38  not understood, nothing ran
+exit 0 packages/hub/src/confirmed-command.ts:43  done
+exit 2 packages/hub/src/doctor.ts:504  not understood, nothing ran
+exit 0 packages/hub/src/doctor.ts:524  done
+exit 1 packages/hub/src/doctor.ts:524  failed or refused
+exit 3 packages/hub/src/doctor.ts:524  not decided or not checked
+exit 2 packages/hub/src/env.ts:26  not understood, nothing ran
+exit 0 packages/hub/src/env.ts:29  done
+exit 3 packages/hub/src/env.ts:41  not decided or not checked
+exit 0 packages/hub/src/env.ts:50  done
+exit 3 packages/hub/src/env.ts:50  not decided or not checked
+exit 0 packages/hub/src/env.ts:55  done
+exit 1 packages/hub/src/env.ts:55  failed or refused
+exit 2 packages/hub/src/fix-command.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/fix-command.ts:20  failed or refused
+exit 0 packages/hub/src/fix-command.ts:24  done
+exit 2 packages/hub/src/gate-command.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/gate-command.ts:21  failed or refused
+exit 0 packages/hub/src/gate-command.ts:25  done
+exit 2 packages/hub/src/guards.ts:240  not understood, nothing ran
+exit 2 packages/hub/src/guards.ts:248  not understood, nothing ran
+exit 0 packages/hub/src/guards.ts:255  done
+exit 1 packages/hub/src/hosts.ts:674  failed or refused
+exit 0 packages/hub/src/hosts.ts:679  done
+exit 1 packages/hub/src/hosts.ts:710  failed or refused
+exit 0 packages/hub/src/hosts.ts:718  done
+exit 0 packages/hub/src/hosts.ts:736  done
+exit 3 packages/hub/src/hosts.ts:736  not decided or not checked
+exit 0 packages/hub/src/hosts.ts:744  done
+exit 3 packages/hub/src/hosts.ts:744  not decided or not checked
+exit 0 packages/hub/src/hosts.ts:750  done
+exit 0 packages/hub/src/hosts.ts:756  done
+exit 2 packages/hub/src/hosts.ts:760  not understood, nothing ran
+exit 1 packages/hub/src/hosts.ts:777  failed or refused
+exit 1 packages/hub/src/hosts.ts:783  failed or refused
+exit 2 packages/hub/src/hub-command.ts:26  not understood, nothing ran
+exit 2 packages/hub/src/hub-command.ts:41  not understood, nothing ran
+exit 3 packages/hub/src/hub-command.ts:50  not decided or not checked
+exit 0 packages/hub/src/hub-command.ts:53  done
+exit 2 packages/hub/src/inbox.ts:42  not understood, nothing ran
+exit 1 packages/hub/src/inbox.ts:73  failed or refused
+exit 2 packages/hub/src/inbox.ts:73  not understood, nothing ran
+exit 3 packages/hub/src/inbox.ts:73  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:79  done
+exit 0 packages/hub/src/inbox.ts:82  done
+exit 0 packages/hub/src/inbox.ts:88  done
+exit 0 packages/hub/src/inbox.ts:92  done
+exit 0 packages/hub/src/inbox.ts:99  done
+exit 3 packages/hub/src/inbox.ts:99  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:152  done
+exit 3 packages/hub/src/inbox.ts:152  not decided or not checked
+exit 2 packages/hub/src/inbox.ts:166  not understood, nothing ran
+exit 1 packages/hub/src/inbox.ts:177  failed or refused
+exit 3 packages/hub/src/inbox.ts:177  not decided or not checked
+exit 0 packages/hub/src/inbox.ts:180  done
+exit 2 packages/hub/src/install.ts:29  not understood, nothing ran
+exit 1 packages/hub/src/install.ts:40  failed or refused
+exit 0 packages/hub/src/install.ts:42  done
+exit 1 packages/hub/src/install.ts:43  failed or refused
+exit 2 packages/hub/src/install.ts:50  not understood, nothing ran
+exit 1 packages/hub/src/install.ts:78  failed or refused
+exit 0 packages/hub/src/install.ts:80  done
+exit 1 packages/hub/src/land-command.ts:27  failed or refused
+exit 3 packages/hub/src/land-command.ts:27  not decided or not checked
+exit 0 packages/hub/src/land-command.ts:30  done
+exit 2 packages/hub/src/land-command.ts:42  not understood, nothing ran
+exit 2 packages/hub/src/land-command.ts:54  not understood, nothing ran
+exit 2 packages/hub/src/land-command.ts:66  not understood, nothing ran
+exit 2 packages/hub/src/list.ts:234  not understood, nothing ran
+exit 3 packages/hub/src/list.ts:242  not decided or not checked
+exit 0 packages/hub/src/list.ts:266  done
+exit 0 packages/hub/src/list.ts:294  done
+exit 2 packages/hub/src/list.ts:299  not understood, nothing ran
+exit 2 packages/hub/src/list.ts:318  not understood, nothing ran
+exit 0 packages/hub/src/mcp.ts:313  done
+exit 2 packages/hub/src/memory.ts:230  not understood, nothing ran
+exit 1 packages/hub/src/memory.ts:248  failed or refused
+exit 3 packages/hub/src/memory.ts:248  not decided or not checked
+exit 0 packages/hub/src/memory.ts:251  done
+exit 1 packages/hub/src/memory.ts:252  failed or refused
+exit 0 packages/hub/src/memory.ts:254  done
+exit 0 packages/hub/src/memory.ts:258  done
+exit 0 packages/hub/src/memory.ts:262  done
+exit 1 packages/hub/src/parser.ts:20  failed or refused
+exit 1 packages/hub/src/promote.ts:31  failed or refused
+exit 2 packages/hub/src/promote.ts:35  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:38  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:39  not understood, nothing ran
+exit 2 packages/hub/src/promote.ts:41  not understood, nothing ran
+exit 0 packages/hub/src/promote.ts:53  done
+exit 1 packages/hub/src/promote.ts:77  failed or refused
+exit 3 packages/hub/src/promote.ts:96  not decided or not checked
+exit 3 packages/hub/src/promote.ts:120  not decided or not checked
+exit 0 packages/hub/src/promote.ts:126  done
+exit 3 packages/hub/src/promote.ts:132  not decided or not checked
+exit 3 packages/hub/src/promote.ts:137  not decided or not checked
+exit 3 packages/hub/src/promote.ts:139  not decided or not checked
+exit 3 packages/hub/src/promote.ts:143  not decided or not checked
+exit 2 packages/hub/src/remote.ts:119  not understood, nothing ran
+exit 2 packages/hub/src/remote.ts:124  not understood, nothing ran
+exit 1 packages/hub/src/remote.ts:130  failed or refused
+exit 1 packages/hub/src/remote.ts:145  failed or refused
+exit 0 packages/hub/src/remote.ts:149  done
+exit 2 packages/hub/src/rules.ts:476  not understood, nothing ran
+exit 0 packages/hub/src/rules.ts:481  done
+exit 2 packages/hub/src/secret-command.ts:38  not understood, nothing ran
+exit 0 packages/hub/src/secret-command.ts:49  done
+exit 3 packages/hub/src/secret-command.ts:53  not decided or not checked
+exit 3 packages/hub/src/secret-command.ts:58  not decided or not checked
+exit 0 packages/hub/src/secret-command.ts:63  done
+exit 3 packages/hub/src/secret-command.ts:63  not decided or not checked
+exit 1 packages/hub/src/server.ts:372  failed or refused
+exit 0 packages/hub/src/server.ts:1371  done
+exit 1 packages/hub/src/server.ts:1467  failed or refused
+exit 1 packages/hub/src/server.ts:1473  failed or refused
+exit 1 packages/hub/src/server.ts:1479  failed or refused
+exit 0 packages/hub/src/server.ts:1489  done
+exit 0 packages/hub/src/service.ts:372  done
+exit 0 packages/hub/src/service.ts:381  done
+exit 0 packages/hub/src/service.ts:387  done
+exit 3 packages/hub/src/service.ts:393  not decided or not checked
+exit 3 packages/hub/src/service.ts:401  not decided or not checked
+exit 3 packages/hub/src/service.ts:417  not decided or not checked
+exit 3 packages/hub/src/service.ts:442  not decided or not checked
+exit 3 packages/hub/src/service.ts:460  not decided or not checked
+exit 0 packages/hub/src/service.ts:465  done
+exit 3 packages/hub/src/service.ts:475  not decided or not checked
+exit 0 packages/hub/src/service.ts:486  done
+exit 2 packages/hub/src/setup.ts:55  not understood, nothing ran
+exit 0 packages/hub/src/setup.ts:67  done
+exit 0 packages/hub/src/setup.ts:72  done
+exit 0 packages/hub/src/setup.ts:93  done
+exit 1 packages/hub/src/setup.ts:105  failed or refused
+exit 0 packages/hub/src/setup.ts:169  done
+exit 1 packages/hub/src/setup.ts:175  failed or refused
+exit 3 packages/hub/src/setup.ts:183  not decided or not checked
+exit 0 packages/hub/src/setup.ts:187  done
+exit 3 packages/hub/src/setup.ts:234  not decided or not checked
+exit 0 packages/hub/src/setup.ts:237  done
+exit 3 packages/hub/src/setup.ts:240  not decided or not checked
+exit 3 packages/hub/src/setup.ts:395  not decided or not checked
+exit 0 packages/hub/src/setup.ts:443  done
+exit 2 packages/hub/src/show.ts:31  not understood, nothing ran
+exit 3 packages/hub/src/show.ts:56  not decided or not checked
+exit 0 packages/hub/src/show.ts:61  done
+exit 1 packages/hub/src/show.ts:61  failed or refused
+exit 3 packages/hub/src/show.ts:61  not decided or not checked
+exit 2 packages/hub/src/show.ts:66  not understood, nothing ran
+exit 2 packages/hub/src/start-command.ts:67  not understood, nothing ran
+exit 1 packages/hub/src/start-command.ts:78  failed or refused
+exit 2 packages/hub/src/start-command.ts:78  not understood, nothing ran
+exit 3 packages/hub/src/start-command.ts:78  not decided or not checked
+exit 0 packages/hub/src/start-command.ts:84  done
+exit 1 packages/hub/src/start-command.ts:89  failed or refused
+exit 3 packages/hub/src/start-command.ts:89  not decided or not checked
+exit 0 packages/hub/src/start-command.ts:96  done
+exit 2 packages/hub/src/status.ts:669  not understood, nothing ran
+exit 3 packages/hub/src/status.ts:677  not decided or not checked
+exit 0 packages/hub/src/status.ts:689  done
+exit 2 packages/hub/src/undo.ts:13  not understood, nothing ran
+exit 1 packages/hub/src/undo.ts:27  failed or refused
+exit 2 packages/hub/src/undo.ts:27  not understood, nothing ran
+exit 0 packages/hub/src/undo.ts:32  done
+exit 0 packages/hub/src/undo.ts:36  done
+exit 2 packages/hub/src/words-command.ts:22  not understood, nothing ran
+exit 2 packages/hub/src/words-command.ts:24  not understood, nothing ran
+exit 0 packages/hub/src/words-command.ts:46  done
+exit 1 packages/hub/src/words-command.ts:46  failed or refused
+exit 2 packages/hub/src/words-command.ts:46  not understood, nothing ran
+exit 3 packages/hub/src/words-command.ts:46  not decided or not checked
+exit 1 packages/hub/src/words-command.ts:50  failed or refused
+exit 2 packages/hub/src/workspace-command.ts:69  not understood, nothing ran
+exit 1 packages/hub/src/workspace-command.ts:76  failed or refused
+exit 0 packages/hub/src/workspace-command.ts:79  done
+exit 2 packages/reading/src/index.ts:410  not understood, nothing ran
+exit 1 packages/reading/src/index.ts:417  failed or refused
+exit 1 packages/reading/src/index.ts:419  failed or refused
+exit 0 packages/reading/src/index.ts:423  done
+exit 1 packages/reading/src/index.ts:426  failed or refused
+Left out by name, ending with the code of the program they run: deep lease, deep mcp-exec
+Left out by name, read only by the hub's service manager: the installed hub's restart, which launchd or systemd reads (#2973, #2975)
+PASS exits: 227 rows, each 0, 1, 2, 3

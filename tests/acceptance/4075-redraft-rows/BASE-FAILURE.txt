@@ -1,0 +1,17 @@
+# #4075 redraft (rows by bytes) on base 218b175a7f, arm64 Mac (Darwin 27.2), Node 24, machine shared with other sessions' test runs.
+# One run, Dec 7 2026: `node scripts/throttle.mjs test --wait 30 -- node --test --test-reporter=spec tests/acceptance/4075-redraft-rows/tree.test.mjs`
+# (An earlier run of a draft of this file stopped both twins with a helper error, spawnSync's string input under encoding 'buffer'; fixed before this run.)
+
+✖ #4075.5983a305 docs/evidence in the change's tree is under 110 MB (697.822125ms)
+  AssertionError [ERR_ASSERTION]: docs/evidence holds 583013537 bytes in 4623 tracked files (merge base 218b175a7f: 583013537); the largest: docs/evidence/1486/grid-scroll.apng 27387332, docs/evidence/1993/pattern-stepping-0f8f….apng 15091909, docs/evidence/422/castle-orbit.apng 14264978, ...
+✖ #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json with its SHA-256 and bytes whose commit holds those bytes at the row's name (2022.388209ms)
+  AssertionError [ERR_ASSERTION]: of 1842 media files at the merge base 218b175a7f on no keep list (none found: 0 paths), 1842 have no row whose commit holds their bytes; the first: docs/evidence/1002/e2e-finished-menubar.png: no row in docs/evidence/1002/media.json has its 5375 bytes; docs/evidence/1002/e2e-finished-window.png: no row in docs/evidence/1002/media.json has its 292698 bytes; ...
+  1842 !== 0
+✔ #4075.5983a305 planted twin: a row with the file's name, SHA-256 and bytes whose commit holds other bytes under that name leaves the file unlisted (924.289708ms)
+✔ #4075.5983a305 planted twin: a row under another name whose commit holds the file's bytes at that name lists the file (305.589417ms)
+ℹ tests 4
+ℹ pass 2
+ℹ fail 2
+
+Both criterion tests fail for the expected reason: the media is still in the tree, and no folder has a media.json.
+The twins pass at the base: they plant their own scratch repository in <tmp> and check the reading, not the change. Their wrong programs are in TWINS-RUN.txt.

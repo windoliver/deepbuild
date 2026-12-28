@@ -1,0 +1,22 @@
+{
+  "packages/jobs/meshgen/tool/pixel.mjs": [
+    {
+      "find": [
+        "  if (plant === 'reduce_cell_mean' || plant === 'reduce_cell_center') plantedPicks(plant, index, from, rgbs, [ownerX, ownerY], width, out);"
+      ],
+      "wrong": [
+        "  plantedPicks('reduce_cell_center', index, from, rgbs, [ownerX, ownerY], width, out);"
+      ]
+    }
+  ],
+  "packages/jobs/meshgen/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:971d23b07b13a64c574647be4aa9105a7f381397a20a4d97d8f6baf4c47f0b15\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:1007c9ec7aaae39e02db1e8524f0f9e936cfd168d416bdd049cd2f3035388492\","
+      ]
+    }
+  ]
+}

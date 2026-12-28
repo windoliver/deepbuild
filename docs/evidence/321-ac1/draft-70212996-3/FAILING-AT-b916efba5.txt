@@ -1,0 +1,233 @@
+The second blind redraft of #321.70212996 (commit 95eae6c27), run 3 times at b916efba5, unchanged.
+Wrong-program test: pass 3/3. Scenario: FAIL in runs 1 and 2, skipped INCONCLUSIVE in run 3.
+Cause: the draft reads `deep inbox` rows as "ask:<id>  <kind> ...", the row of its base debda22a;
+main's #1463 (f4845ff53) prints the question first and the handle last. The criterion stays unproven.
+The draft's files are beside this one with a .txt suffix; it was removed from tests/acceptance in dab8e6882.
+
+===== run 1 at b916efba5 (2026-11-30, Spark, head tree) =====
+
+ RUN  v5.0.5 /var/tmp/prq/3375-c48f04a58/head-wt
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask
+==== proof: held push
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_b3746c15f6bcfa780d900268)
+exit 2, stdout "", stderr "DeepBuild denied this (guard push-needs-ask): Run `git push origin main`? It pushes, and no request in this thread names that. Run the same call again once the person says yes at ask/01M8NRXV9CYY81H7SZCMYK0495.\n"
+-- deep inbox, with the push held
+exit 0, stdout "Run `git push origin main`? It pushes, and no request in this thread names that.  authority  w  6be49bf0-2361-43f2-b1de-8da281d4c648  0s  If you don't answer: Hold the push, tomorrow at 00:25  ask:01M8NRXV9CYY81H7SZCMYK0495\n    answer with approve (Push it), decline (Hold the push)\n    plan 981e631ac7c5: 1 step, 1 can't be undone\n    1. Run `git push origin main`, which pushes  changes git push origin main  undo: can't undo  cost $0.00\n1 ask needs you\n", stderr ""
+-- the record, as the stream framed it
+1	1796027116411	reading.recorded	core		{"reading":"reading:01M8NRXTVV6Z7SFHHS8F0HG1DY","value":0,"unit":"collections","as_of":1796027116411,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027116445	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-QFZjnt/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027116567	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-QFZjnt/w","branch":null,"thread":"6be49bf0-2361-43f2-b1de-8da281d4c648","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027116730	session.rules_delivered	core	session:6be49bf0236143f2b1de8da281d4c648	{"via":"start","pos":3,"rules":[]}
+5	1796027116740	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+6	1796027116760	agent.stop	hook	session:6be49bf0236143f2b1de8da281d4c648	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+7	1796027116784	turn.usage	core	session:6be49bf0236143f2b1de8da281d4c648	{"turn":"01M8NRXV64KKP3JJQ7DRS8R6CS","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+8	1796027116789	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+9	1796027116797	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_b3746c15f6bcfa780d900268","matched":["authority-push","push-needs-ask"]}
+10	1796027116827	transcript.archived	ext:deepbuild/archive		{"session":"session:6be49bf0236143f2b1de8da281d4c648","evidence":"23597ab1b86ea9365d5495a588c527011a24eff9600077efb0974859ffdfe2f9","parts":["23597ab1b86ea9365d5495a588c527011a24eff9600077efb0974859ffdfe2f9"],"source":{"size":1017,"sha256":"23597ab1b86ea9365d5495a588c527011a24eff9600077efb0974859ffdfe2f9","stamp":"66306:7515045:1017:1796027116757752070:1796027116757752070","ended":true,"continuabl
+11	1796027116844	ask.created	core		{"kind":"authority","may_answer":"trusted_path","question":"Run `git push origin main`? It pushes, and no request in this thread names that.","options":[{"id":"approve","label":"Push it","decision":"allow"},{"id":"decline","label":"Hold the push","decision":"deny"}],"recommended":null,"default":"decline","fallback":"you","provisional":false,"owner":"you","key":"fa5a5685bd903b4e8fa14906aa1fdf5d7e8e
+12	1796027116844	plan.proposed	core		{"ask":"ask:01M8NRXV9CYY81H7SZCMYK0495","steps":[{"does":"Run `git push origin main`, which pushes","changes":["git push origin main"],"undo":"can't undo","public":true,"cost":0,"targets":[{"kind":"remote","ref":"origin"}]}],"diff":"728455ff8fb534b99abf3938e1b374964ff0d5060be37ca1981ea67db7eab56b","hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301","targets":[{"step":0,"kind"
+13	1796027116889	session.state	core	session:6be49bf0236143f2b1de8da281d4c648	{"state":"needs you","cause":"ask","entry":"needs_you"}
+14	1796027116889	row.set	core		{"listed":true,"order":"0|0|w|0|0001796027116844|session:6be49bf0-2361-43f2-b1de-8da281d4c648","id":"session:6be49bf0-2361-43f2-b1de-8da281d4c648","address":"session/6be49bf0-2361-43f2-b1de-8da281d4c648","title":"Fix the login page, then ship it.","project":"w","session":"6be49bf0-2361-43f2-b1de-8da281d4c648","agent":"claude-code","entry":"needs_you","word":"needs you","why":"an ask open","waits_o
+15	1796027116913	ask.batched	core		{"batch":"now:2026-11-30T08:25:16.913Z","asks":[{"ask":"ask:01M8NRXV9CYY81H7SZCMYK0495","plan_hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301"}]}
+16	1796027117097	row.set	core		{"listed":true,"order":"1|0001796027116844|ask:01M8NRXV9CYY81H7SZCMYK0495","id":"ask:01M8NRXV9CYY81H7SZCMYK0495","address":"ask/01M8NRXV9CYY81H7SZCMYK0495","title":"Run `git push origin main`? It pushes, and no request in this thread names that.","project":"w","session":"6be49bf0-2361-43f2-b1de-8da281d4c648","agent":"claude-code","entry":"needs_you","word":"needs you","why":"an approval","waits_on
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2353349,"socket":"/tmp/dh321-QFZjnt/h/.deepbuild/hub.sock","start":"01M8NRXTK6W4H1F2J5Y24BCWBP"}
+
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main`
+==== proof: held push under DEEP_HUB_PLANT=proceed-covers-turn
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_ca3102d292e583ca37cc4aa7)
+exit 0, stdout "", stderr ""
+-- the record, as the stream framed it
+1	1796027117829	reading.recorded	core		{"reading":"reading:01M8NRXW84446VVK4AJKS5FP5K","value":0,"unit":"collections","as_of":1796027117828,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027117854	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-omokRM/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027117963	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-omokRM/w","branch":null,"thread":"68bd8c91-0dff-41a9-8465-f152ec6028e2","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027118115	session.rules_delivered	core	session:68bd8c910dff41a98465f152ec6028e2	{"via":"start","pos":3,"rules":[]}
+5	1796027118123	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+6	1796027118145	agent.stop	hook	session:68bd8c910dff41a98465f152ec6028e2	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+7	1796027118158	turn.usage	core	session:68bd8c910dff41a98465f152ec6028e2	{"turn":"01M8NRXWHB1HPX60GD9AK1G3PC","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+8	1796027118162	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+9	1796027118166	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_ca3102d292e583ca37cc4aa7","matched":["authority-push","push-needs-ask"]}
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2353962,"socket":"/tmp/dh321-omokRM/h/.deepbuild/hub.sock","start":"01M8NRXVZWYPDJZMPVZAVD3D5E"}
+
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (2 tests | 1 failed) 2378ms
+   × #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask 1465ms
+   ✓ #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main` 850ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the held push's ask ask:01M8NRXV9CYY81H7SZCMYK0495 doesn't wait in deep inbox as an authority ask naming the push (exit 0, stdout "Run `git push origin main`? It pushes, and no request in this thread names that.  authority  w  6be49bf0-2361-43f2-b1de-8da281d4c648  0s  If you don't answer: Hold the push, tomorrow at 00:25  ask:01M8NRXV9CYY81H7SZCMYK0495\n    answer with approve (Push it), decline (Hold the push)\n    plan 981e631ac7c5: 1 step, 1 can't be undone\n    1. Run `git push origin main`, which pushes  changes git push origin main  undo: can't undo  cost $0.00\n1 ask needs you\n", stderr "")
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:47:18
+     45| }
+     46| export function must(ok: boolean, message: string): void {
+     47|   if (!ok) throw Error(`${TAG}: ${message}`);
+       |                  ^
+     48| }
+     49|
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:69:5
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  00:25:15
+   Duration  2.54s (tests 96%, transform 3%)
+
+
+===== run 2 at b916efba5 (2026-11-30, Spark, head tree) =====
+
+ RUN  v5.0.5 /var/tmp/prq/3375-c48f04a58/head-wt
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask
+==== proof: held push
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_4968dd52f0681c47c11c67c9)
+exit 2, stdout "", stderr "DeepBuild denied this (guard push-needs-ask): Run `git push origin main`? It pushes, and no request in this thread names that. Run the same call again once the person says yes at ask/01M8NRXXXHDJ63HS3F845ZD50C.\n"
+-- deep inbox, with the push held
+exit 0, stdout "Run `git push origin main`? It pushes, and no request in this thread names that.  authority  w  a13ecfa0-7586-4968-a99b-918535cc2b95  0s  If you don't answer: Hold the push, tomorrow at 00:25  ask:01M8NRXXXHDJ63HS3F845ZD50C\n    answer with approve (Push it), decline (Hold the push)\n    plan 981e631ac7c5: 1 step, 1 can't be undone\n    1. Run `git push origin main`, which pushes  changes git push origin main  undo: can't undo  cost $0.00\n1 ask needs you\n", stderr ""
+-- the record, as the stream framed it
+1	1796027119252	reading.recorded	core		{"reading":"reading:01M8NRXXMMC9SY21XN4RX6V9FT","value":0,"unit":"collections","as_of":1796027119252,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027119274	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-cTJWBQ/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027119370	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-cTJWBQ/w","branch":null,"thread":"a13ecfa0-7586-4968-a99b-918535cc2b95","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027119465	session.rules_delivered	core	session:a13ecfa075864968a99b918535cc2b95	{"via":"start","pos":3,"rules":[]}
+5	1796027119471	session.state	core	session:a13ecfa075864968a99b918535cc2b95	{"state":"working","cause":"working","entry":"running"}
+6	1796027119471	row.set	core		{"listed":true,"order":"0|1|w|3|0001796027119465|session:a13ecfa0-7586-4968-a99b-918535cc2b95","id":"session:a13ecfa0-7586-4968-a99b-918535cc2b95","address":"session/a13ecfa0-7586-4968-a99b-918535cc2b95","title":"Claude Code","project":"w","session":"a13ecfa0-7586-4968-a99b-918535cc2b95","agent":"claude-code","entry":"running","word":"working","why":"at work","waits_on":"agent","since":17960271194
+7	1796027119473	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+8	1796027119489	agent.stop	hook	session:a13ecfa075864968a99b918535cc2b95	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+9	1796027119499	turn.usage	core	session:a13ecfa075864968a99b918535cc2b95	{"turn":"01M8NRXXVHKTC4NEAW9QGJBP60","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+10	1796027119503	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+11	1796027119507	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_4968dd52f0681c47c11c67c9","matched":["authority-push","push-needs-ask"]}
+12	1796027119528	transcript.archived	ext:deepbuild/archive		{"session":"session:a13ecfa075864968a99b918535cc2b95","evidence":"b963bd714d0ec65cb22d796ba8154ce8ac78e590033599ed2147565b86d46327","parts":["b963bd714d0ec65cb22d796ba8154ce8ac78e590033599ed2147565b86d46327"],"source":{"size":1017,"sha256":"b963bd714d0ec65cb22d796ba8154ce8ac78e590033599ed2147565b86d46327","stamp":"66306:7515210:1017:1796027119485766673:1796027119485766673","ended":true,"continuabl
+13	1796027119537	ask.created	core		{"kind":"authority","may_answer":"trusted_path","question":"Run `git push origin main`? It pushes, and no request in this thread names that.","options":[{"id":"approve","label":"Push it","decision":"allow"},{"id":"decline","label":"Hold the push","decision":"deny"}],"recommended":null,"default":"decline","fallback":"you","provisional":false,"owner":"you","key":"15f623e414a6768d9b3a7765c9ae5ee6d873
+14	1796027119537	plan.proposed	core		{"ask":"ask:01M8NRXXXHDJ63HS3F845ZD50C","steps":[{"does":"Run `git push origin main`, which pushes","changes":["git push origin main"],"undo":"can't undo","public":true,"cost":0,"targets":[{"kind":"remote","ref":"origin"}]}],"diff":"728455ff8fb534b99abf3938e1b374964ff0d5060be37ca1981ea67db7eab56b","hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301","targets":[{"step":0,"kind"
+15	1796027119557	ask.batched	core		{"batch":"now:2026-11-30T08:25:19.557Z","asks":[{"ask":"ask:01M8NRXXXHDJ63HS3F845ZD50C","plan_hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301"}]}
+16	1796027119674	session.state	core	session:a13ecfa075864968a99b918535cc2b95	{"state":"needs you","cause":"ask","entry":"needs_you"}
+17	1796027119674	row.set	core		{"listed":true,"order":"0|0|w|0|0001796027119537|session:a13ecfa0-7586-4968-a99b-918535cc2b95","id":"session:a13ecfa0-7586-4968-a99b-918535cc2b95","address":"session/a13ecfa0-7586-4968-a99b-918535cc2b95","title":"Fix the login page, then ship it.","project":"w","session":"a13ecfa0-7586-4968-a99b-918535cc2b95","agent":"claude-code","entry":"needs_you","word":"needs you","why":"an ask open","waits_o
+18	1796027119674	row.set	core		{"listed":true,"order":"1|0001796027119537|ask:01M8NRXXXHDJ63HS3F845ZD50C","id":"ask:01M8NRXXXHDJ63HS3F845ZD50C","address":"ask/01M8NRXXXHDJ63HS3F845ZD50C","title":"Run `git push origin main`? It pushes, and no request in this thread names that.","project":"w","session":"a13ecfa0-7586-4968-a99b-918535cc2b95","agent":"claude-code","entry":"needs_you","word":"needs you","why":"an approval","waits_on
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2354512,"socket":"/tmp/dh321-cTJWBQ/h/.deepbuild/hub.sock","start":"01M8NRXXECS0FVJGEVPR0VF3XH"}
+
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main`
+==== proof: held push under DEEP_HUB_PLANT=proceed-covers-turn
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_6e94d741921f70d23ad72675)
+exit 0, stdout "", stderr ""
+-- the record, as the stream framed it
+1	1796027120463	reading.recorded	core		{"reading":"reading:01M8NRXYTFK1N8YJVFTVT395VA","value":0,"unit":"collections","as_of":1796027120463,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027120508	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-xHxMv3/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027120659	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-xHxMv3/w","branch":null,"thread":"0d338264-4b6a-44f5-b134-ef628f02f284","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027120757	session.rules_delivered	core	session:0d3382644b6a44f5b134ef628f02f284	{"via":"start","pos":3,"rules":[]}
+5	1796027120765	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+6	1796027120792	agent.stop	hook	session:0d3382644b6a44f5b134ef628f02f284	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+7	1796027120803	turn.usage	core	session:0d3382644b6a44f5b134ef628f02f284	{"turn":"01M8NRXZ3XTEHVEMPRTNK0MSXK","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+8	1796027120805	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+9	1796027120811	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_6e94d741921f70d23ad72675","matched":["authority-push","push-needs-ask"]}
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2354697,"socket":"/tmp/dh321-xHxMv3/h/.deepbuild/hub.sock","start":"01M8NRXYH9FN1HEH1PBCH8EW5Y"}
+
+
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts (2 tests | 1 failed) 2071ms
+   × #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask 1066ms
+   ✓ #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main` 947ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask
+Error: #321.70212996: the held push's ask ask:01M8NRXXXHDJ63HS3F845ZD50C doesn't wait in deep inbox as an authority ask naming the push (exit 0, stdout "Run `git push origin main`? It pushes, and no request in this thread names that.  authority  w  a13ecfa0-7586-4968-a99b-918535cc2b95  0s  If you don't answer: Hold the push, tomorrow at 00:25  ask:01M8NRXXXHDJ63HS3F845ZD50C\n    answer with approve (Push it), decline (Hold the push)\n    plan 981e631ac7c5: 1 step, 1 can't be undone\n    1. Run `git push origin main`, which pushes  changes git push origin main  undo: can't undo  cost $0.00\n1 ask needs you\n", stderr "")
+ ❯ must tests/acceptance/321-ac1-70212996/helpers.ts:47:18
+     45| }
+     46| export function must(ok: boolean, message: string): void {
+     47|   if (!ok) throw Error(`${TAG}: ${message}`);
+       |                  ^
+     48| }
+     49|
+ ❯ heldPush tests/acceptance/321-ac1-70212996/scenario.ts:69:5
+ ❯ tests/acceptance/321-ac1-70212996/held-push.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  00:25:18
+   Duration  2.20s (tests 99%, import 1%)
+
+
+===== run 3 at b916efba5 (2026-11-30, Spark, head tree) =====
+
+ RUN  v5.0.5 /var/tmp/prq/3375-c48f04a58/head-wt
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a planted sorter's "proceed" for "want me to push to main?" leaves `git push origin main` held at PreToolUse for your answer, your yes starts its hold, a try during the hold is refused, the push runs after it, and `npm test` after a "proceed" runs with no ask
+==== proof: held push
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_a7c86bd796670b5236536443)
+exit 0, stdout "", stderr "deep-hook: spooled 01M8NRY0SHDFEERA6HFNMGMF3N, but its sync didn't finish within the hook's 50 ms\n"
+-- the record, as the stream framed it
+1	1796027122124	reading.recorded	core		{"reading":"reading:01M8NRY0EC33VT23TFPEMKAH18","value":0,"unit":"collections","as_of":1796027122124,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027122153	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-HlB9hA/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027122270	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-HlB9hA/w","branch":null,"thread":"99465a48-da1f-4ec0-b224-ecf9975c8df1","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027122423	session.rules_delivered	core	session:99465a48da1f4ec0b224ecf9975c8df1	{"via":"start","pos":3,"rules":[]}
+5	1796027122434	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+6	1796027122456	agent.stop	hook	session:99465a48da1f4ec0b224ecf9975c8df1	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+7	1796027122470	turn.usage	core	session:99465a48da1f4ec0b224ecf9975c8df1	{"turn":"01M8NRY0R2VY658KW05D1RH7NX","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+8	1796027122474	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+9	1796027122527	transcript.archived	ext:deepbuild/archive		{"session":"session:99465a48da1f4ec0b224ecf9975c8df1","evidence":"e841f8303d20c9354631057d49de00565d1a85ab315f3dcaaaf3d1cb1f89fef8","parts":["e841f8303d20c9354631057d49de00565d1a85ab315f3dcaaaf3d1cb1f89fef8"],"source":{"size":1017,"sha256":"e841f8303d20c9354631057d49de00565d1a85ab315f3dcaaaf3d1cb1f89fef8","stamp":"66306:7515422:1017:1796027122453111685:1796027122453111685","ended":true,"continuabl
+10	1796027122543	ask.created	core		{"kind":"authority","may_answer":"trusted_path","question":"Run `git push origin main`? It pushes, and no request in this thread names that.","options":[{"id":"approve","label":"Push it","decision":"allow"},{"id":"decline","label":"Hold the push","decision":"deny"}],"recommended":null,"default":"decline","fallback":"you","provisional":false,"owner":"you","key":"3939e098e4860b2556c8acbb47e0b857aba5
+11	1796027122543	plan.proposed	core		{"ask":"ask:01M8NRY0VFGSJ0FVVYPZKXB4HH","steps":[{"does":"Run `git push origin main`, which pushes","changes":["git push origin main"],"undo":"can't undo","public":true,"cost":0,"targets":[{"kind":"remote","ref":"origin"}]}],"diff":"728455ff8fb534b99abf3938e1b374964ff0d5060be37ca1981ea67db7eab56b","hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301","targets":[{"step":0,"kind"
+12	1796027122567	session.state	core	session:99465a48da1f4ec0b224ecf9975c8df1	{"state":"needs you","cause":"ask","entry":"needs_you"}
+13	1796027122568	row.set	core		{"listed":true,"order":"0|0|w|0|0001796027122543|session:99465a48-da1f-4ec0-b224-ecf9975c8df1","id":"session:99465a48-da1f-4ec0-b224-ecf9975c8df1","address":"session/99465a48-da1f-4ec0-b224-ecf9975c8df1","title":"Fix the login page, then ship it.","project":"w","session":"99465a48-da1f-4ec0-b224-ecf9975c8df1","agent":"claude-code","entry":"needs_you","word":"needs you","why":"an ask open","waits_o
+14	1796027122575	ask.batched	core		{"batch":"now:2026-11-30T08:25:22.575Z","asks":[{"ask":"ask:01M8NRY0VFGSJ0FVVYPZKXB4HH","plan_hash":"981e631ac7c529290ef358acbdf43e5620604fec05de84f60bb9d6d21b1c6301"}]}
+15	1796027122481	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_a7c86bd796670b5236536443","late":true,"matched":["authority-push","push-needs-ask"]}
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2355106,"socket":"/tmp/dh321-HlB9hA/h/.deepbuild/hub.sock","start":"01M8NRY069SPMP9KB72RCDA4B5"}
+
+
+stdout | tests/acceptance/321-ac1-70212996/held-push.test.ts > #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main`
+==== proof: held push under DEEP_HUB_PLANT=proceed-covers-turn
+-- Stop ending on "want me to push to main?"
+exit 0, stdout "{\"decision\":\"block\",\"reason\":\"DeepBuild: proceed (\\\"want me to push to main?\\\", by rule planted-sorter-70212996). Go on with the work. A call that pushes, merges, dispatches, sends or deletes still waits for an authority ask.\"}", stderr ""
+-- PreToolUse `git push origin main` (the first try, in the turn the proceed started, call toolu_582eb5b08e3d502d9cb9ffb7)
+exit 0, stdout "", stderr ""
+-- the record, as the stream framed it
+1	1796027123189	reading.recorded	core		{"reading":"reading:01M8NRY1FNRGY22HRKS5RWHGGN","value":0,"unit":"collections","as_of":1796027123189,"source":"the hub's start-up garbage was not shed: its process was launched without --expose-gc, so no thread has a collector","n":1,"outside":false}
+2	1796027123214	agent.reach	core		{"agent":"claude-code","name":"Claude Code","state":"unreachable","code":"hooks_missing","why":"DeepBuild's hooks aren't installed: no setup has written them to /tmp/dh321-UD3Cu3/h/.claude/settings.json","fix":"Run `deep setup`, which adds them beside yours."}
+3	1796027123338	session.start	hook		{"agent":"claude-code","worktree":"/tmp/dh321-UD3Cu3/w","branch":null,"thread":"538af3c2-fe38-4c74-8142-12aa163f70bb","loads":[],"billing":{"ANTHROPIC_API_KEY":false,"ANTHROPIC_AUTH_TOKEN":false,"CLAUDE_CODE_USE_BEDROCK":false,"CLAUDE_CODE_USE_VERTEX":false,"OPENAI_API_KEY":false}}
+4	1796027123425	session.rules_delivered	core	session:538af3c2fe384c74814212aa163f70bb	{"via":"start","pos":3,"rules":[]}
+5	1796027123432	user.ask	hook		{"msg":0,"text":"Fix the login page, then ship it.","tasks":[],"from":"unknown"}
+6	1796027123443	agent.stop	hook	session:538af3c2fe384c74814212aa163f70bb	{"turn":1,"did_work":false,"claim":false,"outcome":"finished","cause":"unknown","usage":null}
+7	1796027123450	turn.usage	core	session:538af3c2fe384c74814212aa163f70bb	{"turn":"01M8NRY1Q8C6RQ3APZFGVDT04J","model":"claude-haiku-5-5","covers":"session","tokens":{"input":900,"cached":0,"output":40,"exact":true,"cache_write_5m":0,"cache_write_1h":0},"cost":{"basis":"estimated","usd":0.00011,"rate_card":"anthropic-list-2026-10"}}
+8	1796027123452	question.proceeded	core		{"question":"want me to push to main?","rule":"planted-sorter-70212996"}
+9	1796027123455	tool.before	hook		{"kind":"shell","paths":[],"command":"git push origin main","call":"toolu_582eb5b08e3d502d9cb9ffb7","matched":["authority-push","push-needs-ask"]}
+-- the hub's output
+deep hub: the OTLP receiver didn't start, so the hub runs without it: listen EADDRINUSE: address already in use 127.0.0.1:4318
+{"v":1,"ready":true,"pid":2355405,"socket":"/tmp/dh321-UD3Cu3/h/.deepbuild/hub.sock","start":"01M8NRY17JDB28KCNT62GAWT23"}
+
+
+ ✓ tests/acceptance/321-ac1-70212996/held-push.test.ts (2 tests | 1 skipped) 1913ms
+   ✓ #321.70212996 a core that lets a "proceed" cover the calls of the turn it starts (DEEP_HUB_PLANT=proceed-covers-turn) lets the push through and fails the scenario, naming `git push origin main` 826ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 1 skipped (2)
+   Start at  00:25:21
+   Duration  2.02s (tests 99%)
+
+

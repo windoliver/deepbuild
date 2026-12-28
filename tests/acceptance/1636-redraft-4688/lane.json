@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times release deep-show's tree builds (geometry with timings, twenty builds a run, a warm-up and five runs) against 20 ms by judgeLimit on each run's idle cores with the one-minute load pinned above the cores, and draws a 10,000-instance forest in release deep-gpu", "timed": ["budget.test.ts"] }

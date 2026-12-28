@@ -1,0 +1,180 @@
+{
+ "commit": "f982cff48a0c1cdc98563f372df7d7b267f1085e",
+ "outputs": {
+  "unwrap": {
+   "mesh": "6c495a7f4d6a511aec0168d3e298d9155fd0f54bf6588f29a9aad996d3096f03",
+   "receipt": "87b13c77704fe319cfe5f2868715fa274189dedb10703bb606c74bb8411f1063"
+  },
+  "bake": {
+   "base_color": "b6464754da2762b3cfbf9e47cc8c20530e631b51962c88e08291714e264c34fd",
+   "normal": "1620238f6af7d5f9cf99288decf7c18321950c32f8dbf8340e6a93e3074887e0",
+   "metallic": "701700dee27adaae080338650ea4f8978e7b912b4586561648baede943ca439e",
+   "roughness": "1926d5e0b564e9ca94b42b6fc86d69db3d6d2b4fbed0b58627d6f4d2307ad8f1",
+   "emission": "6e58532dc339c727845789328b5880091d62b934915667c9a595dcc1a97ff647",
+   "curvature": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "receipt": "a159e3ecb3597582f7dca32b30dfdaa0bdd214a0d87a6dba42d9f836fa25da30"
+  },
+  "pack": {
+   "orm": "62522861bd9b987a73d0e9d6eae757c1ac3c642dc0175fecce4b1910457cfd96",
+   "mask_map": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "receipt": "d89bfc9d8bfdd5e11983d848bc2e9f2b125797be1a787fe157da7f6e694e1cfd"
+  },
+  "texture.encode": {
+   "base_color": "1d085b57b0f063c79957bb46e04e63e1390c96054211042b04a335d26371a840",
+   "emission": "73518b8e98451f8ccba8bcf7a7c5e75bbd71a863f6aaebb1fb2bd67f413703a2",
+   "normal": "1677129d06daa12d77f4d4994e308d4a4544514233eb8f78fde445cbc4c12fc3",
+   "orm": "f39bc1b473b6d40981c64929f6f4d4f8fac98ffe062b6b5c4227de4d09f2f099",
+   "receipt": "dcd3482c0f9830b0150311c3bb28a848ffb475dee51c2f13c974545d367636f5"
+  },
+  "tangents": {
+   "mesh": "69c6fa7b7e5249d59562d24d59f1f6b825a8fe85c073875fc3fce65012bcc028",
+   "receipt": "6341cf466f0e8428b7eff33fa53e4ef34743a9200216af141e5c022658dc1039"
+  },
+  "simplify": {
+   "lods": "02eb9a26cd17c6db8159c0c179e3f90cf43b9be8c44e4fc2aeed7f5d0ed2be0e",
+   "receipt": "4606b5a37ae42519307b055afe5a9b7f984f2c57ce8179e7e421b59ca15b8bbb"
+  },
+  "compress": {
+   "mesh": "fbd9fc51dc06fe5a2af2fddf8071c1cefc4be72b5d27db249dc4094a08d41c31",
+   "receipt": "67879c58e3bcb362d18d8526a120ccc035796e9a11fcb8d7b7d40f0573de6c04"
+  }
+ },
+ "reruns": {
+  "unwrap": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "bake": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "pack": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "texture.encode": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "tangents": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "simplify": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "compress": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  }
+ },
+ "gltf": {
+  "unwrap.mesh.glb": {
+   "sha256": "6c495a7f4d6a511aec0168d3e298d9155fd0f54bf6588f29a9aad996d3096f03",
+   "validator": "2.0.0-dev.3.10",
+   "errors": 1,
+   "warnings": 0,
+   "infos": 0,
+   "hints": 0,
+   "extensions": []
+  },
+  "tangents.mesh.glb": {
+   "sha256": "69c6fa7b7e5249d59562d24d59f1f6b825a8fe85c073875fc3fce65012bcc028",
+   "validator": "2.0.0-dev.3.10",
+   "errors": 1,
+   "warnings": 0,
+   "infos": 1,
+   "hints": 0,
+   "extensions": []
+  },
+  "simplify.lods.glb": {
+   "sha256": "02eb9a26cd17c6db8159c0c179e3f90cf43b9be8c44e4fc2aeed7f5d0ed2be0e",
+   "validator": "2.0.0-dev.3.10",
+   "errors": 2,
+   "warnings": 0,
+   "infos": 2,
+   "hints": 0,
+   "extensions": []
+  },
+  "compress.mesh.glb": {
+   "sha256": "fbd9fc51dc06fe5a2af2fddf8071c1cefc4be72b5d27db249dc4094a08d41c31",
+   "validator": "2.0.0-dev.3.10",
+   "errors": 0,
+   "warnings": 0,
+   "infos": 2,
+   "hints": 0,
+   "extensions": [
+    "EXT_meshopt_compression"
+   ]
+  }
+ },
+ "ktx2": {
+  "base_color.ktx2": {
+   "sha256": "1d085b57b0f063c79957bb46e04e63e1390c96054211042b04a335d26371a840",
+   "exit": 0,
+   "valid": true,
+   "messages": 0,
+   "dfd": {
+    "transfer": "srgb",
+    "primaries": "bt709",
+    "width": 1024,
+    "height": 1024,
+    "levels": 11
+   }
+  },
+  "emission.ktx2": {
+   "sha256": "73518b8e98451f8ccba8bcf7a7c5e75bbd71a863f6aaebb1fb2bd67f413703a2",
+   "exit": 0,
+   "valid": true,
+   "messages": 0,
+   "dfd": {
+    "transfer": "srgb",
+    "primaries": "bt709",
+    "width": 1024,
+    "height": 1024,
+    "levels": 11
+   }
+  },
+  "normal.ktx2": {
+   "sha256": "1677129d06daa12d77f4d4994e308d4a4544514233eb8f78fde445cbc4c12fc3",
+   "exit": 0,
+   "valid": true,
+   "messages": 0,
+   "dfd": {
+    "transfer": "linear",
+    "primaries": "unspecified",
+    "width": 1024,
+    "height": 1024,
+    "levels": 11
+   }
+  },
+  "orm.ktx2": {
+   "sha256": "f39bc1b473b6d40981c64929f6f4d4f8fac98ffe062b6b5c4227de4d09f2f099",
+   "exit": 0,
+   "valid": true,
+   "messages": 0,
+   "dfd": {
+    "transfer": "linear",
+    "primaries": "unspecified",
+    "width": 1024,
+    "height": 1024,
+    "levels": 11
+   }
+  }
+ }
+}

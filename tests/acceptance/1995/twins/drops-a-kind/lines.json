@@ -1,0 +1,17 @@
+{
+  "crates/deep-show/src/export/gltf.rs": [
+    {
+      "find": [
+        "        let placed = plan::placed_worlds(doc, t);"
+      ],
+      "wrong": [
+        "        let mut kept = doc.clone();",
+        "        if let Some(items) = kept.get_mut(\"items\").and_then(Value::as_object_mut) {",
+        "            items.retain(|_, i| i.get(\"kind\").and_then(Value::as_str) != Some(\"ball@1\"));",
+        "        }",
+        "        let doc = &kept;",
+        "        let placed = plan::placed_worlds(doc, t);"
+      ]
+    }
+  ]
+}

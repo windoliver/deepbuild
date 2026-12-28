@@ -1,0 +1,12 @@
+{
+  "packages/runner/src/utility.ts": [
+    {
+      "find": [
+        "    await o.record.append(CORE, { v: 1, id: ulid(ts), kind: 'utility.called', ts, subject: run, data: data as JsonValue });"
+      ],
+      "wrong": [
+        "    if (ts < 0) await o.record.append(CORE, { v: 1, id: ulid(ts), kind: 'utility.called', ts, subject: run, data: data as JsonValue });"
+      ]
+    }
+  ]
+}

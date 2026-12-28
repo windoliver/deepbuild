@@ -13,8 +13,263 @@ rust-version = "1.95"
 # reversed Z with an infinite far plane; an object-ID target carries each item's pick ID; one
 # output pass applies the look's exposure and tone map and encodes sRGB into the slot.
 [dependencies]
+# #1635: every environment, and a six-face cube, read by the probe's one HDR decoder.
+deep-hdr = { path = "../deep-hdr" }
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
+# A material operator's checked graph and the core's WGSL for it (#429).
+deep-canvas-effects = { path = "../deep-canvas-effects" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+# Issue #464: the look's print fields the print pass draws.
+deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-gpu = { path = "../deep-gpu" }
+# #2513: render.exposure's query and sums, which its GPU reduction answers.
+deep-canvas = { path = "../deep-canvas" }
 bytemuck = { version = "1", features = ["derive"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 wgpu-profiler = "0.28"
+# #172: a time read on the page's clock in the web player, the system's elsewhere.
+web-time = "=1.1.0"
+# Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is
+# drawn, so scene3d, and deep-physics through it, links no C++.
+meshopt = "0.7"
+serde_json = "1"
+
+[dev-dependencies]
+# Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
+deep-canvas-motion = { path = "../deep-canvas-motion" }
+sha2 = "0.10"
+naga = { version = "30", default-features = false, features = ["wgsl-in"] }
+
+# Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
+[[test]]
+name = "acceptance_4388_sliver"
+path = "../../tests/acceptance/4388/sliver.rs"
+
+[[test]]
+name = "acceptance_4388_thin"
+path = "../../tests/acceptance/4388/thin.rs"
+
+[[test]]
+name = "acceptance_2657_side_meshes"
+path = "../../tests/acceptance/2657/side_meshes.rs"
+
+[[test]]
+name = "acceptance_2657_casters"
+path = "../../tests/acceptance/2657/casters.rs"
+
+[[test]]
+name = "acceptance_2657_maps_lookup"
+path = "../../tests/acceptance/2657/maps_lookup.rs"
+
+[[test]]
+name = "acceptance_2657_copies"
+path = "../../tests/acceptance/2657/copies.rs"
+
+[[test]]
+name = "acceptance_2657_ensure_casters"
+path = "../../tests/acceptance/2657/ensure_casters.rs"
+
+[[test]]
+name = "acceptance_2657_sway"
+path = "../../tests/acceptance/2657/sway.rs"
+
+[[test]]
+name = "acceptance_2657_redraft_ac6_a_sway_pixels"
+path = "../../tests/acceptance/2657-redraft-ac6-a/sway_pixels.rs"
+
+[[test]]
+name = "acceptance_2657_redraft_ac6_b_sway_frames"
+path = "../../tests/acceptance/2657-redraft-ac6-b/sway_frames.rs"
+
+# Issue #3024: the acceptance tests, written blind in tests/acceptance/3024.
+[[test]]
+name = "acceptance_3024_heap"
+path = "../../tests/acceptance/3024/heap.rs"
+
+[[test]]
+name = "acceptance_3024_pixels"
+path = "../../tests/acceptance/3024/pixels.rs"
+
+# Issue #3016: the acceptance tests written blind in tests/acceptance/3016 (README there): the three heavy scenes' uploads,
+# pipelines, device bytes, heap and estimate, through this crate's renderer. `noop`, `heap` and `metal` read surfaces the
+# merge base has; `views` reads the surfaces and planted programs the README names.
+[[test]]
+name = "acceptance_3016_noop"
+path = "../../tests/acceptance/3016/noop.rs"
+
+[[test]]
+name = "acceptance_3016_heap"
+path = "../../tests/acceptance/3016/heap.rs"
+
+# `metal` and `views` run their blind redraft for #3169 (tests/acceptance/3016-redraft-3169, README there) in the first
+# drafts' place: the same tests, which off macOS are ignored as needing Metal or the reference Mac.
+[[test]]
+name = "acceptance_3016_metal"
+path = "../../tests/acceptance/3016-redraft-3169/metal.rs"
+
+[[test]]
+name = "acceptance_3016_views"
+path = "../../tests/acceptance/3016-redraft-3169/views.rs"
+
+[[test]]
+name = "acceptance_3016_redraft_metal_a"
+path = "../../tests/acceptance/3016-redraft-metal-a/held_and_frames.rs"
+
+[[test]]
+name = "acceptance_3016_redraft_metal_b"
+path = "../../tests/acceptance/3016-redraft-metal-b/metal.rs"
+
+# Issue #3256: the acceptance suite's own target, written blind in tests/acceptance/3256 (README there).
+[[test]]
+name = "acceptance_3256_twin_shaders"
+path = "../../tests/acceptance/3256/twin_shaders.rs"
+
+[[test]]
+name = "acceptance_3256_redraft_ac2_a"
+path = "../../tests/acceptance/3256-redraft-ac2-a/swapped_frame.rs"
+
+[[test]]
+name = "acceptance_3256_redraft_ac2_b"
+path = "../../tests/acceptance/3256-redraft-ac2-b/swapped_frame.rs"
+
+# Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[[test]]
+name = "acceptance_2142_fast_path_print"
+path = "../../tests/acceptance/2142/fast_path_print.rs"
+
+[[test]]
+name = "acceptance_2142_range_auto"
+path = "../../tests/acceptance/2142/range_auto.rs"
+
+[[test]]
+name = "acceptance_2142_glb_borrow"
+path = "../../tests/acceptance/2142/glb_borrow.rs"
+
+[[test]]
+name = "acceptance_2142_proxy_hash"
+path = "../../tests/acceptance/2142/proxy_hash.rs"
+
+[[test]]
+name = "acceptance_2142_tangent_sign"
+path = "../../tests/acceptance/2142/tangent_sign.rs"
+
+[[test]]
+name = "acceptance_2142_proxy_store"
+path = "../../tests/acceptance/2142/proxy_store.rs"
+
+[[test]]
+name = "acceptance_2142_dead_export"
+path = "../../tests/acceptance/2142/dead_export.rs"
+
+# Issue #1997: AC4's blind redraft, written in tests/acceptance/1997-redraft-ac4 (README there).
+[[test]]
+name = "acceptance_1997_redraft_ac4_zero_direction"
+path = "../../tests/acceptance/1997-redraft-ac4/zero_direction.rs"
+
+[[test]]
+name = "acceptance_1997_redraft_ac4_axis_fit"
+path = "../../tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+
+[[test]]
+name = "acceptance_1997_zero_direction_check"
+path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
+
+[[test]]
+name = "acceptance_1997_axis_shadow_fit"
+path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"
+
+# Issue #4390: the acceptance tests, written blind in tests/acceptance/4390 (README there).
+[[test]]
+name = "acceptance_4390_ellipsoid"
+path = "../../tests/acceptance/4390/ellipsoid.rs"
+
+[[test]]
+name = "acceptance_4390_mirror"
+path = "../../tests/acceptance/4390/mirror.rs"
+
+# Issue #4389: the acceptance tests, written blind in tests/acceptance/4389 (README there).
+[[test]]
+name = "acceptance_4389_finite"
+path = "../../tests/acceptance/4389/finite.rs"
+
+[[test]]
+name = "acceptance_4389_indices"
+path = "../../tests/acceptance/4389/indices.rs"
+
+[[test]]
+name = "acceptance_4389_transforms"
+path = "../../tests/acceptance/4389/transforms.rs"
+
+[[test]]
+name = "acceptance_4389_hashes"
+path = "../../tests/acceptance/4389/hashes.rs"
+
+# Issue #3527: the acceptance tests, written blind in tests/acceptance/3527 (README there).
+[[test]]
+name = "acceptance_3527_rig"
+path = "../../tests/acceptance/3527/rig.rs"
+
+[[test]]
+name = "acceptance_3527_document"
+path = "../../tests/acceptance/3527/document.rs"
+
+[[test]]
+name = "acceptance_3527_skin"
+path = "../../tests/acceptance/3527/skin.rs"
+
+[[test]]
+name = "acceptance_3527_hashes"
+path = "../../tests/acceptance/3527/hashes.rs"
+
+# Issue #3527 redraft: two acceptance criteria, each redrafted blind in its own folder (README there):
+# tests/acceptance/3527-redraft-ac1 (the two-node loop read by rig) and tests/acceptance/3527-redraft-ac6 (every
+# tracked .glb fixture's rig, meshes and import, by hash).
+[[test]]
+name = "acceptance_3527_redraft_ac1_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs"
+
+[[test]]
+name = "acceptance_3527_redraft_ac6_glb_fixture_hashes"
+path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
+
+# Issue #3527 redraft b: criterion 1, rig on a .glb whose two nodes list each other as children.
+[[test]]
+name = "acceptance_3527_redraft_ac1b_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
+
+# Issue #4429: the acceptance tests, written blind in tests/acceptance/4429 (README there).
+[[test]]
+name = "acceptance_4429_light_clip"
+path = "../../tests/acceptance/4429/light_clip.rs"
+
+# Issue #4429: the blind redraft of criterion 2's static orbit, in tests/acceptance/4429-redraft-ac2-orbit (README there).
+[[test]]
+name = "acceptance_4429_redraft_ac2_orbit"
+path = "../../tests/acceptance/4429-redraft-ac2-orbit/orbit.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc"
+path = "../../tests/acceptance/1562/prepare_alloc.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc_twin"
+path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"
+
+# Issue #4402: the acceptance tests, written blind in tests/acceptance/4402 (README there).
+[[test]]
+name = "acceptance_4402_packed"
+path = "../../tests/acceptance/4402/packed.rs"
+
+# Issue #2658: the acceptance tests, written blind in tests/acceptance/2658 (README there).
+[[test]]
+name = "acceptance_2658_resting"
+path = "../../tests/acceptance/2658/resting.rs"
+
+[[test]]
+name = "acceptance_5788_guard"
+path = "../../tests/acceptance/5788/guard.rs"
+
+[features]
+without-edge-filter = []
+without-indirect-history = []

@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "            ParamType::Json(declared) => {"
+      ],
+      "wrong": [
+        "            ParamType::Json(declared) => {",
+        "                issues.push(Issue::error(\"module_missing\", key, path(), value.clone(), &format!(\"`{name}` is checked by no rule of {}\", entry.full_name())));",
+        "                continue;"
+      ]
+    }
+  ]
+}

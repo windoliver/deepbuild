@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's socket and deep-hook, as tests/acceptance/83/, whose helpers it imports: each test starts a real hub (deep hub run) with deep setup's entries, this checkout's target/debug/deep-hook and #83's Claude Code stand-in, and answers the box's ask with deep inbox answer" }

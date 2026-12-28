@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts a real hub with its deep-hook and an agent stand-in's deep mcp under a temp HOME, and the sweep calls every listed tool at once against it" }

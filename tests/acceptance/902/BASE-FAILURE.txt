@@ -1,0 +1,53 @@
+Base: 91f756592ce521baf526015ce5dd0047ba37b5bd (detached HEAD of this job's worktree), macOS, 18 cores, the
+one-minute load between 33 and 49 while this ran.
+
+Result on the base: INCONCLUSIVE, not run, for all ten files. No test is shown failing by a run.
+
+Why not run
+  The base's deep-show (`cargo build --locked --bin deep-show --no-default-features --features full`, the build
+  every file's `useBuilds` starts) was asked for once, under
+    node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-show --no-default-features --features full
+  with PATH=/opt/homebrew/opt/rustup/bin first and CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, in a fresh worktree
+  with an empty target/. No build grant came in the 40 minutes it waited (other sessions' build requests had
+  waited 20 minutes and more when it joined the line). It was stopped by its PID at 40 of its 60 minutes, to keep
+  this job inside its 90 minutes; cargo never started and target/ holds no build.
+  No file was run without a grant, and no test grant was asked for, since each file's first step is that build.
+
+What ran
+  npm ci --no-audit --no-fund                                    exit 0
+  node node_modules/typescript/bin/tsc -p tests/acceptance/902/tsconfig.json    clean
+  node scripts/repo-rules.mjs                                    PASS secrets, run twice; its FAIL deps,
+      FAIL licenses and BLOCKED physics-build lines name crates/deep-codecs, crates/deep-player-sound, opuscule and
+      target/debug/deep-physics, none a file of this suite (main's)
+  node scripts/alone-lint.mjs                                    PASS alone: 999 entries each name their reason
+  node scripts/twins-lint.mjs, node scripts/taste.mjs lane       their failures name other suites' files only
+  a scratch script on geometry.ts (README: Checked before the base run)
+
+What the base's source shows each file would do (read, not run)
+  Every test's first deep-show run goes through helpers.ts `mechRun`: the scenario offers
+  `packs: [{id: "deepbuild/mech", dir: packs/mech-1.0.0}]`, its first call is `packs`, and the first assertion is that
+  the row for deepbuild/mech 1.0.0 reads `state: "installed"`. At the base there is no packs/mech-1.0.0:
+  crates/deep-show/src/packs.rs `load` reads `<dir>/pack.json` through `manifest_of`, the read fails, and the store's
+  row is `refused` with no version (`Err(issues) => (String::new(), "refused", …)`). So the assertion
+  "deepbuild/mech@1.0.0 installs from packs/mech-1.0.0" fails, before any document is shown. That is the expected
+  reason: the pack doesn't exist.
+
+  ac01-gear.test.ts      (a) fails at that assertion. (b) its one run carries `planted: "mech_straight_teeth"`, which
+                         the base doesn't know: crates/deep-show/src/main.rs answers a scenario naming an unknown
+                         `planted` value `{"ok":false,"code":"bad_input"}`, so #405's `run` fails
+                         "deep-show run refused the scenario".
+  ac02-mesh.test.ts      fails at that assertion, in `pairFrameOf`.
+  ac03-pair-sweep.test.ts  (a) and (b) fail at that assertion, in `pairFrameOf`.
+  ac04-rack.test.ts      fails at that assertion, in `rackPlaceOf`.
+  ac05-cam.test.ts       (a) and (b) fail at that assertion, in `camFrameOf`.
+  ac06-convex.test.ts    fails at that assertion, in `camFrameOf`.
+  ac07-label.test.ts     fails at that assertion.
+  ac08-kit.test.ts       fails at that assertion, in `listedKinds`' first page.
+  ac09-budget.test.ts    fails at that assertion, on the debug build, before any timing; it never reads INCONCLUSIVE
+                         for the budget on the base.
+  ac10-taste.test.ts     fails at that assertion, in `pairFrameOf`, before any picture is written.
+
+Not shown on the base, and why
+  That the harness reaches deep-show (the scenario shape, the `packs`, `provided`, `eval`, `deep_kinds` and `verdict`
+  calls as this suite writes them): each call and field is one an existing suite drives (README: What was read), but
+  no run here proves this suite's own scenarios are taken.

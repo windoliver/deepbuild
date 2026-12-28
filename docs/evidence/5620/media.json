@@ -1,0 +1,38 @@
+[
+  {
+    "name": "lamp-closed-before-after.png",
+    "bytes": 130941,
+    "sha256": "5d8133573e0456d6c7478a9bbd5a067db37a8ed2eb22bac51ee94beffac98911",
+    "commit": "17d624c05c3a7d778c50893f7d16f24bb5a7866d"
+  },
+  {
+    "name": "lamp-open-before-after.png",
+    "bytes": 126607,
+    "sha256": "5aa3b8ffc37ea7ba9df080f24e196b4efdc584dd7d92179596bc998d27638e5e",
+    "commit": "17d624c05c3a7d778c50893f7d16f24bb5a7866d"
+  },
+  {
+    "name": "lamp-v-labels-5620.mp4",
+    "bytes": 51774,
+    "sha256": "214f7b07c47d6c98c6414fb4ea497395d0131f6ed05b4bc568a1835d4f8ac9fb",
+    "commit": "17d624c05c3a7d778c50893f7d16f24bb5a7866d"
+  },
+  {
+    "name": "volts-app-and-web-5620.mp4",
+    "bytes": 199809,
+    "sha256": "9f23b5cac09c9b4b45220cf38cade1157ddfdfa10f8760c0f7e7540eb6fd2266",
+    "commit": "7dca2ca0c7029f18f872328a32d847d278f6dad3"
+  },
+  {
+    "name": "volts-off.png",
+    "bytes": 61204,
+    "sha256": "914158a09a1c093fd573871e1023f31e19afa768e909d4a0ceb8abbcec5272d8",
+    "commit": "7dca2ca0c7029f18f872328a32d847d278f6dad3"
+  },
+  {
+    "name": "volts-on.png",
+    "bytes": 61212,
+    "sha256": "f69c8124638748bc7d2503278e3cce379c3ee35cb18e75e8a239f9ba39767e97",
+    "commit": "7dca2ca0c7029f18f872328a32d847d278f6dad3"
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "id": "01K74FP3C5E7G9J1M3Q5S7V9X2",
+  "kind": "mcp.remote_called",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760017200123,
+  "data": {
+    "token_id": "01K74FP1A3C5E7G9J1M3Q5S7V8",
+    "scope": "read_only",
+    "method": "tools/call",
+    "tool": "deep_propose",
+    "outcome": "refused",
+    "code": "mcp.scope_denied"
+  }
+}

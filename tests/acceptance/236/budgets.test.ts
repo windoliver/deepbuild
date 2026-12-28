@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, environmentProblem, judge, median, NODE, REPO, runId, sub, tempDir, type Line } from './helpers.ts';
 import { openWorld, type World } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 const problem = environmentProblem();
@@ -17,9 +18,9 @@ const problem = environmentProblem();
 describe('AC8 #236.d19f1cac sandbox setup adds under 300 ms per check, compared with the merge base', () => {
   it('AC8 the perf lane has a sandbox-setup task, a #236 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === 'sandbox-setup');
     expect(task, 'budgets.json has a task sandbox-setup').toBeDefined();
     expect(task!.command).toEqual(['node', 'benchmarks/sandbox.mjs']);

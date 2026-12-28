@@ -1,0 +1,8 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["      || (x !== undefined && y !== undefined && !(x === run && y === run) && (x === run || y === run || both(x, y))"],
+      "wrong": ["      || (x !== undefined && y !== undefined && !(x === run && y === run) && ((x === run && !y.includes('*')) || (y === run && !x.includes('*')) || (x !== run && y !== run && both(x, y)))"]
+    }
+  ]
+}

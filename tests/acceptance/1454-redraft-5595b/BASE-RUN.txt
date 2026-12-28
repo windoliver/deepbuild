@@ -1,0 +1,45 @@
+Blind redraft b of #1454 AC1 (#1454.67866115), base 5f4657f3b4.
+
+Base run: NOT RUN (screen locked)
+Twin run (answer-never-sent): NOT RUN (screen locked)
+
+The screen read locked (ioreg CGSSessionScreenIsLocked <true/>) when the window runs were due, and the coordinator took
+the runs over. The prebuild below was started under scripts/lease and had not finished when this was written.
+
+Checks that did run on this folder:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1454-redraft-5595b/tsconfig.json   -> clean
+  node scripts/alone-lint.mjs 2>&1 | grep 1454-redraft-5595b                                  -> no line
+  node scripts/wait-ratchet.mjs                                                               -> PASS waits
+  node scripts/comment-ratchet.mjs                                                            -> PASS comments
+
+Setup, with Node 24.22 and cargo first on PATH, from the checkout's root:
+  export PATH="~/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH:/opt/homebrew/opt/rustup/bin"
+  export DEEP_LEASE_WAIT=60
+  scripts/lease npm ci --ignore-scripts
+  scripts/lease npm run build --workspaces
+
+Prebuild (the chain helpers.ts runs itself when a binary is older than a Rust source; BIN is
+$TMPDIR/da1454b-bin-<uid>-<first 8 hex of sha256 of the checkout's path with its trailing slash>):
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease /bin/sh -c "mkdir -p '<BIN>' && cargo build --locked -q -p deep-hook --bin deep-hook && cargo build --locked -q -p deep-app --bin deep-app --features test-confirm,test-secrets && cp target/debug/deep-app '<BIN>/deep-app' && cargo build --locked -q -p deep-app --bin deep-app"
+
+Before a window run:
+  ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked        (<true/> is locked: wait, don't run)
+
+Base run:
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595b --testTimeout=1800000
+
+Twin run: lay twins/answer-never-sent/lines.json on crates/deep-app/src/answer.rs (its one find line,
+    signed("ask.answer", params)
+becomes
+    Ok(params.clone())
+), run the prebuild above again, run the same test command, then restore the file and run the prebuild again so the
+target and BIN hold the base build:
+  sed -i '' 's/^    signed("ask.answer", params)$/    Ok(params.clone())/' crates/deep-app/src/answer.rs
+  <prebuild>
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1454-redraft-5595b --testTimeout=1800000
+  git checkout -- crates/deep-app/src/answer.rs
+  <prebuild>
+
+Expected: the base run passes; the twin run fails at the test's one expect, its message starting "#1454.67866115", with
+the session hearing {"status":"waiting","answer":null} and the record holding []. Delete tests/acceptance/1454-redraft-5595b/node_modules
+after a run.

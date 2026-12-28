@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-physics-rapier's acceptance_4240_redraft_kit test binary over Rapier and bakes every behavior-kit world and both recorded goldens' worlds twice, in the dev profile; own build slot" }

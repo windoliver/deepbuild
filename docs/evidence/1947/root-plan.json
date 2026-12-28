@@ -1,0 +1,8 @@
+{
+  "ask": "ask:01M9C5NT629SGFW800JFFN2RMV",
+  "host": "mac-gpu",
+  "script": "~/dh1947-proof/raise-wired.sh",
+  "sha256": "bb5fa636ec58a09cec80a9987731105749e669dafc176ca6f0de802474e5181f",
+  "steps": 1,
+  "next": "The person reads the plan and, if they say yes, runs it themselves with deep host run ask:01M9C5NT629SGFW800JFFN2RMV in their own terminal; nothing runs as root until they do."
+}

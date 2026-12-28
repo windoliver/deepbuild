@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/geometry_audit/support.rs": [
+    {
+      "find": [
+        "pub(super) fn rests_on(x: &Solid, y: &Solid, down: V3, tolerance: f64) -> bool {"
+      ],
+      "wrong": [
+        "pub(super) fn rests_on(x: &Solid, y: &Solid, down: V3, tolerance: f64) -> bool {",
+        "    std::thread::sleep(std::time::Duration::from_millis(1));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+Run mac6001a, step base-6001, Mac line, at b8a088fa2 (the suite on the base 03dd57e006, no implementation): START 2026-12-19T05:14:29Z, RESULT exit=1 05:15:39Z.
+Lines below are copied from that step's log, ~/mac-runs/mac6001a-out/base-6001.log; nothing else is added.
+
+
+ RUN  v5.0.5 ~/mac-runs/mac6001a.noindex/tests/acceptance/6001
+
+ ❯ hazards.test.ts (11 tests | 11 failed) 6449ms
+   ❯ #6001.570910cd the jumper times a switching beam (2)
+     × #6001.570910cd the jumper crosses a 2 m beam, off for 1.0 s and live for 1.0 s in turn from step 0, unhurt in 20 of 20 runs at 60 Hz and at 120 Hz (share unhurt [1, 1]), entering it each time inside the first 0.58 s of an off span 5002ms
+     × #6001.570910cd planted jumper-ignores-hazards: a jumper that routes as if the beam were absent reaches it at 1.2 s, while it is live, and fails the band, naming the jumper, the goal and the share 22ms
+   ❯ #6001.0073c9d2 the jumper times a crusher and a guard (2)
+     × #6001.0073c9d2 a crusher that falls for 0.5 s every 2.0 s over a 1 m tunnel, and a guard that walks a 4 m ledge back and forth at 1.5 m/s, are each passed unhurt in 20 of 20 runs 95ms
+     × #6001.0073c9d2 planted jumper-starts-now: a jumper that tries only a start of now meets the crusher or the guard and fails, naming the run and the step its hp fell 35ms
+   ❯ #6001.8045562c a beam that is never off leaves the jumper stuck short of it (2)
+     × #6001.8045562c a planted level whose beam is never off ends every run stuck, naming the step its unit last moved, and no run's unit enters the beam 89ms
+     × #6001.8045562c planted jumper-ignores-hazards: on the never-off level a jumper that routes as if the beam were absent walks its unit into the beam 0ms
+   ❯ #6001.02ec13d2 copies are dropped and budgeted (3)
+     × #6001.02ec13d2 each run on the beam at 60 and 120 Hz, the crusher, the guard and the never-off beam replays without its bot to the same full-state hashes at every checkpoint, and no link takes more than 400 copies 0ms
+     × #6001.02ec13d2 planted jumper-keeps-copy: a jumper that keeps a copy's state fails playtest.replay, naming the run and the first step that differs 5ms
+     × #6001.02ec13d2 planted jumper-ignores-budget: a jumper that ignores the budget fails, naming the link and the count 5ms
+   ❯ #6001.95251880 a side form whose hazards the piece does not publish is refused (2)
+     × #6001.95251880 a side interface whose hazards.boxes names an array its logic doesn't publish fails play.missing before any run, naming the name 66ms
+     × #6001.95251880 a side interface whose boxes and live counts differ fails play.missing before any run, naming the name 83ms
+ ❯ merge-base.test.ts (2 tests | 2 failed) 60024ms
+   ❯ #6001.b7067404 levels with no hazards play exactly as at the merge base (2)
+     × #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy 7861ms
+     × #6001.b7067404 planted jumper-copies-unhazarded: a jumper that plays copies before a link with no hazard near plays copies on #1069's gap course 6ms
+
+ FAIL  hazards.test.ts > #6001.570910cd the jumper times a switching beam > #6001.570910cd the jumper crosses a 2 m beam, off for 1.0 s and live for 1.0 s in turn from step 0, unhurt in 20 of 20 runs at 60 Hz and at 120 Hz (share unhurt [1, 1]), entering it each time inside the first 0.58 s of an off span
+AssertionError: beam 60 Hz: the playtest passes 20 runs, its band unhurt [1, 1] holding: failed, testsRun 20; failures: [bot 0 run 0] playtest.always: bot 0 run 0 (seed 3307515814601632): unharmed is false at step 72, where health is 0; its replay breaks it at step 72 too | [bot 0 run 0] playtest.stuck: bot 0 run 0 (seed 3307515814601632): hero.pos last moved at step 70, to [[10.599999999999977,0.
+ FAIL  hazards.test.ts > #6001.570910cd the jumper times a switching beam > #6001.570910cd planted jumper-ignores-hazards: a jumper that routes as if the beam were absent reaches it at 1.2 s, while it is live, and fails the band, naming the jumper, the goal and the share
+ FAIL  hazards.test.ts > #6001.8045562c a beam that is never off leaves the jumper stuck short of it > #6001.8045562c planted jumper-ignores-hazards: on the never-off level a jumper that routes as if the beam were absent walks its unit into the beam
+AssertionError: the replica takes the plant jumper-ignores-hazards (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-ignores-hazards: {"ready":false,"error":"no planted replica jumper-ignores-hazards"} 
+ FAIL  hazards.test.ts > #6001.0073c9d2 the jumper times a crusher and a guard > #6001.0073c9d2 a crusher that falls for 0.5 s every 2.0 s over a 1 m tunnel, and a guard that walks a 4 m ledge back and forth at 1.5 m/s, are each passed unhurt in 20 of 20 runs
+AssertionError: crusher 60 Hz: the playtest passes 20 runs, its band unhurt [1, 1] holding: failed, testsRun 20; failures: [bot 0 run 0] playtest.always: bot 0 run 0 (seed 3307515814601632): unharmed is false at step 72, where health is 0; its replay breaks it at step 72 too | [bot 0 run 0] playtest.stuck: bot 0 run 0 (seed 3307515814601632): hero.pos last moved at step 70, to [[10.599999999999977
+ FAIL  hazards.test.ts > #6001.0073c9d2 the jumper times a crusher and a guard > #6001.0073c9d2 planted jumper-starts-now: a jumper that tries only a start of now meets the crusher or the guard and fails, naming the run and the step its hp fell
+AssertionError: the replica takes the plant jumper-starts-now (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-starts-now: {"ready":false,"error":"no planted replica jumper-starts-now"} 
+ FAIL  hazards.test.ts > #6001.8045562c a beam that is never off leaves the jumper stuck short of it > #6001.8045562c a planted level whose beam is never off ends every run stuck, naming the step its unit last moved, and no run's unit enters the beam
+AssertionError: run 0: its unit never enters the beam: expected [ 72, 73, 74, 75, 76, 77, 78, …(281) ] to deeply equal []
+ FAIL  hazards.test.ts > #6001.02ec13d2 copies are dropped and budgeted > #6001.02ec13d2 each run on the beam at 60 and 120 Hz, the crusher, the guard and the never-off beam replays without its bot to the same full-state hashes at every checkpoint, and no link takes more than 400 copies
+AssertionError: beam 60 Hz run 0: the replica's play answers the jumper's copies, a link at a time (copies: [{from, to, step, copies}]): expected undefined to be defined
+ FAIL  hazards.test.ts > #6001.02ec13d2 copies are dropped and budgeted > #6001.02ec13d2 planted jumper-keeps-copy: a jumper that keeps a copy's state fails playtest.replay, naming the run and the first step that differs
+AssertionError: the replica takes the plant jumper-keeps-copy (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-keeps-copy: {"ready":false,"error":"no planted replica jumper-keeps-copy"} 
+ FAIL  hazards.test.ts > #6001.02ec13d2 copies are dropped and budgeted > #6001.02ec13d2 planted jumper-ignores-budget: a jumper that ignores the budget fails, naming the link and the count
+AssertionError: the replica takes the plant jumper-ignores-budget (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-ignores-budget: {"ready":false,"error":"no planted replica jumper-ignores-budget"} 
+ FAIL  hazards.test.ts > #6001.95251880 a side form whose hazards the piece does not publish is refused > #6001.95251880 a side interface whose hazards.boxes names an array its logic doesn't publish fails play.missing before any run, naming the name
+AssertionError: hazards.boxes hero.lasers, which the piece doesn't publish counts no run: failed, testsRun 20; failures: [bot 0 run 0] playtest.always: bot 0 run 0 (seed 3307515814601632): unharmed is false at step 72, where health is 0; its replay breaks it at step 72 too | [bot 0 run 0] playtest.stuck: bot 0 run 0 (seed 3307515814601632): hero.pos last moved at step 70, to [[10.599999999999977,0
+ FAIL  hazards.test.ts > #6001.95251880 a side form whose hazards the piece does not publish is refused > #6001.95251880 a side interface whose boxes and live counts differ fails play.missing before any run, naming the name
+AssertionError: hazards.boxes hero.boxes (1 hazard) with hazards.live hero.spare (2) counts no run: failed, testsRun 20; failures: [bot 0 run 0] playtest.always: bot 0 run 0 (seed 3307515814601632): unharmed is false at step 72, where health is 0; its replay breaks it at step 72 too | [bot 0 run 0] playtest.stuck: bot 0 run 0 (seed 3307515814601632): hero.pos last moved at step 70, to [[10.5999999
+ FAIL  merge-base.test.ts > #6001.b7067404 levels with no hazards play exactly as at the merge base > #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy
+AssertionError: the gap course at jitter 0 run 0: the jumper plays no copy (copies: []): expected undefined to deeply equal []
+ FAIL  merge-base.test.ts > #6001.b7067404 levels with no hazards play exactly as at the merge base > #6001.b7067404 planted jumper-copies-unhazarded: a jumper that plays copies before a link with no hazard near plays copies on #1069's gap course
+AssertionError: the replica takes the plant jumper-copies-unhazarded (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-copies-unhazarded: {"ready":false,"error":"no planted replica jumper-copies-unhazarded"} 
+
+ Test Files  2 failed (2)
+      Tests  13 failed (13)
+   Start at  21:14:30
+   Duration  66.83s (tests 100%)

@@ -1,0 +1,22 @@
+{
+  "#4610.bea2d592": [
+    "agent-lines-lint-passes-at-empty",
+    "cache-lint-passes-at-empty",
+    "bounded-wait-lint-passes-at-empty",
+    "color-literal-guard-passes-at-empty",
+    "main-guard-lint-passes-at-empty",
+    "selection-lint-passes-at-empty"
+  ],
+  "#4610.d942416d": [
+    "color-literal-guard-passes-at-empty"
+  ],
+  "#4610.3033ce13": [
+    "blocking-call-guard-read-throws",
+    "command-lint-read-throws",
+    "exit-lint-read-throws",
+    "loads-lint-read-throws",
+    "plant-lint-read-throws",
+    "record-reader-guard-read-throws",
+    "render-lint-read-throws"
+  ]
+}

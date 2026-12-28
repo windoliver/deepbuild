@@ -1,35 +1,60 @@
-import { loadRules, type Rule } from './patterns.js';
+import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from 'node:worker_threads';
+import { helperPath } from './helper.js';
+import { loadRules } from './patterns.js';
 
 export interface Run { env?: Readonly<Record<string, string>>; held?: readonly string[] }
 
-const MASK = '[REDACTED]';
 const SECRET_NAME = /TOKEN|KEY|SECRET|PASSWORD|AUTH/i;
-// Multi-line patterns, such as a private key block, read this far past their keyword's line.
 const MULTILINE_WINDOW = 65_536;
-const FOLD = Uint8Array.from({ length: 256 }, (_, c) => (c >= 65 && c <= 90 ? c | 32 : c));
+const FIRST_SIZE = 1 << 20;
+const LEAST_WAIT_MS = 30_000;
+const SLOWEST_BYTES_PER_MS = 8;
+const FINAL = { false: 'f', true: 't', stable: 's', growing: 'g' } as const;
 
-/** One string to find: `match` returns where a match starting at `at` ends, or -1. A keyword names its rules. */
-interface Needle { match(text: Buffer, at: number, latin: string): number; rules?: Rule[] }
+interface Answer { line?: string; length?: number; output?: SharedArrayBuffer; error?: string }
+interface Bridge { port: MessagePort; signal: Int32Array<SharedArrayBuffer>; input: SharedArrayBuffer; output: SharedArrayBuffer }
+let bridge: Bridge | undefined;
 
-/** Files a needle under its first three bytes with A-Z folded, and marks the bitmap so most positions cost one lookup. */
-function add(bits: Uint8Array, byKey: Map<number, Needle[]>, head: Uint8Array, needle: Needle): void {
-  const key = FOLD[head[0]!]! << 16 | FOLD[head[1]!]! << 8 | FOLD[head[2]!]!;
-  bits[slot(key)] = 1;
-  const list = byKey.get(key);
-  if (list) list.push(needle);
-  else byKey.set(key, [needle]);
+function open(): Bridge {
+  const rules = loadRules().map((r) => `${r.group}\t${r.multiline ? 1 : 0}\t${r.keywords.join('\x1f')}\t${r.regex}`).join('\n');
+  const { port1, port2 } = new MessageChannel();
+  const opened = { port: port1, signal: new Int32Array(new SharedArrayBuffer(4)), input: new SharedArrayBuffer(FIRST_SIZE), output: new SharedArrayBuffer(FIRST_SIZE) };
+  const worker = new Worker(new URL(import.meta.url.endsWith('.ts') ? './scrub-worker.ts' : './scrub-worker.js', import.meta.url), {
+    execArgv: [], workerData: { program: helperPath(), rules, signal: opened.signal, port: port2, input: opened.input, output: opened.output }, transferList: [port2],
+  });
+  worker.unref();
+  port1.unref();
+  return opened;
 }
-const slot = (key: number) => Math.imul(key, 0x9e3779b1) >>> 12;
 
-const rules = loadRules();
-const keywordBits = new Uint8Array(1 << 20);
-const keywords = new Map<number, Needle[]>();
-for (const keyword of new Set(rules.flatMap((rule) => rule.keywords))) {
-  const bytes = Buffer.from(keyword.toLowerCase(), 'latin1');
-  const needle: Needle = { match: (text, at) => (bytes.every((b, j) => FOLD[text[at + j]!] === b) ? at + bytes.length : -1), rules: rules.filter((rule) => rule.keywords.includes(keyword)) };
-  if (bytes.length >= 3) add(keywordBits, keywords, bytes, needle);
-  // A two-byte keyword is found by each three bytes it can start.
-  else for (let next = 0; next < 256; next++) if (FOLD[next] === next) add(keywordBits, keywords, Buffer.from([...bytes, next]), needle);
+export function startScrubber(): void {
+  bridge ??= open();
+}
+
+function ask(request: string, values: readonly string[], text: string | Uint8Array): { line: string[]; bytes: Buffer } {
+  const at = bridge ??= open();
+  const encoded = values.map((value) => Buffer.from(value, 'utf8'));
+  const head = encoded.reduce((sum, value) => sum + value.length, 0);
+  const length = typeof text === 'string' ? Buffer.byteLength(text, 'utf8') : text.length;
+  const grown = head + length > at.input.byteLength ? at.input = new SharedArrayBuffer(Math.max(head + length, 2 * at.input.byteLength)) : undefined;
+  const view = Buffer.from(at.input, 0, head + length);
+  let offset = 0;
+  for (const value of encoded) offset += value.copy(view, offset);
+  if (typeof text === 'string') view.write(text, offset, 'utf8');
+  else view.set(text, offset);
+  const header = `scrub ${request} ${encoded.map((value) => value.length).join(',') || '-'} ${length}\n`;
+  const limit = LEAST_WAIT_MS + (head + length) / SLOWEST_BYTES_PER_MS;
+  Atomics.store(at.signal, 0, 0);
+  at.port.postMessage({ header, size: head + length, ...(grown && { input: grown }) });
+  if (Atomics.wait(at.signal, 0, 0, limit) === 'timed-out') {
+    bridge = undefined;
+    at.port.postMessage('stuck');
+    throw Error(`deep-evidence gave no answer in ${Math.round(limit / 1000)} s`);
+  }
+  const answer = receiveMessageOnPort(at.port)?.message as Answer | undefined;
+  if (!answer || answer.error !== undefined) throw Error(answer?.error ?? 'deep-evidence gave no answer');
+  if (answer.output) at.output = answer.output;
+  return { line: answer.line!.split(' '), bytes: Buffer.from(at.output, 0, answer.length) };
 }
 
 /** The values a run's output is scrubbed of: what the hub holds, and the env values that look secret. */
@@ -42,125 +67,34 @@ export function scrubList(run: Run | undefined): string[] {
   return values.filter(Boolean);
 }
 
-interface Tables { bits: Uint8Array; byValue: Map<number, Needle[]>; short: Buffer[] }
-const NO_VALUES: Tables = { bits: keywordBits, byValue: new Map(), short: [] };
-// The tables for the last few value lists: the hub scrubs every hook by the same values, and building them copies a 1 MB bitmap.
-const cached = new Map<string, Tables>();
-const CACHED = 4;
-
-/** The search tables for a list of values: the keyword bitmap with each value's forms added. */
-function tablesFor(values: readonly string[]): Tables {
-  if (!values.length) return NO_VALUES;
-  const key = JSON.stringify(values);
-  const found = cached.get(key);
-  if (found) return found;
-  const tables: Tables = { bits: keywordBits.slice(), byValue: new Map(), short: [] };
-  for (const value of values) {
-    for (const form of forms(Buffer.from(value, 'utf8'))) {
-      if (form.length >= 3) add(tables.bits, tables.byValue, form, { match: (t, at) => (t.subarray(at, at + form.length).equals(form) ? at + form.length : -1) });
-      else tables.short.push(form);
-    }
-    const url = urlForm(Buffer.from(value, 'utf8'));
-    if (url) add(tables.bits, tables.byValue, Buffer.from(url.head, 'latin1'), { match: (_, at, latin) => { url.regex.lastIndex = at; return url.regex.test(latin) ? url.regex.lastIndex : -1; } });
-  }
-  if (cached.size >= CACHED) cached.delete(cached.keys().next().value!);
-  cached.set(key, tables);
-  return tables;
-}
-
 /** Scrubs bytes by value, in every printed form, and then, unless `patterns` is false, by pattern. */
-export function scrub(text: Buffer, values: readonly string[], patterns = true): Buffer {
-  const latin = text.toString('latin1');
-  const { bits, byValue, short } = tablesFor(values);
-  const masks: [number, number][] = [];
-  const hits: [number, Rule[]][] = [];
-  let key = FOLD[text[0] ?? 0]! << 8 | FOLD[text[1] ?? 0]!;
-  // One pass finds every candidate start, three bytes in, then checks it.
-  for (let i = 2; i < text.length; i++) {
-    key = (key << 8 | FOLD[text[i]!]!) & 0xffffff;
-    if (!bits[slot(key)]) continue;
-    // Keywords only start the pattern pass.
-    if (patterns) for (const needle of keywords.get(key) ?? []) if (needle.match(text, i - 2, latin) > 0) hits.push([i - 2, needle.rules!]);
-    for (const needle of byValue.get(key) ?? []) { const end = needle.match(text, i - 2, latin); if (end > 0) masks.push([i - 2, end]); }
-  }
-  for (const form of short) for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1)) masks.push([at, at + form.length]);
-
-  const { out, map } = mask(latin, masks);
-  return Buffer.from(patterns ? redactPatterns(out, hits.map(([at, found]) => [map(at), found])) : out, 'latin1');
+export function scrub(text: string | Uint8Array, values: readonly string[], patterns = true): Buffer {
+  return ask(`${patterns ? 'text' : 'values'} 0 f 0`, values, text).bytes;
 }
 
-/** Raw, and base64 after 0, 1 or 2 leading bytes in both alphabets: only the characters the value alone decides. */
-function forms(value: Buffer): Buffer[] {
-  const out = new Set([value.toString('latin1')]);
-  for (const lead of [0, 1, 2]) {
-    const b64 = Buffer.concat([Buffer.alloc(lead), value]).toString('base64');
-    const core = b64.slice(Math.ceil((8 * lead) / 6), Math.floor((8 * (lead + value.length)) / 6));
-    if (core) out.add(core).add(core.replaceAll('+', '-').replaceAll('/', '_'));
-  }
-  return [...out].map((form) => Buffer.from(form, 'latin1'));
+/** How far a multi-line match reaches: what a cut looks ahead by, and what a continued copy reads again before its end. */
+export const scrubReach = (values: readonly string[]): number => Math.max(MULTILINE_WINDOW, ...values.map((v) => Buffer.byteLength(v) * 3));
+
+/**
+ * A complete-line prefix whose masks do not cross the cut. Lookahead keeps multi-line rules and held values whole;
+ * field masks can extend beyond that window, so an unfinished one keeps its opening line until more text arrives.
+ * `end` is a byte offset in the UTF-8 input. Zero asks the caller for more complete lines, never an unsafe cut.
+ * The first `from` bytes are whole lines an earlier pass copied, here as context: `bytes` and `matches` start after
+ * them, and the result is `stale` when the text after them changes how they scrub, so nothing can be appended.
+ */
+export function scrubPrefix(text: Buffer, values: readonly string[], target: number, final: boolean | 'stable' | 'growing', from = 0): { end: number; bytes: Buffer; continuable: boolean; stale?: true; matches: { at: number; match: string; field: boolean }[] } {
+  const { line: [, end, continuable, stale, ...found], bytes } = ask(`prefix ${Math.min(target, Number.MAX_SAFE_INTEGER)} ${FINAL[`${final}`]} ${from}`, values, text);
+  const matches = found.map((entry) => {
+    const [at, length, field] = entry.split(':').map(Number) as [number, number, number];
+    return { at, match: text.toString('utf8', from + at, from + at + length), field: field === 1 };
+  });
+  return { end: Number(end), bytes: Buffer.from(bytes), continuable: continuable === '1', matches, ...(stale === '1' && { stale: true as const }) };
 }
 
-// How a URL encoder writes each byte: unreserved bytes as themselves, the rest as %XX with hex of either case.
-const URL_BYTE = Array.from({ length: 256 }, (_, b) => {
-  const c = String.fromCharCode(b);
-  if (/[A-Za-z0-9\-_.~]/.test(c)) return { lower: c.toLowerCase(), source: c === '.' ? '\\.' : c };
-  const hex = b.toString(16).padStart(2, '0');
-  return { lower: `%${hex}`, source: `%${hex.replace(/[a-f]/g, (h) => `[${h}${h.toUpperCase()}]`)}` };
-});
-
-/** The URL-encoded form as a sticky pattern; undefined when that is the raw form or is too short to key. */
-function urlForm(value: Buffer): { head: string; regex: RegExp } | undefined {
-  if (value.every((b) => URL_BYTE[b]!.lower.length === 1)) return undefined;
-  const head = [...value.subarray(0, 3)].map((b) => URL_BYTE[b]!.lower).join('').slice(0, 3);
-  if (head.length < 3) return undefined; // two bytes or fewer: the short raw form already covers it
-  return { head, regex: new RegExp([...value].map((b) => URL_BYTE[b]!.source).join(''), 'y') };
-}
-
-/** Replaces each range with the mask, merging overlaps; `map` moves a position in the input to the output. */
-function mask(text: string, ranges: [number, number][], replacement = MASK) {
-  ranges.sort((a, b) => a[0] - b[0]);
-  const merged: [number, number][] = [];
-  for (const [from, to] of ranges) {
-    const last = merged.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
-  }
-  let out = '';
-  let at = 0;
-  for (const [from, to] of merged) { out += text.slice(at, from) + replacement; at = to; }
-  out += text.slice(at);
-  const map = (pos: number) => {
-    let shift = 0;
-    for (const [from, to] of merged) {
-      if (pos < from) break;
-      if (pos < to) return from + shift;
-      shift += replacement.length - (to - from);
-    }
-    return pos + shift;
-  };
-  return { out, map };
-}
-
-/** Redacts every match of a rule on the line its keyword was found on (or past it, for a multi-line rule). */
-function redactPatterns(text: string, hits: [number, Rule[]][]): string {
-  const windows = new Map<number, Set<Rule>>();
-  for (const [at, found] of hits) {
-    const start = text.lastIndexOf('\n', at - 1) + 1;
-    const set = windows.get(start) ?? new Set();
-    for (const rule of found) set.add(rule);
-    windows.set(start, set);
-  }
-  const ranges: [number, number][] = [];
-  for (const [start, found] of windows) {
-    const lineEnd = text.indexOf('\n', start);
-    for (const rule of found) {
-      const end = rule.multiline ? Math.min(text.length, start + MULTILINE_WINDOW) : lineEnd < 0 ? text.length : lineEnd;
-      for (const m of text.slice(start, end).matchAll(rule.regex)) {
-        const group = rule.group === 'first' ? m.findIndex((g, n) => n > 0 && g) : rule.group;
-        const [from, to] = m.indices![group > 0 ? group : 0]!;
-        ranges.push([start + from, start + to]);
-      }
-    }
-  }
-  return mask(text, ranges).out;
+/** Each pattern rule's match in `text`, in order and once, as printed, and whether a field rule's mask covers part of it too. */
+export function patternMatches(text: Buffer): [match: Buffer, field: boolean][] {
+  return ask('matches 0 f 0', [], text).line.slice(1).map((entry) => {
+    const [at, length, field] = entry.split(':').map(Number) as [number, number, number];
+    return [text.subarray(at, at + length), field === 1];
+  });
 }

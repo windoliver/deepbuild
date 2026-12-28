@@ -1,0 +1,21 @@
+{
+  "#829.e539d6e4": [
+    "solver-turns-about-gutter"
+  ],
+  "#829.7334ad66": [
+    "v-fold-as-parallel-fold"
+  ],
+  "#829.fd21a57d": [
+    "audit-checks-samples-only"
+  ],
+  "#829.982d5a96": [
+    "writer-scales-pieces-to-fit"
+  ],
+  "#829.aad43c12": [
+    "writer-swaps-one-fold",
+    "writer-drops-glue-label"
+  ],
+  "#829.777e653f": [
+    "writer-orders-card-before-base"
+  ]
+}

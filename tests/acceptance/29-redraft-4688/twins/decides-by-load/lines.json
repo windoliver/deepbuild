@@ -1,0 +1,8 @@
+{
+  "packages/gate/src/exec.ts": [
+    {
+      "find": ["    const under = !r.passed && setAsideUnderLoad(idle, runs.some((x) => x.under_load));"],
+      "wrong": ["    const under = !r.passed && setAsideUnderLoad(load > machine.cores ? 0 : ONE_CORE_IDLE, runs.some((x) => x.under_load));"]
+    }
+  ]
+}

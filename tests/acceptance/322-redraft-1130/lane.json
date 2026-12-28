@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every test starts deep hub run, which runs deep-hook from target/debug, and drives Claude Code sessions through that binary, as #322's own folder does", "slow": ["roles.test.ts", "paging.test.ts"] }

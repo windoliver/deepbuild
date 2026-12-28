@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds target/debug/deep-text with cargo and runs it, so a sibling's cargo build rewriting that binary mid-run would break it; no file reads a clock or the machine's load", "timed": [], "slow": [] }

@@ -1,0 +1,17 @@
+Base 3e6297ec75f83b02f5020e53d680926fb645798f, 2026-12-11, macOS arm64, node v26.14.0, same build as BASE-RUN.txt.
+Command: node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/5493-redraft-a/twins.test.mjs
+Each twin test passes only when the AC1 assertion itself throws its AC1 message on the planted wrong program; the control passes only when the same assertion holds.
+
+✔ control: the tree with every provider import moved to the outer composition meets the boundary check (1753.834667ms)
+✔ twin: review types still named in review-passes are rejected although the emitted JavaScript is clear (1402.437834ms)
+✔ twin: shared-runs loading the command provider by a computed name is rejected in source and in emitted JavaScript (2722.916334ms)
+✔ twin: an outer composition that loads the command and review providers at startup is rejected (970.519167ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7772.66975
+exit 0

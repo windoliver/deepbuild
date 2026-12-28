@@ -1,0 +1,25 @@
+At base 78ec768d5 ("Merge pull request #4194 ..."), on 2026-12-02, the suite was read, not run. This machine's Rust builds go through a queue, so deep-show was not built. What each test meets first at the base was read from crates/deep-canvas/src/geometry_audit.rs (`audit`, `gap_below`) and crates/deep-show/src/geometry_audit.rs (`config`, `issue`, `fix_of`, `planted`) with geometry_audit/exceptions.rs (`structure`).
+
+The commands, at the base and after (from the worktree):
+
+  npm ci
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_3226_BASE_SHOW=<merge base deep-show --features full> npx vitest run --root tests/acceptance/3226 --no-file-parallelism
+  npx tsc -p tests/acceptance/3226/tsconfig.json
+
+At the base the audit holds an item joined by a chain of contacts (any pair within `touch` 0.005 m, in any direction) or stated relations (`seated_on`, `joined_to`, `fixed_to`) to one declared floating or placed by motion. It never reads `support.gravity`, and it has no `geometry.unbalanced`. Its issues carry no `by`.
+
+- cup.test.ts, "a cup touching a wall's face ... fails geometry.floating": the cup is 1 mm from the wall, a contact; the wall touches the floor, declared floating. Every item is held: the row is PASS with nothing raised (this is the base run the criterion shows passing the cup). Fails at its first assertion:
+    the scene audit of the cup on the wall is PASS, not FAIL
+    the scene audit of the cup on the wall reports 0 geometry.floating [cup], not one
+- cup.test.ts, "the same cup fixed_to the wall passes": passes at the base too (the relation and the contact both hold it).
+- book.test.ts: the book is 1 mm under the shelf, a contact; the shelf is fixed_to the wall, which touches the floor. PASS with nothing raised. Fails at its first assertion: "is PASS, not FAIL" and "reports 0 geometry.floating [book], not one". Its planted run is never reached; if it were, `support_counts_any_contact` is no planted name at the base (`planted` in crates/deep-show/src/geometry_audit.rs falls through to the shape and craft lists and returns None), so main.rs refuses the scenario and `run` fails on "deep-show run refused the scenario (planted support_counts_any_contact)".
+- vase.test.ts, "centre 0.02 m inside ... passes": passes at the base (the vase touches the table).
+- vase.test.ts, "centre 0.02 m past ... fails geometry.unbalanced": the vase still touches the table, so PASS with nothing raised. Fails at its first assertion: "is PASS, not FAIL", "reports 0 geometry.unbalanced [table, vase], not one". The fix, the second audit and `support_bounds_overlap_only` (no planted name at the base, refused as above) are never reached.
+- plank.test.ts, "two blocks ... passes": passes at the base.
+- plank.test.ts, "one block removed ... 0.3 m past": the plank touches block-left, which touches the floor. PASS. Fails at its first assertion: "is PASS, not FAIL", "reports 0 geometry.unbalanced [block-left, plank], not one".
+- gravity.test.ts: along -Y the cup is held by its contact with the wall and the vase raises nothing, so the room raises []. Fails at its first assertion, "the room along -Y raises the floating cup and the unbalanced vase": expected [geometry.floating [cup], geometry.unbalanced [table, vase]], got []. `support_reads_minus_y` is no planted name at the base.
+- figure.test.ts: passes at the base by construction. In figure scope (no `scope`), base is declared floating, a is 1 mm from base and b 1 mm from a, all contacts; loose is 0.5 m or more from every part and nothing lies under it, so the base raises exactly geometry.floating [loose] with a text fix. FIGURE_ON_MERGE_BASE records that list, read from `audit`, not from a run; the implementing session confirms it on the merge base and says so if it differs.
+- scenes.test.ts: needs the merge base's binary in DEEP_3226_BASE_SHOW; without it, INCONCLUSIVE. At the base itself both runs are the same program, so no item newly fails.
+- budget.test.ts: needs DEEP_3226_BASE_SHOW and a reference Mac (Mac15,7, Mac15,12 or Mac17,10); off one it reads INCONCLUSIVE after printing both readings, never PASS.
+
+Run: npx tsc -p tests/acceptance/3226/tsconfig.json passes (after npm ci --ignore-scripts). node scripts/repo-rules.mjs exits 0 with no FAIL line (its size NOTE counts this folder's lines).

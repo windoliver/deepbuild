@@ -1,0 +1,29 @@
+The #4240 suite at base commit 5aee255928bfdc3877e68fb932d04ccb0f208dc9 (main, no implementation of #4240): INCONCLUSIVE.
+
+The base run never ran. It was asked of the machine's coordinator as b4240a at 2026-12-03T21:47:22Z: a framed
+cargo test -p deep-canvas-physics --lib --locked -j 1 acceptance_4240, with the wiring README.md names appended to
+crates/deep-canvas-physics/src/check.rs for the run only. It was approved but held behind other builds and had no
+grant by 22:45Z, past AGENTS.md's one-hour testing bound, so the unit was stopped before any build and withdrawn
+(WITHDRAW b4240a 2026-12-03T22:45:13Z). inertia.rs has not been compiled. Nothing below is an observed reading.
+
+What each test is expected to read at the base, from the base's code (crates/deep-canvas-physics/src/doc/dims.rs
+inertia(), which holds each moment only above 0 and finite, and unrun(), which refuses any inertia in a 2D world
+with physics.unsupported):
+
+  ac1_inertia_1_1_5_is_refused_with_its_values_and_the_fix_1_1_2_while_1_2_3_and_2_3_4_check_clean   FAILED
+      [1, 1, 5] checks clean, so no out_of_range at bodies/spinner/inertia. This is also the failing reading of
+      criterion 1's planted reader, which holds each moment only above 0: the base reader is that reader.
+  ac1_the_planted_reader_holding_each_moment_only_above_0_fails_the_same_judge                       ok
+  ac2_1_1_2_000001_checks_clean_and_1_1_2_00001_is_refused_in_each_order                             FAILED
+      [1, 1, 2.00001] checks clean in every order.
+  ac2_planted_readers_with_no_tolerance_or_one_part_in_10_to_the_5_fail_the_same_judge               ok
+  ac3_every_kit_world_and_recorded_goldens_document_checks_as_at_the_base                            FAILED
+      base-readings.json still holds its seed {"seed-of-the-base-reading": ""}, so the judge reports that world as
+      gone and prints every reading after "READINGS ". The first base run fills base-readings.json from that line
+      (README.md, "Filling base-readings.json"); with it filled, this test is expected to pass at the base.
+  ac3_a_ball_declaring_a_hoops_moments_checks_clean_in_each_order                                    ok
+  ac3_a_planted_reader_that_sorts_each_bodys_moments_fails_the_same_judge                            ok
+      Expected ok in either state of base-readings.json: seeded, every judge fails; filled, sorting changes the
+      frames fixture's arm [0.018, 0.018, 0.0004].
+  ac4_a_2d_worlds_body_with_an_inertia_above_0_checks_as_at_the_base                                 ok
+  ac4_a_planted_reader_that_bounds_a_2d_worlds_moments_too_fails_the_same_judge                      ok

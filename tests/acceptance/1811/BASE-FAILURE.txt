@@ -1,0 +1,69 @@
+#1811's acceptance tests at the base, 79a905b893bafa8647d0d2e9f7dbd85b7b45f93c (main), 2026-11-28 10:25 local.
+Machine: Mac17,10, not a reference Mac; one-minute load 13 to 45 through the runs. Every home folder below is written as
+~ (a world's own HOME, <tmp>/h, too), every temp folder as <tmp>.
+
+Run from the checkout, after the packages were built and deep-hook and deep-drive (deep-app/test-confirm) were built in
+grants of scripts/throttle.mjs build:
+
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1811 --no-file-parallelism --testTimeout=600000 -t '^(?!.*wrong program)'
+
+The three wrong-program tests were left out (README, Plants): the plants are selected by names the base doesn't know, and
+their surfaces don't exist there, so their planted build would be the plain one. Type-check:
+`node node_modules/typescript/bin/tsc -p tests/acceptance/1811/tsconfig.json` exits 0.
+
+## panel.test.ts, AC1 #1811.9e157883: FAIL
+
+    the Agents page (page/agents) in the replica draws no sync waiting for you to review: no control on it names wide
+    (it reads ["Agents","How each agent reaches DeepBuild","Claude Code · Its sessions can't reach DeepBuild: DeepBuild's
+    hooks aren't installed: no setup has written them to ~/.claude/settings.json · ...","Installed: ","Not installed here: ",
+    "MCP servers","Skills","Already in each agent","Waiting for you", ...])
+
+The hub planned the sync (agents.propose answered with a diff of ~/.claude.json of exactly 40 changed lines), but in a
+replica `deep_app::record::call` reaches no hub, so the Agents page's `agents.read` model is empty: no agent, no server,
+no sync (README, Surfaces 1).
+
+## panel.test.ts, AC2 #1811.b4461088: FAIL
+
+    the Agents page (page/agents) in the replica draws no sync waiting for you to review: no control on it names long (...)
+
+The same reason as AC1.
+
+## card.test.ts, AC3 #1811.ad391259: FAIL
+
+    the card for ask:<ULID> (the sync wide) armed its yes with 40 lines of ~/.claude.json never shown
+    the card for ask:<ULID> (the sync wide) took a yes with 40 lines of ~/.claude.json never shown:
+      [{"ask":"ask:<ULID>","option":"apply","plan_hash":"<64 hex>","token":"<64 hex>"}]
+
+The sync's card shows its plan's one step ("Write ~/.claude.json for Claude Code") and none of the diff, arms on the
+interval, and one hardware press sends the yes. This is the planted card's failure (card-arms-at-once), naming the file.
+
+## shown.test.ts, AC4 #1811.f0057674: FAIL before any picture
+
+    each state is on the window's tree before its picture is taken:
+      the Agents page (page/agents) in the replica draws no sync waiting for you to review: no control on it names wide (...)
+      the Agents page (page/agents) in the replica draws no sync waiting for you to review: no control on it names long (...)
+
+No picture was taken, so nothing reached TASTE.json. With pictures it reads INCONCLUSIVE until a call is recorded.
+
+## The base's panel itself, through a throwaway route (not kept)
+
+To see the merge base's "Approve the sync" panel on the fixture, this job ran panel.test.ts once on a throwaway change it
+then reverted: `deep_app::record::call` sent `agents.read` to the world's hub when the app ran in a replica, and nothing
+else changed. With it, at the base:
+
+    AC1: the diff of ~/.claude.json in the review of the sync wide stops at 7 of its 40 changed lines with no last row
+         saying how many more lines it leaves out
+    AC2: ~/.claude.json line 12 (""LONG": "abcdefghijabcdefghija…", 3000 characters) doesn't say it's cut: it draws its
+         start and an ellipsis, and beside it ""
+         ~/.claude.json line 12 (...) doesn't give its length: it draws its start and an ellipsis, ...
+
+The base panel draws 8 rows (`DIFF_LINES = 8` after the `---`/`+++` header: the `@@ -7 +7 @@` hunk line and the first 7
+changed lines), so it stops at 8 as the issue says, and its long line ends in an ellipsis alone. These are the failures
+the plants panel-stops-at-8 and line-ellipsis-alone must give, naming the file and the line.
+
+A second throwaway on top of the first (also reverted) checked the tests' passing path: each file's diff folded after 8
+changed lines behind a control "32 more lines" that shows the rest, and a line over 120 characters followed by "cut ·
+3000 characters". With it AC1 and AC2 passed, and AC4 took its three pictures and read INCONCLUSIVE (no taste call). It
+found one bug in this suite, fixed before the run above: the wheel over the last diff line hit the box at the window's
+foot, so the suite turns the wheel over the page (`page/agents`) or the card (`question-card`). AC3's passing path was
+not tried: no throwaway card showed the diff.

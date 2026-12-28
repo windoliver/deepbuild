@@ -1,0 +1,1 @@
+{"kind":"world","dimensions":3,"shapes":{"floor":{"kind":"box","half":[2,0.25,2]},"wall":{"kind":"box","half":[0.1,1,1]}},"bodies":{"floor":{"kind":"static","pose":{"pos":[2,-0.25,2]},"shapes":[{"shape":"floor"}]},"wall":{"kind":"static","pose":{"pos":[2,1,1]},"shapes":[{"shape":"wall"}]}}}

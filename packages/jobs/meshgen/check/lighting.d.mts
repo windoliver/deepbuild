@@ -1,0 +1,1 @@
+export function lighting(glb: Uint8Array, params?: { samples?: number; ao_rays?: number; mip?: number; explained_max?: number }): { found: string[]; readings: Record<string, number> } | { blocked: string };

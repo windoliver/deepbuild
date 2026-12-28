@@ -1,0 +1,91 @@
+Runs of tests/acceptance/212-redraft-5376 at the base 2f4303fcdd2d14c30d3b4cdb4dc99be3d96e1e46, Dec 13 2026,
+on a Mac17,10 (Apple M5 Max, 18 cores, 64 GiB) shared with other sessions. Home folders are written ~, temp folders <tmp>.
+
+Builds, each under scripts/lease
+  npm ci                                                                exit 0
+  cargo build --locked --release -p deep-logic --bin deep-logic        exit 0, 7 m 39 s
+  #544's WAT assembler into target/acceptance-544-wat                   exit 0
+  node tests/acceptance/212-redraft-5376/assemble.mjs                   crowd.wat sha256 a07aa5a788f7d95b7c90de288023139c723e58fddc67effe1c9e32fac6a92c0e
+
+Fuel of the fixture, read on the release deep-logic at the base by a probe outside the suite
+  check call: ok; reads seed (i64) at offset 0, writes pos (vec2, 8,000) at offset 0, 128,000 bytes
+  600-step bake, one_instance on 1 thread, blocks ascending: traps []
+    a whole step          6,931,841 to 7,093,489
+    step + join             806,046 to 815,237
+    block 0                 765,018 to 790,277
+    block 1                 761,421 to 785,885
+    block 2                 759,970 to 788,699
+    block 3                 765,698 to 787,074
+    block 4                 765,711 to 786,655
+    block 5                 768,403 to 787,600
+    block 6                 763,008 to 785,214
+    block 7                 765,343 to 790,541
+    step 0: fuel 6,935,311, blocks [767732, 762778, 762295, 768583, 765711, 768403, 768420, 765343], wall_ns 1,360,542
+    checkpoints at steps 0, 60, ..., 600
+  least budget.fuel that runs each part through at step 0, read by where the trap lands
+    init 376,008: at it the trap moves on to function 1 (step)
+    step 398,039: at it the trap moves on to function 3 (join)
+    join 408,007 = 806,046 - 398,039: at 806,045 join traps, at 806,046 nothing traps
+  declared: budget.fuel 1,500,000, parallel.fuel 1,000,000; 1,500,000 + 8 x 1,000,000 = 9,500,000 <= 10,000,000
+
+Checks
+  tsc -p tests/acceptance/212-redraft-5376/tsconfig.json               exit 0
+  node scripts/twins-lint.mjs                                           no finding names this folder; --listed PASS
+  node scripts/alone-lint.mjs                                           PASS, no line names this folder
+  node scripts/public-text.mjs                                          names no studied product
+  node scripts/comment-ratchet.mjs                                      PASS
+
+Base runs, each file once under node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/212-redraft-5376 --testTimeout=600000 --hookTimeout=600000 --reporter=verbose <file>
+
+ac2-same-bits.test.ts, started 14:59:28, 9.76 s (release build already made)
+  PASS  #212.8e179ad7 the 8,000-agent fixture with 8 blocks gives the same step and deep hashes over 600 steps on 1 and 4 threads, with blocks ascending, in reverse and in a seeded shuffled order, in one_instance and worker_buffers  5610 ms
+  PASS  #212.8e179ad7 the web player gives the 8,000-agent fixture the same step and deep hashes over 600 steps as the app's runs  3384 ms
+
+ac9-budget.test.ts, started 15:23:35, 2.23 s
+  FAIL  INCONCLUSIVE  #212.bc3751ef under the worker_buffers verdict a step of the 8,000-agent fixture on 4 threads takes at most half its one-instance wall time at p50 and p95, with under 0.2 ms of dirty-page sync a step  1525 ms
+  reading: {"host":{"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"fair","macosBuild":"26B8119","cores":18},"load_1m":{"start":17.5009765625,"end":17.5009765625},"one_instance":{"threads":1,"wall_ms":{"p50":0.716917,"p95":0.834916}},"worker_buffers":{"threads":4,"wall_ms":{"p50":0.394083,"p95":0.608292},"sync_ms":{"p50":0.029,"p95":0.041168}}}
+  message: INCONCLUSIVE: p50 0.394083 ms on 4 threads against 0.716917 ms in one instance, past half; p95 0.608292 ms on 4 threads against 0.834916 ms in one instance, past half, read off a reference Mac at rest (thermal state is fair); this is not a pass
+  Recorded as read: the sync clause holds (p95 0.041 ms); the wall clauses miss half (ratios 0.55 at p50, 0.73 at p95)
+  with the machine in thermal state fair and a 1-minute load of 17.5 on 18 cores. Not chased.
+
+Twin runs, each once, in a copy of the tracked tree at <tmp>/blind-212/tree (no .git, the base's target/release
+cloned in, node_modules linked), with the twin's lines.json laid over
+crates/deep-logic/src/world/step_blocks/stepping.rs, under the same throttle and vitest command run from the worktree
+
+blocks-run-without-restore on ac2-same-bits.test.ts, started 15:39:32, 777 s (release build included), exit 1
+  FAIL  #212.8e179ad7 the 8,000-agent fixture with 8 blocks ... in one_instance and worker_buffers  3908 ms
+    runs that part from one_instance on 1 thread, blocks ascending:
+    one_instance on 4 threads, blocks in reverse: step 0's step hash reads 88105aea00b537aa where one_instance on 1 thread, blocks ascending reads dfb9b5d9fac735ac; after 1 steps, first byte that differs: 131077 (0xac where the reference has 0xab), pos of agent 0 in the write region, which join copies from block 0's slice
+    one_instance on 4 threads, blocks shuffled by seed 5376: step 0's step hash reads 0bba36951ef3e498 where one_instance on 1 thread, blocks ascending reads dfb9b5d9fac735ac; after 1 steps, first byte that differs: 131077 (0xae where the reference has 0xab), pos of agent 0 in the write region, which join copies from block 0's slice
+    worker_buffers on 1 thread, blocks ascending: step 0's step hash reads cc67700eb3d8b183 where one_instance on 1 thread, blocks ascending reads dfb9b5d9fac735ac; after 1 steps, first byte that differs: 131077 (0x8e where the reference has 0xab), pos of agent 0 in the write region, which join copies from block 0's slice
+    worker_buffers on 4 threads, blocks ascending: (same as worker_buffers on 1 thread)
+    worker_buffers on 4 threads, blocks in reverse: (same as worker_buffers on 1 thread)
+    worker_buffers on 4 threads, blocks shuffled by seed 5376: (same as worker_buffers on 1 thread)
+    : expected [ …(6) ] to deeply equal []
+  FAIL  #212.8e179ad7 the web player gives the 8,000-agent fixture the same step and deep hashes over 600 steps as the app's runs  2682 ms
+    the web player parts from one_instance on 1 thread, blocks ascending:
+    the web player: step 0's step hash reads 28aadf13cccdd857 where one_instance on 1 thread, blocks ascending reads dfb9b5d9fac735ac; after 1 steps, first byte that differs: 147156 (0x00 where the reference has 0x80), pos of agent 1005 in the write region, which join copies from block 1's slice
+    : expected [ Array(1) ] to deeply equal []
+  The planted stepper changes the reference too, so one_instance on 4 threads ascending, run the same way, doesn't part
+  from it; the web player, which doesn't take the plant, keeps the base's step-0 hash 28aadf13cccdd857.
+
+worker-buffers-share-scratch on ac2-same-bits.test.ts, started 16:24:28 after about 30 min waiting for a grant, 151 s, exit 1
+  FAIL  #212.8e179ad7 the 8,000-agent fixture with 8 blocks ... in one_instance and worker_buffers  6876 ms
+    runs that part from one_instance on 1 thread, blocks ascending:
+    worker_buffers on 1 thread, blocks ascending: step 0's step hash reads 4d9d4df8fbe94ead where one_instance on 1 thread, blocks ascending reads 28aadf13cccdd857; after 1 steps, first byte that differs: 147349 (0xfa where the reference has 0xfc), pos of agent 1017 in the write region, which join copies from block 1's slice
+    worker_buffers on 4 threads, blocks ascending: (same as worker_buffers on 1 thread)
+    worker_buffers on 4 threads, blocks in reverse: (same as worker_buffers on 1 thread)
+    worker_buffers on 4 threads, blocks shuffled by seed 5376: (same as worker_buffers on 1 thread)
+    : expected [ …(4) ] to deeply equal []
+  PASS  #212.8e179ad7 the web player gives the 8,000-agent fixture the same step and deep hashes over 600 steps as the app's runs  2074 ms
+  The plant acts only in worker_buffers, so the one_instance runs and the web player keep the base's bits.
+
+sync-copies-whole-memory on ac9-budget.test.ts, started 16:43:11 (a first run was cut off by a session restart before
+it printed; this is the one run that finished), 255 s, exit 1
+  FAIL  INCONCLUSIVE  #212.bc3751ef under the worker_buffers verdict a step of the 8,000-agent fixture on 4 threads takes at most half its one-instance wall time at p50 and p95, with under 0.2 ms of dirty-page sync a step  2884 ms
+  reading: {"host":{"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"fair","macosBuild":"26B8119","cores":18},"load_1m":{"start":63.935546875,"end":63.935546875},"one_instance":{"threads":1,"wall_ms":{"p50":0.829166,"p95":4.7885}},"worker_buffers":{"threads":4,"wall_ms":{"p50":0.51425,"p95":0.811583},"sync_ms":{"p50":0.398917,"p95":0.533084}}}
+  message: INCONCLUSIVE: p50 0.51425 ms on 4 threads against 0.829166 ms in one instance, past half; p95 dirty-page sync 0.533084 ms a step, not under 0.2 ms, read off a reference Mac at rest (thermal state is fair; 1-minute load 63.9 to 63.9 on 18 cores); this is not a pass
+  The twin doesn't pass and names the sync clause: p95 sync 0.533 ms against the base's 0.041 ms. Off rest the test
+  reads a miss as INCONCLUSIVE, so the hard FAIL this twin should give needs a reference Mac at rest; not run.
+
+Twin tree restored to the base's stepping.rs after the last twin; the worktree's source was never edited.

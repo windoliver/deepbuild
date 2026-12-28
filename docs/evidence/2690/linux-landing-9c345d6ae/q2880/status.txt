@@ -1,0 +1,26 @@
+q2880 waiting for admission (touch <run> on coord-test-runs GO q2880) 2026-11-29T19:53:12Z free=288G
+admitted; outer build grant requested 2026-11-29T19:53:42Z free=288G
+outer build grant held; origin/main 0f0029f3a776505c26dc7d245954f28e52e0d499 merge-base 2d588ffee549bd782e8a271638d2069678293bbe; head 9c345d6ae 2026-11-29T21:49:00Z free=206G mem=90G load=97.95
+GUARD armed (40G) 2026-11-29T21:49:01Z
+GUARD2 armed (40G now; 1 h bound from binaries) 2026-11-29T21:49:01Z
+BUILD-DONE 2026-11-29T22:33:37Z free=122G mem=95G load=102.80
+PART-A-START (the 11 lines alone, CPUs 12-15) 2026-11-29T22:33:37Z free=122G mem=95G load=102.80
+A card_unseen exit=101 test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.20s  2026-11-29T22:33:39Z free=121G mem=94G load=99.61
+A acceptance_34 exit=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 3.53s  2026-11-29T22:33:44Z free=121G mem=94G load=94.83
+A deep-show exit=101 test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 62 filtered out; finished in 0.60s  2026-11-29T22:33:45Z free=121G mem=94G load=94.83
+A deep-gpu exit=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.21s  2026-11-29T22:33:46Z free=121G mem=94G load=94.83
+A vitest exit=1 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯ ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯       Tests  1 failed (1)  2026-11-29T22:45:01Z free=123G mem=98G load=22.20
+A node exit=1  2026-11-29T22:45:03Z free=122G mem=103G load=22.99
+PART-A-END 2026-11-29T22:45:03Z free=122G mem=103G load=22.99
+PART-B-START (the 33 owed files that can reach rows.rs, CPUs 12-15, bound 3600s inside the 3 h grant) 2026-11-29T22:45:03Z free=122G mem=103G load=22.99
+PART-B-EXIT 1 (⎯⎯⎯⎯⎯⎯ Failed Tests 70 ⎯⎯⎯⎯⎯⎯⎯  Test Files  26 failed | 7 passed (33)) 2026-11-29T23:41:18Z free=589G mem=96G load=30.92
+CONTROL-START at 2d588ffee (the merge base; differs from the head 9c345d6ae only in rows.rs, tests/acceptance/2690 and evidence); origin/main 84146ee888332d0492057193272a1bd1853f1e3e merge-base 2d588ffee549bd782e8a271638d2069678293bbe; bound 3762s 2026-11-29T23:41:19Z free=589G mem=96G load=30.04
+CONTROL-BUILD-DONE 2026-11-29T23:45:35Z free=571G mem=102G load=27.88
+C card_unseen exit=101 test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.15s  2026-11-29T23:45:37Z free=571G mem=102G load=27.88
+C acceptance_34 exit=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 3.21s  2026-11-29T23:45:40Z free=571G mem=101G load=26.45
+C deep-show exit=101 test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 62 filtered out; finished in 0.40s  2026-11-29T23:45:41Z free=571G mem=101G load=26.45
+C deep-gpu exit=101 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.20s  2026-11-29T23:45:42Z free=571G mem=101G load=26.45
+C 1425 exit=1 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯ AssertionError: claude-code: no tree: crates/deep-app/panels/claude-code: the host exited 2 after 0 trees codex: no tree: crates/deep-app/pan 2026-11-29T23:46:22Z free=570G mem=101G load=21.28
+CONTROL-END; target dropped (55G) 2026-11-29T23:46:32Z free=624G mem=100G load=22.52
+OUTER-EXIT 0 at 9c345d6ae 2026-11-29T23:46:32Z free=624G
+DONE 2026-11-29T23:46:32Z free=624G

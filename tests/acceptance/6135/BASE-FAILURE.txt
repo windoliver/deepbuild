@@ -1,0 +1,28 @@
+Acceptance tests for #6135 on the base c045b57061 (origin/main, "Merge pull request #6126"). NOT RUN: the brief
+allowed no run of these files on this Mac. What each file does on the base is reasoned from the base's files: there is
+no scripts/player-merge.mjs, and docs/technical-design.md has no #6135 row under ### Decided for the web player.
+
+== design.test.mjs (reasoned, not run)
+
+✖ #6135.dee69763 a row under Decided for the web player records the ruling on how a branch that builds the web player takes main, with the routes not taken and why
+  Expected: AssertionError: a row under Decided for the web player states the ruling, naming the route taken,
+  scripts/player-merge.mjs, ... The base's table holds one row, "Where the web player's built bytes are kept", which
+  names refs/player/ but neither player-merge.mjs nor player-wasm.mjs.
+
+== landing.test.mjs (reasoned, not run)
+
+The landing runs once: the scratch origin is seeded, both clones made, both shaders changed, and both branches built
+with node scripts/player-wasm.mjs (the base's own, so these builds run, through scripts/lease). Then branch a's
+`node scripts/player-merge.mjs` exits 1 with Node's "Cannot find module .../scripts/player-merge.mjs", and the landing
+stops there.
+
+✖ #6135.13afedc5 two branches off one base each change a different .wgsl the full set links, ...
+  Expected: AssertionError: branch a: node scripts/player-merge.mjs, with main already in it
+  ... exit 1 ... Error: Cannot find module '<tmp>/deep-6135/clones/a/scripts/player-merge.mjs'
+
+✖ #6135.141039e7 after both landings, main's player-sets and player-shaders rules PASS ...
+  Expected: AssertionError: the landing stopped at: branch a: node scripts/player-merge.mjs, with main already in it
+  ... exit 1 ... Cannot find module ...
+
+If the toolchain is missing on the machine, the base's player-wasm.mjs exits 1 or 2 first and both tests fail at
+"branch a: node scripts/player-wasm.mjs" instead; if the throttle gives no grant, both throw INCONCLUSIVE.

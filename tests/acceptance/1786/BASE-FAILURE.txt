@@ -1,0 +1,49 @@
+The #1786 suite run at base commit d9aba585625042f3585da34b29a3d6b7f16ef72b (main, no implementation of #1786), with
+this suite's commit 98461773e on top (tests/acceptance/1786 and crates/deep-physics-rapier/tests/acceptance_1786.rs
+only), on December 5, 2026, on the Linux arm64 build machine, through the machine's throttle as queue run b1786
+(GO 06:56:25Z, load 170 from outside the queue; nothing here is timed). A debug build, -j 1 --locked, its own target.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=1 RUSTC_WRAPPER= \
+    node scripts/throttle.mjs build --stall 720 -- cargo test -p deep-physics-rapier --locked -j 1 --test acceptance_1786
+
+    Finished `test` profile [unoptimized] target(s) in 14m 42s
+running 12 tests
+test result: FAILED. 0 passed; 12 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+Each test's result and the message it failed with:
+
+  ac1_the_rope_rests_0_531_m_below_its_pins_within_5_percent_and_the_report_lists_the_sag   FAILED
+      AC1 #1786.d1d38c35: behavior_fixtures holds no fixture rope_sag
+  ac1_a_backend_that_never_steps_soft_bodies_holds_the_authored_v_at_0_600_m_and_fails_naming_backend_fixture_answer_tolerance_and_read   FAILED
+      AC1 #1786.d1d38c35: the runner plants no program named soft_never_steps
+  ac2_a_body_falling_under_linear_drag_2_reads_4_905_m_per_s_within_1_percent_at_5_s   FAILED
+      AC2 #1786.4348deb9: behavior_fixtures holds no fixture linear_drag
+  ac2_a_backend_applying_the_steps_drag_in_each_of_4_substeps_settles_at_1_226_m_per_s_and_fails_naming_it   FAILED
+      AC2 #1786.4348deb9: the runner plants no program named drag_per_substep
+  ac3_the_4_kg_spring_passes_its_point_every_0_5_s_and_the_buoyant_sphere_rests_within_0_01_m_of_the_plane   FAILED
+      AC3 #1786.73c67827: behavior_fixtures holds no fixture buoyancy
+  ac3_a_backend_leaving_the_mass_out_of_the_springs_stiffness_reads_a_1_0_s_period_and_fails_naming_it   FAILED
+      AC3 #1786.73c67827: the runner plants no program named spring_without_mass
+  ac3_a_backend_counting_the_whole_sphere_under_water_rests_it_over_0_4_m_above_the_plane_and_fails_naming_it   FAILED
+      AC3 #1786.73c67827: the runner plants no program named buoyancy_whole_sphere
+  ac4_the_balloon_and_the_soft_volume_hold_1_2_times_their_rest_volume_within_2_percent_and_the_strip_tears_within_one_step   FAILED
+      AC4 #1786.0f00d019: behavior_fixtures holds no fixture balloon_volume
+  ac4_a_backend_dropping_the_inflate_ratio_holds_the_balloon_at_1_0_times_and_fails_naming_the_body   FAILED
+      AC4 #1786.0f00d019: the runner plants no program named balloon_drops_inflate
+  ac4_a_backend_tearing_at_twice_the_declared_strain_writes_its_tear_late_and_fails_naming_both_steps   FAILED
+      AC4 #1786.0f00d019: the runner plants no program named tear_at_twice_strain
+  ac5_the_undamped_springs_swing_stays_between_0_09_m_and_0_11_m_at_every_pass_for_5_s   FAILED
+      AC5 #1786.1557c64f: behavior_fixtures holds no fixture spring_to_point
+  ac5_a_backend_holding_one_steps_spring_force_across_4_substeps_swings_past_0_3_m_and_fails_naming_it   FAILED
+      AC5 #1786.1557c64f: the runner plants no program named spring_held_over_substeps
+
+What each result means:
+
+- The five reference tests fail for their criterion's reason: the base's kit holds none of rope_sag, linear_drag,
+  buoyancy, balloon_volume or spring_to_point (behavior_fixtures lists free_fall onward, none of the seven). Each
+  stops at its first missing fixture, so soft_volume, tear and AC3's spring were not reached.
+- The seven planted tests fail because Run::new knows none of the seven planted names. Their judges (the row failing,
+  the value read, what the fail names) were not reached: no test here has yet been seen reaching its pass branch or a
+  planted program's failing row, which waits for an implementation.
+
+No file of the suite changed after this run; this file was added after it.

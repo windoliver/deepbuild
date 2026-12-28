@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/doctor.ts": [
+    {
+      "find": [
+        "export async function doctorCommand(args: readonly string[], also: () => Promise<Item[]>): Promise<number> {"
+      ],
+      "wrong": [
+        "export async function doctorCommand(given: readonly string[], also: () => Promise<Item[]>): Promise<number> {",
+        "  const args = given.filter((a) => a !== '--fix');"
+      ]
+    }
+  ]
+}

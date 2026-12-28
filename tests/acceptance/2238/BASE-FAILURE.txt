@@ -1,0 +1,58 @@
+The suite run once at the base, 154fa80ff2 (this folder's own commit's parent), on macOS arm64, December 8, 2026:
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:/opt/homebrew/opt/rustup/bin:$PATH \
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/2238 --no-file-parallelism --testTimeout=3600000
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-2238-eee5b5/agent-a05b4a404e95dd103/tests/acceptance/2238
+
+ Test Files  5 failed | 1 passed (6)
+      Tests  11 failed | 1 passed (12)
+   Duration  441.01s (tests 100%)
+exit=1
+
+Every failure is the feature missing, none a broken test:
+
+ac1-tiles.test.ts
+  × the box over 40 tiles holds its bounds — the tiles are separate colliders at the base and the box catches, as the issue's probe reads:
+    AssertionError: step 19: the 40 tiles: the box moves 1.77549 m/s along x (5 m/s within 0.1%) with its centre 15.206 mm
+    from its height over one 40 m box (within 0.5 mm), its centre at x = 0.7654 m, at the edge from (1, 0, -0.5) to
+    (1, 0, 0.5) between shape uses floor/1 and floor/2
+    (printed: worst speed off 4.6977 m/s, worst height off 0.1957 m, moved 3.3307 m; the kit holds no seam_slide_tiles)
+  × planted seam_separate_colliders — deep-physics --planted seam_separate_colliders exits 2, not 0; stdout: {"ok":false,"code":"bad_input"}
+  × planted seam_compound_box_parts — exits 2, {"ok":false,"code":"bad_input"}
+
+ac2-mesh-heightfield.test.ts
+  × the mesh and the heightfield hold the bounds — built without the interior-edge treatment at the base:
+    AssertionError: step 13: the mesh: the box moves 3.07062 m/s along x (5 m/s within 0.1%) with its centre 9.562 mm
+    from its height over one 40 m box (within 0.5 mm), its centre at x = 0.5275 m, at the edge from (0, 0, 1) to (1, 0, 0)
+  × planted seam_edges_untreated — exits 2, {"ok":false,"code":"bad_input"}
+
+ac3-raised-tile.test.ts
+  × a hit on the raised tile within one step of 1.95 s — the box catches on the first tile edges and never reaches it in time:
+    AssertionError: the raised tile: no hit naming the raised tile's shape use floor/11 is written within one step of
+    step 234 (1.95 s); hits between box and floor: hit at step 19 between box/0 and floor/2; hit at step 54 between
+    box/0 and floor/2; hit at step 82 between box/0 and floor/3; hit at step 232 between box/0 and floor/4
+  × planted seam_up_normal_everywhere — exits 2, {"ok":false,"code":"bad_input"}
+
+ac4-seam-lint.test.ts
+  × physics.seam for two bodies edge to edge — the base has no such lint:
+    AssertionError: two static bodies edge to edge raises 0 physics.seam issues, one expected: []
+  × planted seam_lint_one_body — exits 2, {"ok":false,"code":"bad_input"}
+
+ac5-names.test.ts
+  × the contact and the ray name shape use 16 — the contact already does at the base
+    (printed: contact_begin at step 55 between ball/0 and floor/16); the ray's physics.query result has no uses:
+    AssertionError: the ray at the 17th tile's centre: the ray's result names undefined as the shape uses it meets,
+    nearest first, not floor/16 first
+  × planted seam_contacts_name_first_part — exits 2, {"ok":false,"code":"bad_input"}
+
+ac6-merge-base-hashes.test.ts
+  ✓ step hashes byte-identical to the merge base 154fa80ff2's — passes, the base against itself (the merge base
+    exported by git archive under <tmp>/deep-2238-base-*, built there through scripts/lease with its own target
+    folder). The reporter printed no per-test line for this passing file; the pass is read from the summary's
+    "1 passed" with ac1 to ac5 each listed failed.
+
+Not run: no planted twin has been run against a right program, since none exists at the base; the README says how
+each fails once one does.

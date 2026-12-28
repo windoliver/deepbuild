@@ -1,0 +1,13 @@
+{
+  "crates/deep-panel-host/src/lib.rs": [
+    {
+      "find": [
+        "                            let hash = hash_of(&tree);"
+      ],
+      "wrong": [
+        "                            std::thread::sleep(std::time::Duration::from_millis(5));",
+        "                            let hash = hash_of(&tree);"
+      ]
+    }
+  ]
+}

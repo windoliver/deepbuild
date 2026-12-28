@@ -1,0 +1,894 @@
+{
+  "failures": {},
+  "lint": {},
+  "lintIssues": {},
+  "timing": [],
+  "skips": [
+    {
+      "id": "tests/acceptance/1988/ac1-bvh-motion.test.ts › AC1 #1988.e6b479f7 a humanoid BVH whose hips list Zrotation Xrotation Yrotation converts with its spine along +Z, retargets onto a skin, and a planted X, Y, Z convert fails › AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz points the spine along −X and fails, naming the joint and the frame, keeping nothing",
+      "note": "",
+      "reason": "retired by #6231's blind redraft tests/acceptance/1988-redraft-b/ for AC1 (#1988.e6b479f7): the first draft's planted runner registers bvh-hips-xyz-order@1.0.0 with params { type: 'object' }, so it takes every convert fixture, and deep install refuses it at the fixture gltf-plate before the test judges anything (\"fails convert's qualification\"); the redraft's planted-bvh-xyz-order@1.0.0 declares from: { enum: ['bvh'] }, qualifies on bvh-walk, and its test passes on the work and fails on two planted twins at its assertion (Spark run i6231f, PR 6266). It still runs and reads as LISTED.",
+      "approval": "#6231, the owner's \"ok\" typed in the #6231 session on 2026-12-26, answering \"may the first draft's two planted tests in tests/acceptance/1988/ be retired in favour of 1988-redraft-b, so #6231 can close?\"; one passing redraft, since redraft A needs the private runner that neither the Pro nor the Spark has",
+      "redraft": "tests/acceptance/1988-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1988/ac2-skinned-fbx.test.ts › AC2 #1988.d5a8beb9 a skinned FBX character converts in with its joints, its clip and its blend shape, and a planted 24 fps bake fails › AC2 #1988.d5a8beb9 a planted convert that bakes the 30 fps clip at 24 fps fails, naming the clip, keeping nothing",
+      "note": "",
+      "reason": "retired by #6231's blind redraft tests/acceptance/1988-redraft-b/ for AC2 (#1988.d5a8beb9): the first draft's planted runner registers fbx-bake-24fps@1.0.0 with params { type: 'object' }, so it takes every convert fixture, and deep install refuses it before the test judges anything (\"fails convert's qualification\"); the redraft's planted-fbx-24-fps@1.0.0 declares from: { enum: ['fbx'] }, qualifies on fbx-crate, and its test passes on the work and fails on two planted twins at its assertion (Spark run i6231f, PR 6266). It still runs and reads as LISTED.",
+      "approval": "#6231, the owner's \"ok\" typed in the #6231 session on 2026-12-26, answering \"may the first draft's two planted tests in tests/acceptance/1988/ be retired in favour of 1988-redraft-b, so #6231 can close?\"; one passing redraft, since redraft A needs the private runner that neither the Pro nor the Spark has",
+      "redraft": "tests/acceptance/1988-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1689-transcripts/ac2-transcripts.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has a session whose rollout is under the facts' transcripts home checked against it, as Codex's is, and one whose rollout is outside it recorded unverified, as Codex's is",
+      "note": "",
+      "reason": "retired by #1689's two blind redrafts of the transcript-reading criterion: the first draft's Codex control reads an event field unverified, and events.read writes verified: true or false, so its control fails on the merge base and at every head and the test can never pass; tests/acceptance/1689-transcripts-redraft/ and tests/acceptance/1689-transcripts-redraft-2/ are its tests (each fails on the merge base at its fake adapter's assertion and passes at its head, Spark runs b1689t and r1689t). It still runs and reads as LISTED.",
+      "approval": "#1689, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/1689-transcripts-redraft/"
+    },
+    {
+      "id": "tests/acceptance/1689-codexconfig/ac2-ask-wait.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has deep_ask say still waiting by the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, not after Claude Code's 40 s",
+      "note": "",
+      "reason": "retired by #1689's two blind redrafts of the deep_ask wait criterion: the first draft's helper keeps a Codex-shaped rollout under ~/.claude/projects for the fake, outside the homes its facts name, so since #4664 its session is unverified, its deep_ask is refused as unbound at every head, and the test can never pass; tests/acceptance/1689-askwait-redraft/ and tests/acceptance/1689-askwait-redraft-2/ are its tests (each fails on the merge base 45f1c109b at its fake adapter's assertion and passes at PR 5117's head). It still runs and reads as LISTED.",
+      "approval": "#1689, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/1689-askwait-redraft/"
+    },
+    {
+      "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
+      "note": "",
+      "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
+      "approval": "#3389, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the merging session's ruling on 2026-12-02 sent the test to its blind redraft",
+      "redraft": "tests/acceptance/3389-redraft-63db82fc/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac03-distance-switch.test.ts › AC3 #1257.fd3e2779 switching the follow from mid to close › AC3 #1257.fd3e2779 under reduced motion the switch from mid to close lands in the first frame after it",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft counts frame 240 (t = 4.000 s) as after a switch sent at 4.000 s, but that frame latches 2 ms before its vsync (the frame clock's lead), so it still shows mid and the next frame shows close; tests/acceptance/1257-redraft-ac3-ac5/ac3-distance-switch.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac05-hashes.test.ts › AC5 #1257.839013b1 a session with follow used and unused › AC5 #1257.839013b1 the input track's hash, every evaluated data hash and the export's frame hashes are the same with follow used and unused",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 a command the hub refuses shows the hub's reason in the window within 1 s",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 wrong program: an opener that only logs (plant-opener-only-logs) fails, naming the command",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows/workflows.test.ts › AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed › AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer",
+      "note": "",
+      "reason": "overruled by #4437's later blind redrafts: its one failing check expects words typed on a session's page to reach the hub's box (box.say), written at d26dfa8e4 before #4436 made them steer that session (session.note); every other workflow in it passes on the work. tests/acceptance/4437-redraft-workflows-2/ (6/6) and tests/acceptance/4437-redraft-workflows-3/ (whose own failure is ruled separately) pass on that workflow.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved",
+      "redraft": "tests/acceptance/4437-redraft-workflows-2/"
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows-3/workflows.test.ts › AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown › AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window",
+      "note": "",
+      "reason": "overruled by the owner: it requires Return in the box on a drafted `run Refresh board` to call command.run at once; the owner kept the approval card the issue's scope allows, so Return sends the draft to the hub's box (box.say) and the command runs once its card is approved. tests/acceptance/4437-redraft-workflows-2/ (6/6) and packages/hub/test/box-command.test.ts prove that path; the rest of this test (the ⌘K choice writes nothing and drafts the command; Board: alpha opens list | page) passes on the work.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved",
+      "redraft": "tests/acceptance/4437-redraft-workflows-2/"
+    },
+    {
+      "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
+      "note": "",
+      "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
+      "approval": "#3503, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the reference-Mac reading of 2026-12-02 on #3503 found the first draft BLOCKED by its own base build",
+      "redraft": "tests/acceptance/3503-redraft-5f4bd902/"
+    },
+    {
+      "id": "tests/acceptance/3389/passes.test.mjs › #3389 the state pass › #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it",
+      "note": "",
+      "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",
+      "approval": "#3389, the owner's words typed in the parent session on 2026-12-02 (23:31Z \"use your recommendation as my decisions\"; 23:33Z \"keep going until finish them. dont stop to wait on me\"); counting the second draft and retiring the first to it was decided by the parent session's recommendation under those words, after the two redrafts disagreed (Dogfooding: \"two that disagree, comes to you once\")",
+      "redraft": "tests/acceptance/3389-redraft-c0c50375/"
+    },
+    {
+      "id": "tests/acceptance/925/ac5-interface.test.ts › #925.e5a9d2ee nav.lib@1's planted libraries fail its fixtures or the pack is refused, and a swap relinks and reruns exactly its fixtures › #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again and reruns exactly nav.lib@1's fixtures",
+      "note": "",
+      "reason": "retired by #925's two blind redrafts: this test's other nav.lib@1 library is nav.astar's own bytes with only a custom section added, and the linker merges code, not custom sections, so the piece links the same merged module and the test's linked.sha256 inequality fails (Linux, Spark n925g, trial 12a4d67ba on main 38fdb42f5). tests/acceptance/925-redraft-ac5/ (1 of 1) and tests/acceptance/925-redraft-ac5b/ (2 of 2) swap in a library with other code and pass in the same run.",
+      "approval": "#925, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed #925.e5a9d2ee's dispute to the main-failures session on 2026-12-09 (~21:31Z) under the owner's standing words of 12-09 ~10:12Z (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/925-redraft-ac5b/"
+    },
+    {
+      "id": "tests/acceptance/1456-redraft-ac2-ac4/replay.test.ts › #1456.f70bc414 › #1456.f70bc414: a record the merge base wrote, replayed, gives every session the state the merge base read",
+      "note": "",
+      "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
+      "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
+    },
+    {
+      "id": "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back",
+      "note": "",
+      "reason": "retired by #668's two blind redrafts: this first draft expects deep doctor to exit 0 with every item OK or \"not checked\", and the design's exit-code table and the owner's decision on #1713 (2026-11-27) give 3 when an item is not checked; #3596 (closed 2026-12-02) rewords the criterion as no failed item and exit 0 or 3. tests/acceptance/668-redraft-1713/ and tests/acceptance/668-redraft2-3ee80c65/ are its tests (each passes at its head; each of the second's four twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#668, the parent session's order of 2026-12-03 03:27Z (\"go ahead with ONE second blind redraft … no third draft whatever it reads, and the retirement PR comes back to the owner through the merger's gate with the redrafts' results\"), given under the owner's words typed in the parent session on 2026-12-03 (about 00:55Z: \"Apply you recommendations as my decision . You do them\"); two redrafts that pass retire the test by the design's Dogfooding swap rule. The owner typed nothing about this test",
+      "redraft": "tests/acceptance/668-redraft-1713/"
+    },
+    {
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 a build killed with SIGKILL while it holds tokens: while another leased build runs no token is added; once none runs the pipe holds all 11 tokens again within 2 s",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 (wrong program) a refill that tops up the pipe while a build runs (DEEP_HUB_PLANT=refills-while-running) puts more than 11 jobs in flight and fails, naming the sample",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d a held-back pool never reaches 0 tokens, so a running build always finishes",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d (wrong program) a pool that holds back every token at critical (DEEP_HUB_PLANT=holds-back-every-token) is left with none once the build ends, and fails",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the pipe holds its full count at once after the one leased command ends, and nothing writes to it for the next 60 s",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the planted refills-while-running still fails, naming the sample read while the leased command ran",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1880/tagged-redraft/agent-names.test.ts › #1880.fe1487a3 no new comparison against an agent's name › #1880.fe1487a3 tests/agent-name-branches.json is unchanged from the base commit",
+      "note": "",
+      "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
+      "approval": "#1880, the owner's answer on the parent session's question card on 2026-12-03 ('Amend #1880.f9683a09 to \"the change adds no name comparison and no list entry (removals allowed)\"?': \"Amend it (Recommended)\", then \"Yes, edit #1880 (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/1880-redraft-amended/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (twin) the second turn runs gh pr create: its green stop starts the journey on its snapshot, and the third turn's stop holds again",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (wrong program) a runner that holds a claim's stop for the loop (DEEP_HUB_PLANT=holds-claim-stop-for-loop) fails, naming the claim",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/555/ac01-crawler.test.ts › #555.c6cb5bbb the crawler passes its playtest of 20 runs each by the descender, the explorer, the seeded legal bot and the waiting policy › #555.c6cb5bbb the bands and the expectation hold, a run reaching no goal plays 4,000 steps, every run replays to the same hashes",
+      "note": "",
+      "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
+      "approval": "#4278, the owner's choice in its session on 2026-12-04 (\"Blind redraft of #555\") to redraft, blind, #555 criterion 1's test for #4278's added looks",
+      "redraft": "tests/acceptance/555-redraft-4278/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first draft judges its timings without each run's idle cores, which the timing judge in scripts/benchmark.mjs needs since dec2f2f2e (#4609), and pins its merge base to bb228c4b5, so the lab's ratio also counts what main landed since. tests/acceptance/4291-redraft2-merge-base/ is its test: the same two budgets with idle cores, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first draft judges its timings without each run's idle cores, which the timing judge in scripts/benchmark.mjs needs since dec2f2f2e (#4609), and pins its merge base to bb228c4b5, so the lab's ratio also counts what main landed since. tests/acceptance/4291-redraft2-merge-base/ is its test: the same two budgets with idle cores, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/scope/reuse.test.ts › #1820 (supplement) a document names pack@version, so a re-export uses the same bytes › two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names",
+      "note": "",
+      "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
+      "approval": "#4723, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; two blind redrafts written from #1820, #3525, the design and base 4746e2084 both pass",
+      "redraft": "tests/acceptance/1820-redraft-4723/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/scope/reuse.test.ts › #1820 (supplement) a document names pack@version, so a re-export uses the same bytes › a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED",
+      "note": "",
+      "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
+      "approval": "#4723, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; two blind redrafts written from #1820, #3525, the design and base 4746e2084 both pass",
+      "redraft": "tests/acceptance/1820-redraft-4723/"
+    },
+    {
+      "id": "tests/acceptance/4395/budget.test.mjs › AC1: on a 30-day record of 100k events, 5k claims and 2k asks, inbox.read and sessions.read execute in < 2 ms p95 and >= 10x faster than unindexed scans",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04, since on the 30-day record both reads' cost sits in the primary keys and the events indexes an unindexed reading keeps (1.0-1.1x with every read a SEARCH); this first draft holds the < 2 ms p95 and the 10x in one test, and tests/acceptance/4395-redraft-ac1/ holds the < 2 ms p95 alone. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4395-redraft-ac1/"
+    },
+    {
+      "id": "tests/acceptance/4395-redraft-ac1/latency.test.mjs › #4395 criterion 1: inbox.read and sessions.read on a 30-day record › inbox.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04; this blind redraft's other test for the method, under 2 ms at p95, is the criterion's. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it"
+    },
+    {
+      "id": "tests/acceptance/4395-redraft-ac1/latency.test.mjs › #4395 criterion 1: inbox.read and sessions.read on a 30-day record › sessions.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04; this blind redraft's other test for the method, under 2 ms at p95, is the criterion's. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it"
+    },
+    {
+      "id": "tests/acceptance/4395/plans.test.mjs › AC1: a planted schema omitting the asks(status, deadline) index fails the query-plan check",
+      "note": "",
+      "reason": "retired by #4395's blind redrafts: in a whole-file run this first draft's planted test reads the record the file's first test seeded, which that test's t.after has already removed, so it fails with \"Cannot open database because the directory does not exist\" (it passes run alone). tests/acceptance/4395-redraft-planted/ and tests/acceptance/4395-redraft2-planted/ are its tests: each seeds its own record, and each passes at its head and fails at base 5aee25592. It still runs and reads as LISTED.",
+      "approval": "#4395, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/4395-redraft-planted/"
+    },
+    {
+      "id": "tests/acceptance/4630/beside.test.mjs › #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one › #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour submits 12.5 ticks a second of about 21.5 ms, which ioreg credits at 0.11-0.15 of the GPU on Mac17,10 under load ~200, so it never reaches the 0.5 the test asks for; tests/acceptance/4630-redraft/ draws with a native Metal neighbour and reads its preconditions. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour read 0.27-0.55 outside the tree, under the 0.5 asked, because ioreg under-credits its long submissions; tests/acceptance/4630-redraft/ reads 0.62-0.76 for the same case. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: with the display awake, the child's load stretches WindowServer's accounted GPU time (0.37-0.45 against 0.09-0.17 with none started), which this first draft reads as the child's; tests/acceptance/4630-redraft/ holds the case with its preconditions read. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/3262/ac3-script.test.mjs › AC3 #3262.693f8038 on #3222's 16-session script, every reply of the canvas side equals the reply of a fresh hub that plays every kept call",
+      "note": "",
+      "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "the owner's Scope line in issue 4212 (\"#3262's criterion 3 takes a reference that agrees with the record; redrafting its suite is that job's\") and their answer in the coordinator's session on 2026-12-04 (\"Yes, add them\") to adding these two entries to PR 4829",
+      "redraft": "tests/acceptance/3262-redraft-4212/"
+    },
+    {
+      "id": "tests/acceptance/3262/ac3-suites.test.ts › AC3 #3262.693f8038 every reply equals the reply of a fresh hub that plays every kept call, on the scenarios the suites play › AC3 #3262.693f8038 on the scenarios #806's, #393's, #384's, #1415's and #2694's suites play, and where a session ends, every reply of the canvas side equals a fresh hub's",
+      "note": "",
+      "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "the owner's Scope line in issue 4212 (\"#3262's criterion 3 takes a reference that agrees with the record; redrafting its suite is that job's\") and their answer in the coordinator's session on 2026-12-04 (\"Yes, add them\") to adding these two entries to PR 4829",
+      "redraft": "tests/acceptance/3262-redraft-4212/"
+    },
+    {
+      "id": "tests/acceptance/2888/ac4-estimate.test.ts › AC4 #2888.1d04919e the check's estimate beside what the device holds › AC4 #2888.1d04919e the estimate counts each local light's map within 10% of what the device holds for it, naming the map",
+      "note": "",
+      "reason": "retired by #2888's blind redraft: the first draft compares each map's estimate with the device's first reading in its process, which holds the 1.64 MB first-use cost (it fails on the base too: 6.29 MB counted, 7.98 MB held). tests/acceptance/2888-redraft-ac1-ac2-ac4/ac4-estimate.test.ts reads after one draw and passes on the work (cube 3.15 vs 3.19 MB, spot 0.52 vs 0.54 MB); its twin estimate-other-format fails it. It still runs and reads as LISTED.",
+      "approval": "#2888, the owner's call in its session (2026-12-05) to close the issue on its blind redrafts' readings",
+      "redraft": "tests/acceptance/2888-redraft-ac1-ac2-ac4/"
+    },
+    {
+      "id": "tests/proof/1355/runtime.test.ts › #1355 the runtime folder the app ships on Windows › #1355 the app as scripts/app-folder.mjs lays it out, with no Node and no git of the machine on the PATH: its programs need no library of developer tools, its headless Set up prints the line setup ends with, and the hub of the installed version answers",
+      "note": "",
+      "reason": "retired by #4375, which retires deep-panel-host and its .exe: the program list this test names holds deep-panel-host.exe, which no build lays out now. tests/proof/1355/redraft-4375/ is its blind redraft, which runs only on the Windows reference machine and has not run yet.",
+      "approval": "#4375, the owner's choice of blind redrafts for every suite the retirement breaks (2026-12-04)",
+      "redraft": "tests/proof/1355/redraft-4375/"
+    },
+    {
+      "id": "tests/acceptance/4808/ac2-box-shadow.test.ts › AC2 #4808.d42fc7bf a box on the grazing-lit ground still casts its shadow there › AC2 #4808.d42fc7bf the planted twin loop_shadow_one, every light's shadow taken as 1, fails this check naming the light the shadow keeps",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
+      "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/4808-redraft-ac2/"
+    },
+    {
+      "id": "tests/acceptance/478/ac7-motion.test.ts › AC7 #478.e62ef25c fog in the motion fixture moves without jumps › AC7 #478.e62ef25c at 512 seeded pixels lit by fog alone no frame differs from the mean of its neighbours by more than 2 code values, and a planted lookup of the nearest cell fails naming the worst pixel and its frame",
+      "note": "",
+      "reason": "retired by a blind redraft: in the first draft's motion fixture the shadowed spot's beam ends at the floor and the fog-lit pixels are dim (codes 16 to 50), so a nearest-cell read of the design's 64 slices over 100 m steps by about half a slice of lit beam, 4 code values, which is exactly the 2-code-value line, and the planted froxel_nearest_cell can't fail it; tests/acceptance/478-redraft-ac7/ is AC7's test over a brighter fixture of the same shape, where the twin steps past the line. The first draft's check itself passes (worst 1 code value).",
+      "approval": "none in words: proposed in PR for #478 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/478-redraft-ac7/"
+    },
+    {
+      "id": "tests/acceptance/487/ac3-vertex-offset.test.ts › AC3 #487.291d31a7 the vertex offset grows bounds and picks, and checks read the shape without it › AC3 #487.291d31a7 a blade whose base is 0.25 m outside the frustum and whose tip sways in draws, 0.5 m draws clamped at 0.3 m with operator.offset_clamped, no offset_max is refused at check, the geometry audit finds no interpenetration where a tip sways into a wall, and a culling that ignores offset_max fails naming the element",
+      "note": "",
+      "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
+      "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
+      "redraft": "tests/acceptance/487-redraft-ac3/"
+    },
+    {
+      "id": "tests/acceptance/4429/fusion-timing.test.ts › #4429 the five-operator post chain fused against unfused, timed on the GPU › AC3 #4429.9ed70f0e at 1920 × 1080 on the reference Mac the fused chain's GPU time at p50 is at least 40% under the unfused chain's",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft times a live document whose frames after the first draw nothing, so every later frame's pass spans read 0 ms and the fused and unfused p50s can't be compared on any program. tests/acceptance/4429-redraft-ac3-timing/timing.test.ts times each chain by its own one-frame view3d call with timings on and passes on the work (fused p50 0.197 ms vs unfused 0.576 ms, a 65.8% cut against the 40% line; 26.6% at the merge base). It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac3-timing/"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4234 › acceptance_4234::ac7_worlds_with_no_contact_force_output_bake_the_merge_bases_step_hashes_and_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4294 › acceptance_4294::ac7_worlds_with_no_contact_friction_output_bake_the_merge_bases_step_hashes_and_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235 › world_without_acceleration_bakes_the_merge_base_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft4 › acceptance_4235_redraft4::a_world_with_no_acceleration_output_bakes_the_merge_bases_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft5 › acceptance_4235_redraft5::ac6_a_world_with_no_acceleration_output_bakes_the_merge_base_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. The record also holds its bake `key`, which folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), so #4039's vendor accessors moved it too; #4039's session found that build's records otherwise byte-identical to its merge base's. On #5183's ruling, #4235's sixth criterion pins these bytes to #4235's own merge base build, where they were proven at merge, and no later build is held to them. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs); and #5183, the owner's answer on the session's question card on 2026-12-09 (\"Pin to one build (Recommended)\", after the session showed that the stored record holds `key` and `ring`, which #4039 and #4379 moved)",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/4379/ac4-rigid-checkpoint.test.ts › #4379.c0ff1c74 a rigid world's checkpoint is 5x smaller and 5x faster than full-world bincode 1 + base64/JSON › #4379.c0ff1c74 a 200-box pile's checkpoint is at least 5x smaller and its roundtrip at least 5x faster than the merge base's, restoring the same state",
+      "note": "",
+      "reason": "retired by #4379: the owner amended its fourth criterion twice on 2026-12-08, from a 5x faster roundtrip to one at most 2x the merge base's, then to at least 3.5x smaller on a moving pile with a roundtrip at most 4x the merge base's, and tests/acceptance/4379-redraft-ac4/checkpoint.test.ts is its test; 5x and the faster codec are #5129. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answers on the session's question cards on 2026-12-08 (\"Keep size, file speed (Recommended)\", then \"Amend to measured (Recommended)\")",
+      "redraft": "tests/acceptance/4379-redraft-ac4/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC3 #5129 a restored world steps on as the straight run, bit for bit › AC3 #5129 a planted codec that drops the warm-start impulses (feature test-drops-warmstart-impulses) fails the same judge on the pile and the moving pile",
+      "note": "",
+      "reason": "retired by #5129's blind redraft: the first draft's pile stack(5, 8, 5) is built with sleep on and its bodies sleep by the checkpoint at step 120, so no contact is solved in the 120 steps after a restore and no codec, planted or not, can change them; the plant's moving-pile restore differs at the first step. tests/acceptance/5129-redraft-ac3/checkpoint.test.ts judges the plant on the same pile with every body awake and on the moving pile, and the change on both. It still runs and reads as LISTED.",
+      "approval": "none in words: proposed in PR for #5129 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5129-redraft-ac3/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC1 #5129 the 200-box pile stack(5, 8, 5) after 120 steps against #4379's merge base › AC1 #5129 on a reference Mac the pile's checkpoint + restore p50 is at most a fifth of the merge base's, and the same judge fails the merge base's own roundtrip",
+      "note": "",
+      "reason": "retired by #5129: the owner amended its first criterion's time clause on 2026-12-09 from a fifth of the merge base's roundtrip to at most 2x (a self-contained, bit-for-bit checkpoint of the pile measured 1.1x to 1.95x the base's), and tests/acceptance/5129-redraft-ac1/checkpoint.test.ts is its test. It still runs and reads as LISTED.",
+      "approval": "#5129, the owner's answer on the session's question card on 2026-12-09 (\"Amend to measured\"), recorded on the issue",
+      "redraft": "tests/acceptance/5129-redraft-ac1/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",
+      "note": "",
+      "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4075, the owner's ruling on 2026-12-07 to send criterion 4's row test to a blind redraft that reads rows by bytes",
+      "redraft": "tests/acceptance/4075-redraft-rows/"
+    },
+    {
+      "id": "tests/acceptance/272/ac04-shapes.test.ts › #272.e0699554 shapes: true writes the world's static shapes as static.shapes@1, the same bytes on both triples, which its validator checks › #272.e0699554 a world with a static mesh shape fails the job with shapes: true, naming the shape",
+      "note": "",
+      "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
+      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5086/ac1-kind-params.test.ts › AC1 #5086.0fba8e28 deep_job {op: list} names each installed job kind's params with their types, read from the kind's own params schema › AC1 #5086.0fba8e28 a copy of asset-tools whose navigate params gain a field is listed with that field and its type",
+      "note": "",
+      "reason": "retired by #5086's two blind redrafts: the test grows its copy by finding fixed source text that ends at navigate's shapes field, and #3980 (PR 5136) put a tiled field after it, so on main the copy gains nothing and the test stops at its first assertion. tests/acceptance/5086-redraft-a/ (1 of 1) and tests/acceptance/5086-redraft-b/ (2 of 2) add the field from the installed schema at runtime and pass on 38fdb42f5; each fails at its gained-field assertion with its line-form twin laid.",
+      "approval": "#5086, the design's Dogfooding rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session on 2026-12-09 under the owner's standing words of 12-09 (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/5086-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/3526/app-taste-cards.test.ts › AC6 #3526.7714021b unaccounted after the taste cards in one app run › AC6 #3526.7714021b: after 200 taste cards in one app run, unaccounted is within 10 MB of its value at the start",
+      "note": "",
+      "reason": "retired by #3526's blind redraft: the first draft reads unaccounted once before the replica's first frame and once after the last card, so it counts the headless renderer's bring-up on the first capture and the device memory the system takes back seconds after the last draw (about 400 MB, on the merge base and the change alike); the redraft reads it at rest on both sides and fails a 22.9 MB ungauged texture",
+      "approval": "none in words: proposed in PR for #3526 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/3526-redraft-ac6/unaccounted.test.ts"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_large_but_finite_f32_sample_is_still_restored",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_sample_or_store_that_json_writes_as_null_for_nan_or_infinity_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_subnormal › reverb_after_an_impulse_and_five_seconds_of_silence_holds_no_subnormal_in_output_or_state",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/429/classes.test.ts › #429.776136eb classes are computed from the steps and inputs, never taken from the declaration › #429.776136eb integer steps compute exact, an f32 multiply same_machine (refused declared exact, naming step m; accepted declared live_only), object_id same_machine (refused declared exact, naming the input)",
+      "note": "",
+      "reason": "retired by #429.776136eb's two blind redrafts: this first draft's object_id operator is refused by check_operator before any class is computed (\"ids (reads object_id) computes as null (refused), not same_machine\", Mac run p429i on PR 5124 merged with main 91d3f7daa), so the test can never pass. tests/acceptance/429-redraft-classes/ (4 of 4) and tests/acceptance/429-redraft2-classes/ (2 of 2) build their object_id operators to the check's rules and pass.",
+      "approval": "#429, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session asked for the second redraft and this retirement on 2026-12-11 under the owner's standing words of 12-09 ~10:12Z (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/429-redraft2-classes/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a CC BY-SA asset, naming CC BY-SA",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a CC BY-NC asset, naming NC",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › refuses a GPL asset, naming GPL",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/license.test.ts › #1820.a489b5cd an asset whose license file reads CC BY-SA, NC or GPL is refused before use, naming its license › control: a CC0 asset is not refused for its license, so the refusals above are not refuse-everything",
+      "note": "",
+      "reason": "retired by #5390's blind redraft: this draft's fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the control's one authority ask falls before the index, gets no yes, and the fetch stays held (the CC BY-SA, NC and GPL fetches are refused before any ask, so they pass). tests/acceptance/1820-redraft-5390/ is its test: it counts the authority asks among the asks raised after the fetch. It still runs and reads as LISTED.",
+      "approval": "#5390's criterion, on the owner's issue: \"The same holds for #1820's `license` and `disk` redraft tests\" (they count the authority asks before a fetch the way they count them after, and pass on a home where the doctor's start asks arrive first); one blind redraft, written from #1820, #3525, the design and base 850a2d2bf1 without reading these files, passes at that base (3 of 3)",
+      "redraft": "tests/acceptance/1820-redraft-5390/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/fetch.test.ts › #1820.34edde87 a pack asset fetched on first use, after its one ask, lands in the store by its sha256, and a second use fetches nothing; a fetched file whose bytes don't match its listed sha256 is refused and removed, naming the asset, and a planted fetch that keeps it fails › refuses a file whose bytes don't match its listed sha256, removes it, and names the asset",
+      "note": "",
+      "reason": "retired by #5765: this test reads `asksBefore` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor raises its unblock asks at a fresh hub's start, so the fetch's one authority ask falls before the index, and on main 82c5afe740 the test stops at `one ask: expected +0 to be 1` before it reaches the sha256 check. tests/acceptance/1820-redraft-5765/mismatch.test.ts is its test: it counts the asks raised after its mark that name its pack. The file's first test slices asks of every kind and stays. This test still runs and reads as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/1820-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/offline.test.ts › #1820.09114f60 with no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack › no fetch starts without an answered ask: left unanswered, no request reaches the server",
+      "note": "",
+      "reason": "retired by #5765: these tests read `before` as every ask, then take the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first. So on main 82c5afe740 the first reads `expected +0 to be 1` for the ask its held fetch raised, and the second finds no ask naming the other pack. tests/acceptance/1820-redraft-5765/ask.test.ts is their test. The file's offline test slices asks of every kind and stays. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/1820-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/offline.test.ts › #1820.09114f60 with no network, a document that uses an unfetched asset is BLOCKED with one unblock ask, never PASS, and no fetch starts without an answered ask or a standing rule; a planted hub that fetches under another pack's standing rule fails, naming the pack › a standing rule for one pack lets that pack fetch with no ask, and covers no other pack: the other holds on its own ask, naming it, with no request",
+      "note": "",
+      "reason": "retired by #5765: these tests read `before` as every ask, then take the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first. So on main 82c5afe740 the first reads `expected +0 to be 1` for the ask its held fetch raised, and the second finds no ask naming the other pack. tests/acceptance/1820-redraft-5765/ask.test.ts is their test. The file's offline test slices asks of every kind and stays. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/1820-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/scope/resume.test.ts › #1820 (supplement) resume and the whole-file check › a download cut midway resumes from the offset, lands by its sha256, and one ask covers it",
+      "note": "",
+      "reason": "retired by #5765: their fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 both stop at `one ask: expected +0 to be 1` before any download. tests/acceptance/1820-redraft-5765/resume.test.ts is their test. The file's judge self-check stays. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/1820-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/1820-redraft-3525/scope/resume.test.ts › #1820 (supplement) resume and the whole-file check › a resumed download whose rest does not match is refused as a whole, naming the asset, and kept nowhere",
+      "note": "",
+      "reason": "retired by #5765: their fetch reads `before` as every ask, then takes the authority asks from that index (`newAsks`). Since 4e2a407335 the doctor's start asks come first, so on main 82c5afe740 both stop at `one ask: expected +0 to be 1` before any download. tests/acceptance/1820-redraft-5765/resume.test.ts is their test. The file's judge self-check stays. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (5 of 5) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/1820-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/4791/cross-version.test.ts › #4791 an export draws only assets the document's named pack version lists › #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2",
+      "note": "",
+      "reason": "retired by #5765: its world's `tilesWorld` fetches through `fetchAfterYes` (1820-redraft-3525/export-redraft/world.ts), which reads `before` as every ask and takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 80408a1fe0 setup throws `the first fetch of acme/tiles@1.0.0 t/tile.png raised 0 authority asks, not one` and both tests are skipped. tests/acceptance/4791-redraft-5765/ is their test. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #4791, #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (2 of 2) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/4791-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/4791/cross-version.test.ts › #4791 an export draws only assets the document's named pack version lists › #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes",
+      "note": "",
+      "reason": "retired by #5765: its world's `tilesWorld` fetches through `fetchAfterYes` (1820-redraft-3525/export-redraft/world.ts), which reads `before` as every ask and takes the authority asks from that index. Since 4e2a407335 the doctor's start asks come first, so on main 80408a1fe0 setup throws `the first fetch of acme/tiles@1.0.0 t/tile.png raised 0 authority asks, not one` and both tests are skipped. tests/acceptance/4791-redraft-5765/ is their test. They still run and read as LISTED.",
+      "approval": "#5765's criteria, on the owner's issue: \"Each file above is retired by a blind redraft that counts the authority asks among the asks raised after the fetch, as tests/acceptance/1820-redraft-5390/helpers.ts does, and passes on a fresh home where the doctor's start asks come first\" and \"Each redraft still fails on its criterion's planted program\". One blind redraft, written from #4791, #1820, #3525, the design and base 82c5afe740 without reading these files, passes at that base (2 of 2) and fails on its planted hub twins (TWINS-RUN.txt)",
+      "redraft": "tests/acceptance/4791-redraft-5765/"
+    },
+    {
+      "id": "tests/acceptance/26/tools.test.ts › #26.e335d28b every tool is one the design allowlists, an unlisted one is refused, and none takes free-form shell input",
+      "note": "",
+      "reason": "retired by #26.e335d28b's two blind redrafts (#5346): this first draft refuses any input field named script, and deep_root_plan (#1945) takes script, the absolute path of a script on a host that the person runs with deep host run after an authority ask, not shell input the hub runs, so the test can never pass while #1945 holds (main 850a2d2bf1). Renaming the field would break 1945, 1946, 1947 and 1947-redraft-a, which call deep_root_plan with script. tests/acceptance/26-redraft-tools-a/ (2 of 2) and tests/acceptance/26-redraft-tools-b/ (2 of 2) pass on the base and on #5346's change; a fails at an assertion with deep-run-runs-unnamed-check laid, b with run-takes-shell-line.",
+      "approval": "#5346, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. #5346 named a blind redraft as its second path and asked for the owner's approval of it; the PR's merge gives it (#3850).",
+      "redraft": "tests/acceptance/26-redraft-tools-a/"
+    },
+    {
+      "id": "tests/acceptance/5493/ac1-boundary.test.mjs › AC1 twin: with the issue paths cut the emitted check passes, and a provider import planted in a built core module fails it, naming the edge",
+      "note": "",
+      "reason": "retired by #5493's two blind redrafts of AC1: this first-draft twin lays its second wrong program in packages/hub/dist/numbers.js and stops BLOCKED unless that file is in the built core's closure. AC1 lets a right program supply Numbers from the outer composition, as #5493 does, so the twin has nowhere to be laid. tests/acceptance/5493-redraft-a/ (6 of 6) and tests/acceptance/5493-redraft-b/ (4 of 4) pass on #5493's change and fail on base 3e6297ec75 for the expected reason, each rejecting its twins. The suite's other tests, AC1's source, emitted and startup tests among them, pass on the change. It still runs and reads as LISTED.",
+      "approval": "#5493, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5493-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/2430/ac6-budgets.test.ts › AC6 #2430.45a194d1 budgets on the reference Mac, judged by scripts/benchmark.mjs judgeLimit: a 145-frame clip keyed under 60 s, and a drawing with no motion gains no work › AC6 #2430.45a194d1 planted clip-key-slow, which waits 0.5 s a frame while keying, reads FAIL against the 60 s budget",
+      "note": "",
+      "reason": "retired by #2430's two blind redrafts of AC6's clip half: this first-draft twin needs a reading over 60 s, so its deep_job call runs over 60 s, and deep mcp answers any call from a client other than Codex as unavailable after 55 s (packages/hub/src/mcp.ts ANSWER_MS, answerWaitMs), as it did on base b12478e071. Its warm-up take is told the hub did not answer in time, so no program can make it read FAIL. tests/acceptance/2430-redraft-a/ (3 of 3) and tests/acceptance/2430-redraft-b/ (3 of 3) read through a Codex-named client with a longer tool_timeout_sec, pass on #2430's change (8.1 to 8.3 s against 60 s) and reject clip-key-slow (81.4 to 81.7 s, FAIL), and fail on the base because it has no motion and no such plant. The suite's other AC6 tests, the 145-frame budget and the drawing with no motion with its twin among them, pass on the change. It still runs and reads as LISTED.",
+      "approval": "#2430, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/2430-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/2372/ac6-budgets.test.ts › AC6 #2372.844a7868 budgets › AC6 #2372.844a7868 a piece that draws the walk's four frames made from rows runs no more operators and makes no more allocations in each of 60 frames than one that draws the same frames from files",
+      "note": "",
+      "reason": "retired by #2372's two blind redrafts of AC6's per-frame clause: this first-draft test holds frame 0's allocations too, the frame that loads each piece and decodes its PNG files, and deep-show's frames call counts every allocation of the process while a frame runs (crates/deep-show/src/counting.rs), so that count follows the files' bytes. On #2372's change, where sprite.rows writes the same bytes as at base 2a831022ca, it reads ran 17 on frame 0 from both pieces and allocs 4674 from the job's files against 4673 from #161's encoding of the same pixels, and 0 and 0 on frames 1 to 59; the blind job's own run at main 1691b933a7 reads the same (its BASE-FAILURE.txt). With the pieces' ids swapped the job's files still read 4674 and #161's 4673, while the job's files under an 18-character piece id read 4673: the load frame's count moves by one with incidental bytes and names, so no program meets the test but by tuning them. tests/acceptance/2372-redraft-a/ (1 of 1: each frame's least count over three passes after a loading pass, 2:524 from both on every frame) and tests/acceptance/2372-redraft-b/ (1 of 1: a second 60-frame pass, 36181 allocations from both) pass on the base and on #2372's change; redraft b's mutant, a second animated row, fails it. The suite's other AC6 tests, the write and read budgets, are timed and read INCONCLUSIVE under load. It still runs and reads as LISTED.",
+      "approval": "#2372, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/2372-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/412/tools.test.ts › AC2 every new tool says what its result does not prove, its errors share one shape, and its schemas pass the strict validators › AC2 every tool the merge base didn't list, deep_kinds among them, says what its result does not prove",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC2 (#412.75a98e00), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412/tools.test.ts › AC3 no tool runs an agent's code outside the sandbox, drives a live editor or your app, or can answer, decide or overrule › AC3 checked against the tool list: deep_kinds beside the others, and none of them runs code, drives a live editor or app, answers, decides or overrules",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC3 (#412.252096c0), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412-redraft-5544/tools.test.ts › AC2 every new tool says what its result does not prove, its errors share one shape, and its schemas pass the strict validators › #412.75a98e00 AC2 every tool the merge base didn't list, deep_kinds among them, says what its result does not prove",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC2 (#412.75a98e00), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/412-redraft-5544/tools.test.ts › AC3 no tool runs an agent's code outside the sandbox, drives a live editor or your app, or can answer, decide or overrule › #412.252096c0 AC3 checked against the tool list: deep_kinds beside the others, and none of them runs code, drives a live editor or app, answers, decides or overrules",
+      "note": "",
+      "reason": "retired by #412's blind redraft tests/acceptance/412-redraft-b/ for AC3 (#412.252096c0), under the owner's amended reading: this row reads new tools against git merge-base HEAD origin/main, which is main itself off #412's branch, or judges an input by its name (deep_root_plan's script is #1945's path), so it fails at every head on main. The redraft passes at its head and fails at its assertion on its planted twin (Spark run p42c9, proof before). It still runs and reads as LISTED.",
+      "approval": "#412, the owner, 2026-12-15: \"Approve (b)\", \"Yes, retire on one passing redraft\" and \"(b) carries AC2/AC3\"",
+      "redraft": "tests/acceptance/412-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/2386/ac6-hashes.test.ts › AC6 #2386.b3f6fe16 no pixel of a set without draw or anchor changes › AC6 #2386.b3f6fe16 each fixture of #1653 and #536 keeps its pixel hash",
+      "note": "",
+      "reason": "retired by #2386's blind redraft tests/acceptance/2386-redraft-ac6-hashes/ of the pixel-hash test: the first draft's last line asks #1653's isometric fixture with draw [32, 32] and anchor [0.5, 0.75] to draw other pixels than without them, and by the issue's own rule they draw the same 8,192 pixels (tests/acceptance/2386-redraft-ac6-hashes/DISPUTE.md), so it fails at every head. Spark run p42d1: the first draft fails at that line at #2386's landing c5dfb40689, at main before PR 5716 (4c315d9761) and at main 3eebae8372, each with its own rebuilt deep-canvas-render; the redraft passes 2 of 2 at all three. It still runs and reads as LISTED.",
+      "approval": "#2386, the owner, 2026-12-15: \"Yes, retire it\"",
+      "redraft": "tests/acceptance/2386-redraft-ac6-hashes/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3530/ac4-metering.test.ts › AC4 #3530.80a29246 the metering benchmark's ns per fuel unit reads within its margin of the merge base's record, in the app and in headless Chrome",
+      "note": "",
+      "reason": "retired by #3530's blind redraft tests/acceptance/3530-redraft-4688/, which reads crates/deep-logic/metering.json in both of its shapes (one reading, or {\"readings\": [...]}, as benchmarks/logic.mjs --write writes once a second reference Mac reads) and takes the reading of the Mac it runs on. The first draft reads ns_per_fuel and fingerprint at the record's top level, so it reads null on a record of readings: Mac line run mac3530r on the Mac18,1 at main b4a7767487 with the two-reading record mac5408m wrote (md5 4162948e) fails it there, while the redraft passes 3 of 3 on the same record. #5408's reading adds that second reading. It still runs and reads as LISTED.",
+      "approval": "the owner, 2026-12-15, \"Approve (b)\" (relayed verbatim by the parent session), to: \"For #5408's Mac18,1 reading: (a) land now, (b) fix the two tests first and then land, or (c) don't land?\", with (b) described as retiring tests/acceptance/3530/ac4-metering.test.ts to 3530-redraft-4688 and redrafting #2324 AC5 before the reading lands",
+      "redraft": "tests/acceptance/3530-redraft-4688/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5196/release.test.ts › #5196 the release calibration on the charged reading, with the op table re-weighted › AC2 #5196.89a03c6e the planted op table with the noise octave weight halved (--planted noise_weight_halved) still fails the release calibration, holds composed graphs and names each graph that uses noise",
+      "note": "",
+      "reason": "retired by #5196's amended AC2 (#5196.c6bbcf65, was #5196.89a03c6e): this first draft holds every graph that uses noise, one-octave graphs included, outside the bound with noise halved. An empty pass reads 0.0106 to 0.0113 ns a pixel and #466's AC1 holds its near-empty mosaic.dissolve@1 within 25% of 0.015, so no pass may be estimated under about 0.0113; one noise octave reads only about 0.0025 ns more, so halving it can't take arc@1, fixture.noise@1, fixture.noise_period@1 or fx.roughen_edges@1 a quarter under its reading. The owner amended AC2 on 2026-12-15 to the six graphs with two or more noise octaves. tests/acceptance/5196-redraft-c6bbcf65/ is the amended criterion's blind test. It still runs and reads as LISTED.",
+      "approval": "#5196, the owner's choice on a question card in the #5196 session on 2026-12-15 (\"Narrow AC2\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/5196-redraft-c6bbcf65/"
+    },
+    {
+      "id": "tests/acceptance/5196/release.test.ts › #5196 the release calibration on the charged reading, with the op table re-weighted › AC2 #5196.89a03c6e twin: a plant that leaves the noise octave weight whole, which runs as the unplanted calibration does, does not pass the halved-noise check",
+      "note": "",
+      "reason": "retired by #5196's amended AC2 (#5196.c6bbcf65, was #5196.89a03c6e): this twin judges the first draft's check, which names every graph that uses noise. An empty pass reads 0.0106 to 0.0113 ns a pixel and #466's AC1 holds its near-empty mosaic.dissolve@1 within 25% of 0.015, so no pass may be estimated under about 0.0113; one noise octave reads only about 0.0025 ns more, so halving it can't take arc@1, fixture.noise@1, fixture.noise_period@1 or fx.roughen_edges@1 a quarter under its reading. The owner amended AC2 on 2026-12-15 to the six graphs with two or more noise octaves. tests/acceptance/5196-redraft-c6bbcf65/ is the amended criterion's blind test. It still runs and reads as LISTED.",
+      "approval": "#5196, the owner's choice on a question card in the #5196 session on 2026-12-15 (\"Narrow AC2\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/5196-redraft-c6bbcf65/"
+    },
+    {
+      "id": "tests/acceptance/2300/ac5-layout-and-labels.test.ts › AC5 #2300.9a94a66f the grid fits the view, its rows are capped and each move is announced › AC5 #2300.9a94a66f a pad with a 17-grapheme row is refused at check, naming the control and the row",
+      "note": "",
+      "reason": "retired by #2300's two blind redrafts of AC5's row cap, tests/acceptance/2300-redraft-ac5-a/ and tests/acceptance/2300-redraft-ac5-b/: this first-draft test only checks that a pad with a 17-grapheme row is refused and names the control, and base fc50244c18 refuses every text control's `pad` as unknown_field at controls/initials/pad, so it passes on the base and proves nothing. Both redrafts first show a valid 8-row, 16-grapheme pad is presented and then that the 17th grapheme is refused at its row. On the base they fail at that first assertion (Spark b2300c for b; b2300d for a, after its one return to its own job over a fixture row of 14 graphemes), and at #2300's change 7a8a0493ea they pass 1 of 1 each (Spark d2300p3). It still runs and reads as LISTED.",
+      "approval": "#2300, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/2300-redraft-ac5-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/1995/ac2-influences.test.mjs › AC2 #1995.2ab6313b a skinned .glb with 8 influences a vertex (JOINTS_1 and WEIGHTS_1) is refused by the probe, naming the attribute and the count 8",
+      "note": "",
+      "reason": "retired by #1995's two blind redrafts of AC2, tests/acceptance/1995-redraft-ac2/ and tests/acceptance/1995-redraft-ac2-b/: this first draft's fixtures (fixtures.mjs influences(4) and influences(8)) give each bone its own scene root, so the pinned Khronos glTF Validator reports SKIN_NO_COMMON_ROOT, an error, at /skins/0/joints for both, and #1995's own criteria say a file the validator reports an error for is never imported. #526's import (PR 5411) refuses that error by its code, as #526's AC9 asks, so the test's 4-influence control is refused and its 8-influence file is refused for its skin before its influence count (Mac run mac5411b at a235b196eb). Both redrafts build validator-clean 8-influence skins under one root and plant a JOINTS_0-only reader as their twin.",
+      "approval": "#1995, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the owner told this session to take over PR 5411 (2026-12-16).",
+      "redraft": "tests/acceptance/1995-redraft-ac2-b/"
+    },
+    {
+      "id": "tests/acceptance/526/gpu/ac11-preskin.test.ts › AC11 #526.338d5225 the pre-skin, once per evaluated time › AC11 #526.338d5225 the item's bounds at 20 times and its animation.loop and animation.contacts rows read byte for byte what they read under the planted vertex-stage twin",
+      "note": "",
+      "reason": "retired by #526's two blind redrafts of AC11, tests/acceptance/526-redraft-a/ and tests/acceptance/526-redraft-b/: this first-draft test compares each report row as whole JSON, its wall-clock timing.check_ms included, so two runs of any one program differ there (tests/acceptance/526-redraft-a/DISPUTE.md). Both redrafts compare the rows with timing set aside.",
+      "approval": "#526, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/526/evaluation/ac12-unkeyed-joints.test.ts › AC12 #526.d5f99fad joints no channel keys keep their node transforms, and channels reach joints by node › AC12 #526.d5f99fad planted channels_by_position maps the channel to the joint at its node index's list position and fails, naming the joint",
+      "note": "",
+      "reason": "retired by #526's two blind redrafts of AC12, tests/acceptance/526-redraft-a/ and tests/acceptance/526-redraft-b/: this first-draft test asks the twin to fail naming bone third, whose offset (0, 0, 0.5) lies along the z axis the clip turns it about, so its world under the twin equals the reference's and only bone second can differ (tests/acceptance/526-redraft-a/DISPUTE.md). Both redrafts key a rotation under which the twin moves the keyed joint too.",
+      "approval": "#526, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/526/gpu/ac15-taste.test.ts › AC15 #526.f9e932b6 the screenshots, the recording and the one taste call on them › AC15 #526.f9e932b6 the run writes the walk at four points and a recording of a whole cycle from the renderer's own output, and the owner's recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "retired by #526's blind redraft of AC15, tests/acceptance/526-redraft-ac15/: this first draft's figure (walker.ts) swings each arm with its own side's leg, turns its knees and elbows backwards for half of every cycle and walks in place, so the taste call on its pictures is looks_wrong whatever draws them (tests/acceptance/526-redraft-ac15/DISPUTE.md). The redraft holds its figure's gait in numbers before it asks for the call.",
+      "approval": "#526, the owner's words on these pictures (2026-12-16): \"why the human walk is so weird...\", then \"Redo the walk\"; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/526-redraft-ac15/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5942/ac2-apart-faces.test.ts › AC2 #5942.91ca9379 A planted output that lays two charts edge to edge where the faces don't meet on the mesh still fails the padding rule, naming both. › AC2 #5942.91ca9379 a planted output laying two squares that share no edge on the mesh edge to edge in uv1 fails unwrap.charts under the padding rule, naming both charts",
+      "note": "",
+      "reason": "retired by #5942's blind redraft of its twins: the first draft's twin touching-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
+      "redraft": "tests/acceptance/5942-redraft-twins/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5942/ac3-meeting-faces.test.ts › AC3 #5942.0ca7e2ed A planted output that lays two faces that do meet on the mesh edge to edge with their uv1 1 px apart along that edge still fails the padding rule, naming both. › AC3 #5942.0ca7e2ed a planted output laying two squares that share an edge on the mesh edge to edge with their uv1 1 px apart along that edge fails unwrap.charts under the padding rule, naming both charts",
+      "note": "",
+      "reason": "retired by #5942's blind redraft of its twins: the first draft's twin position-joined changes packages/jobs/unwrap/check/charts.mjs and not the package's digest in deepbuild.json, so deep install refuses the planted package before any assertion and the test fails on neither the merge base nor its twin (Spark k5942d, PR 5973); tests/acceptance/5942-redraft-twins/ holds the same test with a twin that carries its digest (PASS before on it, PASS trace Closes #5942 in k5942d). It still runs and reads as LISTED.",
+      "approval": "#5942, typed by the owner in the \"Opening issues without GPU\" session (local_467c47de-36bd-4f4a-a442-69084c2f5718, transcript e2a05331-1a1b-42c3-b6ad-9a208b2e7911) at 2026-12-18T05:54:33Z, answering \"Retire those two first-draft tests on your word, or have the session run a second blind redraft?\": \"Retire them\"",
+      "redraft": "tests/acceptance/5942-redraft-twins/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3293/select.test.mjs › #3293.5e7eda0a this checkout's tests/acceptance/3178/suites.test.ts gets deep-hook and deep-show and is in hub, as the before lane selects it",
+      "note": "",
+      "reason": "retired by #3293's two blind redrafts of the #3178 AC1 before-lane criterion (#6097): the first draft asserts this checkout's selection for tests/acceptance/3178/suites.test.ts is exactly deep-hook and deep-show, and since c1bda49b26 (#1520, after #4482 moved evidence hashing to the native helper) a test that starts the hub also gets deep-evidence, which its hub hashes a run's output through, so the test can never pass; tests/acceptance/3293-redraft-a/ and tests/acceptance/3293-redraft-b/ are its tests (each passes on main and fails on each of its line-form twins, Spark run i6097a). It still runs and reads as LISTED.",
+      "approval": "#3293, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/3293-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/6001/merge-base.test.ts › #6001.b7067404 levels with no hazards play exactly as at the merge base › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper's tracks equal the merge base's byte for byte and it plays no copy",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this first-draft test requires that the jumper write entries on #1069's take-off course, but the jumper's graph holds no link across that course's 7.0 m gap (#1069 ac4), so it writes none there, at the merge base as well, and the row fails on the change at that precondition (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). Redraft B fails on the base at its copies row, passes 2 of 2 on the change, and its twin waits-a-step-each-jump fails its tracks row. Redraft A disagreed on the reply's copies field, so the owner decided. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6001-redraft-a/tracks.test.ts › #6001.b7067404 on #1069's fixture levels, which declare no hazards, the jumper plays as the merge base's does, through the playtest extension (packages/checks/playtest) and the replica (crates/deep-replica) › #6001.b7067404 on #1069's gap, wide and take-off courses, 20 runs each and the gap course again at jitter 15, the jumper plays no copy: every run's play reports copies 0",
+      "note": "",
+      "reason": "retired for #6001's blind redraft tests/acceptance/6001-redraft-b/: this redraft invented the play reply's copies as a number and requires 0 on every run, while the change reports copies as the list of links the jumper played copies for, the form #6001.02ec13d2's test and redraft B read, so it reads copies [] and fails on the change (Mac line mac6001d (head fd7e6affd9, END 2026-12-19T08:08:42Z) and mac6001e (base 0080808a4f, head 8d41552fb9, RESULT-READ 08:52:10Z)). The two redrafts disagree on a field the issue leaves open, so the owner decided. This file's tracks row stays. It still runs and reads as LISTED.",
+      "approval": "The owner, typed in the parent session (local_467c47de) on 2026-12-19 at 08:54:40Z, answering whether to retire these two rows so redraft B carries #6001.b7067404 or keep the first draft: \"1: retire, B carries\".",
+      "redraft": "tests/acceptance/6001-redraft-b/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within the issue's tolerance, listing each measured value beside its answer, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-1931/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer › #191.8c7c5edf wasm32: the physics crate built for wasm32-unknown-unknown passes every fixture within the issue's tolerance, each world at 4 substeps or, holding inverse_square or lennard_jones, at 1 (redraft 1931)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but those holding inverse_square or lennard_jones to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #2308's five small_* at 480 Hz, #4233's and #4232's small_stack_beside_* at 480 Hz, #4355's tilted_cross_coupling, #4356's spin_up and hinge_speed_crossing and #4292's four stall_motor_* at zero gravity; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-2308/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer (redraft 2308) › #191.8c7c5edf macOS arm64: the reference backend passes every fixture within its issue's tolerance, #2308's five in #2308's world where the kit holds them, listing each measured value beside its answer (redraft 2308)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/191-redraft-2308/ac1-reference-kit.test.ts › #191.8c7c5edf Rapier 0.36.1 passes every fixture on macOS arm64 and on wasm32, measured beside each answer (redraft 2308) › #191.8c7c5edf wasm32: the physics crate built for wasm32-unknown-unknown passes every fixture within its issue's tolerance, #2308's five in #2308's world where the kit holds them (redraft 2308)",
+      "note": "",
+      "reason": "retired by a blind redraft of #191.8c7c5edf (#6069): it holds every kit world but #2308's five small_* to g = 9.81 m/s², 120 Hz and 4 substeps, and fixtures later issues added in other worlds fail it on main though each passes its own answer: #1931's inverse_square_orbit and lennard_jones_rest at 1 substep, #1786's rope_sag at 16, spring_to_point at 1 and balloon_volume at zero gravity, #4233's and #4232's small_stack_beside_* at 480 Hz, and #4355's, #4356's and #4292's zero-gravity worlds; tests/acceptance/191-redraft-6069-b/ is its test, holding every kit fixture to the world its own issue sets: it passes on main on macOS arm64 (Mac run mac6069a) and in wasm32 (Spark run i6069b), and fails at an assertion on each of its three line-form twins (i6069b). A second blind redraft read five fixtures' worlds otherwise and failed on main, so the two-redraft rule did not apply and the owner decided. It still runs and reads as LISTED.",
+      "approval": "#6069, the owner's words, typed in the parent session on 2026-12-19 in answer to \"Retire to redraft -b alone (A), or change the kit to match redraft -a (B)?\": \"A: retire to -b\"",
+      "redraft": "tests/acceptance/191-redraft-6069-b/"
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 the walk at the default from_clip speed and the stop with the default start: continue keep the item's arc length within 1 mm of the clips' summed root travel at 500 sampled times and bring it to rest within 1 cm of the curve's end",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks its own fixture's summed root travel to within 5e-10 m (toBeCloseTo(6, 9)), but it reads that travel from the glTF file's float32 keys, which sum to 5.9999999985 m, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts compute the travel from the file's float32 keys at the criterion's 1 mm and 1 cm.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/placements/ac4-walk-then-stop.test.ts › AC4 #527.cb360e42 a walk along a 6 m curve, then a stop clip that continues from it › AC4 #527.cb360e42 animation.contacts at 5 cm/s passes the walk and the stop across the handoff, while the same stop at a constant speed of 1.4 m/s fails it naming the planted foot foot_r",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC4, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test checks that its own reference at a constant 1.4 m/s first slides foot_r after the handoff, and its reference slides foot_l first, so it stops before it asks the program anything (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts read the planted foot from their own fixtures.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/527/skeleton/ac6-skeleton-arm.test.ts › AC6 #527.d62eae45 › AC6 #527.d62eae45 in skeleton mode at 1 s the two-bone arm's wrist joint reads (0.30, 0.25, 0) m within 1e-6 and is drawn there, and the planted skeleton_draws_bind_pose reads (0.55, 0, 0) m and fails naming the joint",
+      "note": "",
+      "reason": "retired by #527's two blind redrafts of AC6, tests/acceptance/527-redraft-a/ and tests/acceptance/527-redraft-b/: this first-draft test's clip ends at 1 s, so its placement spans [0 s, 1 s) and plays nothing at the 1 s it reads, where the design's half-open span (proven by #527's AC14) leaves the bind pose (tests/acceptance/527-redraft-a/DISPUTE.md). Both redrafts hold the elbow at 90° to 2 s.",
+      "approval": "#527, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/527-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.22e792bd A workspace work run whose task's merge reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the task's newest `work.state`, the words `cargo build -p deep-js-list`",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/6110/held.test.ts › #6110.278c26ea That run starts one attempt on the task, not three, and raises at most one ask about it, which names the same command",
+      "note": "",
+      "reason": "retired by #6110's two blind redrafts: the first draft builds its world on tests/acceptance/1347/helpers.ts, whose World.open reads `deep workspace new` without --json, which since #1812 prints a sentence, so the test stops at setup before any criterion is read, at every head; tests/acceptance/6110-redraft-1812/ and tests/acceptance/6110-redraft2-1812/ are its tests, on #1347's world as 1347-redraft-1812 reads it (each fails on the base 2c3c707e60 at its own assertion and passes at PR 6123's head ca908e02de, Spark run i6110c). It still runs and reads as LISTED.",
+      "approval": "#6110, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/6110-redraft-1812/"
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac2-once-per-time.test.ts › AC2 #286.3afa0968 a bind-space operator's vertex steps run once per evaluated time › AC2 #286.3afa0968 the planted program that runs the vertex steps in each pass's vertex stage, vertex_steps_per_pass, counts 80,000 vertices over 8 passes and fails, naming the passes",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC2, tests/acceptance/286-redraft-ac2/ and tests/acceptance/286-redraft2-ac2/: this first-draft twin must count 80,000 vertices over 8 passes on a frame the base draws in 6 (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts draw a frame of 8 passes.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac2/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac3-forearm-disc.test.ts › AC3 #286.30c8f7b6 a disc painted where the bind position lies within 2 cm of a point stays on the same forearm vertices as the elbow bends › AC3 #286.30c8f7b6 the pixel graph's disc covers the forearm vertices within 2 cm of its centre in bind space, and none beyond, with the elbow bent 0°, 45° and 90°",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC3, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clip to 3 s and check the elbow first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/eyelid/ac9-taste.test.ts › AC9 #286.eac24c4e the eyelid and the forearm disc: the screenshots, the recording and the one taste call on them › AC9 #286.eac24c4e the run writes the eyelid at closures 0, 0.5 and 1 with the head turned and the forearm disc at elbow 0°, 45° and 90°, with a recording of the eyelid closing, from the renderer's own output, and the owner's recorded call on exactly those says they look right",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC9, tests/acceptance/286-redraft-ac3/ and tests/acceptance/286-redraft2-ac3/: this first draft reads the elbow at 90° at t = 2 s, where its 2 s placement has ended and the arm stands at rest, so its 90° picture is its 0° picture byte for byte (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts key the clips to 3 s and check the poses first.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac3/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/286/preskin/ac6-normal-invalid.test.ts › AC6 #286.5706b22b a zero or NaN vertex_normal keeps the vertex's own normal › AC6 #286.5706b22b on two walking characters whose operators turn every normal around but write a zero normal for one vertex and a NaN normal for another, those two vertices draw their own normals, each operator raises operator.normal_invalid once per time naming its vertex, and the CPU evaluation checks read is the unmoved shape",
+      "note": "",
+      "reason": "proposed for retirement by #286's two redrafts of AC6, tests/acceptance/286-redraft-ac6/ and tests/acceptance/286-redraft2-ac6/: this first draft's NaN walker has no operator, and the composed graph it was meant to have is refused with operator.value (tests/acceptance/286-redraft-ac2/DISPUTE.md). Both redrafts write the NaN from a first-party operator the check admits.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #286 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/286-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5993/ac1-one-hit.test.ts › AC1 #5993.02cafc78 one hit at 10 m/s dents the bonnet by the rule and changes nothing else › AC1 #5993.02cafc78 the vertex at the hit point moves 0.070 m inward within 1 mm, one 0.175 m from it 0.0175 m and one past 0.35 m not at all; the body's shapes, mass and wheel rays read as they do with no dents, through a second crash",
+      "note": "",
+      "reason": "proposed for retirement by #5993's two redrafts of AC1, tests/acceptance/5993-redraft-ac1/ and tests/acceptance/5993-redraft-ac1b/: this first draft asks the mass output for exactly 1,000 kg, and the merge base reads 999.9999389648438 kg for the same car with no dents, since a mass is held as a 32-bit inverse. Both redrafts ask for the same mass before and after a hit, bit for bit, and 1,000 kg to the gram.",
+      "approval": "none in words: the redraft briefs stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #5993 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5993-redraft-ac1/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/6000/ac6-framing.test.ts › AC6 #6000.3543067c framing checks through the camera that holds a box › AC6 #6000.3543067c a kept crate wholly behind the box reads an occluded share of 0, and the camera 0.25 m from the wall passes a clearance of 0.2 m with the box reaching past it",
+      "note": "",
+      "reason": "proposed for retirement by #6000's redraft of AC6, tests/acceptance/6000-redraft-ac6/: this first draft keeps a crate that reaches past the safe frame's margin, so its second scene fails with or without a held box (tests/acceptance/6000-redraft-ac6/README.md). The redraft keeps both crates inside the frame and first checks that its scenes pass with no box held.",
+      "approval": "none in words: the redraft brief stated the dispute, so the design's swap rule doesn't decide it alone; proposed in the PR for #6000 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/6000-redraft-ac6/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/289/draw.test.ts › AC4 #289.a74354c1 no proxy band on an item that bends › AC4 #289.a74354c1 view3d and deep show each refuse a proxy band on a skinned arm and on a morphed finger at items/<id>/lod, and take both items without it",
+      "note": "",
+      "reason": "retired by #289's two blind redrafts of AC4, tests/acceptance/289-redraft-ac4a/ and tests/acceptance/289-redraft-ac4b/: this first-draft test sends deep_show documents its scenario never opens (docs is empty), so every program answers ref_unresolved, for the items without a band too (tests/acceptance/289-redraft-ac4a/DISPUTE.md). Both redrafts open each document first and pass on the work.",
+      "approval": "#289, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/289-redraft-ac4a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994/ac4-taste.test.ts › AC4 #5994.31f1310f a recording of the knock at 10 m/s and the one taste call on it › AC4 #5994.31f1310f the check run draws a car knocking a person down at 10 m/s from the renderer's own output, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's two blind redrafts of AC4, tests/acceptance/5994-redraft-ac4/ and tests/acceptance/5994-redraft2-ac4/: this first draft's fixed camera cuts the standing person in half and shows no car until after the hit (tests/acceptance/5994-redraft-ac4/DISPUTE.md). Both redrafts hold in numbers that the hit can be seen before they ask for the call.",
+      "approval": "#5994, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask; the PR's merge gives the owner's approval (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f the recording of the knock and the one taste call on it › AC4 #5994.31f1310f a recording from the renderer's own frames shows a car at 10 m/s knock a person down on a road and what becomes of each, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/5994-redraft2-ac4/ac4-taste.test.ts › AC4 #5994.31f1310f a car at 10 m/s knocks a person down: three stills, the recording and the one taste call on them › AC4 #5994.31f1310f the check run records the knock from the renderer's own frames, a viewer can see the person stand, the car meet them, and where each ends, and the recorded call on exactly these pictures says they look right; with none the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "retired by #5994's third redraft of AC4, tests/acceptance/5994-redraft3-ac4/: this draft maps knees and elbows as cones, which fold every way alike, and the owner called its film wrong (TASTE.json in its folder). The third draft maps them as hinges, holds in numbers how a body may move, and asks for the call again.",
+      "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
+      "redraft": "tests/acceptance/5994-redraft3-ac4/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915/role.test.ts › #3915.d5894817 a process inside a live session's process tree is refused the six CLI-only calls with role, and no merge lands › #3915.d5894817 naming its own process, naming none, or naming another process in its cli hello, a process the session started is refused land.round, land.judge, work.once, workspace.revert, record.backup and acceptance.start with role, and no merge lands",
+      "note": "",
+      "reason": "retired by #3915's two blind redrafts of criterion 2 (#3915.d5894817), tests/acceptance/3915-redraft-a/ and tests/acceptance/3915-redraft-b/: the first draft's landable() runs `deep land judge` from your terminal, which appends landing.made with step judged (packages/hub/src/landing.ts), and its merged() counts every landing.made whatever its step, so \"no merge lands\" fails on every program, at the merge base and at the fix alike (Spark runs i3915p and i3915r, PR 6402); both redrafts pass on the work and fail on their planted twins at their assertions (i3915r's proof before, 3 PASS). It still runs and reads as LISTED.",
+      "approval": "#3915, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; read so by coord-test-runs in RESULT-READ i3915r 2026-12-27T20:34:50Z",
+      "redraft": "tests/acceptance/3915-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915/role.test.ts › #3915.d5894817 a process inside a live session's process tree is refused the six CLI-only calls with role, and no merge lands › #3915.d5894817 while the hub cannot read the process table, a process the session started is still refused the six calls with role, and no merge lands",
+      "note": "",
+      "reason": "retired by #3915's two blind redrafts of criterion 2 (#3915.d5894817), tests/acceptance/3915-redraft-a/ and tests/acceptance/3915-redraft-b/: the first draft's landable() runs `deep land judge` from your terminal, which appends landing.made with step judged (packages/hub/src/landing.ts), and its merged() counts every landing.made whatever its step, so \"no merge lands\" fails on every program, at the merge base and at the fix alike (Spark runs i3915p and i3915r, PR 6402); both redrafts pass on the work and fail on their planted twins at their assertions (i3915r's proof before, 3 PASS). It still runs and reads as LISTED.",
+      "approval": "#3915, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; read so by coord-test-runs in RESULT-READ i3915r 2026-12-27T20:34:50Z",
+      "redraft": "tests/acceptance/3915-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with an arbitrary command is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with outside: true is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with outside: true with an arbitrary command is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
+    }
+  ]
+}

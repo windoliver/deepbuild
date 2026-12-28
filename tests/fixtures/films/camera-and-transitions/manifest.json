@@ -1,0 +1,8 @@
+{
+  "film": "camera-and-transitions",
+  "sections": ["Camera `camera@1`", "Shot", "Transition"],
+  "kinds": ["camera@1", "rect@1", "text@1"],
+  "fields": ["shots/*/move", "transitions/*/kind", "shots/*/camera", "transitions/*/span", "strips/sound/src"],
+  "modules": ["marks2d", "motion", "media"],
+  "shot": "4.5s"
+}

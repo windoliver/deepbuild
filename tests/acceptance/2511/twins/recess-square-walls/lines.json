@@ -1,0 +1,15 @@
+{
+  "crates/deep-canvas-scene3d/src/recess.rs": [
+    {
+      "find": [
+        "        Ok(Some(Recess { depth, bezel }))"
+      ],
+      "wrong": [
+        "        Ok(Some(Recess {",
+        "            depth,",
+        "            bezel: 0.0 * bezel,",
+        "        }))"
+      ]
+    }
+  ]
+}

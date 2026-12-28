@@ -1,0 +1,43 @@
+Base run of tests/acceptance/5402 on the Spark, Dec 11 2026, run i5402b (coord-test-runs GO 22:16:44Z), vitest
+--no-file-parallelism, untimed, after npm ci, npm run generate -w @deepbuild/contracts, npm run build --workspaces and
+cargo build --locked -p deep-hook -p deep-js-list -p deep-evidence.
+
+Tree: 257be88bf (base 27723e6bd plus this suite) with one commit cherry-picked: 1e5b74a8c, which restamps
+packages/jobs/asset-tools/deepbuild.json's envelope digest. On plain 27723e6bd that digest is stale, so `deep install`
+refuses asset-tools and ac2 stops at its install assertion, before its criterion. Run i5402a (22:05Z, plain
+257be88bf) showed that:
+
+    REFUSED: deepbuild/asset-tools's envelope digest d1:cb3a4e84bb5b1f1fae268f8419ae9e0d241dcf504b9024e446f9c67564731b8f
+    isn't its files' digest d1:d8162988f7756d97515be04c67aee0db07a62e7312105e91d6ab6692096aad1c: it changed since it was
+    built, so it isn't installed
+     > tests/acceptance/5402/ac2-impostor-maps.test.ts:22:88
+
+ac1 failed the same way in both runs. The base reading below is from i5402b's base phase, on base plus the digest fix.
+
+ RUN  v5.0.5 ~/runs/i5402b/repo
+ FAIL  tests/acceptance/5402/ac1-unique-items.test.ts > AC1 #5402.52712497 a job kind's params list marked uniqueItems is refused at deep.registerJob or checked by canonical JSON in TypeScript and Rust alike > AC1 #5402.52712497 a kind whose set.words is a uniqueItems list of strings is refused at deep.registerJob naming the keyword and its path, or refuses a repeated string, escaped or not, and takes distinct ones in TypeScript and Rust alike
+AssertionError: test.words's params check, registered with uniqueItems on set.words, on ["a","b","a"] ["a","\u0061"] ["a","A","b"] []: expected [ 'taken', 'taken', 'taken', 'taken' ] to deeply equal [ 'refused', 'refused', 'taken', …(1) ]
+ ❯ expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5402/ac1-unique-items.test.ts:21:132
+ ❯ tests/acceptance/5402/ac1-unique-items.test.ts:30:5
+ FAIL  tests/acceptance/5402/ac1-unique-items.test.ts > AC1 #5402.52712497 a job kind's params list marked uniqueItems is refused at deep.registerJob or checked by canonical JSON in TypeScript and Rust alike > AC1 #5402.52712497 a kind whose set.numbers is a uniqueItems list of numbers is refused at deep.registerJob naming the keyword and its path, or refuses one number written twice in any form and takes distinct ones in TypeScript and Rust alike
+AssertionError: test.numbers's params check, registered with uniqueItems on set.numbers, on [1,2,1] [1,1.0] [0.5,5e-1] [1,1.5] [1,2,3]: expected [ 'taken', 'taken', 'taken', …(2) ] to deeply equal [ 'refused', 'refused', …(3) ]
+ ❯ expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5402/ac1-unique-items.test.ts:21:132
+ ❯ tests/acceptance/5402/ac1-unique-items.test.ts:38:5
+ FAIL  tests/acceptance/5402/ac1-unique-items.test.ts > AC1 #5402.52712497 a job kind's params list marked uniqueItems is refused at deep.registerJob or checked by canonical JSON in TypeScript and Rust alike > AC1 #5402.52712497 a kind whose set.tallies is a uniqueItems list of maps is refused at deep.registerJob naming the keyword and its path, or refuses two maps with the same entries in another order and takes different maps in TypeScript and Rust alike
+AssertionError: test.tallies's params check, registered with uniqueItems on set.tallies, on [{"a":1,"b":2},{"b":2,"a":1}] [{"a":1},{"a":1,"b":2}] [{"a":1},{"a":2}]: expected [ 'taken', 'taken', 'taken' ] to deeply equal [ 'refused', 'taken', 'taken' ]
+ ❯ expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5402/ac1-unique-items.test.ts:21:132
+ ❯ tests/acceptance/5402/ac1-unique-items.test.ts:46:5
+ FAIL  tests/acceptance/5402/ac1-unique-items.test.ts > AC1 #5402.52712497 a job kind's params list marked uniqueItems is refused at deep.registerJob or checked by canonical JSON in TypeScript and Rust alike > AC1 #5402.52712497 a kind whose set.pairs is a uniqueItems list of lists is refused at deep.registerJob naming the keyword and its path, or refuses one list given twice and takes lists differing only in order in TypeScript and Rust alike
+AssertionError: test.pairs's params check, registered with uniqueItems on set.pairs, on [[1,2],[1,2]] [[1,2],[2,1]] [[1],[1,1]]: expected [ 'taken', 'taken', 'taken' ] to deeply equal [ 'refused', 'taken', 'taken' ]
+ ❯ expectRefusedAtRegistrationOrHeldAlike tests/acceptance/5402/ac1-unique-items.test.ts:21:132
+ ❯ tests/acceptance/5402/ac1-unique-items.test.ts:54:5
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+ RUN  v5.0.5 ~/runs/i5402b/repo
+ FAIL  tests/acceptance/5402/ac2-impostor-maps.test.ts > AC2 #5402.24eff454 asset-tools' impostor kind refuses maps naming one map twice before its tool runs, naming the field > AC2 #5402.24eff454 an impostor run with maps [base_color] runs its tool to done, and one with maps [base_color, base_color] is refused naming maps with no process started
+AssertionError: the impostor run with maps [base_color, base_color]: {"status":"done","outputs":{"atlas":{"sha256":"a793a7b0465568677b047c57bd22939ff38af553f52f27005da0cce410c7212e","made_by":{"tool":"impostor-ring","version":"1.0.0","input":{"mesh":"b4ecfcd6c643918964cb53dec9843c4b4894233e048aaf2a6c95c052e7893314"}},"license":{"name":"job output","allows":[]}},"receipt":{"sha256":"5fb5db390756a9896f1a5d1abfdf22ec7f8c53298bb26e61a5dd3128eb470eb3","made_by":{"tool":"impostor-ring","version":"1.0.0","input":{"mesh":"b4ecfcd6c643918964cb53dec9843c4b4894233e048aaf2a6c95c052e7893314"}},"license":{"
+Expected: "refused"
+Received: "done"
+ ❯ tests/acceptance/5402/ac2-impostor-maps.test.ts:38:113
+ Test Files  1 failed (1)
+      Tests  1 failed (1)

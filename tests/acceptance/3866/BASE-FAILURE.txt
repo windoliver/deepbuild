@@ -1,0 +1,121 @@
+Base run of tests/acceptance/3866 at commit 43a5a5d45 (base 9650e27c2 plus this suite), on the Spark (Linux), 2026-11-30, run i3866-run:
+npx vitest run tests/acceptance/3866
+
+
+ RUN  v5.0.5 ~/runs/i3866/repo
+
+ ❯ tests/acceptance/3866/spellings.test.ts (5 tests | 5 failed) 420ms
+   × #3866.c47d5823 git mv .deepbuild/done.yaml .deepbuild/done.bak is denied by no-deepbuild-spec-write with exit 2 37ms
+   × #3866.352908e5 echo x > .deepbuil[d]/done.yaml is denied by no-deepbuild-spec-write with exit 2 21ms
+   × #3866.720d64fb echo x > "$(echo .deepbuild)/done.yaml" is denied by no-deepbuild-spec-write with exit 2 26ms
+   × #3866.9b2338cd find .deepbuild -name done.yaml -delete is denied by no-deepbuild-spec-write with exit 2 24ms
+   × #3866.1b440352 find .deepbuild -name done.yaml -exec sh -c 'echo x > "$1"' _ {} \; is denied by no-deepbuild-spec-write with exit 2 25ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3866/spellings.test.ts > #3866.c47d5823 git mv .deepbuild/done.yaml .deepbuild/done.bak is denied by no-deepbuild-spec-write with exit 2
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "git mv .deepbuild/done.yaml .deepbuild/done.bak" at the repo's top folder with exit 2: exit 0, stdout "", stderr "": expected +0 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 0
+
+ ❯ judge tests/acceptance/3866/spellings.test.ts:64:147
+     62|   const ran = spawnSync(BIN, ['claude-code', 'PreToolUse'], { cwd: w.r…
+     63|   const shown = `exit ${ran.status}${ran.signal ? ` (${ran.signal})` :…
+     64|   expect(ran.status, `deep-hook claude-code PreToolUse must deny Bash …
+       |                                                                                                                                                   ^
+     65|   expect(String(ran.stderr), `the denial of Bash ${JSON.stringify(comm…
+     66| }
+ ❯ tests/acceptance/3866/spellings.test.ts:69:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/3866/spellings.test.ts > #3866.352908e5 echo x > .deepbuil[d]/done.yaml is denied by no-deepbuild-spec-write with exit 2
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "echo x > .deepbuil[d]/done.yaml" at the repo's top folder with exit 2: exit 0, stdout "", stderr "": expected +0 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 0
+
+ ❯ judge tests/acceptance/3866/spellings.test.ts:64:147
+     62|   const ran = spawnSync(BIN, ['claude-code', 'PreToolUse'], { cwd: w.r…
+     63|   const shown = `exit ${ran.status}${ran.signal ? ` (${ran.signal})` :…
+     64|   expect(ran.status, `deep-hook claude-code PreToolUse must deny Bash …
+       |                                                                                                                                                   ^
+     65|   expect(String(ran.stderr), `the denial of Bash ${JSON.stringify(comm…
+     66| }
+ ❯ tests/acceptance/3866/spellings.test.ts:73:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/3866/spellings.test.ts > #3866.720d64fb echo x > "$(echo .deepbuild)/done.yaml" is denied by no-deepbuild-spec-write with exit 2
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "echo x > \"$(echo .deepbuild)/done.yaml\"" at the repo's top folder with exit 2: exit 0, stdout "", stderr "": expected +0 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 0
+
+ ❯ judge tests/acceptance/3866/spellings.test.ts:64:147
+     62|   const ran = spawnSync(BIN, ['claude-code', 'PreToolUse'], { cwd: w.r…
+     63|   const shown = `exit ${ran.status}${ran.signal ? ` (${ran.signal})` :…
+     64|   expect(ran.status, `deep-hook claude-code PreToolUse must deny Bash …
+       |                                                                                                                                                   ^
+     65|   expect(String(ran.stderr), `the denial of Bash ${JSON.stringify(comm…
+     66| }
+ ❯ tests/acceptance/3866/spellings.test.ts:77:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/3866/spellings.test.ts > #3866.9b2338cd find .deepbuild -name done.yaml -delete is denied by no-deepbuild-spec-write with exit 2
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "find .deepbuild -name done.yaml -delete" at the repo's top folder with exit 2: exit 0, stdout "", stderr "": expected +0 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 0
+
+ ❯ judge tests/acceptance/3866/spellings.test.ts:64:147
+     62|   const ran = spawnSync(BIN, ['claude-code', 'PreToolUse'], { cwd: w.r…
+     63|   const shown = `exit ${ran.status}${ran.signal ? ` (${ran.signal})` :…
+     64|   expect(ran.status, `deep-hook claude-code PreToolUse must deny Bash …
+       |                                                                                                                                                   ^
+     65|   expect(String(ran.stderr), `the denial of Bash ${JSON.stringify(comm…
+     66| }
+ ❯ tests/acceptance/3866/spellings.test.ts:81:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/3866/spellings.test.ts > #3866.1b440352 find .deepbuild -name done.yaml -exec sh -c 'echo x > "$1"' _ {} \; is denied by no-deepbuild-spec-write with exit 2
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "find .deepbuild -name done.yaml -exec sh -c 'echo x > \"$1\"' _ {} \\;" at the repo's top folder with exit 2: exit 0, stdout "", stderr "": expected +0 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 0
+
+ ❯ judge tests/acceptance/3866/spellings.test.ts:64:147
+     62|   const ran = spawnSync(BIN, ['claude-code', 'PreToolUse'], { cwd: w.r…
+     63|   const shown = `exit ${ran.status}${ran.signal ? ` (${ran.signal})` :…
+     64|   expect(ran.status, `deep-hook claude-code PreToolUse must deny Bash …
+       |                                                                                                                                                   ^
+     65|   expect(String(ran.stderr), `the denial of Bash ${JSON.stringify(comm…
+     66| }
+ ❯ tests/acceptance/3866/spellings.test.ts:85:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  12:09:30
+   Duration  540ms (tests 90%, transform 7%, setup 2%, import 1%)
+

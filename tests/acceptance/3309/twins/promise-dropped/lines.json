@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    if (p && p.id === c.promise && p.status === 'woken') {"
+      ],
+      "wrong": [
+        "    if (p && p.id === c.promise && p.status === 'set') {"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease, by tests/acceptance/448/helpers.ts's useGpu, and draws on the Metal device" }

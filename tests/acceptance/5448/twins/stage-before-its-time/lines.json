@@ -1,0 +1,12 @@
+{
+  "crates/deep-player/web/element.js": [
+    {
+      "find": [
+        "    const now = this.#stages.filter((s) => s.t <= this.#t).pop()?.id ?? null;"
+      ],
+      "wrong": [
+        "    const now = this.#stages.filter((s) => s.t < this.#t).pop()?.id ?? null;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "    const r = await this.ask(caller, [{ resource, mode, ...(units !== undefined ? { units } : {}) }]);"
+      ],
+      "wrong": [
+        "    await new Promise((resolve) => setTimeout(resolve, 150));",
+        "    const r = await this.ask(caller, [{ resource, mode, ...(units !== undefined ? { units } : {}) }]);"
+      ]
+    }
+  ]
+}

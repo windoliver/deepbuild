@@ -1,0 +1,8 @@
+{
+  "packages/env-local/src/stack.ts": [
+    {
+      "find": ["  await host.signal(run, 'SIGTERM').catch(() => undefined);"],
+      "wrong": ["  await sleep(8000);", "  await host.signal(run, 'SIGTERM').catch(() => undefined);"]
+    }
+  ]
+}

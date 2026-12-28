@@ -1,0 +1,8 @@
+{
+  "crates/deep-codecs/src/apple.rs": [
+    {
+      "find": ["            ((u32::from(u16::from_le_bytes([b[2 * i], b[2 * i + 1]])) + 128) >> 8).min(255) as u8"],
+      "wrong": ["            (u32::from(u16::from_le_bytes([b[2 * i], b[2 * i + 1]])) >> 8).min(255) as u8"]
+    }
+  ]
+}

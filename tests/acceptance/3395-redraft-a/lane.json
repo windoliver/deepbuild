@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; both files draw on the Metal device through deep-gpu, build this checkout's and the pinned merge base's deep-gpu with cargo, ac4-near runs #3257's suite, and ac7-budget times release builds of both under a timed grant", "timed": ["ac7-budget.test.ts"], "slow": ["ac4-near.test.ts", "ac7-budget.test.ts"] }

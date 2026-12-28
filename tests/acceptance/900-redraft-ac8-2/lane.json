@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the display; ac8-taste.test.ts builds deep-show with cargo, draws the app's window at the reference window about forty times through deep-show screen and writes its pictures into docs/evidence/900-redraft-ac8-2/; no timing" }

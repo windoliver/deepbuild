@@ -1,0 +1,343 @@
+Base run of tests/acceptance/1783 at 725132a902 ("Merge pull request #5867"), Mac17,10 (Apple M5 Max, Metal), run
+once under a test grant. deep-show full was built first under scripts/throttle.mjs build into
+target/acceptance/1635/show-target (buildShow), and the decode worker by the suite itself.
+
+Command:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 120 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1783 --no-file-parallelism --silent=false --reporter=verbose --testTimeout=7200000
+
+Result: 14 failed, 3 passed, exit 1. What the base does for each criterion:
+
+1. #1783.430b3c2a: the exr still is exported with color, depth, normal and ID layers and no matte layer, so the test
+   fails at "layer matte.left: one channel in the file". The scene is drawn as the test expects: a probe (not
+   committed) read color.R 1 left of column 31, 0.25 right of it, 0.625 in it and the plane over rows 16 to 47.
+2. #1783.c1f4f89d: no matte layer ("layer matte.front"); a probe read color.R 0.625 at the centre, 0.25 + 0.75 × 0.5.
+3. #1783.ecbe8fe6: no matte layer ("layer matte.rect"). The range ['0.5s', '0.75s'] at 24 fps writes 000012.exr to
+   000017.exr and the still at 0.625 s is frame 15; a probe read frame 15's color.R 0.5 in columns 24 and 40.
+4. #1783.98bef0f0: the color layer is the pre-exposure image, so 1 EV more leaves it unchanged: "layer color: channel
+   color.R at (7, 16) reads 0.5 at +1 EV, not 2 × 0.5".
+5. #1783.a5c29861: the header has no manifest attribute. The ID layer holds 1 for seat-b, 2 for seat-a and 3 for
+   seat-c (the draw list's order, against the document's listing c, b, a).
+6. #1783.f7cd5558: the base passes the main test: its decoder already places the data window inside the display window.
+   The twin fails because the decode worker runs the unknown name exr_drops_window_offset as the plain program, so
+   nothing throws.
+7. #1783.3f5bd301: the base passes both main tests: the overhang decodes 257 × 129 with "data outside the display
+   window" in asset.dropped, and a 257 × 129 exr export's windows are both (0, 0) to (256, 128). The decode twin fails
+   as in 6; the export-window leg has no planted twin (the issue names none).
+8. #1783.c85347d2: the base ignores `mattes` and exports nine mattes as a plain still, so the export is not refused.
+
+Every deep-show twin (matte_from_id_layer, matte_ignores_front, matte_at_shutter_centre, matte_srgb_curve,
+manifest_by_document_order, manifest_lacks_value) fails at the base because deep-show refuses the unknown planted name
+with exit 2 before any call, so the error names no pixel, matte, frame, layer, item or value.
+
+Output, home folders as ~ and temporary folders as <tmp>:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1783-42adec/agent-a63d777b0c6e35531/tests/acceptance/1783
+
+ ✓ windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.f7cd5558 a 101 × 63 data window offset by (37, 19) in a 257 × 129 display window decodes to 257 × 129 with its corner marks in place and 0 outside the data window 558ms
+ × windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.f7cd5558 planted exr_drops_window_offset fails, naming (0, 0) 24ms
+   → expected [Function] to throw an error
+ ✓ windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.3f5bd301 a data window overhanging the display window by 8 px on every side decodes to 257 × 129 and lists the overhang in dropped 34ms
+ × windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.3f5bd301 planted exr_data_window_as_image decodes 273 × 145 and fails 20ms
+   → expected [Function] to throw an error
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.430b3c2a a plane split on the centre of column 31 into two materials gives the left material's matte 1, 0.5 and 0, the two summing to 1, and the plane's item matte 1 across the split 5785ms
+   → layer matte.left: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.430b3c2a planted matte_from_id_layer fails, naming the pixel 28ms
+   → expected [Function] to throw error matching /at \(\d+, \d+\)/ but got 'deep-show run --planted matte_from_id…'
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.c1f4f89d a front layer at opacity 0.25 over a back one at 0.5 gives mattes 0.25 and 0.375 within 0.001 426ms
+   → layer matte.front: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.c1f4f89d planted matte_ignores_front fails, naming the matte 27ms
+   → expected [Function] to throw error matching /matte\.back/ but got 'deep-show run --planted matte_ignores…'
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.ecbe8fe6 a rect moving 1 px over the shutter reads 0.5 within 0.02 in the column its leading edge crosses, and frame 15 alone equals frame 15 of the range byte for byte 634ms
+   → layer matte.rect: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.ecbe8fe6 planted matte_at_shutter_centre fails, naming the frame 27ms
+   → expected [Function] to throw error matching /frame 15/ but got 'deep-show run --planted matte_at_shut…'
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.98bef0f0 1 EV more exposure doubles the color layer within half rounding and keeps every matte, depth, normal and ID layer's bytes 524ms
+   → layer color: channel color.R at (7, 16) reads 0.5 at +1 EV, not 2 × 0.5
+ × mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.98bef0f0 planted matte_srgb_curve fails, naming the layer 28ms
+   → expected [Function] to throw error matching /layer matte\.left/ but got 'deep-show run --planted matte_srgb_cu…'
+ × file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 on a three-item still the ID layer's value inside each item looks up in the manifest to that item, and each matte's members read back as written 6010ms
+   → <tmp>/seats.exr: the header carries a string attribute manifest: expected undefined to be type of 'string'
+ × file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 planted manifest_by_document_order fails, naming the wrong item at a pixel 27ms
+   → expected [Function] to throw error matching /looks up to/ but got 'deep-show run --planted manifest_by_d…'
+ × file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 planted manifest_lacks_value: the export's independent reader fails the file, naming the ID-layer value the manifest lacks 425ms
+   → deep-show run --planted manifest_lacks_value exits 0: : expected 2 to be +0 // Object.is equality
+ ✓ file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.3f5bd301 a 257 × 129 exr export reads back with its data window and display window both from (0, 0) to (256, 128) 464ms
+ × file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.c85347d2 an export with nine mattes is refused at check naming the count, and one whose matte names an item the document lacks is refused naming it, neither drawing a frame 384ms
+   → nine mattes is refused at check: {"outcome":"exported","receipt":{"target":"exr","format":"openexr","compression":"zip","size":[64,64],"frames":1,"first":0,"files":{"nine.exr":"84aace948c7c9a2599861839d40098c8c923b9613de929b2e6d9a2857ac38008"},"layers":[{"layer":"color","channels":["color.R","color.G","color.B","color.A"],"type":"half"},{"layer":"depth","channels":["depth.Z"],"type":"float"},{"layer":"normal","channels":["normal.X","normal.Y","normal.Z"],"type":"half"},{"layer":"id","channels":["id.ID"],"type":"uint"}],"fidelity":{"check":"export.fidelity","reader":"exr_reader","frames":1,"color_within":0.00048828125},"degradations":[],"pipelines":["scene3d.normal","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"runtime_digest":"55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc"},"handed":[{"frame":0,"blake3":"3143d62eac778babd9e454e72e4481efdc9bcd4fa86574a23f8fecebeba5fca0"}],"core":"core@0.0.0","set_digest":"fa9b140573de840a088cbaae893bc19de057ba8bd3d9c5971c0dd256edbbb764"}: expected 'exported' to be 'refused' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 on a three-item still the ID layer's value inside each item looks up in the manifest to that item, and each matte's members read back as written
+AssertionError: <tmp>/seats.exr: the header carries a string attribute manifest: expected undefined to be type of 'string'
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ manifestOf helpers.ts:138:75
+    136| export function manifestOf(path: string): { ids: Record<string, JsonVa…
+    137|   const text = readHeader(path).strings['manifest'];
+    138|   expect(text, `${path}: the header carries a string attribute manifes…
+       |                                                                           ^
+    139|   const manifest = JSON.parse(text!) as JsonObject;
+    140|   expect(manifest['ids'], `${path}: the manifest maps each ID-layer va…
+ ❯ holdsManifest file.test.ts:27:20
+ ❯ file.test.ts:61:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 planted manifest_by_document_order fails, naming the wrong item at a pixel
+AssertionError: expected [Function] to throw error matching /looks up to/ but got 'deep-show run --planted manifest_by_d…'
+
+- Expected:
+/looks up to/
+
++ Received:
+"deep-show run --planted manifest_by_document_order exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ file.test.ts:71:8
+     69|       exported(reply, 'the three-seat still');
+     70|       holdsManifest(onePart(out, dir), out);
+     71|     }).toThrow(/looks up to/);
+       |        ^
+     72|   }, 7_200_000);
+     73|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.a5c29861 planted manifest_lacks_value: the export's independent reader fails the file, naming the ID-layer value the manifest lacks
+AssertionError: deep-show run --planted manifest_lacks_value exits 0: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runShow helpers.ts:70:76
+     68|     cwd: dir, input: `${JSON.stringify(scenario(join(dir, 'evidence'),…
+     69|   });
+     70|   expect(run.status, `${tag} exits 0: ${(run.stderr ?? '').slice(-1500…
+       |                                                                            ^
+     71|   const answer = JSON.parse(run.stdout.split('\n')[0]!) as JsonObject;
+     72|   expect(answer['ok'], `${tag} took the scenario: ${JSON.stringify(ans…
+ ❯ exportSeats file.test.ts:22:21
+ ❯ file.test.ts:81:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  file.test.ts > the exr file: its ID manifest, its windows, and the mattes check refuses > #1783.c85347d2 an export with nine mattes is refused at check naming the count, and one whose matte names an item the document lacks is refused naming it, neither drawing a frame
+AssertionError: nine mattes is refused at check: {"outcome":"exported","receipt":{"target":"exr","format":"openexr","compression":"zip","size":[64,64],"frames":1,"first":0,"files":{"nine.exr":"84aace948c7c9a2599861839d40098c8c923b9613de929b2e6d9a2857ac38008"},"layers":[{"layer":"color","channels":["color.R","color.G","color.B","color.A"],"type":"half"},{"layer":"depth","channels":["depth.Z"],"type":"float"},{"layer":"normal","channels":["normal.X","normal.Y","normal.Z"],"type":"half"},{"layer":"id","channels":["id.ID"],"type":"uint"}],"fidelity":{"check":"export.fidelity","reader":"exr_reader","frames":1,"color_within":0.00048828125},"degradations":[],"pipelines":["scene3d.normal","scene3d.opaque","scene3d.output","scene3d.sample_resolve","scene3d.sky"],"runtime_digest":"55a08e379813e20db62f16d37c4933a12fc05ae142e7a3aca651b80c8cc023bc"},"handed":[{"frame":0,"blake3":"3143d62eac778babd9e454e72e4481efdc9bcd4fa86574a23f8fecebeba5fca0"}],"core":"core@0.0.0","set_digest":"fa9b140573de840a088cbaae893bc19de057ba8bd3d9c5971c0dd256edbbb764"}: expected 'exported' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "exported"
+
+ ❯ refusedAtCheck file.test.ts:47:100
+     45|
+     46| function refusedAtCheck(reply: JsonObject, out: string, named: string,…
+     47|   expect(reply['outcome'], `${what} is refused at check: ${JSON.string…
+       |                                                                                                    ^
+     48|   expect(names(reply, named), `${what}: the refusal names ${named}: ${…
+     49|   expect(Number(reply['frames_drawn'] ?? 0), `${what}: no frame is dra…
+ ❯ file.test.ts:108:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.430b3c2a a plane split on the centre of column 31 into two materials gives the left material's matte 1, 0.5 and 0, the two summing to 1, and the plane's item matte 1 across the split
+AssertionError: layer matte.left: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ layerOf helpers.ts:100:118
+     98| export function layerOf(part: ExrPart, layer: string, size: [number, n…
+     99|   const found = [...part.channels].filter(([name]) => inLayer(name, la…
+    100|   expect(found.length, `layer ${layer}: one channel in the file (chann…
+       |                                                                                                                      ^
+    101|   const [name, c] = found[0]!;
+    102|   expect(c.shape, `layer ${layer}: channel ${name} is the frame's size…
+ ❯ holdsSplit mattes.test.ts:37:16
+ ❯ mattes.test.ts:167:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.430b3c2a planted matte_from_id_layer fails, naming the pixel
+AssertionError: expected [Function] to throw error matching /at \(\d+, \d+\)/ but got 'deep-show run --planted matte_from_id…'
+
+- Expected:
+/at \(\d+, \d+\)/
+
++ Received:
+"deep-show run --planted matte_from_id_layer exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ mattes.test.ts:172:74
+    170|   it(`${AC[1]} planted matte_from_id_layer fails, naming the pixel`, (…
+    171|     onReferenceMac();
+    172|     expect(() => holdsSplit(exportSplit(temp(), 'matte_from_id_layer')…
+       |                                                                          ^
+    173|   }, 7_200_000);
+    174|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.c1f4f89d a front layer at opacity 0.25 over a back one at 0.5 gives mattes 0.25 and 0.375 within 0.001
+AssertionError: layer matte.front: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ layerOf helpers.ts:100:118
+     98| export function layerOf(part: ExrPart, layer: string, size: [number, n…
+     99|   const found = [...part.channels].filter(([name]) => inLayer(name, la…
+    100|   expect(found.length, `layer ${layer}: one channel in the file (chann…
+       |                                                                                                                      ^
+    101|   const [name, c] = found[0]!;
+    102|   expect(c.shape, `layer ${layer}: channel ${name} is the frame's size…
+ ❯ holdsSeeThrough mattes.test.ts:68:17
+ ❯ mattes.test.ts:177:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.c1f4f89d planted matte_ignores_front fails, naming the matte
+AssertionError: expected [Function] to throw error matching /matte\.back/ but got 'deep-show run --planted matte_ignores…'
+
+- Expected:
+/matte\.back/
+
++ Received:
+"deep-show run --planted matte_ignores_front exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ mattes.test.ts:182:80
+    180|   it(`${AC[2]} planted matte_ignores_front fails, naming the matte`, (…
+    181|     onReferenceMac();
+    182|     expect(() => holdsSeeThrough(exportLayers(temp(), 'matte_ignores_f…
+       |                                                                                ^
+    183|   }, 7_200_000);
+    184|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.ecbe8fe6 a rect moving 1 px over the shutter reads 0.5 within 0.02 in the column its leading edge crosses, and frame 15 alone equals frame 15 of the range byte for byte
+AssertionError: layer matte.rect: one channel in the file (channels color.A, color.B, color.G, color.R, depth.Z, id.ID, normal.X, normal.Y, normal.Z): expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ layerOf helpers.ts:100:118
+     98| export function layerOf(part: ExrPart, layer: string, size: [number, n…
+     99|   const found = [...part.channels].filter(([name]) => inLayer(name, la…
+    100|   expect(found.length, `layer ${layer}: one channel in the file (chann…
+       |                                                                                                                      ^
+    101|   const [name, c] = found[0]!;
+    102|   expect(c.shape, `layer ${layer}: channel ${name} is the frame's size…
+ ❯ holdsShutter mattes.test.ts:100:19
+ ❯ mattes.test.ts:189:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.ecbe8fe6 planted matte_at_shutter_centre fails, naming the frame
+AssertionError: expected [Function] to throw error matching /frame 15/ but got 'deep-show run --planted matte_at_shut…'
+
+- Expected:
+/frame 15/
+
++ Received:
+"deep-show run --planted matte_at_shutter_centre exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ mattes.test.ts:198:8
+    196|       const [alone, inRange] = exportShutter(dir, 'matte_at_shutter_ce…
+    197|       holdsShutter(alone, inRange, dir);
+    198|     }).toThrow(/frame 15/);
+       |        ^
+    199|   }, 7_200_000);
+    200|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.98bef0f0 1 EV more exposure doubles the color layer within half rounding and keeps every matte, depth, normal and ID layer's bytes
+AssertionError: layer color: channel color.R at (7, 16) reads 0.5 at +1 EV, not 2 × 0.5
+ ❯ holdsExposure mattes.test.ts:131:16
+    129|     for (let i = 0; i < d.length; i++) {
+    130|       if (!(Math.abs(b[i]! - 2 * d[i]!) <= Math.abs(2 * d[i]!) * 2 ** …
+    131|         expect.fail(`layer color: channel color.${c} at (${i % SIZE[0]…
+       |                ^
+    132|       }
+    133|     }
+ ❯ mattes.test.ts:204:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  mattes.test.ts > mattes: coverage through filtered sub-samples, see-through layers, the shutter and exposure > #1783.98bef0f0 planted matte_srgb_curve fails, naming the layer
+AssertionError: expected [Function] to throw error matching /layer matte\.left/ but got 'deep-show run --planted matte_srgb_cu…'
+
+- Expected:
+/layer matte\.left/
+
++ Received:
+"deep-show run --planted matte_srgb_curve exits 0: : expected 2 to be +0 // Object.is equality"
+
+ ❯ mattes.test.ts:212:8
+    210|       const [dark, bright] = exportExposures(temp(), 'matte_srgb_curve…
+    211|       holdsExposure(dark, bright);
+    212|     }).toThrow(/layer matte\.left/);
+       |        ^
+    213|   }, 7_200_000);
+    214| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.f7cd5558 planted exr_drops_window_offset fails, naming (0, 0)
+AssertionError: expected [Function] to throw an error
+
+- Expected:
+null
+
++ Received:
+undefined
+
+ ❯ windows.test.ts:48:46
+     46|   it(`${AC[6]} planted exr_drops_window_offset fails, naming (0, 0)`, …
+     47|     const decoded = await decodeLinear(join(FIXTURES, 'window-offset.e…
+     48|     expect(() => holdsOffsetWindow(decoded)).toThrow(/\(0, 0\)/);
+       |                                              ^
+     49|   });
+     50|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  windows.test.ts > OpenEXR windows on read: the data window placed inside the display window > #1783.3f5bd301 planted exr_data_window_as_image decodes 273 × 145 and fails
+AssertionError: expected [Function] to throw an error
+
+- Expected:
+null
+
++ Received:
+undefined
+
+ ❯ windows.test.ts:61:42
+     59|   it(`${AC[7]} planted exr_data_window_as_image decodes 273 × 145 and …
+     60|     const decoded = await decodeLinear(join(FIXTURES, 'window-overhang…
+     61|     expect(() => holdsOverhang(decoded)).toThrow(/273 × 145/);
+       |                                          ^
+     62|   });
+     63| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  14 failed | 3 passed (17)
+   Start at  09:00:25
+   Duration  16.02s (tests 99%)
+

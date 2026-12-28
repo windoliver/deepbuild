@@ -1,0 +1,36 @@
+The run of tests/acceptance/4264-redraft-ac1 at 9e3d08fff1 (the base 1c55869618 plus the original suite tests/acceptance/4264),
+on this Mac (macOS, arm64, not Windows), Node 26.14.0, after `npm ci --no-audit --no-fund --prefer-offline --ignore-scripts`
+and `npm run build -w @deepbuild/config-eval` (which the repo's vitest.config.ts needs), with this folder untracked beside the
+commit. No test of the folder ran: the result is INCONCLUSIVE, not run. Home folders are written as ~.
+
+  node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 tests/acceptance/4264-redraft-ac1
+
+It printed (exit 3):
+
+  INCONCLUSIVE no grant: no test grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+It was not run bare.
+
+| Criterion | Test | Read |
+|---|---|---|
+| AC1 #4264.0945bed6 | on Windows, the golden store test runs and every run of it reads ok in cargo's own output | not run (INCONCLUSIVE, no grant) |
+| AC1 #4264.0945bed6 | (wrong program) saved-anyway fails the golden store test on Windows, its own panic naming store_unwritable | not run (INCONCLUSIVE, no grant) |
+
+What the folder would read here by its code, not by a run: both tests call requireWindows first and read BLOCKED (this
+machine runs darwin). `node node_modules/typescript/bin/tsc -p tests/acceptance/4264-redraft-ac1/tsconfig.json` exited 0.
+
+The probe of the check's text path (README: The probe on this Mac), run beside the folder, not by it: a one-file crate
+named deep-show in the job's scratch folder, `cargo test -p deep-show --bin deep-show -- a_golden_store_that_cant_be_read_or_written`
+on toolchain 1.99.1 under scripts/lease, recorded passing (exit 0) and with its save answering Ok(()) (exit 101). A node
+script imported this folder's helpers.ts and printed:
+
+  right program: cargo exited 0; reading ""; the right test's toBe('') holds: true
+  saved-anyway: cargo exited 101; the reading the twin's check matches:
+  tests::a_golden_store_that_cant_be_read_or_written_refuses_a_record_and_a_decision FAILED: thread 'tests::a_golden_store_that_cant_be_read_or_written_refuses_a_record_and_a_decision' (334783555) panicked at src/main.rs:29:9:
+  assertion `left == right` failed
+    left: (["refused store_unreadable", "refused store_unreadable"], "{", ["recorded ", "recorded "])
+   right: (["refused store_unreadable", "refused store_unreadable"], "{", ["refused store_unwritable", "refused store_unwritable"])
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  keeps "panicked at": true; keeps store_unwritable: true; FAILED_AT_UNWRITABLE /^\S*a_golden_store_that_cant_be_read_or_written\S* FAILED: [\s\S]*?panicked at [\s\S]*?store_unwritable/m matches: true
+  for contrast, the original twin's path: the assertion message is "the original path: expected [ Array(1) ] to deeply equal []"; its regex matches: false

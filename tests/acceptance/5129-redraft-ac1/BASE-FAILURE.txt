@@ -1,0 +1,21 @@
+Run at the base, 2026-12-09: commit 16235e82bc (base b95a8599e6, the head of #4379's branch, plus the first-draft suite)
+with this suite uncommitted on top, the merge base tree at #4379's merge base 9162d8f7b1:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5129-redraft-ac1 --no-file-parallelism
+
+Tests  1 failed (1), 194 s. Exit 1.
+
+AC1 roundtrip: FAIL, a decided reading under a timed grant on a reference Mac (Mac17,10, Apple M5 Max, 64 GiB, mains
+power, Low Power Mode off, thermal state nominal, macOS 26B8119), every run with more than 12 idle cores:
+
+  merge base 9162d8f7b1:      2.2770, 2.2293, 2.2281, 2.2226, 2.2251 ms
+  head 16235e82bc:            4.9063, 4.8599, 4.8858, 4.8601, 4.8855 ms
+  threefold twin (merge base): 6.6674, 6.9703, 6.7064, 6.9463, 6.6830 ms
+  limit 4.4562 ms (2x the merge base's median 2.2281 ms)
+  head FAIL: all five runs are over 4.456168 by more than the 5.0% margin
+  twin FAIL: all five runs are over 4.456168 by more than the 6.8% margin
+
+The base's own checkpoint (#4379's deflated frame) round-trips the pile in about 2.19x the merge base's time, over the
+amended 2x, so the base fails this criterion; the twin, about 1.52x the limit, is failed by the same judge, so the
+judge separates a program over the limit on this machine.

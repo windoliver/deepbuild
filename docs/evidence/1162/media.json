@@ -1,0 +1,26 @@
+[
+  {
+    "name": "chart-formula.png",
+    "bytes": 186405,
+    "sha256": "16d20a5295b9d8a764ccb6c6e7a454fa52007d1b4b483572ac9d6ef912d213bb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "frame-3d.png",
+    "bytes": 5659845,
+    "sha256": "ed0cb888001b92d484ffef230d0551fe2fcae11cdfce72051d9540cdfbb54b1f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "spring-sweep.mp4",
+    "bytes": 184065,
+    "sha256": "8071b3f1316ad50b05a93a53657a8f6db7b3b21599e8188634f50ad2a25dc757",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "spring.png",
+    "bytes": 187052,
+    "sha256": "d9854edf4fa30e62a0078fc464c0e36c4e708c362cd070c352484f1a3ea3bc79",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

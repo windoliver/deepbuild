@@ -1,0 +1,30 @@
+Base cf269a7496: a reading from source, not a run. The base build of deep-gpu waited 15 minutes for a build grant on
+a loaded machine and was stopped, so no test ran at the base. Each line below says how the test fails there by what
+the base's code does; none of them passes there, and none is a guard.
+
+transform.test.ts
+  AC1 #3968.f86c9261 the 33³ LUT over 1,000 seeded linear triplets ... on the GPU and on the CPU renderer
+    FAIL, BLOCKED: `tone` ignores `color_transform`, `assets` and `on`, so the GPU output is the input (every
+    channel off the reference by far more than 1e-4), and the `--backend noop` run answers `unsupported_platform`
+    (tone.rs: no pixels), which reads "BLOCKED: the tone call on the CPU renderer, with no GPU isn't answered".
+  AC1 #3968.f86c9261 the bound film drawn through the 33³ LUT keeps every protected status pixel byte-for-byte
+    FAIL: `Look3::read` ignores `color_transform`, so both films draw one pixel hash: "the 33³ LUT changes no pixel
+    of the bound film, so the transform never runs in the frame". The status pixel hashes agree.
+  AC4 #3968.bd8dc5d7 the planted transform_after_status_marks fails criterion 1 on the status pixel hash
+    FAIL, BLOCKED: `deep-gpu run --planted transform_after_status_marks` answers {"ok": false, "code": "bad_input"}
+    and exits 2 (main.rs: an unknown planted name).
+
+ambient.test.ts
+  AC2 #3968.f3d51778 an ambient OCIO variable naming a conflicting config changes no pixel ...
+    FAIL: the pinned film and the bare film draw one pixel hash: "the pinned LUT changes no pixel of the film, so
+    the transform never runs". Nothing at the base reads OCIO, so the two runs agree.
+  AC2 #3968.f3d51778 documents pinning LUT A, LUT B, no transform and LUT A again in one session ...
+    FAIL: the three documents draw one frame: "LUT A, LUT B and no transform draw 1 distinct frames, not 3".
+  AC4 #3968.bd8dc5d7 the planted transform_reads_ambient_ocio fails criterion 2 ...
+    FAIL, BLOCKED: `--planted transform_reads_ambient_ocio` is an unknown planted name (exit 2).
+
+intake.test.ts
+  AC3 #3968.03457e32 a NaN entry, a row count one short of 33³ and a 128³ grid are each refused ...
+    FAIL, BLOCKED: `gpu_counts` is an unknown call ({"code": "bad_input", "reason": "unknown call"}), read as
+    "BLOCKED: deep-gpu answers no gpu_counts call". Past it, each malformed file's `view3d` draws a frame, as the
+    base ignores `color_transform`, instead of answering color.lut_invalid or color.lut_size_cap.

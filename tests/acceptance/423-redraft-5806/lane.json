@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the checkout's target folder: each file builds deep-gpu with cargo into the checkout's target folder and draws a Khronos sample on the Metal device", "timed": [], "slow": ["negative-scale.test.ts", "texture-transforms.test.ts", "texture-encoding.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "crates/deep-gpu-layer/src/session3.rs": [
+    {
+      "find": [
+        "        builds_on_first_frame: p == Some(Planted::CompilesOnFirstFrame),"
+      ],
+      "wrong": [
+        "        builds_on_first_frame: true,"
+      ]
+    }
+  ]
+}

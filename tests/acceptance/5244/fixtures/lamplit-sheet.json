@@ -1,0 +1,109 @@
+{
+ "format": 1,
+ "id": "lamplit-sheet-5244",
+ "profile": "figure",
+ "title": "A backlit sheet under a moving camera",
+ "description": "The #5244 lamp fixture: the aged sheet seen through a 2D camera that dollies across it for 2 s, lit from behind by two lamps that stay outside the frame.",
+ "size": [
+  480,
+  270
+ ],
+ "seed": 5244,
+ "camera": "cam",
+ "transport": {
+  "span": "2s",
+  "frame_rate": [
+   4,
+   1
+  ]
+ },
+ "requires": {
+  "modules": {
+   "effects": "^1"
+  }
+ },
+ "budget": {
+  "class": "figure"
+ },
+ "layers": {
+  "main": {
+   "writer": "agent-a",
+   "title": "Main",
+   "order": "a1"
+  }
+ },
+ "channels": {
+  "dolly": {
+   "target": "items/cam/params/target/0",
+   "type": "f32",
+   "keys": {
+    "k0": {
+     "t": "0s",
+     "value": 240,
+     "interp": "linear"
+    },
+    "k1": {
+     "t": "2s",
+     "value": 320,
+     "interp": "linear"
+    }
+   }
+  }
+ },
+ "items": {
+  "cam": {
+   "id": "cam",
+   "kind": "camera@1",
+   "layer": "main",
+   "name": "cam",
+   "order": "a0",
+   "params": {
+    "projection": "orthographic",
+    "target": [
+     240,
+     135,
+     0
+    ],
+    "view_width": 480
+   }
+  },
+  "lamp-warm": {
+   "id": "lamp-warm",
+   "kind": "circle@1",
+   "layer": "main",
+   "name": "lamp-warm",
+   "order": "a1",
+   "params": {
+    "center": [
+     -80,
+     200
+    ],
+    "r": 20,
+    "paint": {
+     "fill": {
+      "role": "lamp"
+     }
+    }
+   }
+  },
+  "lamp-cool": {
+   "id": "lamp-cool",
+   "kind": "circle@1",
+   "layer": "main",
+   "name": "lamp-cool",
+   "order": "a2",
+   "params": {
+    "center": [
+     680,
+     40
+    ],
+    "r": 20,
+    "paint": {
+     "fill": {
+      "role": "lamp_cool"
+     }
+    }
+   }
+  }
+ }
+}

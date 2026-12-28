@@ -1,0 +1,23 @@
+[package]
+name = "acceptance-932-rules"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 1
+debug = 0
+debug-assertions = false
+overflow-checks = false
+panic = "abort"
+strip = false
+lto = false
+codegen-units = 1
+incremental = false
+
+[workspace]

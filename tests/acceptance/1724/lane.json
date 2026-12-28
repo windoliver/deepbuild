@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the machine; every test starts a real hub whose canvas core is deep-show from this checkout and renders 3D render-backs on the Metal device, and game.test.ts builds #1164's rules program with cargo", "timed": [], "slow": ["scene.test.ts", "claim.test.ts", "asks.test.ts", "game.test.ts", "readings.test.ts"] }

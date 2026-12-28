@@ -10,6 +10,7 @@
 
 use serde_json::{json, Map, Value};
 
+use crate::lens::Mapping;
 use crate::ops::{asin, atan, atan2, cos, sin, sqrt, tan, PI};
 
 /// A refusal, as `session` and `render` answer one: a closed-list code, the refused field's
@@ -68,6 +69,14 @@ pub fn ease_in_out_cubic(s: f64) -> f64 {
 pub enum Pivot {
     Target,
     Eye,
+    Free,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Move {
+    Orbit,
+    Walk { eye: f64, radius: f64, speed: f64 },
+    Fly { speed: f64, roll: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +135,12 @@ pub struct User {
     /// a wheel up (negative) zooms in.
     pub zoom_rate: f64,
     pub pan_edge: Option<Edge>,
+    pub fling: Option<f64>,
+    pub idle_turn: Option<[f64; 2]>,
+    pub moves: Move,
+    pub pan_ground: bool,
+    pub drag_pan: bool,
+    pub written: bool,
 }
 
 /// A `camera@1` item's fields as read from its params.
@@ -138,6 +153,7 @@ pub struct Spec {
     pub roll: f64,
     pub view_width: Option<f64>,
     pub fov: f64,
+    pub mapping: Mapping,
     pub shift: [f64; 2],
     pub user: User,
     pub fit: Option<Fit>,
@@ -166,7 +182,10 @@ pub struct Offsets {
     /// A pan of the target: in u on the page of a flat document (its z unused), in m in the
     /// view plane of a 3D one.
     pub pan: Vec3,
+    pub turn: [f64; 4],
 }
+
+pub const NO_TURN: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
 
 impl Default for Offsets {
     fn default() -> Self {
@@ -175,6 +194,7 @@ impl Default for Offsets {
             elevation: 0.0,
             zoom: 1.0,
             pan: [0.0, 0.0, 0.0],
+            turn: NO_TURN,
         }
     }
 }
@@ -193,10 +213,31 @@ pub struct Pose {
     pub zoom: f64,
     pub roll: f64,
     pub flat: bool,
+    pub mapping: Mapping,
     pub shift: [f64; 2],
+    pub up: Option<Vec3>,
 }
 
 impl Pose {
+    pub fn basis(&self) -> (Vec3, Vec3, Vec3) {
+        if self.flat {
+            return ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]);
+        }
+        self.basis_in_3d()
+    }
+
+    pub fn basis_in_3d(&self) -> (Vec3, Vec3, Vec3) {
+        let forward = normalize(sub(self.target, self.position));
+        let (right, up) = match self.up {
+            Some(up) => {
+                let right = normalize(cross(forward, up));
+                (right, cross(right, forward))
+            }
+            None => screen_basis(forward),
+        };
+        (right, up, forward)
+    }
+
     pub fn to_json(&self) -> Value {
         json!({
             "position": self.position,
@@ -207,6 +248,7 @@ impl Pose {
             "fov": self.fov,
             "view_width": self.view_width,
             "zoom": self.zoom,
+            "up": self.basis().1,
         })
     }
 }
@@ -226,20 +268,13 @@ fn number_or(value: Option<&Value>, path: &str, default: f64) -> Result<f64, Ref
 }
 
 fn vector<const N: usize>(value: &Value, path: &str) -> Result<[f64; N], Refused> {
-    let Some(items) = value.as_array() else {
+    let Some(items) = value.as_array().filter(|a| a.len() == N) else {
         return Err(Refused::new(
             "out_of_range",
             path,
             format!("not {N} numbers"),
         ));
     };
-    if items.len() != N {
-        return Err(Refused::new(
-            "out_of_range",
-            path,
-            format!("not {N} numbers"),
-        ));
-    }
     let mut out = [0.0; N];
     for (i, item) in items.iter().enumerate() {
         out[i] = number(Some(item), &format!("{path}/{i}"))?;
@@ -385,6 +420,13 @@ impl Spec {
             ));
         }
         let fov = number(params.get("fov"), &at("fov"))?;
+        let mapping = choice(
+            params.get("lens").and_then(|lens| lens.get("mapping")),
+            &at("lens/mapping"),
+            &Mapping::NAMES,
+            "rectilinear",
+        )?;
+        let mapping = Mapping::named(mapping).unwrap_or_default();
         let shift = vector(params.get("shift").unwrap_or(&Value::Null), &at("shift"))?;
         // Framing (Camera `camera@1`: framing) sets the distance or view width and the target
         // from the kept items' bounds, so a position, a view width or an orbit distance
@@ -530,11 +572,15 @@ impl Spec {
                 "yaw",
                 "pan",
                 "zoom_at",
+                "fling",
+                "idle_turn",
+                "move",
+                "drag",
             ],
         )?;
         let pan_path = format!("{user_path}/pan");
         let pan = object(u.get("pan"), &pan_path)?;
-        closed(&pan, &pan_path, &["bounds", "margin", "edge"])?;
+        closed(&pan, &pan_path, &["bounds", "margin", "edge", "on"])?;
         let edge_path = format!("{pan_path}/edge");
         let pan_edge = match pan.get("edge") {
             None | Some(Value::Null) => None,
@@ -559,6 +605,7 @@ impl Spec {
             }
         };
         let user = User {
+            written: !u.is_empty(),
             turn: number_or(u.get("turn"), &format!("{user_path}/turn"), 0.25)?,
             tilt: number_or(u.get("tilt"), &format!("{user_path}/tilt"), 0.25)?,
             pitch: range(u.get("pitch"), &format!("{user_path}/pitch"), [-89.0, 89.0])?,
@@ -566,10 +613,11 @@ impl Spec {
             pivot: match choice(
                 u.get("pivot"),
                 &format!("{user_path}/pivot"),
-                &["target", "eye"],
+                &["target", "eye", "orbit", "free"],
                 "target",
             )? {
                 "eye" => Pivot::Eye,
+                "free" => Pivot::Free,
                 _ => Pivot::Target,
             },
             yaw: range(u.get("yaw"), &format!("{user_path}/yaw"), [-180.0, 180.0])?,
@@ -591,7 +639,32 @@ impl Spec {
             },
             zoom_rate: number_or(u.get("zoom_rate"), &format!("{user_path}/zoom_rate"), 0.005)?,
             pan_edge,
+            fling: crate::nav::fling(u.get("fling"), &format!("{user_path}/fling"))?,
+            idle_turn: crate::nav::idle_turn(
+                u.get("idle_turn"),
+                &format!("{user_path}/idle_turn"),
+            )?,
+            moves: crate::nav::moves(u.get("move"), &format!("{user_path}/move"))?,
+            pan_ground: choice(
+                pan.get("on"),
+                &format!("{pan_path}/on"),
+                &["view", "ground"],
+                "view",
+            )? == "ground",
+            drag_pan: choice(
+                u.get("drag"),
+                &format!("{user_path}/drag"),
+                &["turn", "pan"],
+                "turn",
+            )? == "pan",
         };
+        if user.pivot == Pivot::Free && user.moves != Move::Orbit {
+            return Err(Refused::new(
+                "out_of_range",
+                format!("{user_path}/pivot"),
+                "a free turn is about the target; walk and fly turn about the eye",
+            ));
+        }
         if user.zoom[0] <= 0.0 {
             return Err(Refused::new(
                 "out_of_range",
@@ -630,6 +703,7 @@ impl Spec {
             roll,
             view_width,
             fov,
+            mapping,
             shift,
             user,
             fit,
@@ -912,30 +986,48 @@ impl Spec {
                 zoom: offsets.zoom,
                 roll: self.roll,
                 flat: true,
+                mapping: Mapping::Rectilinear,
                 shift: self.shift,
+                up: None,
             };
         }
-        let azimuth = rig.azimuth + offsets.azimuth;
-        let elevation = rig.elevation + offsets.elevation;
-        let direction = orbit_direction(azimuth, elevation);
-        let (position, target, distance, fov) = match self.user.pivot {
+        let mut azimuth = rig.azimuth + offsets.azimuth;
+        let mut elevation = rig.elevation + offsets.elevation;
+        let mut direction = orbit_direction(azimuth, elevation);
+        let mut up = None;
+        if self.user.pivot == Pivot::Free || matches!(self.user.moves, Move::Fly { .. }) {
+            let level = screen_basis(scale(direction, -1.0)).1;
+            direction = crate::nav::rotate(offsets.turn, direction);
+            up = Some(crate::nav::rotate(offsets.turn, level));
+            azimuth = deg(atan2(direction[0], direction[2]));
+            elevation = deg(asin(direction[1].clamp(-1.0, 1.0)));
+        }
+        let pivot = match self.user.moves {
+            Move::Orbit => self.user.pivot,
+            _ => Pivot::Eye,
+        };
+        let (position, target, distance, fov) = match pivot {
             Pivot::Eye => {
                 // The authored eye, written or from the orbit: the same bits on every call.
-                let position = self.position.unwrap_or_else(|| {
+                let mut position = self.position.unwrap_or_else(|| {
                     add(
                         self.target,
                         scale(orbit_direction(rig.azimuth, rig.elevation), rig.distance),
                     )
                 });
+                if self.user.moves != Move::Orbit {
+                    position = add(position, offsets.pan);
+                }
                 let target = sub(position, scale(direction, rig.distance));
                 let fov = if self.perspective() {
-                    deg(2.0 * atan(tan(rad(self.fov) / 2.0) / offsets.zoom))
+                    let radius = self.mapping.radius(rad(self.fov) / 2.0);
+                    deg(2.0 * self.mapping.angle(radius / offsets.zoom))
                 } else {
                     0.0
                 };
                 (position, target, rig.distance, fov)
             }
-            Pivot::Target => {
+            Pivot::Target | Pivot::Free => {
                 let distance = rig.distance / offsets.zoom;
                 let target = add(self.target, offsets.pan);
                 let position = add(target, scale(direction, distance));
@@ -959,7 +1051,9 @@ impl Spec {
             zoom: offsets.zoom,
             roll: self.roll,
             flat: false,
+            mapping: self.mapping,
             shift: self.shift,
+            up,
         }
     }
 }
@@ -978,22 +1072,27 @@ pub fn deg(radians: f64) -> f64 {
     radians * 180.0 / PI
 }
 
+#[inline]
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
+#[inline]
 pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
+#[inline]
 pub fn scale(a: Vec3, s: f64) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
+#[inline]
 pub fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+#[inline]
 pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
         a[1] * b[2] - a[2] * b[1],
@@ -1012,17 +1111,58 @@ pub fn screen_basis(forward: Vec3) -> (Vec3, Vec3) {
     (right, cross(right, forward))
 }
 
+pub fn three(value: &Value) -> Option<Vec3> {
+    let a = value.as_array().filter(|a| a.len() == 3)?;
+    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+}
+
+pub fn leading_three(value: &Value) -> Option<Vec3> {
+    let a = value.as_array().filter(|a| a.len() >= 3)?;
+    Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
+}
+
+#[inline]
 pub fn length(a: Vec3) -> f64 {
     sqrt(dot(a, a))
 }
 
-fn normalize(a: Vec3) -> Vec3 {
+pub fn normalize(a: Vec3) -> Vec3 {
     let n = length(a);
     if n > 0.0 {
         scale(a, 1.0 / n)
     } else {
         a
     }
+}
+
+pub fn unit(a: Vec3) -> Vec3 {
+    let n = length(a);
+    if n > 0.0 {
+        a.map(|x| x / n)
+    } else {
+        a
+    }
+}
+
+#[inline]
+pub fn rotation([x, y, z, w]: [f64; 4]) -> [Vec3; 3] {
+    [
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
+    ]
 }
 
 /// A point of the document on the frame: its pixel, its depth along the view axis (1 for a
@@ -1054,21 +1194,14 @@ pub struct Projector {
 
 impl Projector {
     pub fn new(pose: &Pose, frame: [f64; 2], panel: [f64; 2]) -> Projector {
-        let wider = frame[0].max(frame[1]);
         let perspective = !pose.flat && pose.fov > 0.0;
         // The field of view spans the wider side of the frame; the view width spans its width.
         let scale = if perspective {
-            (wider / 2.0) / tan(rad(pose.fov) / 2.0)
+            pose.mapping.focal_px(pose.fov, frame)
         } else {
             frame[0] / pose.view_width
         };
-        let (right, up, forward) = if pose.flat {
-            ([1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0])
-        } else {
-            let forward = normalize(sub(pose.target, pose.position));
-            let (right, up) = screen_basis(forward);
-            (right, up, forward)
-        };
+        let (right, up, forward) = pose.basis();
         let centre = [
             panel[0] / 2.0 + pose.shift[0] * frame[0],
             panel[1] / 2.0 + pose.shift[1] * frame[1],
@@ -1140,7 +1273,8 @@ impl Projector {
                 return None;
             }
             let s = self.scale / zc;
-            (xc * s, -yc * s, zc, s)
+            let [x, y] = self.pose.mapping.bent([xc * s, -yc * s], self.scale);
+            (x, y, zc, s)
         } else {
             let depth = if self.pose.flat { 1.0 } else { zc };
             (xc * self.scale, -yc * self.scale, depth, self.scale)
@@ -1167,6 +1301,12 @@ impl Projector {
         )
     }
 
+    fn unroll_flat(&self, x: f64, y: f64) -> (f64, f64) {
+        let (ux, uy) = self.unroll(x, y);
+        let [fx, fy] = self.pose.mapping.flat([ux, uy], self.scale);
+        (fx, fy)
+    }
+
     /// The depth at which a pixel's line of sight meets the plane through `point` with
     /// `normal`, both in the view's frame: the plane's depth under that pixel, what a shape
     /// on it is drawn and picked by. A flat document's depth is 1 everywhere; a plane seen
@@ -1175,7 +1315,7 @@ impl Projector {
         if self.pose.flat {
             return 1.0;
         }
-        let (ux, uy) = self.unroll(x, y);
+        let (ux, uy) = self.unroll_flat(x, y);
         let (sx, sy) = (ux / self.scale, -uy / self.scale);
         if self.perspective {
             // The line from the eye through the pixel: t · (sx, sy, 1), at depth t.
@@ -1204,7 +1344,7 @@ impl Projector {
 
     /// The point of the plane through the target, facing the eye, under a pixel of a 3D view.
     pub fn unproject_at_target(&self, x: f64, y: f64) -> Vec3 {
-        let (ux, uy) = self.unroll(x, y);
+        let (ux, uy) = self.unroll_flat(x, y);
         // Perspective: px per m at the target's depth is focal ÷ distance.
         let per_m = if self.perspective {
             self.scale / self.pose.distance

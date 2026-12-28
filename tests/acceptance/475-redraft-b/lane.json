@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; each file builds deep-gpu with the test seam through scripts/lease and draws with rays and with rays off on the Metal GPU, and ac11-taste.test.ts writes its pictures into docs/evidence/475-redraft-b/", "slow": ["ac7-discard-stripes.test.ts", "ac9-pane-transmittance.test.ts", "ac11-taste.test.ts"] }

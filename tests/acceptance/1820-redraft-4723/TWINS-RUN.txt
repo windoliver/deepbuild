@@ -1,0 +1,20 @@
+Base 4746e2084, same build as BASE-RUN.txt. Each twin is selected with PLANT_4723 and must fail.
+
+== PLANT_4723=fetch-ignores-version (every fetch names the pack's first version), run 16:35:47
+     × two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names
+     × a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED
+AssertionError: acme/tiles@2.0.0's fetch landed under another sha256 than its own listed one: expected '396f6aba97b0b4ac60a22cae643ef2df1676a…' to be 'bfd3d8a99acf37f402d6a4a91d9c96878cf7d…' // Object.is equality
+AssertionError: the first test made no export of v1: expected undefined to be defined
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+
+== PLANT_4723=store-keeps-nothing (v1's kept file removed from the evidence store before the reuse), run 16:31:15
+   Run before the first test's assertions were reordered (status and sha256 before the asks); the second test is unchanged.
+     × a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED
+AssertionError: a re-use of v1 raised an ask: expected [ Array(1) ] to deeply equal []
+- []
++ [
++   "unblock: {\"kind\":\"unblock\",\"may_answer\":\"verified_channel\",\"question\":\"pack:acme/tiles@1.0.0 can't be reached, so t/tile.png can't be fetched. Connect this machine to the network?\",...",
++ ]
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)

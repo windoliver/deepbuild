@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each test starts a hub and holds its one canvas core busy for seconds with a fault fixture, and a harness call that arrives after the hold ends makes the run INCONCLUSIVE, so a busy machine sharing the slot costs a rerun" }

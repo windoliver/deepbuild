@@ -1,0 +1,32 @@
+[
+  {
+    "name": "after.png",
+    "bytes": 90145,
+    "sha256": "785bba1e571a82250399acd24728d17ec72c0c1e0b8ea3e6d06bd81fc31577b2",
+    "commit": "fae84e867141865a2d43b74ad22eeb5e875cae8f"
+  },
+  {
+    "name": "before.png",
+    "bytes": 98619,
+    "sha256": "cb521297e413f9b4f52e9d0508055f1c2794abc09a5099c8a53da379242933af",
+    "commit": "fae84e867141865a2d43b74ad22eeb5e875cae8f"
+  },
+  {
+    "name": "judged.mp4",
+    "bytes": 117017,
+    "sha256": "11aedd8de1cf96bd58d9cb892820692343a4522e5501bbcc59ec9aca2705dfe8",
+    "commit": "fae84e867141865a2d43b74ad22eeb5e875cae8f"
+  },
+  {
+    "name": "twin.png",
+    "bytes": 98619,
+    "sha256": "cb521297e413f9b4f52e9d0508055f1c2794abc09a5099c8a53da379242933af",
+    "commit": "fae84e867141865a2d43b74ad22eeb5e875cae8f"
+  },
+  {
+    "name": "verdicts.png",
+    "bytes": 288023,
+    "sha256": "a4c7a95aca8b433c308aa0fe69b325fc77f03bf5608e5920e866190b60cc99f3",
+    "commit": "fae84e867141865a2d43b74ad22eeb5e875cae8f"
+  }
+]

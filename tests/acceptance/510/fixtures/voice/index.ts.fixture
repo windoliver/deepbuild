@@ -1,0 +1,24 @@
+const PARAMS = {
+  type: 'object',
+  properties: {
+    say: { type: 'string' },
+    voice: { type: 'string' },
+    rate: { type: 'number', minimum: 0.5, maximum: 2, default: 1 },
+    direction: {
+      type: 'object',
+      properties: { emotion: { type: 'string' }, style: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } } },
+      additionalProperties: false,
+    },
+  },
+  required: ['say'],
+  additionalProperties: false,
+};
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJobTool('speech', {
+    tool: 'tag-voice@1.0.0',
+    params: PARAMS,
+    run: { dir: 'tool', entry: 'speak.mjs' },
+    qualification: { same_bytes: true },
+  });
+}

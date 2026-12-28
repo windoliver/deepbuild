@@ -1,0 +1,38 @@
+[
+  {
+    "name": "base-read-503.png",
+    "bytes": 135963,
+    "sha256": "a3ec13e817d9800596532ae043ed35096020fc124da33e0cfccaf96c2cf23196",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fix-marker-missing.png",
+    "bytes": 132591,
+    "sha256": "3f1e45c592891fe79b4e877d4f04c9f9e24d62c4f7152166257cce2e0f6d9bfc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fix-marker-present.png",
+    "bytes": 119782,
+    "sha256": "6e31c43db4447c3e5bd5a65c4dd93b82f229f7e3250161f1814f2edbb15f297d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fix-read-404.png",
+    "bytes": 127249,
+    "sha256": "8c0261846e38d9ebf4404a09775a46c0ccc057b9176a86c7bd90e0c2182aa512",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fix-read-503.png",
+    "bytes": 135066,
+    "sha256": "5b7711c2223c37c80ca6e5bd792554999e2acf90dc3a2cf33663d398b5ce46e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fix-read-timeout.png",
+    "bytes": 141366,
+    "sha256": "0377767dabee58fc95dc96e68cffabc5126e315d76c9157bcfebf62ece8f0fcd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

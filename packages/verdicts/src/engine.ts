@@ -1,10 +1,10 @@
 // The verdict engine (#28): a claim's checks, runs, coverage and definition in, one verdict out. Every rule
 // that applies is a row; the highest by precedence wins. Pure: every input, the time included, is an argument.
-import { createHash } from 'node:crypto';
+import { sha256Hex, stableText } from '@deepbuild/contracts';
 import { moreRuns, runsNeeded } from './runs.js';
 import type {
   CheckResult, ClaimCheck, ClaimInput, Contradiction, Depth, Failure, FixTask, OpenItem, OpenItemScope, PointsTo, Prediction,
-  Requirement, RequirementOutcome, Result, Run, RunOutcome, SendBack, Verdict, VerdictAsk, VerdictKey,
+  Requirement, RequirementOutcome, Result, Run, RunOutcome, SendBack, Verdict, VerdictAsk, VerdictKey, Waiver,
 } from './types.js';
 
 /** A sha256 as evidence records it: only captured evidence with one supports a PASS. */
@@ -22,16 +22,14 @@ const highest = (results: Iterable<Result>): Result => {
 const unique = <T>(items: Iterable<T>): T[] => [...new Set(items)];
 const sorted = (items: Iterable<string>): string[] => unique(items).sort();
 
-/** Unicode NFC, case folded, white space collapsed and trailing punctuation dropped. */
+/** Case folded, Unicode NFC, white space collapsed and trailing punctuation dropped. */
 const normalize = (text: string): string =>
-  text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
-const canonical = (value: unknown): string => JSON.stringify(value, (_, v: unknown) =>
-  (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
-const sha256 =(text: string): string => createHash('sha256').update(text).digest('hex');
+  text.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '').trim();
+const canonical = stableText;
 
 /** An open item's ID: a hash of its normalized text and its scope. */
 export function openItemId(text: string, scope: OpenItemScope): string {
-  return sha256(canonical({ text: normalize(text), repo: scope.repo, task: scope.task, req: scope.req }));
+  return sha256Hex(canonical({ text: normalize(text), repo: scope.repo, task: scope.task, req: scope.req }));
 }
 
 // ---- Which runs count, and which carry from an earlier commit.
@@ -46,7 +44,7 @@ const UNKNOWN = /[{}[\]?!\\]|^\.\//;
  * and their characters, so the cost is their product and no glob can make it backtrack. A glob in syntax beyond
  * that matches every path, so a check whose inputs can't be read always runs again.
  */
-function globMatch(glob: string, path: string): boolean {
+export function globMatch(glob: string, path: string): boolean {
   let segments = globs.get(glob);
   if (segments === undefined) {
     segments = UNKNOWN.test(glob) ? null : glob.split('/');
@@ -94,6 +92,7 @@ function segmentMatch(segment: string, part: string): boolean {
   return next[0] === 1;
 }
 const declared = (c: ClaimCheck): readonly string[] => c.inputs ?? [];
+const SHARED = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(?:lock|workspace)\.yaml|bun\.lockb?|Cargo\.(?:lock|toml)|go\.(?:mod|sum)|Gemfile(?:\.lock)?|poetry\.lock|uv\.lock|Pipfile(?:\.lock)?|pyproject\.toml|requirements[^/]*\.txt|tsconfig[^/]*\.json|\.npmrc|\.yarnrc(?:\.yml)?|\.nvmrc|\.node-version|\.tool-versions|rust-toolchain(?:\.toml)?)$|^\.deepbuild\//;
 const sameMap = (a: Record<string, string>, b: Record<string, string>): boolean => {
   const ka = Object.keys(a);
   return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && a[k] === b[k]);
@@ -101,9 +100,8 @@ const sameMap = (a: Record<string, string>, b: Record<string, string>): boolean 
 const byEnd = (a: Run, b: Run): number => a.ended - b.ended || (a.run < b.run ? -1 : a.run > b.run ? 1 : 0);
 
 class Selection {
-  private readonly runs: Run[];
-  private readonly changes: Map<string, string[]>;
-  private readonly carries = new Map<string, boolean>();
+  private readonly byCheck = new Map<string, Run[]>();
+  private readonly changes = new Map<string, string[]>();
   /** The paths a check's runs read on a commit, by `${check}\0${commit}`. */
   private readonly reads = new Map<string, Set<string>>();
   /** Whether some check on the claim declares a glob that matches a path. */
@@ -117,52 +115,47 @@ class Selection {
       if (records) records.push(r);
       else byId.set(r.run, [r]);
     }
-    this.runs = [];
     for (const [id, records] of byId) {
       // Only a run ID with more than one record is compared, by content: identical copies are one record.
       const copies = records.length === 1 ? records : [...new Map(records.map((r) => [canonical(r), r])).values()];
-      if (copies.length === 1) { this.runs.push(copies[0]!); continue; }
+      if (copies.length === 1) {
+        const run = copies[0]!;
+        const group = this.byCheck.get(run.check);
+        if (group) group.push(run);
+        else this.byCheck.set(run.check, [run]);
+        continue;
+      }
       for (const r of copies) {
         const byCheck = this.conflicts.get(r.check) ?? new Map<string, Set<RunOutcome>>();
         byCheck.set(id, (byCheck.get(id) ?? new Set<RunOutcome>()).add(r.outcome));
         this.conflicts.set(r.check, byCheck);
       }
     }
-    this.runs.sort(byEnd);
+    for (const runs of this.byCheck.values()) runs.sort(byEnd);
     // Reads count from every record of the check on a commit, a conflicting one included.
     for (const r of claim.runs) {
+      if (!r.reads.length) continue;
       const at = `${r.check}\0${r.commit}`;
       const reads = this.reads.get(at) ?? new Set<string>();
       for (const path of r.reads) reads.add(path);
       this.reads.set(at, reads);
     }
-    this.changes = new Map();
-    for (const c of claim.changes) this.changes.set(c.from, [...(this.changes.get(c.from) ?? []), ...c.paths]);
-  }
-  /**
-   * Whether the claim's commit keeps a check's result from an earlier commit: the claim names the change, and no
-   * changed path is an input of the check. A path is an input when the check declares none, matches one of its
-   * globs, was read by its runs there, or matches no glob any check on the claim declares.
-   */
-  private carry(c: ClaimCheck, from: string): boolean {
-    const key = `${c.check}\0${from}`;
-    let carries = this.carries.get(key);
-    if (carries === undefined) {
-      carries = this.declaredCarry(c, from) && !this.readChanged(c, from).length;
-      this.carries.set(key, carries);
+    for (const { from, paths } of claim.changes) {
+      const changed = this.changes.get(from) ?? [];
+      for (const path of paths) changed.push(path);
+      this.changes.set(from, changed);
     }
-    return carries;
   }
   /** The change from `from` is named and touches no declared input of the check, nor a path no check declares. */
   private declaredCarry(c: ClaimCheck, from: string): boolean {
     const paths = this.changes.get(from);
     return paths !== undefined && !paths.some((p) =>
-      declared(c).length === 0 || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));
+      declared(c).length === 0 || SHARED.test(p) || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));
   }
   /** The changed paths, in order, that runs of the check on `from` read. */
   private readChanged(c: ClaimCheck, from: string): string[] {
     const reads = this.reads.get(`${c.check}\0${from}`);
-    return reads ? sorted(this.changes.get(from) ?? []).filter((p) => reads.has(p)) : [];
+    return reads ? sorted((this.changes.get(from) ?? []).filter((p) => reads.has(p))) : [];
   }
   private isCovered(path: string): boolean {
     let covered = this.covered.get(path);
@@ -172,36 +165,40 @@ class Selection {
     }
     return covered;
   }
-  /** A run whose key matches its check and whose evidence is kept. */
-  private keyed(c: ClaimCheck, r: Run): boolean {
-    return r.check === c.check && r.outcome !== 'uncounted' && r.digest === c.digest
-      && sameMap(r.environment, c.environment) && sameMap(r.tools, c.tools) && r.kept;
-  }
-  /** A check's counted runs: its key matches, its evidence is kept, and it ran on the claim's commit or carries. */
-  counted(c: ClaimCheck): Run[] {
-    return this.runs.filter((r) => this.keyed(c, r) && (r.commit === this.claim.commit || this.carry(c, r.commit)));
-  }
-  /**
-   * Why the check's result is stale: results its declarations would carry from earlier commits are withdrawn,
-   * because runs of it there read paths the changes touched, and no run of it on the claim's commit counts yet.
-   * Null otherwise. Its inputs changed, so it runs again on the claim's commit.
-   */
-  stale(c: ClaimCheck): string | null {
-    if (this.counted(c).some((r) => r.commit === this.claim.commit)) return null;
+  select(c: ClaimCheck): { runs: Run[]; rejected: Run[]; stale: string | null } {
+    const runs: Run[] = [];
+    const rejected: Run[] = [];
+    const carries = new Map<string, boolean>();
     const withdrawn = new Map<string, { runs: string[]; paths: string[] }>();
-    for (const r of this.runs) {
-      if (r.commit === this.claim.commit || !this.keyed(c, r) || !this.declaredCarry(c, r.commit)) continue;
-      const paths = this.readChanged(c, r.commit);
-      if (paths.length) withdrawn.set(r.commit, { runs: [...(withdrawn.get(r.commit)?.runs ?? []), r.run], paths });
+    for (const r of this.byCheck.get(c.check) ?? []) {
+      if (r.digest !== c.digest) continue;
+      if (r.outcome === 'uncounted' || (r.timing && r.timing.outcome !== 'counts')) {
+        if (r.commit === this.claim.commit) rejected.push(r);
+        continue;
+      }
+      if (!r.kept || !sameMap(r.environment, c.environment) || !sameMap(r.tools, c.tools)) continue;
+      if (r.commit === this.claim.commit) {
+        runs.push(r);
+        continue;
+      }
+      if (!carries.has(r.commit)) {
+        const declared = this.declaredCarry(c, r.commit);
+        const paths = declared ? this.readChanged(c, r.commit) : [];
+        carries.set(r.commit, declared && !paths.length);
+        if (paths.length) withdrawn.set(r.commit, { runs: [], paths });
+      }
+      if (carries.get(r.commit)) runs.push(r);
+      else withdrawn.get(r.commit)?.runs.push(r.run);
     }
-    if (!withdrawn.size) return null;
+
+    if (!withdrawn.size || runs.some((r) => r.commit === this.claim.commit)) return { runs, rejected, stale: null };
     const why = [...withdrawn].sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([commit, w]) => `its runs on ${commit} read ${w.paths.join(', ')}, which changed, so ${w.runs.join(', ')} no longer carry`);
-    return `stale: ${why.join('; ')}; it runs again on ${this.claim.commit}`;
+    return { runs, rejected, stale: `stale: ${why.join('; ')}; it runs again on ${this.claim.commit}` };
   }
   /** The newest passed run of a check with journey steps, on any commit. */
   lastPass(check: string): Run | undefined {
-    return this.runs.filter((r) => r.check === check && r.outcome === 'passed' && r.steps).at(-1);
+    return this.byCheck.get(check)?.findLast((r) => r.outcome === 'passed' && r.steps);
   }
 }
 
@@ -214,9 +211,9 @@ export function selectReruns(claim: ClaimInput): { rerun: string[]; kept: Record
   const rerun: string[] = [];
   const kept: Record<string, string[]> = {};
   for (const c of claim.checks) {
-    const runs = sel.counted(c);
+    const { runs, stale } = sel.select(c);
     if (runs.length) kept[c.check] = runs.map((r) => r.run);
-    if (!runs.length || sel.stale(c) !== null) rerun.push(c.check);
+    if (!runs.length || stale !== null) rerun.push(c.check);
   }
   return { rerun, kept };
 }
@@ -242,30 +239,30 @@ interface Judged {
   unblocks: string[];
 }
 
-/** A failure a live waiver accepts by its exact error text: approved by someone other than the claimant, not ended. */
+export const approvedByYou = (w: Waiver): boolean => w.approved_by === 'you';
+/** A failure a live waiver accepts by its exact error text, in the test it names: approved by you, not ended. */
 function waivedFailure(claim: ClaimInput, check: string, f: Failure): boolean {
-  return claim.waivers.some((w) => w.check === check && w.approved_by !== claim.agent
+  return claim.waivers.some((w) => w.check === check && approvedByYou(w) && (w.test === undefined || w.test === f.test)
     && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message));
 }
 const waived = (claim: ClaimInput, r: Run): boolean =>
   r.outcome === 'failed' && r.failures.length > 0 && r.failures.every((f) => waivedFailure(claim, r.check, f));
 const isFix = (claim: ClaimInput, c: ClaimCheck): boolean =>
-  c.covers.some((req) => claim.requirements.find((q) => q.req === req)?.on_base === 'fails');
+  c.covers.some((req) => claim.requirements.some((q) => q.req === req && q.on_base === 'fails'));
 /** The tests the merge base fails, for a check that isn't a fix check; null when none can be inherited. */
 const baseFailed = (claim: ClaimInput, c: ClaimCheck): Set<string> | null =>
   !isFix(claim, c) && c.base?.outcome === 'failed' ? new Set(c.base.failed_tests) : null;
 /** A failure the merge base also shows. */
 const onBase = (base: Set<string> | null, f: Failure): boolean => base?.has(f.test) ?? false;
+const stood = (r: Run): string => (r.reading ? `, where it stood: ${r.reading.quote ?? 'none of its own frames or handles read'} (evidence ${r.reading.sha256})` : '');
 
 function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
   const id = c.check;
-  const runs = sel.counted(c);
+  const { runs, rejected, stale } = sel.select(c);
   const need = runsNeeded(c);
   const needed = need.ok ? need.needed : 0;
   const base = baseFailed(claim, c);
   const passes = runs.filter((r) => r.outcome === 'passed' && r.tests_run > 0);
-  // A mark, not a row: the withdrawn runs don't count, and the check runs again on the claim's commit.
-  const stale = c.state === 'never_started' ? null : sel.stale(c);
   const rows: Row[] = [];
   const row = (result: Result, reason: string, item = reason, closes = item, unblock?: string): void => {
     rows.push({ result, reason: `${id}: ${reason}`, item, closes, ...(unblock === undefined ? {} : { unblock }) });
@@ -280,9 +277,14 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
   } else {
     if (!need.ok) row('BLOCKED', need.reason);
     if (c.cant_fail) row('INVALID', `can't fail: ${c.cant_fail}`);
-    if (isFix(claim, c)) {
+    // Ended as the hub counts it, from every counted run: a waived failure ends runs as a failure does.
+    const state = c.state ?? (moreRuns(c, runs.map((r) => r.outcome)) > 0 ? 'running' : 'ended');
+    // A fix is judged on its base run once the check's runs have ended: while they are still to come, so is that run (#31).
+    if (isFix(claim, c) && state !== 'running') {
       const proves = 'a run of it on the merge base that fails on an assertion it names';
-      if (!c.base) row('INVALID', 'has no run on the merge base, so nothing proves the fix', undefined, proves);
+      // A check a stop or a restart cut short before its base run is INCONCLUSIVE for its stopped run (below), not
+      // unproved: the base run it never got is a run still needed (#669).
+      if (!c.base) { if (!runs.some((r) => r.outcome === 'stopped' || r.outcome === 'missing')) row('INVALID', 'has no run on the merge base, so nothing proves the fix', undefined, proves); }
       else if (c.base.outcome === 'passed') row('INVALID', 'passes on the merge base, so it can\'t prove the fix', undefined, proves);
       else if (!c.base.on_assertion) row('INVALID', 'failed on the merge base only off its named assertions, so it proves nothing', undefined, proves);
     }
@@ -295,18 +297,35 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
       row('BLOCKED', `missing ${cause}, owner ${r.missing?.owner ?? 'unknown'}`, `missing ${cause}`, cause, r.missing?.owner === 'you' ? cause : undefined);
     }
     if (runs.some((r) => r.outcome === 'ran_nothing' || (r.outcome === 'passed' && r.tests_run === 0))) row('INVALID', 'ran nothing');
+    // A pass that counted fewer tests than the check's `min_tests` names both counts (#2218); none at all ran nothing, above.
+    const least = c.min_tests ?? 0;
+    for (const ran of unique(runs.flatMap((r) => (r.outcome === 'passed' && r.tests_run > 0 && r.tests_run < least ? [r.tests_run] : []))).sort((a, b) => a - b)) {
+      row('INVALID', `ran ${ran} ${ran === 1 ? 'test' : 'tests'}, fewer than the ${least} its min_tests names`, `ran fewer tests than the ${least} its min_tests names`, `a run that counts ${least} tests or more`);
+    }
     for (const [run, outcomes] of [...(sel.conflicts.get(id) ?? [])].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       row('INVALID', `two records of ${run} differ (${sorted(outcomes).join(', ')}), so neither counts`, 'two records of one run ID differ', 'one record per run ID');
     }
     for (const reason of unique(runs.flatMap((r) => (r.contract?.outcome === 'INVALID' ? r.contract.reasons : [])))) row('INVALID', reason);
+    const uncounted = new Set<string>();
+    for (const r of rejected) {
+      if (!runs.length && r.outcome === 'uncounted' && r.uncounted_because) uncounted.add(r.uncounted_because);
+      const timing = r.timing;
+      if (!timing || timing.outcome === 'counts') continue;
+      const reasons = timing.reasons.length ? timing.reasons : [`timing report ${timing.outcome} with no reasons from ${r.run}`];
+      const result = timing.outcome === 'INVALID' ? 'INVALID' : 'INCONCLUSIVE';
+      for (const reason of reasons) {
+        const detail = result === 'INVALID' ? reason : `a reading, not a timing: ${reason}`;
+        if (timing.reasons.length) row(result, `${r.run}: ${detail}`, detail);
+        else row(result, detail, 'a timing report gave no reason');
+      }
+    }
+    for (const why of uncounted) row('INCONCLUSIVE', `uncounted: ${why}`);
     // An INVALID report makes its check INVALID whether or not it gives reasons.
     const silent = runs.filter((r) => r.contract?.outcome === 'INVALID' && !r.contract.reasons.length).map((r) => r.run);
     if (silent.length) row('INVALID', `contract report INVALID with no reasons from ${silent.join(', ')}`, 'a contract report is INVALID with no reasons');
     // A contract's run reports its twin and its compared counts; without that report nothing shows the twin ran.
     const unreported = c.contract ? runs.filter((r) => (r.outcome === 'passed' || r.outcome === 'failed') && !r.contract) : [];
     if (unreported.length) row('INVALID', `no contract report from ${unreported.map((r) => r.run).join(', ')}`, 'a run has no contract report');
-    // Ended as the hub counts it, from every counted run: a waived failure ends runs as a failure does.
-    const state = c.state ?? (moreRuns(c, runs.map((r) => r.outcome)) > 0 ? 'running' : 'ended');
     if (state === 'running') {
       row('pending', 'runs still to come');
     } else {
@@ -323,11 +342,23 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
         else row('FAIL', `failed on every real run: ${what}`, undefined, 'a commit whose runs pass');
       } else if (fails.length) {
         flaky = true;
-        row('INCONCLUSIVE', `passed and failed on real runs of one commit; failing runs ${fails.map((r) => r.run).join(', ')}`,
+        const tests = sorted(fails.flatMap((r) => r.failures.map((f) => f.test)));
+        row('INCONCLUSIVE', `passed and failed on real runs of one commit; failing runs ${fails.map((r) => r.run).join(', ')}${tests.length ? ` (failing tests: ${tests.join(', ')})` : ''}`,
           'passed and failed on real runs of one commit', 'a waiver, a quarantine, your answer or a commit that changes its inputs');
       }
+      // A test that failed and passed on its attempts within one run is a pass and a fail on the commit (#30): the
+      // tool's own retry hid nothing. The item names the test, never the run.
+      for (const r of runs) {
+        const outcomes = new Map<string, Set<string>>();
+        for (const a of r.attempts ?? []) outcomes.set(a.test, (outcomes.get(a.test) ?? new Set<string>()).add(a.outcome));
+        for (const test of sorted([...outcomes].filter(([, o]) => o.size > 1).map(([t]) => t))) {
+          row('INCONCLUSIVE', `${test} failed and passed on its attempts within ${r.run}`, `${test} failed and passed on its attempts within one run`,
+            'a waiver, a quarantine, your answer or a commit that changes its inputs');
+        }
+      }
       const stopped = runs.some((r) => r.outcome === 'stopped');
-      if (stopped) row('INCONCLUSIVE', 'a run was stopped before it ended', undefined, 'a run that ends');
+      const because = unique(runs.flatMap((r) => (r.outcome === 'stopped' && r.stopped_because ? [r.stopped_because] : [])));
+      if (stopped) row('INCONCLUSIVE', `a run was stopped before it ended${because.length ? `: ${because.join('; ')}` : ''}`, 'a run was stopped before it ended', 'a run that ends');
       // Every real run failed only on waived errors: the check is unwatched while the waivers last, and no
       // number of clean runs is owed, since each would fail the same way.
       const waivedRuns = runs.filter((r) => waived(claim, r));
@@ -363,7 +394,7 @@ function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
     check: c, rows, runs, fails, short, inherits: inherited, base, unblocks: rows.flatMap((r) => (r.result === outcome && r.unblock !== undefined ? [r.unblock] : [])),
     result: {
       check: id, outcome, reasons, counted: runs.map((r) => r.run), clean: passes.length, needed,
-      inherited: inherited && outcome === 'BLOCKED', never_started: c.state === 'never_started', stale,
+      inherited: inherited && outcome === 'BLOCKED', never_started: c.state === 'never_started', stale: c.state === 'never_started' ? null : stale,
     },
   };
 }
@@ -389,10 +420,10 @@ function pointer(sel: Selection, j: Judged): Pointer | null {
     }
     if (!f) {
       const what = r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed';
-      return { smallest: `${j.check.check} ${what}`, points_to: { frames: [], covers: [], step } };
+      return { smallest: `${j.check.check} ${what}${stood(r)}`, points_to: { frames: [], covers: [], step } };
     }
     return {
-      smallest: f.case ?? `${f.test}: ${f.message}`,
+      smallest: `${f.case ?? `${f.test}: ${f.message}`}${stood(r)}`,
       points_to: { frames: f.frames.map((x) => `${x.file}:${x.line}`), covers: [...f.covers], step },
     };
   }
@@ -417,11 +448,14 @@ export function verdict(claim: ClaimInput): Verdict {
   const reasons: string[] = [];
   const pointers = new Map(judged.map((j) => [j.check.check, pointer(sel, j)]));
 
-  const requirements = claim.requirements.map((q) => requirementOutcome(claim, q, judged.filter((j) => j.check.covers.includes(q.req)), pointers, approvals, items, reasons));
+  const calls: string[] = [];
+  const requirements = claim.requirements.map((q) => requirementOutcome(claim, q, judged.filter((j) => j.check.covers.includes(q.req)), pointers, approvals, calls, items, reasons));
   // One approve ask per own check, naming every requirement its approval closes.
   for (const [approve, reqs] of approvals) {
     asks.push({ kind: 'authority', question: `Approve ${approve} as the check for ${reqs.join(', ')}?`, req: reqs.length === 1 ? reqs[0]! : null, check: approve });
   }
+  // One ask per requirement only a model's judgment speaks to, once its checks found nothing against it (#87).
+  for (const req of calls) asks.push({ kind: 'taste', question: `${req} rests on a model's judgment alone: is it met?`, req, check: null });
   const outcomes: Result[] = [...judged.map((j) => j.result.outcome), ...requirements.map((r) => r.outcome)];
   /** The claim itself is INVALID: its reason goes first, with an open item naming what closes it. */
   const invalid = (why: string, evidence: string): void => {
@@ -429,12 +463,20 @@ export function verdict(claim: ClaimInput): Verdict {
     reasons.unshift(why);
     const scope = { repo: claim.repo, task: claim.task, req: null };
     const text = `INVALID: ${why}`;
-    items.push({ id: openItemId(text, scope), text, scope, check: null, closes_with: { evidence, depth: null, environment: null, runs_needed: 0 }, needs_you: false });
+    items.push({ id: openItemId(text, scope), text, scope, check: null, closes_with: { evidence, depth: null, environment: null, runs_needed: 0 }, needs_you: false, count: 1 });
   };
   const badState = (claim.state ?? []).filter((d) => !HEX64.test(d));
   if (badState.length) {
     invalid(`state digest${badState.length === 1 ? '' : 's'} ${sorted(badState).join(', ')} ${badState.length === 1 ? 'isn\'t' : 'aren\'t'} a sha256, so the verdict can't pin to the workspace's state`,
       'state digests as sha256 hex from the workspace\'s state sources');
+  }
+  // A cell grid or a captured screen shows what a terminal drew, never an agent's state, so a
+  // claim that cites them and nothing that counts goes back naming each (#402).
+  const cites = claim.cites ?? [];
+  const screens = cites.filter((c) => c.kind === 'cell_grid' || c.kind === 'screen');
+  if (screens.length && screens.length === cites.length) {
+    invalid(`the claim cites only ${sorted(screens.map((c) => `${c.kind === 'screen' ? 'the captured screen' : 'the cell grid'} ${c.handle}`)).join(' and ')}, and what a screen shows is never evidence of an agent's state`,
+      'a check run or a file the claim can cite instead');
   }
   if (!claim.checks.length) {
     const reqs = claim.requirements.map((q) => q.req);
@@ -457,15 +499,20 @@ export function verdict(claim: ClaimInput): Verdict {
     if (r.outcome === 'PASS' || r.outcome === 'pending') continue;
     const winning = j.rows.filter((x) => x.result === r.outcome);
     const scope = { repo: claim.repo, task: claim.task, req: j.check.covers[0] ?? null };
+    const closes_with = {
+      evidence: sorted(winning.map((x) => x.closes)).join('; '), depth: j.check.depth, environment: canonical(j.check.environment),
+      runs_needed: r.outcome === 'INCONCLUSIVE' ? j.short : 0,
+    };
+    const crashes = r.outcome === 'FAIL' && j.fails.every((f) => f.crash !== undefined) ? j.fails : [];
+    for (const f of crashes) {
+      const id = openItemId(`crash ${f.crash}`, scope);
+      const known = items.find((i) => i.id === id);
+      if (known) known.count += 1;
+      else items.push({ id, text: `crash ${f.crash!.slice(0, 12)}: ${f.failures[0]?.message ?? 'failed'}`, scope, check: j.check.check, closes_with, needs_you: j.unblocks.length > 0, count: 1 });
+    }
+    if (crashes.length) continue;
     const text = `${j.check.check} ${r.outcome}: ${sorted(winning.map((x) => x.item)).join('; ')}`;
-    items.push({
-      id: openItemId(text, scope), text, scope, check: j.check.check,
-      closes_with: {
-        evidence: sorted(winning.map((x) => x.closes)).join('; '), depth: j.check.depth, environment: canonical(j.check.environment),
-        runs_needed: r.outcome === 'INCONCLUSIVE' ? j.short : 0,
-      },
-      needs_you: j.unblocks.length > 0,
-    });
+    items.push({ id: openItemId(text, scope), text, scope, check: j.check.check, closes_with, needs_you: j.unblocks.length > 0, count: 1 });
   }
 
   // One send-back per cause of the FAIL checks' failures the base doesn't share; one fix task per inherited cause.
@@ -486,7 +533,7 @@ export function verdict(claim: ClaimInput): Verdict {
         } else if (o === 'FAIL') {
           const cause = f?.cause ?? j.check.check;
           // Its smallest case comes from its own cause: the failure's case, or the overrun itself.
-          const own = f ? f.case ?? `${f.test}: ${f.message}` : `${j.check.check} ${r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed'}`;
+          const own = `${f ? f.case ?? `${f.test}: ${f.message}` : `${j.check.check} ${r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed'}`}${stood(r)}`;
           const back = sendBacks.get(cause) ?? { cause, checks: new Set<string>(), smallest: own };
           back.smallest ??= own;
           back.checks.add(j.check.check);
@@ -522,7 +569,7 @@ export function verdict(claim: ClaimInput): Verdict {
 
 function requirementOutcome(
   claim: ClaimInput, q: Requirement, covering: Judged[], pointers: Map<string, Pointer | null>,
-  approvals: Map<string, string[]>, items: OpenItem[], reasons: string[],
+  approvals: Map<string, string[]>, calls: string[], items: OpenItem[], reasons: string[],
 ): RequirementOutcome {
   let asked = false;
   let own: Result;
@@ -530,13 +577,26 @@ function requirementOutcome(
   // The open item's words, when they differ from the reason's: the item leaves out what runs decide.
   let item: string | null = null;
   let closes = '';
-  const atDepth = covering.filter((j) => DEPTH[j.check.depth] >= DEPTH[q.depth] && (!q.numbers || j.check.contract !== undefined));
-  if (q.oracle === 'person') {
+  // A model's opinion is a reading, never a verdict (#68): a model's check covers nothing alone.
+  const atDepth = covering.filter((j) => j.check.oracle !== 'model' && DEPTH[j.check.depth] >= DEPTH[q.depth] && (!q.numbers || j.check.contract !== undefined));
+  if (q.oracle === 'model') {
+    own = 'INCONCLUSIVE';
+    why = `${q.req} rests on a model's judgment, which is a reading, never a verdict: it needs your call`;
+    closes = 'your call, beside the checked facts';
+    if (highest(covering.map((j) => j.result.outcome)) === 'PASS') {
+      calls.push(q.req);
+      asked = true;
+    }
+  } else if (q.oracle === 'person') {
     own = q.answer === undefined ? 'pending' : q.answer === 'unanswered' ? 'INCONCLUSIVE' : q.answer;
     if (own === 'pending') why = `${q.req} waits on your answer to ${q.ask ?? 'its ask'}`;
     else if (own === 'INCONCLUSIVE') why = `${q.req}: ${q.ask ?? 'its ask'} ended unanswered`;
     else if (own === 'FAIL') why = `${q.req}: your answer to ${q.ask ?? 'its ask'} is FAIL`;
     closes = `your answer to ${q.ask ?? 'its ask'}`;
+  } else if (atDepth.length === 0 && covering.some((j) => j.check.oracle === 'model')) {
+    own = 'INCONCLUSIVE';
+    why = `${q.req} is covered only by a model's check, whose opinion is a reading, never a verdict: it needs a check whose oracle is code, or your call`;
+    closes = `a check at depth ${q.depth} whose oracle is code, or your call`;
   } else if (atDepth.length === 0) {
     own = 'INVALID';
     const kind = q.numbers ? `check with a numeric contract at depth ${q.depth}` : `check at depth ${q.depth}`;
@@ -554,7 +614,24 @@ function requirementOutcome(
       approvals.set(approve, [...(approvals.get(approve) ?? []), q.req]);
       asked = true;
     }
-  } else own = 'PASS';
+  } else {
+    // A requirement about what real users get isn't met by a stand-in (#30): a counted run whose setup seeded a
+    // table nothing outside the test, fixture and script folders writes leaves it INCONCLUSIVE, naming the table.
+    const standIns = q.real_users === true
+      ? sorted(atDepth.flatMap((j) => j.runs.flatMap((r) => (r.stand_ins ?? []).map((s) => `${j.check.check}'s run seeded \`${s.table}\` from \`${s.by}\` as a stand-in`))))
+      : [];
+    if (standIns.length) {
+      own = 'INCONCLUSIVE';
+      why = `${q.req} is about what real users get, and ${standIns.join(', ')}`;
+      closes = 'a run whose setup writes nothing the code outside the test, fixture and script folders doesn\'t, or your answer';
+    } else own = 'PASS';
+  }
+  const unscored = q.score && own === 'PASS' && covering.every((j) => j.result.outcome !== 'pending') ? scoreWhy(q, atDepth) : null;
+  if (unscored) {
+    own = 'INVALID';
+    why = unscored;
+    closes = 'a run of its score check that reports one score its honest bound allows';
+  }
 
   const outcome = highest([own, ...covering.map((j) => j.result.outcome)]);
   if (why && own !== 'PASS') {
@@ -565,7 +642,7 @@ function requirementOutcome(
       items.push({
         id: openItemId(text, scope), text, scope, check: null,
         closes_with: { evidence: closes, depth: q.depth, environment: null, runs_needed: 0 },
-        needs_you: asked,
+        needs_you: asked, count: 1,
       });
     }
   }
@@ -584,6 +661,22 @@ function requirementOutcome(
   };
   if (q.oracle === 'person' && q.ask) outcomeRow.ask = q.ask;
   return outcomeRow;
+}
+
+export function scoreOf(scores: readonly number[]): number | undefined {
+  const s = [...scores].sort((a, b) => a - b);
+  return s[Math.floor((s.length - 1) / 2)];
+}
+
+function scoreWhy(q: Requirement, judged: Judged[]): string | null {
+  const runs = judged.flatMap((j) => j.runs).filter((r) => r.outcome === 'passed' || r.outcome === 'failed');
+  if (!runs.length) return null;
+  const silent = runs.filter((r) => typeof r.score !== 'number');
+  if (silent.length) return `${q.req}'s score check reported no score in ${sorted(silent.map((r) => r.run)).join(', ')}`;
+  const { unit, better, honest_bound: bound } = q.score!;
+  const reading = scoreOf(runs.map((r) => r.score as number))!;
+  const past = bound !== null && (better === 'lower' ? reading < bound : reading > bound);
+  return past ? `${q.req}'s score ${reading} ${unit} is past its honest bound of ${bound} ${unit}` : null;
 }
 
 function key(claim: ClaimInput): VerdictKey {
@@ -655,11 +748,12 @@ export function predictionContradictions(
   return out.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
 }
 
-/** The verdict record's hash, leaving out display fields: reasons, open item words, ask questions and contradictions. */
+/** The verdict record's hash, leaving out display fields: reasons, their codes, open item words, ask questions and contradictions. */
 export function verdictHash(v: Verdict): string {
-  return sha256(canonical({
+  return sha256Hex(canonical({
     ...v,
     reasons: undefined,
+    why: undefined,
     contradictions: undefined,
     checks: v.checks.map((c) => ({ ...c, reasons: undefined })),
     open_items: v.open_items.map((i) => ({ ...i, text: undefined })),

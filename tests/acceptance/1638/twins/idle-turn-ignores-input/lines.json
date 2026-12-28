@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/nav.rs": [
+    {
+      "find": [
+        "            amount[0] += idled(idle, seconds);"
+      ],
+      "wrong": [
+        "            let shown = |t: i64| t as f64 / FLICKS_PER_SECOND as f64;",
+        "            amount[0] += idled(idle, shown(t)) - idled(idle, shown(self.at));"
+      ]
+    }
+  ]
+}

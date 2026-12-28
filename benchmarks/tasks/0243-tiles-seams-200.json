@@ -1,0 +1,16 @@
+{
+  "id": "tiles-seams-200",
+  "command": [
+    "node",
+    "benchmarks/tiles-seams.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #2374 first measurement (#2374.9e18ba6e): the merge base has no tiles.seams. 200 base tiles of 16 px, each of fine noise in the 16 dawn16 colors, which the issue's simulation found raises the notice in under 1 in 100 tiles, read by seamsHold on both axes, as tiles.seams reads them once its atlas is cut; seams_ms is held to 50 ms by the reference-Mac rule in tiles-seams.mjs judge. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "seams_ms": 50
+  },
+  "criteria": [
+    "#2374.9e18ba6e"
+  ]
+}

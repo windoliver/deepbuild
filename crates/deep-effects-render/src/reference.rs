@@ -7,10 +7,12 @@ use std::collections::BTreeMap;
 
 use deep_canvas_effects::graph::{Tex, Ty};
 use deep_canvas_effects::interp::{self, Env, Image};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::compile::Compiled;
 use crate::runner::{Frame, Runner, LINEAR};
+use deep_gpu::degradations::Pipelined as _;
 
 /// A column-major 4 × 4 matrix's inverse, by Gauss–Jordan with partial pivoting.
 pub fn inverse(m: &[f64; 16]) -> [f64; 16] {
@@ -90,14 +92,15 @@ pub fn f32_to_f16(x: f32) -> u16 {
     (h + u32::from(round)) as u16
 }
 
-fn texture(
-    device: &wgpu::Device,
+pub(crate) fn texture(
+    device: &deep_gpu::counted::Wgpu,
+    label: &str,
     size: [u32; 2],
     format: wgpu::TextureFormat,
     usage: wgpu::TextureUsages,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("operator reference"),
+        label: Some(label),
         size: wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -145,10 +148,10 @@ pub fn read(
         },
         tex.size(),
     );
-    device.queue.submit([enc.finish()]);
+    deep_gpu::readback::submit(&device.device, &device.queue, enc);
     let slice = buf.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(&device.device, "reference::read");
     let data = slice.get_mapped_range().expect("mapped");
     let mut out = Vec::with_capacity((w * h * texel) as usize);
     for y in 0..h {
@@ -171,7 +174,7 @@ pub fn linear_image(bytes: &[u8], size: [u32; 2]) -> Image {
     img
 }
 
-const DEPTH_WGSL: &str = "
+pub const DEPTH_WGSL: &str = "
 @group(0) @binding(0) var src: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
     let p = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
@@ -189,6 +192,7 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
     let size = [img.w, img.h];
     let src = texture(
         d,
+        "operator reference",
         size,
         wgpu::TextureFormat::R32Float,
         wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
@@ -201,6 +205,7 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
     write(device, &src, &bytes, 4);
     let dst = texture(
         d,
+        "operator reference",
         size,
         wgpu::TextureFormat::Depth32Float,
         wgpu::TextureUsages::RENDER_ATTACHMENT
@@ -243,12 +248,12 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
-            resource: wgpu::BindingResource::TextureView(&src.create_view(&Default::default())),
+            resource: wgpu::BindingResource::TextureView(&src.counted_view(&Default::default())),
         }],
     });
     let mut enc = d.create_command_encoder(&Default::default());
     {
-        let view = dst.create_view(&Default::default());
+        let view = dst.counted_view(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("depth upload"),
             color_attachments: &[],
@@ -262,7 +267,7 @@ pub fn depth_texture(device: &Device, img: &Image) -> wgpu::Texture {
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&pipeline);
+        pass.uses(&pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }
@@ -297,6 +302,7 @@ pub fn upload(device: &Device, kind: Tex, img: &Image) -> (wgpu::Texture, Image)
         Tex::Float => {
             let tex = texture(
                 d,
+                "operator reference",
                 size,
                 LINEAR,
                 wgpu::TextureUsages::TEXTURE_BINDING
@@ -315,6 +321,7 @@ pub fn upload(device: &Device, kind: Tex, img: &Image) -> (wgpu::Texture, Image)
         Tex::Uint => {
             let tex = texture(
                 d,
+                "operator reference",
                 size,
                 wgpu::TextureFormat::R32Uint,
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
@@ -349,11 +356,12 @@ pub struct Camera {
     pub near: f64,
     pub t: f64,
     pub seed: u32,
+    pub lens: [f32; 3],
 }
 
 impl Camera {
     /// As the GPU holds it: every value an f32, the inverse taken in f64 first.
-    fn frame(&self) -> Frame {
+    pub(crate) fn frame(&self) -> Frame {
         Frame {
             clip: self.clip.map(|x| x as f32),
             inverse_clip: inverse(&self.clip).map(|x| x as f32),
@@ -365,6 +373,8 @@ impl Camera {
             ],
             t: self.t as f32,
             seed: self.seed,
+            lens: self.lens,
+            window: None,
         }
     }
 
@@ -383,6 +393,7 @@ impl Camera {
             eye: f.eye.map(f64::from),
             inputs,
             textures,
+            normals: [[0.0; 3]; 3],
         }
     }
 }
@@ -420,11 +431,17 @@ pub fn cpu_pass(c: &Compiled, env: &Env<'_>, size: [u32; 2]) -> Result<Image, St
 }
 
 /// An empty linear target of `size`.
-fn target(device: &Device, size: [u32; 2]) -> wgpu::Texture {
+pub(crate) fn target(
+    device: &Device,
+    label: &str,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     texture(
         &device.device,
+        label,
         size,
-        LINEAR,
+        format,
         wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
@@ -449,17 +466,17 @@ fn gpu_pass(
         .map(|n| {
             textures
                 .get(n)
-                .map(|t| t.create_view(&Default::default()))
+                .map(|t| t.counted_view(&Default::default()))
                 .ok_or_else(|| format!("no texture for {n}"))
         })
         .collect::<Result<_, _>>()?;
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let (g0, g1, _buffers) = runner.bind(&device.device, &camera.frame(), size, values, &refs, &[]);
-    let out = target(device, size);
+    let out = target(device, "operator reference", size, LINEAR);
     let mut enc = device.device.create_command_encoder(&Default::default());
     runner.encode(
         &mut enc,
-        &out.create_view(&Default::default()),
+        &out.counted_view(&Default::default()),
         &(g0, g1),
         None,
     );
@@ -514,6 +531,15 @@ pub fn pass(
     Ok(Ran { gpu, cpu })
 }
 
+/// The level a glow stage's texture input `name` reads in run `r`; `None` is the scene.
+fn level_of(name: &str, r: &crate::glow::Run) -> Option<usize> {
+    match name {
+        "src" | "small" | "bloom" => r.a,
+        "large" => r.b,
+        _ => None,
+    }
+}
+
 /// Runs the glow's chain at `size` over `scene` on the GPU (`gpu_stages`) and as its CPU
 /// reference (`stages`), each stage in the chain's order at the chain's sizes.
 pub fn glow(
@@ -525,16 +551,7 @@ pub fn glow(
     camera: &Camera,
     size: [u32; 2],
 ) -> Result<Ran, String> {
-    let radius = params
-        .get("bloom.radius")
-        .and_then(serde_json::Value::as_f64)
-        .unwrap_or(0.85);
-    let runs = crate::glow::plan(size, radius);
-    let mut params = params.clone();
-    params.insert(
-        "bloom.levels".into(),
-        serde_json::json!(crate::glow::levels(size, radius).len()),
-    );
+    let (runs, params) = crate::glow::chain(size, params);
     let roles = BTreeMap::new();
     let (scene_tex, held) = upload(device, Tex::Float, scene);
     // The GPU's chain.
@@ -544,16 +561,17 @@ pub fn glow(
         .collect();
     let mut levels: BTreeMap<usize, wgpu::Texture> = BTreeMap::new();
     let mut last = None;
+    // No lens dirt here: one black texel.
+    let (dirt_tex, dirt) = upload(device, Tex::Float, &Image::new(1, 1));
     for r in &runs {
-        let level = |i: Option<usize>| -> &wgpu::Texture { i.map_or(&scene_tex, |k| &levels[&k]) };
         let stage = &runners[r.stage];
         let mut textures: BTreeMap<String, &wgpu::Texture> = BTreeMap::new();
         for name in &stage.compiled.checked.textures {
-            let t = match name.as_str() {
-                "src" | "small" | "bloom" => level(r.a),
-                "large" => level(r.b),
-                _ => &scene_tex,
-            };
+            if name == "dirt" {
+                textures.insert(name.clone(), &dirt_tex);
+                continue;
+            }
+            let t = level_of(name, r).map_or(&scene_tex, |k| &levels[&k]);
             textures.insert(name.clone(), t);
         }
         let values = interp::inputs(&stage.compiled.checked, &params, &roles);
@@ -574,11 +592,11 @@ pub fn glow(
         let stage = &stages[r.stage];
         let mut textures: BTreeMap<String, &Image> = BTreeMap::new();
         for name in &stage.checked.textures {
-            let img = match name.as_str() {
-                "src" | "small" | "bloom" => r.a.map_or(&held, |k| &images[&k]),
-                "large" => r.b.map_or(&held, |k| &images[&k]),
-                _ => &held,
-            };
+            if name == "dirt" {
+                textures.insert(name.clone(), &dirt);
+                continue;
+            }
+            let img = level_of(name, r).map_or(&held, |k| &images[&k]);
             textures.insert(name.clone(), img);
         }
         let env = camera.env(interp::inputs(&stage.checked, &params, &roles), textures);

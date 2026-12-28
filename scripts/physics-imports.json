@@ -1,0 +1,6 @@
+[
+  {
+    "function": "float-remainder",
+    "why": "The float remainder is exact on every target: IEEE 754 gives it one result with no rounding, so the system's library and the pinned libm return the same bits."
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/6093/ac1-opens.test.ts › AC1 #6093.eb2fcb68 the storybook castle opens in the 3D view at 1280 × 800 and draws › AC1 #6093.eb2fcb68 planted: an item the view does not know is reported refused, and a document of only its camera draws blank frames",
+      "note": "",
+      "reason": "retired by #6093: its planted unknown item is drawn with no notice on main, so the test's \"refused by name\" reading finds nothing: view3d runs document.validate only on a document that lists packs while none of its items expands them, and an unpacked document with a kind the view does not know draws and is named by no one; tests/acceptance/6093-redraft-a/ and tests/acceptance/6093-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (6093-redraft-a and 6093-redraft-b, both 6/6 on the storybook castle at 9a69f09362 in the Mac run of 2026-12-18; redraft b's three storybook tests fail on the base, where packs/examples/storybook-castle.json does not exist, and its three twins pass there)",
+      "retired": true,
+      "redraft": "tests/acceptance/6093-redraft-a/ac1-opens-and-draws.test.ts"
+    },
+    {
+      "id": "tests/acceptance/6093/ac2-night.test.ts › AC2 #6093.9efacc29 the storybook castle is at night › AC2 #6093.9efacc29 planted: the dusk castle example, the storybook castle with no moon and the storybook castle with its lights and glow taken out each fail the night reading",
+      "note": "",
+      "reason": "retired by #6093: its first planted scene, the dusk castle example, draws every frame on main with a lights_over_budget notice naming about 33 lights, so the test stops at \"at 12 s the view draws the document\" before any night reading runs; tests/acceptance/6093-redraft-a/ and tests/acceptance/6093-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (6093-redraft-a and 6093-redraft-b, both 6/6 on the storybook castle at 9a69f09362 in the Mac run of 2026-12-18; redraft b's three storybook tests fail on the base, where packs/examples/storybook-castle.json does not exist, and its three twins pass there)",
+      "retired": true,
+      "redraft": "tests/acceptance/6093-redraft-a/ac2-night.test.ts"
+    },
+    {
+      "id": "tests/acceptance/6093/ac4-trail.test.ts › AC4 #6093.397a7779 a trail of sparkles moves and nothing else does › AC4 #6093.397a7779 planted: the orbiting castle example and the storybook castle under a zooming camera each fail, and with no trail the frames do not differ",
+      "note": "",
+      "reason": "retired by #6093: its first planted scene, the orbiting castle example, draws every frame on main with a lights_over_budget notice naming about 33 lights, so the test stops at \"at 12 s the view draws the document\" before any trail reading runs; tests/acceptance/6093-redraft-a/ and tests/acceptance/6093-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (6093-redraft-a and 6093-redraft-b, both 6/6 on the storybook castle at 9a69f09362 in the Mac run of 2026-12-18; redraft b's three storybook tests fail on the base, where packs/examples/storybook-castle.json does not exist, and its three twins pass there)",
+      "retired": true,
+      "redraft": "tests/acceptance/6093-redraft-a/ac4-sparkle-trail.test.ts"
+    }
+  ]
+}

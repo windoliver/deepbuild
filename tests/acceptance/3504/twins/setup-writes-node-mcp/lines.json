@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/setup.ts": [
+    {
+      "find": [
+        "        const servers = { deepbuild: { type: 'stdio', command: hook, args: ['mcp'] }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };"
+      ],
+      "wrong": [
+        "        const servers = { deepbuild: { type: 'stdio', command: process.execPath, args: [cli, 'mcp'] }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };"
+      ]
+    }
+  ]
+}

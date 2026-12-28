@@ -1,0 +1,12 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "            \"sha256\": sha256(value.to_string().as_bytes()),"
+      ],
+      "wrong": [
+        "            \"sha256\": sha256(value[\"format\"].to_string().as_bytes()),"
+      ]
+    }
+  ]
+}

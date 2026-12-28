@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the Lima VMs, as #1942's and #1945's suites: three files run hosts.ts's start, READ_BACK, FOLLOW and ROOT_RUN scripts on this Mac's deep-ubuntu VM under throwaway tokens and plan folders" }

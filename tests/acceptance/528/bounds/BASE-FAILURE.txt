@@ -1,0 +1,22 @@
+Not run at the base a98f272d5d6e012480139cb519aba0a00769452d.
+
+Both files need deep-gpu. Its build went through scripts/lease into the target folder the three #528 blind parts share. It waited about 56 minutes for a build grant. Then it waited on cargo's lock on that folder, which another part's build of the same binary held, until the hour for testing was spent. It was stopped by its PIDs after about 1 h 47 min, with no deep-gpu built. No grant and no binary means not run, so the suite was never started, under the throttle or bare.
+
+What scripts/lease printed:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+    Blocking waiting for file lock on build directory
+exit 143
+
+What did run, without the binary:
+
+- The TypeScript check of this folder's tsconfig.json: no errors.
+- The Khronos glTF Validator 2.0.0-dev.3.10, the release tests/acceptance/125/probe-redraft-b pins, on both fixtures: the face (1,649 vertices, 2 animations) and the lid box (24 vertices) each have 0 errors, 0 warnings and 0 infos. The only messages are hints, BUFFER_VIEW_TARGET_MISSING, which every glb from tests/acceptance/1988/glb.ts's writer carries.
+- The fixtures' f64 values, read by a scratch probe that imports face.ts, are the values the tests' fixture assertions check:
+  - At weight 1 the jaw target drops the chin 0.0299999993 m below the face's bind box, whose lowest vertex is vertex 673, the chin. The target moves 298 of the 1,649 vertices.
+  - At weight 1 the lid target lifts the box's top 0.1000000015 m.
+  - The four key frames hold the weights -0.5, 0, 1 and 1.5.
+  - At 3.96 s (weight 1.5) the lowest vertex is 673, which the jaw target moves. It lies 0.0449 m below the bind-pose bone boxes through the palette, the planted bound. Over the 100 sampled times no vertex the jaw target leaves still gets outside that bound.
+  - The bound the design describes, bone boxes grown by weight x each target's delta box in interval arithmetic and then put through the palette, holds every reference vertex at all 100 times. The farthest vertex lies on it: 0 m outside.
+
+Expected at the base once grants come: every test fails because a surface it reads is missing. The documents carry new fields: `params.weights`, `params.visemes`, the weight channels `items/<item>/params/weights/<target>` and `occurrences["face.visemes"]`. The base either refuses them before a frame is drawn, or draws without morphing. Then the face's evaluated vertices are its unmorphed skin, off from the reference by up to 4.5 cm. `items/lidbox/skinned` and `items/lidbox/bounds` are missing for a mesh with no skin, and `items/face/weights` is missing, so AC7 fails before any picture is kept. The planted run fails because the base knows no planted program named morph_bounds_bind_pose.

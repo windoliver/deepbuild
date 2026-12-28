@@ -1,0 +1,9 @@
+{
+  "#527.cd19f6ba": ["reach2_keeps_previous_bend_side", "reach2_iterates_to_tolerance"],
+  "#527.fc73d67f": ["look_at_camera_reads_document_camera"],
+  "#527.9cede3e0": ["bones_scheduled_per_item"],
+  "#527.55ec5d0c": ["influence_zero_drops_reads"],
+  "#527.b51d1b01": ["reach2_raw_cross_product"],
+  "#527.7c96e038": ["constraints_sorted_by_kind"],
+  "#527.e96686cf": ["prop_scales_after_rotating", "copy_target_in_bone_space"]
+}

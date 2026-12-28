@@ -1,0 +1,19 @@
+{
+  "#4479.3b2f387b": [
+    "unload-keeps-route",
+    "unload-keeps-leases",
+    "unload-keeps-timer"
+  ],
+  "#4479.1c09098d": [
+    "safe-boot-fails"
+  ],
+  "#4479.6eb2dba5": [
+    "rollback-refused"
+  ],
+  "#4479.c0c5255a": [
+    "unload-keeps-route",
+    "unload-keeps-leases",
+    "unload-keeps-timer",
+    "safe-boot-fails"
+  ]
+}

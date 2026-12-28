@@ -1,0 +1,14 @@
+[
+  {
+    "name": "batched-taste-card-after.png",
+    "bytes": 285377,
+    "sha256": "05098ea83dcbce5c26533a22b1e59a71cb4933c2c86d9409079fb51cc98340d4",
+    "commit": "ea409bdc2faf48f8de0266995a89f1c04c10f0f6"
+  },
+  {
+    "name": "batched-taste-card-before.png",
+    "bytes": 285932,
+    "sha256": "34389b6e5c9fb4ea6caec4a9c717df7071a42ffbc341b89f702f60244b7af389",
+    "commit": "ea409bdc2faf48f8de0266995a89f1c04c10f0f6"
+  }
+]

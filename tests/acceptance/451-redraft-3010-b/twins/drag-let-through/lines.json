@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-effects/src/particles/rule.rs": [
+    {
+      "find": [
+        "    if !dragged {"
+      ],
+      "wrong": [
+        "    if true {"
+      ]
+    }
+  ]
+}

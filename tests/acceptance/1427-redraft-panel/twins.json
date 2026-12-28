@@ -1,0 +1,25 @@
+{
+  "#1427.44c596cb": [
+    "pop-in-from-a-visible-step",
+    "jump-only-vertical",
+    "settle-in-200-ms"
+  ],
+  "#1427.8eb79b07": [
+    "reader-read-as-a-locator",
+    "reader-moved-for-any-element",
+    "pop-in-at-any-opacity"
+  ],
+  "#1427.de1e992b": [
+    "reduced-motion-inverted",
+    "reduced-counts-one-step",
+    "reduced-counts-any-change"
+  ],
+  "#1427.3c390bf0": [
+    "elements-keyed-by-position",
+    "frames-in-hash-order",
+    "hash-of-the-format-line"
+  ],
+  "#1427.388cd750": [
+    "pacing-reads-pass"
+  ]
+}

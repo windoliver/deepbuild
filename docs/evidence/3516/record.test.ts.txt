@@ -1,0 +1,37 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { it } from 'vitest';
+import { FIXTURES, WINDOW, docId, hubShowing, shownByTheHub, stopHub, underTheGpuLease } from '../../tests/acceptance/3516/helpers.ts';
+
+const OUT = process.env['EVIDENCE_OUT']!;
+const BUILDS = ['before', 'after'];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ran = (cmd: string, args: string[], env: NodeJS.ProcessEnv = process.env) => new Promise<string>((done) => {
+  const c = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  c.stdout.on('data', (d) => (out += d));
+  c.stderr.on('data', (d) => process.stderr.write(d));
+  c.on('close', () => done(out));
+});
+
+it('records the hold in each build', async (ctx) => {
+  mkdirSync(OUT, { recursive: true });
+  const doc = docId(77);
+  const hub = await hubShowing(doc);
+  const p = await shownByTheHub(hub, doc, join(FIXTURES, 'hold-10s.json'));
+  await stopHub(hub);
+  await underTheGpuLease(ctx, async () => {
+    for (const build of BUILDS) {
+      const out = join(OUT, `captures-${build}`);
+      mkdirSync(out, { recursive: true });
+      const scenario = { evidence: hub.evidence, window: WINDOW, decode_ms: 0, run_ms: 13000, draws: 'on_ask', revisions: [{ at_ms: 0, presented: p.presented }], out };
+      const file = join(OUT, `scenario-${build}.json`);
+      writeFileSync(file, JSON.stringify(scenario));
+      const env = { ...process.env, HOME: hub.home };
+      for (const k of Object.keys(env)) if (k.startsWith('DEEP_')) delete env[k];
+      const report = await ran(join(OUT, `deep-app-${build}`), ['--canvas', file], env);
+      writeFileSync(join(OUT, `report-${build}.json`), report.split('\n').reverse().find((l) => l.startsWith('{')) ?? '');
+    }
+  });
+}, 1_800_000);

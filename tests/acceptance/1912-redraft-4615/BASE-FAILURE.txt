@@ -1,0 +1,28 @@
+Base commit: 9ed09eace. Machine: macOS (Apple silicon). Date: 2026-12-04. Paths: <repo> is the base worktree, ~ the home, <tmp> a temp folder.
+
+Result: INCONCLUSIVE, not run. The suite was never started at the base.
+
+Why: the world needs node_modules and the built workspaces, and the first step,
+  node scripts/throttle.mjs build -- npm ci --no-audit --no-fund
+waited in the throttle's build queue for about 50 minutes without a grant (other worktrees held every build slot;
+`throttle.mjs load` answered "INCONCLUSIVE load: another sampler ... writes this log"). At the job's one-hour bound it
+was stopped by its PID, so npm run build --workspaces, cargo build --locked -p deep-hook, the typecheck
+(node node_modules/typescript/bin/tsc -p tests/acceptance/1912-redraft-4615/tsconfig.json) and the vitest run
+never ran.
+
+Expected at the base, not observed: both tests stop at their first step, the unwrap of the chest written as a .glb,
+because the base's planar-unwrap@1.0.0 reads its mesh as JSON:
+  AC3 #1912.a3450a66 the chest's stored .glb unwrap baked with padding 16 ... a rerun is a cache hit on the same hashes
+    -> Error: the treasure chest as a .glb didn't come out of planar-unwrap@1.0.0 done: unwrap status <not done>; reply ...
+  AC3 #1912.a3450a66 the planted no-padding bake of the chest's stored .glb unwrap ... storing nothing
+    -> the same error, before the plant is installed
+
+What did run: a scratch probe at the base (node, type-stripped, no node_modules), since deleted, wrote the chest with
+chest.ts's writer and read it back with its reader (24 faces over two primitives), laid uv1 out as a shelf of the 12
+box faces 32 px apart at 64 px/m with offsets 0 to 0.9 px, and baked it ideally in the probe (tint at texel centres,
+nearest-chart-texel padding 16). seams.ts then read: padding mismatches 0; 24 seams, 12 charts; worst seam 0.55 to 0.63
+of its non-seam bound at mips 0 to 3. With padding 0: 41,699 padding texels wrong and a seam 7.4 times its bound at mip 0.
+The same probe with the non-seam samples half a mip texel on each side reached 1.09 of the bound for one offset
+(README: choices).
+
+To run: README.md, "Run it".

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, which render-back.test.ts draws on through render_back and eval's pixels; it also builds deep-show (the full set) with cargo into this checkout's target/ and copies it out, as #164's files do" }

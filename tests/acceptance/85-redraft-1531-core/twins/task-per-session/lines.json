@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "        const joins = signature === undefined ? undefined : this.blockTasks.get(signature);"
+      ],
+      "wrong": [
+        "        const joins = signature === undefined || signature !== undefined ? undefined : this.blockTasks.get(signature);"
+      ]
+    }
+  ]
+}

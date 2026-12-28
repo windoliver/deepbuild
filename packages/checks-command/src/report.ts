@@ -2,12 +2,12 @@
 // the tools' reports), each checked whole by its trailers, turned into the tests that ran, every attempt of each,
 // and where each failed test failed. Places and counts come only from the reports, never from printed output.
 import { readFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
-import type { Left, Listed, Seen } from './listing.js';
+import { isControl, type Left, type Listed, type Seen } from './listing.js';
 
 /** A file's lines without its trailers, and why it isn't the run's whole record when it isn't. */
-export interface Evidence { lines: string[]; altered: string | null }
+interface Evidence { lines: string[]; altered: string | null }
 const isTrailer = (line: string): boolean => line.startsWith('{"deep":"end"');
 /**
  * Null when no process wrote the file. Altered when no process closed it with a trailer, a trailer isn't one, or its
@@ -36,10 +36,11 @@ const parsed = <T>(lines: string[]): T[] => lines.flatMap((l) => { try { return 
 const SEPARATOR = sep === '/' ? '\\/' : '[\\\\/]';
 const PLAIN_SEGMENTS = new RegExp(`(^|${SEPARATOR})\\.{0,2}(${SEPARATOR}|$)`);
 /** A path relative to the checkout, or null outside it. */
-export function under(checkout: string, path: string): string | null {
+export function under(checkout: string, given: string): string | null {
+  const path = sep === '/' || !given.includes('/') ? given : normalize(given);
   if (isAbsolute(path)) {
     // Most of a run's reads are its tools' own files, outside the checkout: an absolute path not under it is decided at once.
-    if (!path.startsWith(checkout + sep)) return null;
+    if (!(sep === '/' ? path.startsWith(checkout + sep) : path.slice(0, checkout.length + 1).toLowerCase() === (checkout + sep).toLowerCase())) return null;
     // And one below it whose segments are all plain names is relative to it as it is, with nothing to resolve (a
     // first segment that starts with `..` goes the long way, which places it as it always has).
     const below = path.slice(checkout.length + 1);
@@ -57,8 +58,9 @@ const ASSERTIONS = new Set(['AssertionError', 'AssertionError [ERR_ASSERTION]', 
 
 interface Frame { file: string; line: number }
 /** The frames of a stack's text, innermost first. */
+const FRAME = sep === '/' ? /(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+/g : new RegExp(`(?:file:///)?([A-Za-z]:${SEPARATOR}[^ \t\n():]+):([0-9]+):[0-9]+`, 'g');
 const framesOf = (stack: string | null): Frame[] =>
-  [...(stack ?? '').matchAll(/(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+/g)].map((m) => ({ file: m[1]!, line: Number(m[2]) }));
+  [...(stack ?? '').matchAll(FRAME)].map((m) => ({ file: sep === '/' ? m[1]! : normalize(m[1]!), line: Number(m[2]) }));
 
 interface Caught { name: string | null; message: string; stack: string | null; code?: string | null; frames?: Frame[] }
 /**
@@ -78,16 +80,17 @@ function failure(checkout: string, test: string, testFile: string | null, error:
   return { test, file: at.file, line: at.line, stack: error.stack, assertion: named, message: error.message };
 }
 
-export type Attempt = 'passed' | 'failed';
+type Attempt = 'passed' | 'failed';
 export interface Ran { test: string; file: string | null; attempts: Attempt[]; meta: Record<string, unknown> }
 /** `malformed`: lines the tool's reporter can't have written, which leave the run uncounted. */
 export interface Reported { ran: Ran[]; failures: Failure[]; malformed: number }
 
 interface NodeLine { type: string; name: string | null; file: string | null; line?: unknown; suite?: boolean; skip?: boolean; todo?: boolean; error?: { message: string; stack: string | null; code: string | null; name: string | null; failureType: string | null }; message?: string }
 /**
- * node:test's report, as check.kind@1's reporter writes it (#314): a skipped test that passed, or a todo test, didn't
- * run. With each file a test of it came from and every test the report names at its call's line, but a todo test's
- * failure, which the run doesn't count (`seen`), so the runner can find those of a file's tests it never reported.
+ * node:test's report, as check.kind@1's reporter writes it (#314): a skipped test that passed, or a todo test but the
+ * run's control, didn't run; a suite fails on its own when a hook of it throws. With each file a test of it came from and
+ * every test the report names at its call's line, but a todo test's failure, which the run doesn't count (`seen`), so the
+ * runner can find those of a file's tests it never reported.
  */
 export function nodeTest(lines: string[], checkout: string, stderr: string): Reported & { files: string[]; seen: Seen[] } {
   const read = parsed<NodeLine>(lines);
@@ -95,16 +98,19 @@ export function nodeTest(lines: string[], checkout: string, stderr: string): Rep
     && (l.error === undefined || (typeof l.error === 'object' && l.error !== null)));
   const fileEntry = (l: NodeLine): boolean => l.file !== null && l.name !== null && resolve(checkout, l.name) === l.file;
   // A test a hook skips still runs: its failure counts, as the tool counts it.
-  const counted = (l: NodeLine): boolean => (l.type === 'test:fail' || (l.type === 'test:pass' && l.skip !== true)) && !l.suite && l.todo !== true;
-  const ran = all.filter((l) => counted(l) && !fileEntry(l))
-    .map((l) => ({ test: l.name ?? '', file: l.file && under(checkout, l.file), attempts: [l.type === 'test:pass' ? 'passed' : 'failed'] as Attempt[], meta: {} }));
+  const counted = (l: NodeLine): boolean => (l.type === 'test:fail' || (l.type === 'test:pass' && l.skip !== true)) && !l.suite && (l.todo !== true || isControl(l.name ?? ''));
+  const ran: Ran[] = [];
+  for (const l of all) {
+    if (counted(l) && !fileEntry(l)) ran.push({ test: l.name ?? '', file: l.file && under(checkout, l.file), attempts: [l.type === 'test:pass' ? 'passed' : 'failed'], meta: {} });
+    else if (l.type === 'test:diagnostic' && ran.length) ran.at(-1)!.meta.score = Number((l.message ?? '').slice(6));
+  }
   // A hook's skip still runs the test's body: it was no test left out.
   const seen = all.filter((l) => (l.type === 'test:pass' || (l.type === 'test:fail' && l.todo !== true)) && !l.suite && !fileEntry(l) && Number.isSafeInteger(l.line))
     .map((l) => ({ test: l.name ?? '', file: l.file && under(checkout, l.file), line: l.line as number }));
   const files = [...new Set(all.flatMap((l) => (l.file && l.type.startsWith('test:') ? [under(checkout, l.file)] : [])))]
     .filter((f): f is string => f !== null && !f.startsWith('node_modules/'));
   const printed = all.filter((l) => l.type === 'test:stderr').map((l) => l.message ?? '').join('') || stderr;
-  const failures = all.filter((l) => counted(l) && l.type === 'test:fail' && l.error?.failureType !== 'subtestsFailed').map((l) => {
+  const failures = all.filter((l) => l.type === 'test:fail' && (counted(l) || (l.suite === true && l.todo !== true)) && l.error?.failureType !== 'subtestsFailed').map((l) => {
     const e = l.error ?? { message: '(no error in the report)', stack: null, code: null, name: null, failureType: null };
     const file = l.file && under(checkout, l.file);
     // A crash outside any test has no cause of its own in the report; the tool wrote the error to stderr.
@@ -116,9 +122,9 @@ export function nodeTest(lines: string[], checkout: string, stderr: string): Rep
   return { ran, failures, malformed: lines.length - all.length, files, seen };
 }
 
-interface VitestLine { type: string; name?: string; file: string | null; retries?: number; errors: Caught[]; meta?: Record<string, unknown>; filter?: unknown; tool?: unknown; line?: unknown }
-/** What a Vitest-format report says besides its tests: each Vitest or Jest file it ran, and pytest's listing and the tests it left out. */
-export interface Listing { files: { file: string; tool: 'vitest' | 'jest' }[]; listed: Listed[]; left: Left[] }
+interface VitestLine { type: string; name?: string; file: string | null; retries?: number; errors: Caught[]; meta?: Record<string, unknown>; filter?: unknown; by?: unknown; replayed?: unknown; tool?: unknown; line?: unknown }
+/** What a Vitest-format report says besides its tests: each Vitest or Jest file it ran, pytest's listing and the tests it left out, and what Vitest's config leaves tests out by (`by`), each a run error too. */
+export interface Listing { files: { file: string; tool: 'vitest' | 'jest' }[]; listed: Listed[]; left: Left[]; by: string[]; started: { test: string; file: string | null }[] }
 /**
  * Vitest's report, as the command check kind's reporter writes it (runtime/vitest-reporter.mjs), and Jest's and
  * pytest's in the same format. A run error that names a filter is no failure when `named` (the check's command) holds it.
@@ -127,7 +133,8 @@ export function vitest(lines: string[], checkout: string, lastAttemptOnly = fals
   const all = parsed<VitestLine>(lines);
   const ran: Ran[] = [];
   const failures: Failure[] = [];
-  const listing: Listing = { files: [], listed: [], left: [] };
+  const listing: Listing = { files: [], listed: [], left: [], by: [], started: [] };
+  let replayed = false;
   let malformed = lines.length - all.length;
   // Every test of a file names it: each is placed once.
   const placed = new Map<string, string | null>();
@@ -142,8 +149,12 @@ export function vitest(lines: string[], checkout: string, lastAttemptOnly = fals
       const final: Attempt = l.type === 'test:pass' ? 'passed' : 'failed';
       const before = lastAttemptOnly ? 0 : retries;
       ran.push({ test: l.name ?? '', file, attempts: [...Array<Attempt>(before).fill('failed'), final], meta: l.meta ?? {} });
-      if (lastAttemptOnly && final === 'passed') continue;
+      // A test that passed on its retry is the tool's pass: its earlier attempts' errors are attempts, not failures of
+      // the run (#30 AC17: a pass and a fail on the commit, which the verdict engine reads from the attempts).
+      if (final === 'passed') continue;
       for (const e of l.errors) failures.push(failure(checkout, l.name ?? '', file, e));
+    } else if (l.type === 'test:started') {
+      listing.started.push({ test: l.name ?? '', file });
     } else if (l.type === 'file:ran' || l.type === 'test:listed' || l.type === 'test:left') {
       // A file outside the checkout isn't the check's: nothing of it is listed.
       if (!file) continue;
@@ -152,10 +163,13 @@ export function vitest(lines: string[], checkout: string, lastAttemptOnly = fals
       else if (l.type === 'test:left' && typeof l.name === 'string' && typeof l.filter === 'string') listing.left.push({ test: l.name, file, filter: l.filter });
       else malformed += 1;
     } else if (!(l.type === 'run:error' && typeof l.filter === 'string' && named(l.filter))) {
-      for (const e of l.errors) failures.push(failure(checkout, file ?? '(run)', file, e));
+      if (typeof l.by === 'string') listing.by.push(l.by);
+      replayed ||= l.replayed === true;
+      for (const e of l.errors) failures.push(failure(checkout, l.name ?? file ?? '(run)', file, e));
     }
   }
-  return { ran, failures, malformed, ...listing };
+  // Replayed results are an earlier run's: none of these tests ran.
+  return { ran: replayed ? [] : ran, failures, malformed, ...listing };
 }
 
 interface GoEvent { Action?: unknown; Package?: unknown; Test?: unknown; Output?: unknown }
@@ -190,9 +204,16 @@ export function goTest(stdout: string, checkout: string): Reported {
   const failed = new Set(leaves.filter((t) => t.Action === 'fail').map((t) => t.Package));
   const ran: Ran[] = [];
   const failures: Failure[] = [];
+  // A package's folder is the same for each of its tests: go.mod is read once per package, not once per test.
+  const dirs = new Map<string, string | null>();
+  const dirOf = (pkg: string): string | null => {
+    let dir = dirs.get(pkg);
+    if (dir === undefined) dirs.set(pkg, (dir = packageDir(checkout, pkg)));
+    return dir;
+  };
   for (const e of leaves) {
     const test = e.Test as string;
-    const dir = packageDir(checkout, e.Package as string);
+    const dir = dirOf(e.Package as string);
     const text = output.get(key(e)) ?? '';
     const logged = /^\s+([\w.-]+\.go):(\d+): (.*)$/m.exec(text);
     const file = logged && dir ? under(checkout, resolve(dir, logged[1]!)) : null;

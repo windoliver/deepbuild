@@ -1,0 +1,35 @@
+# The suite on the base, 762da65bf7690ca812552d3afe1219e0762e31c4, with nothing but these files added:
+# NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/515 --no-file-parallelism
+# --testTimeout=600000 --hookTimeout=180000 --reporter=verbose. macOS 27.2, node v24.22.2, 18 cores, load average 10.8
+# as it began. The packages are the base's own build (npm ci, npm run build --workspaces, exit 0). Both cargo builds of
+# README, Run them, the first and its one requeue, read INCONCLUSIVE no grant: no build grant came within 30 min (cargo
+# exit 3), so target/debug holds no deep-hook, deep-canvas-render or deep-show. DEEP_515_BASE was unset. ~ is the home
+# folder.
+#
+# Each of the 8 tests fails at the same named assertion, the first of its test, before any fixture is made: 7 with
+# BLOCKED: no deep-hook is built, since the hub can't start; the merge base comparison with INCONCLUSIVE: no merge base
+# checkout. None fails at its setup or a timeout. With the binaries built, each of the 7 reads instead: the kind import
+# lists 0 tools whose name starts tilemap, not one; its tools: lottie-import@1.0.0, urdf-import@1.0.0,
+# table-import@1.0.0 (packages/jobs/import/index.ts at the base, read, not run). That is the work: the base has no
+# tile map import.
+#
+# tsc -p tests/acceptance/515/tsconfig.json: exit 0.
+#
+# Test Files  3 failed (3); Tests  8 failed (8); Duration 560 ms
+
+FAILED  AC2 #515.7ada2a84  ac2-fragment.test.ts > the import leaves the document as it was; the fragment passes the document check, names the import's atlas, and a patch of it makes the next revision
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC2 #515.7ada2a84  ac2-fragment.test.ts > a map that carries a script property comes back with an issue naming it, and no output holds the script
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC2 #515.7ada2a84  ac2-fragment.test.ts > an item naming the import's atlas before that hub ran its checks is refused naming the item, and presented once the import has passed them
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC3 #515.d4d3609f  ac3-budget.test.ts > one timed import of each fixture, a cache miss, judged once
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC3 #515.d4d3609f  ac3-budget.test.ts > a document with no import checks to the same reply here and at the merge base, its time judged once against the merge base's
+        a merge base checkout: INCONCLUSIVE: no merge base checkout: set DEEP_515_BASE to a checkout of the merge base with its debug deep-canvas-render built (README, Run them); a reading with nothing to compare is not a pass
+FAILED  AC1 #515.1308d498  ac1-tables.test.ts > each layer of the map imports to a table whose cells, flip and turn bits included, equal the fixture's expected table
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC1 #515.1308d498  ac1-tables.test.ts > planted drops_flip_bits: runs-as-is qualifies and is listed; the importer that drops flip bits fails the kind's qualification naming the first flipped cell, and isn't listed
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass
+FAILED  AC1 #515.1308d498  ac1-tables.test.ts > a map whose tileset image is missing is stopped naming the tile, and the evidence store is as it was
+        a hub with the import kind's tilemap tool: BLOCKED: no deep-hook is built (README, Run them); the hub won't start without it; this is not a pass

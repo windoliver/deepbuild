@@ -1,0 +1,12 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1397/snapshot.test.ts › #1397.a937d47d a ledgered first-party operator that divides 0 by 0 at one pixel of a 1080p render-back › #1397.a937d47d a planted counter that keeps the last writer instead of the minimum names different items on two runs and fails",
+      "note": "",
+      "reason": "retired by #5594's two blind redrafts: the first draft judges the planted last-writer counter only by whether two runs name the same card, never by whether that card is the smallest offending item. On this Mac's GPU the plant's last writer is fixed by its run's column rotation (rotations 0, 500, 900, 1300 and 1700 px named card-d, card-a, card-b, card-c and card-d, three runs each), so a random rotation names card-d 40% of the time and each other card 20%, and two runs agree about 28% of the time (4 of 11 adjacent pairs in twelve runs; #4891 saw card-d twice). The real counter named card-a, the smallest pick, on 7 of 7 runs, with the cards in order and reversed. tests/acceptance/1397-redraft-5594-a/ and tests/acceptance/1397-redraft-5594-b/, written from the issue and the design, judge each run's item against the smallest offending item. On the work each passed 2 of 2 on three runs: the real counter named card-a and panel-a on all 12 runs, and the plant never named them (card-b 6 of 6; panel-c 5 and panel-b 1 of 6)",
+      "approval": "#5594, the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask",
+      "redraft": "tests/acceptance/1397-redraft-5594-a/",
+      "retired": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "    const first = s.turns[0];"
+      ],
+      "wrong": [
+        "    if (s.stoppedBy) continue; const first = s.turns[0];"
+      ]
+    }
+  ]
+}

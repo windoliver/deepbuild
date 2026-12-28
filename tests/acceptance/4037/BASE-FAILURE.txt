@@ -1,0 +1,35 @@
+The #4037 suite run at the base (worktree at 154fa80ff2, the merge of #5142 on 285cdd807b; no implementation of #4037),
+on macOS 27.2 arm64 (Mac17,10, rustc 1.99.1, Node 26.14.0, vitest 5.0.5), 1-minute load about 32 at the end (other
+sessions' builds and suites), with `CARGO_TARGET_DIR=<worktree>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root
+tests/acceptance/4037 --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000`. The grant came after about 47
+minutes in the throttle's queue; the run itself took 5.5 s (deep-physics was already built in the worktree's target).
+
+Whole suite: 8 tests, 8 failed, none passed, BLOCKED or INCONCLUSIVE. Every failure is an assertion on the program's
+reply, for the expected reason: the base has no active-edge flags, no `active_edges` call, no edge fields and no
+planted `active_edges_unclamped`, and its contacts snag on flat internal edges.
+
+- ac1-glide, criterion 1 `#4037.bdb0f742` (2 tests):
+  - the 20-triangle floor mesh: "the 1 m cube on the 20-triangle floor mesh (discrete stepping) is baked:
+    {"ok":false,"issues":[{…"code":"unknown_field",…"path":"shapes/floor/active_edge_angle_deg","actual":5,…},
+    {…"code":"unknown_field",…"path":"shapes/floor/enhanced_internal_edge_removal","actual":true,…}]}".
+  - the flat heightfield, fields left at their defaults, so the base bakes it: all four slides snag on internal edges:
+    the cube bounces 0.9267 m (step 58, discrete) and 0.7242 m (step 52, CCD), slows to 1.3694 and 2.0888 m/s and ends
+    at x = -9.566 and -8.950 m; the sphere bounces 0.4664 m (step 49) and 0.4400 m (step 47), slows to 6.8330 and
+    4.9790 m/s and ends at x = 7.277 and 3.456 m (12 failures listed).
+- ac2-step-and-non-manifold, criterion 2 `#4037.a7cc791f` (2 tests): both fail on their first call, "active_edges on the
+  step world answers: {"ok":false,"code":"bad_input"}" and "active_edges on the non-manifold floor, call 1 answers:
+  {"ok":false,"code":"bad_input"}". Their bakes aren't reached.
+- ac3-order-and-machines, criterion 3 `#4037.9f4211bc` (3 tests): all three fail on the arm64 reference, "active_edges on
+  floor (this Mac) answers: {"ok":false,"code":"bad_input"}". So the wasm32 leg's build and run and the Linux x86_64
+  leg's BLOCKED (no DEEP_4037_X64_LINUX_EXPORT was set) aren't reached at the base.
+- ac4-planted-unclamped, criterion 4 `#4037.df4621cd` (1 test): "deep-physics --planted active_edges_unclamped exits 0,
+  no panic; stdout: {"ok":false,"code":"bad_input"}: expected 2 to be +0": the base has no such twin.
+
+Before the run, the fixtures were calibrated once at the base with the edge fields left out and the same debug
+deep-physics, through scratch scripts outside the checkout (not committed); see the README's calibration paragraph. On
+a box floor with no internal edges every slide rises 0 m and keeps 10.00000 m/s, so the judge's limits (1e-4 m, 1e-3 m/s)
+pass a floor with no edges; into the step the base's sphere leaves the convex edge at (4.43, 4.85) m/s, and a cube over
+the non-manifold floor bakes twice to the same step hashes.
+
+TWINS-RUN.txt: not written. The planted twin `active_edges_unclamped` doesn't exist at the base, so it can't be run.

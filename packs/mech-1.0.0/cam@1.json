@@ -1,0 +1,82 @@
+{
+  "id": "mech.cam",
+  "version": "1.0",
+  "title": "Cam",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A plate cam whose lobe is built from its lift table: at cam angle a, turning counterclockwise about its own z, a follower along its own y stands base_radius + lift(a) from the axis. The table runs from 0 to 360 degrees and ends where it starts; it is re-exported as <item>.lift for drivers. A flat follower needs base_radius + s + s″ above 0 at every angle, s″ per radian squared across each knot of the table; a roller needs the pitch curve to turn no tighter than its radius.",
+  "inputs": {
+    "lift": {
+      "type": "record",
+      "default": null,
+      "about": "a function table {x, y, mode}: cam angle in degrees, 0 to 360, to lift in mm, equal at both ends"
+    },
+    "base_radius": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the lobe's radius where the lift is 0",
+      "min": 1,
+      "max": 1000
+    },
+    "follower": {
+      "type": "record",
+      "default": null,
+      "about": "{flat: {face: mm}} or {roller: {radius: mm}}"
+    },
+    "width": {
+      "type": "number",
+      "unit": "mm",
+      "default": null,
+      "about": "the lobe's width, along the axis",
+      "min": 0.5,
+      "max": 500
+    }
+  },
+  "let": {
+    "roller": "has(follower, roller) ? follower.roller.radius : 0",
+    "xs": "lift.x",
+    "ys": "lift.y",
+    "last": "len(lift.x) - 1",
+    "span": "lift.x[len(lift.x) - 1] - lift.x[0]",
+    "per_radian": 57.29577951308232
+  },
+  "steps": {
+    "body": {
+      "op": "builder",
+      "kind": "mesh.asset@1",
+      "parent": "instance",
+      "params": {
+        "sha256": {
+          "gen": "\\mech.cam",
+          "params": {
+            "base_radius": "base_radius",
+            "roller_radius": "roller",
+            "width": "width"
+          },
+          "tables": [
+            "lift"
+          ]
+        },
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    }
+  },
+  "outputs": {
+    "parts": [
+      "body"
+    ],
+    "values": {
+      "flat_rides": "roller > 0 ? 1 : least(j, 0, floor((last - 1) / 256), least(k, j * 256 + 1, min(last, j * 256 + 256), (base_radius + ys[k] + (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian))))",
+      "flat_from": "roller > 0 ? 0 : least(j, 0, floor((last - 1) / 256), least(k, j * 256 + 1, min(last, j * 256 + 256), ((base_radius + ys[k] + (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) <= 0 ? xs[k] : 720)))",
+      "flat_to": "roller > 0 ? 0 : most(j, 0, floor((last - 1) / 256), most(k, j * 256 + 1, min(last, j * 256 + 256), ((base_radius + ys[k] + (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) <= 0 ? xs[k] : 0 - 360)))",
+      "roller_rides": "roller > 0 ? least(j, 0, floor((last - 1) / 256), least(k, j * 256 + 1, min(last, j * 256 + 256), (((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) <= 0 ? 1 : pow((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian), 1.5) / ((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) - roller))) : 1",
+      "roller_from": "roller > 0 ? least(j, 0, floor((last - 1) / 256), least(k, j * 256 + 1, min(last, j * 256 + 256), ((((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) <= 0 ? 1 : pow((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian), 1.5) / ((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) - roller) <= 0 ? xs[k] : 720))) : 0",
+      "roller_to": "roller > 0 ? most(j, 0, floor((last - 1) / 256), most(k, j * 256 + 1, min(last, j * 256 + 256), ((((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) <= 0 ? 1 : pow((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian), 1.5) / ((base_radius + roller + ys[k]) * (base_radius + roller + ys[k]) + 2 * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) * ((ys[1 + k % last] - ys[k - 1]) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian) - (base_radius + roller + ys[k]) * (2 * (((ys[1 + k % last] - ys[k]) / (xs[1 + k % last] - xs[k] + (k == last) * span)) - ((ys[k] - ys[k - 1]) / (xs[k] - xs[k - 1]))) / ((xs[1 + k % last] - xs[k] + (k == last) * span) + (xs[k] - xs[k - 1])) * per_radian * per_radian)) - roller) <= 0 ? xs[k] : 0 - 360))) : 0"
+    }
+  }
+}

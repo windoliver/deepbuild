@@ -1,0 +1,163 @@
+The #898 suite at its base, d9d8601feb (no geo module, no regions mark, no projection@1), Dec 16, 2026.
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/898 --no-file-parallelism --testTimeout=600000 ac03 ac04 ac05
+
+All six tests of the three files that need deep-canvas-render alone fail because the surface isn't there:
+- ac03: the document requires the geo module, which the build lacks (module_missing at requires/modules/geo).
+- ac04 and ac05: the base knows no geo.shapes@1 asset, so before it checks the document it looks for land's column
+  `realm` in a table asset, which it reads from a line's `evidence` and not from its `store`, and answers asset_missing.
+
+Not run at the base: ac01, ac02 and ac06 to ac11. A search of the base's crates, packages and packs finds no geo_km,
+geo_bearing or geo.shapes@1, and geo.projection@1 only as a name in packages/contracts/canvas-closures.json.
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-898-fa8edf/agent-a76dd442755824829/tests/acceptance/898
+
+ ❯ ac03-great-circle.test.ts (2 tests | 2 failed) 1146ms
+   ❯ AC3 #898.3dabfb69 great-circle lines follow the curve and are cut at the antimeridian (2)
+     × AC3 #898.3dabfb69 the line from (−10°, 60°) to (10°, 60°) passes through 60.378°N at 0° within 0.25 px, and drawn straight it fails, naming route 417ms
+     × AC3 #898.3dabfb69 a line from 170°E to 170°W on the equator draws two pieces cut at the antimeridian, with no pixel between them 13ms
+ ❯ ac04-shared-edge.test.ts (2 tests | 2 failed) 678ms
+   ❯ AC4 #898.922fb243 two unit squares that share one edge (2)
+     × AC4 #898.922fb243 with antialiasing off, eight zoom buckets leave no background pixel inside the squares' union 348ms
+     × AC4 #898.922fb243 the shared edge draws one stroke, and a layer that strokes each region's own ring draws it twice and fails, naming arc 0 9ms
+ ❯ ac05-realm-borders.test.ts (2 tests | 2 failed) 715ms
+   ❯ AC5 #898.53687de8 a 3×3 grid of provinces and its realm borders (2)
+     × AC5 #898.53687de8 3 interior realm arcs in period 1 and 5 in period 2, besides the 12 outer arcs, and in period 2 the one ghost between the left and center cells; a ghost of every border before fails, naming 15 arcs 353ms
+     × AC5 #898.53687de8 the drawn grid shows a realm border, a ghost or plain fill at each arc's middle as the realms say 8ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac03-great-circle.test.ts > AC3 #898.3dabfb69 great-circle lines follow the curve and are cut at the antimeridian > AC3 #898.3dabfb69 the line from (−10°, 60°) to (10°, 60°) passes through 60.378°N at 0° within 0.25 px, and drawn straight it fails, naming route
+AssertionError: the geometry of route is accepted, got {"ok":false,"code":"module_missing","issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":[],"path":"requires/modules/geo","actual":"^1","what":"the document requires the geo module, which this build lacks","fix":"Open the document in a build with the module, or remove the field."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ piecesOf ac03-great-circle.test.ts:21:3
+ ❯ strayFailures ac03-great-circle.test.ts:25:18
+ ❯ ac03-great-circle.test.ts:57:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac03-great-circle.test.ts > AC3 #898.3dabfb69 great-circle lines follow the curve and are cut at the antimeridian > AC3 #898.3dabfb69 a line from 170°E to 170°W on the equator draws two pieces cut at the antimeridian, with no pixel between them
+AssertionError: the geometry of dateline is accepted, got {"ok":false,"code":"module_missing","issues":[{"check":"document.validate","code":"module_missing","severity":"error","ids":[],"path":"requires/modules/geo","actual":"^1","what":"the document requires the geo module, which this build lacks","fix":"Open the document in a build with the module, or remove the field."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ piecesOf ac03-great-circle.test.ts:21:3
+ ❯ ac03-great-circle.test.ts:78:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac04-shared-edge.test.ts > AC4 #898.922fb243 two unit squares that share one edge > AC4 #898.922fb243 with antialiasing off, eight zoom buckets leave no background pixel inside the squares' union
+AssertionError: the squares' raster at zoom 0.125 is accepted, got {"ok":false,"code":"asset_missing","path":"items/land/params/columns/realm: 6ea1663dc406c9877eb0ecf2217167d64aa1666db53f75b6ffb6c11e5f2e4d6c"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ ac04-shared-edge.test.ts:30:7
+ ❯ ac04-shared-edge.test.ts:29:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac04-shared-edge.test.ts > AC4 #898.922fb243 two unit squares that share one edge > AC4 #898.922fb243 the shared edge draws one stroke, and a layer that strokes each region's own ring draws it twice and fails, naming arc 0
+AssertionError: the squares' geometry at zoom 0.125 is accepted, got {"ok":false,"code":"asset_missing","path":"items/land/params/columns/realm: 62b6729eef5e6ed1c0bfd93377c2a05b81b9acb5f9b842558612e752191ed20b"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ ac04-shared-edge.test.ts:14:31
+ ❯ strokeFailures ac04-shared-edge.test.ts:13:18
+ ❯ ac04-shared-edge.test.ts:51:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac05-realm-borders.test.ts > AC5 #898.53687de8 a 3×3 grid of provinces and its realm borders > AC5 #898.53687de8 3 interior realm arcs in period 1 and 5 in period 2, besides the 12 outer arcs, and in period 2 the one ghost between the left and center cells; a ghost of every border before fails, naming 15 arcs
+AssertionError: the grid's geometry in period 1 is accepted, got {"ok":false,"code":"asset_missing","path":"items/land/params/columns/realm: 018e88fe6ac8246c4d6e04ac747f05c48c1ddfd586816a1dbfba9bb2ee7bfbfd"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ ac05-realm-borders.test.ts:17:31
+ ❯ strokeFailures ac05-realm-borders.test.ts:16:17
+ ❯ ac05-realm-borders.test.ts:27:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac05-realm-borders.test.ts > AC5 #898.53687de8 a 3×3 grid of provinces and its realm borders > AC5 #898.53687de8 the drawn grid shows a realm border, a ghost or plain fill at each arc's middle as the realms say
+AssertionError: the grid's raster in period 1 is accepted, got {"ok":false,"code":"asset_missing","path":"items/land/params/columns/realm: 018e88fe6ac8246c4d6e04ac747f05c48c1ddfd586816a1dbfba9bb2ee7bfbfd"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ accepted ../1374/helpers.ts:106:76
+    104| }
+    105| export function accepted(answer: JsonObject | undefined, what: string)…
+    106|   expect(answer?.['ok'], `${what} is accepted, got ${show(answer, 2500…
+       |                                                                            ^
+    107|   return answer!;
+    108| }
+ ❯ ac05-realm-borders.test.ts:37:7
+ ❯ ac05-realm-borders.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  21:58:09
+   Duration  3.09s (tests 94%, transform 4%, import 2%)

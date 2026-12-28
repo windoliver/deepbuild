@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and runs it from target/; ac6-budget.test.ts times replies and judges them with judgeLimit", "timed": ["ac6-budget.test.ts"] }

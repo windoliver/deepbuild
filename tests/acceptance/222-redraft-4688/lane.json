@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times deep-show's cue-list expansion at check against 10 ms and a cue list's frames against the hand-written channels it writes, five runs after a warm-up, judged by judgeLimit on each run's idle cores with the load planted above the cores", "timed": ["budgets.test.ts"] }

@@ -1,0 +1,75 @@
+#2427 acceptance tests at the base, Dec 11, on the reference Mac (Mac17,10, Apple M5 Max). The checkout is at
+654f38c25e, which is 38a7d69549 plus a merge that touches nothing under packages/jobs/meshgen or packages/hub.
+<checkout> is this worktree under ~/dev/claude-worktrees.
+
+Setup: npm ci, scripts/lease npm run build --workspaces, scripts/lease cargo build -p deep-hook. deep-evidence was
+not built (no target/debug/deep-evidence). No test failed on that: every edit was refused by the drawing kind's
+params schema before any input was read, and every twin stopped at hub start. With the implementation, build it
+first (see README.md, How to run), or the edits fail on deep-evidence being unavailable.
+
+node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/2427 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+ Test Files  7 failed (7)
+      Tests  13 failed (13)
+   Duration  96.31s
+exit 1
+
+Summary
+- The six main hub tests (AC1 to AC6) and AC7 fail for the expected reason: the base's drawing kind has no edit.
+  Its params schema refuses the edit's params with "/edit unlisted_field", so no edit is done (AC1, AC3, AC6, AC7),
+  no refusal names drawing.edit_lost or drawing.edit_wide (AC2, AC4), and the provider gets no POST /v1/draw with
+  edit {change, image} (AC5). Each source drawing was made and matched its fixture before the edit ran.
+- AC1's editOf halves fail as expected: the base has no packages/jobs/meshgen/tool/sprite-edit.mjs, on this Mac and
+  in deepbuild-headless:0215a844b59b under linux/amd64 (so Docker and the image are present).
+- Every planted twin fails at hub start: the base's plant list holds none of the six programs.
+
+Per test
+
+× AC1 #2427.13962cf6 the recorded result in which 97% of the source's cells came back equal ... on macOS arm64 and Linux x86_64
+  the sword edit:
+    the edit isn't done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field"}
+    editOf can't be run from packages/jobs/meshgen/tool/sprite-edit.mjs on this host: Cannot find module 'file://<checkout>/packages/jobs/meshgen/tool/sprite-edit.mjs' imported from <checkout>/tests/acceptance/2427/helpers.ts
+    editOf in deepbuild-headless:0215a844b59b (linux/amd64) exited 1: Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/repo/packages/jobs/meshgen/tool/sprite-edit.mjs' imported from /[eval] (Node.js v24.22.0)
+
+× AC1 #2427.13962cf6 planted edit-stores-whole-result ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-stores-whole-result: Error: DEEP_HUB_PLANT=edit-stores-whole-result names no planted program (at plantOf, <checkout>/packages/hub/dist/plant.js:184)
+
+× AC2 #2427.73d35312 the recorded result whose figure came back a tenth taller, with 62% of the source's cells equal, is refused with drawing.edit_lost naming 0.62 ...
+  the lost edit:
+    the refusal's reason doesn't start with drawing.edit_lost: drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field
+    the refusal's reason doesn't name the share (?<![\d.])0\.62(?!\d): drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field
+
+× AC2 #2427.73d35312 planted edit-takes-lost-result ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-takes-lost-result: Error: DEEP_HUB_PLANT=edit-takes-lost-result names no planted program
+
+× AC3 #2427.73a016ce with region set to the 6 × 3 cells of the eyes ...
+  the eyes edit:
+    the edit isn't done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field"}
+
+× AC3 #2427.73a016ce planted edit-takes-every-change ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-takes-every-change: Error: DEEP_HUB_PLANT=edit-takes-every-change names no planted program
+
+× AC4 #2427.f45f3258 the recorded result that changed 60% of the source's opaque cells is refused with drawing.edit_wide naming the share, and stores nothing
+  the wide edit:
+    the refusal's reason doesn't start with drawing.edit_wide: drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field
+    the refusal's reason doesn't name the share (?<![\d.])0\.60?(?!\d): drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field
+
+× AC4 #2427.f45f3258 planted edit-takes-wide-region ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-takes-wide-region: Error: DEEP_HUB_PLANT=edit-takes-wide-region names no planted program
+
+× AC5 #2427.3c5701b8 in the request picture every source cell is one whole block of k × k px for one whole k ...
+  the request picture:
+    the provider got no POST /v1/draw with edit {change, image}: [{"model":"hosted-gen-2","params":{},"prompt":"a figure in grey plate, front view, pixel art","frames":1,"size":[40,40],"alpha":true,"key":"#ff00ff"}]
+
+× AC5 #2427.3c5701b8 planted edit-enlarges-by-7.5 ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-enlarges-by-7.5: Error: DEEP_HUB_PLANT=edit-enlarges-by-7.5 names no planted program
+
+× AC6 #2427.e9ad497f the pick for the first criterion's result shows the region beside the source ...
+  the pick of the sword edit:
+    the sword edit isn't done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field"}
+
+× AC6 #2427.e9ad497f planted edit-asks-whole-figure ...
+  BLOCKED: the hub didn't start with DEEP_HUB_PLANT=edit-asks-whole-figure: Error: DEEP_HUB_PLANT=edit-asks-whole-figure names no planted program
+
+× AC7 #2427.61581a4a the check run takes the source, the request picture, the result and the stored frame at 8 times their size ...
+  the sword edit is done: {"status":"refused","reason":"drawing's params: the params don't hold to the kind's params schema: /edit unlisted_field"}: expected 'refused' to be 'done'

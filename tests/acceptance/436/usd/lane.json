@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo into the checkout's target folder and runs its export there", "timed": [], "slow": ["ac15-usdz-chest.test.ts", "ac16-lid-clip.test.ts", "ac20-usd-layers.test.ts", "ac21-point-instancer.test.ts"] }

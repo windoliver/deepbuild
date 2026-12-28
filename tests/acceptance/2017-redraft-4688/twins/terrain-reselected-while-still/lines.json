@@ -1,0 +1,12 @@
+{
+  "crates/deep-gpu-layer/src/lod.rs": [
+    {
+      "find": [
+        "            Some((k, chosen)) if *k == key => {"
+      ],
+      "wrong": [
+        "            Some((k, chosen)) if *k == key && self.planted.is_some() => {"
+      ]
+    }
+  ]
+}

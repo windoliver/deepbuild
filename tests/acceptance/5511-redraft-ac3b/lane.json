@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and VideoToolbox's encoder: recovery.test.ts builds deep-show with cargo and exports a 1280 x 720 3D film on the Metal GPU through the surface tool, the EXR writer and the wide HEVC encoder", "slow": ["recovery.test.ts"] }

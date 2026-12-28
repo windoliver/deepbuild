@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times mesh generation jobs on a real hub against its loopback provider, a warm-up and five runs for each of two limits, judged by judgeLimit on each run's idle cores", "timed": ["budgets.test.ts"] }

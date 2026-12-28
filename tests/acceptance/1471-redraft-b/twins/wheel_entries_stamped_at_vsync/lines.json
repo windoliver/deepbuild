@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/input.rs": [
+    {
+      "find": [
+        "        let now = self.now;"
+      ],
+      "wrong": [
+        "        let frame = (self.scenario.clock.and_then(|c| c.refresh_hz)).map_or(1, |hz| FLICKS / hz);",
+        "        let now = (self.now + frame - 1).div_euclid(frame) * frame;"
+      ]
+    }
+  ]
+}

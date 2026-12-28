@@ -1,0 +1,1 @@
+PASS drift: the table's 64 lists say the closures the closure data holds, and the generated tables' 215 field lists say what the fill (crates/deep-canvas/src/registry/fields.json) holds

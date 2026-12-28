@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: ac4-hub-reader.test.mjs starts real hubs whose suites wait on the hub within fixed bounds, and ac4-record-readers.test.mjs runs tsc over every package beside the record and reading suites","slow":["ac4-record-readers.test.mjs","ac4-hub-reader.test.mjs"]}

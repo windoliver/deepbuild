@@ -1,0 +1,64 @@
+{
+  "stream-ends-early": {
+    "outcome": "refused",
+    "code": "web.refused",
+    "refused": [
+      {
+        "item": "cut",
+        "code": "web.audio_undecoded",
+        "file": "d0cee2bdb97c8adc1b728cadfd8a73818cfb651182dd58779efb11b67bef839d",
+        "why": "the strip cut plays the file d0cee2bdb97c8adc1b728cadfd8a73818cfb651182dd58779efb11b67bef839d, which the decode worker doesn't decode whole: a FLAC stream that doesn't decode"
+      }
+    ],
+    "why": "the web player's bundle can't carry cut",
+    "core": "core@0.0.0",
+    "set_digest": "db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"
+  },
+  "over-audio-max": {
+    "outcome": "refused",
+    "code": "web.refused",
+    "refused": [
+      {
+        "item": "audio_max",
+        "code": "web.audio_max",
+        "decoded_bytes": 314572800,
+        "audio_max": 268435456,
+        "largest": [
+          {
+            "file": "70d679fe3ebe16f58c71b0718968359b0951339c9febda916b8d63146ad0ce74",
+            "decoded_bytes": 27262976
+          },
+          {
+            "file": "bde2f6c8309789266f50bcbe7bc30dd7322f1db0d933bcd23c9bf4f89237e5f1",
+            "decoded_bytes": 26214400
+          },
+          {
+            "file": "196079f1ddb4cee460aba1f85586ee99e44d9e82ab1c7659b53cefb08cebdb6c",
+            "decoded_bytes": 25690112
+          }
+        ],
+        "why": "the piece's decoded sound is 300 MiB, past audio_max 256 MiB; its largest files are 70d679fe3ebe16f58c71b0718968359b0951339c9febda916b8d63146ad0ce74 (26 MiB), bde2f6c8309789266f50bcbe7bc30dd7322f1db0d933bcd23c9bf4f89237e5f1 (25 MiB), 196079f1ddb4cee460aba1f85586ee99e44d9e82ab1c7659b53cefb08cebdb6c (24.5 MiB)"
+      }
+    ],
+    "why": "the web player's bundle can't carry audio_max",
+    "core": "core@0.0.0",
+    "set_digest": "db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"
+  },
+  "another-compressed-format": {
+    "outcome": "refused",
+    "code": "web.refused",
+    "refused": [
+      {
+        "item": "jingle",
+        "code": "web.audio_format",
+        "file": "813f07491f0f177a252c9271488eaf790fb6fc0ead94b01ee473f27242005d0e",
+        "why": "the strip jingle plays the file 813f07491f0f177a252c9271488eaf790fb6fc0ead94b01ee473f27242005d0e in mp3; the web player decodes only FLAC and Opus beside WAV and AIFF PCM, so transcode it to FLAC",
+        "codec": "mp3",
+        "fix": "transcode to FLAC"
+      }
+    ],
+    "why": "the web player's bundle can't carry jingle",
+    "core": "core@0.0.0",
+    "set_digest": "db1e635182b515736a9312ba06724fa2d7e0855204367ae87e2eb5f9e56744b7"
+  }
+}

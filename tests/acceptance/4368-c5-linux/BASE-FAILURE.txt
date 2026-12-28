@@ -1,0 +1,71 @@
+10:38  up 7 days, 11:34, 13 users, load averages: 55.05 61.27 62.88
+
+ RUN  v5.0.5 $TMPDIR/opencode/4368/redraft/tests/acceptance/4368-c5-linux
+
+ ❯ linux.test.ts (3 tests | 3 failed) 4454ms
+   ❯ C5 the same WGSL pipelines render the same pixels on macOS Metal and on Linux Vulkan (3)
+     × C5 renderer2d names the same unified renderer and the same WGSL sources on Metal and in the Linux container on Vulkan 2411ms
+     × C5 masks, an OKLab ramp and a multiply group drawn by the GPU layer on Linux Vulkan are within 1/255 per channel of the same drawn on macOS Metal 336ms
+     × C5 a Linux renderer that skips the feather is caught: its feathered mask is more than 1/255 off the Metal picture 163ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  linux.test.ts > C5 the same WGSL pipelines render the same pixels on macOS Metal and on Linux Vulkan > C5 renderer2d names the same unified renderer and the same WGSL sources on Metal and in the Linux container on Vulkan
+AssertionError: Metal: renderer2d's renderer is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj ../4368/helpers.ts:18:149
+     16|
+     17| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     18|   expect(typeof value === 'object' && value !== null && !Array.isArray…
+       |                                                                                                                                                     ^
+     19|   return value as JsonObject;
+     20| }
+ ❯ rendererOf linux.test.ts:46:13
+ ❯ linux.test.ts:54:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  linux.test.ts > C5 the same WGSL pipelines render the same pixels on macOS Metal and on Linux Vulkan > C5 masks, an OKLab ramp and a multiply group drawn by the GPU layer on Linux Vulkan are within 1/255 per channel of the same drawn on macOS Metal
+AssertionError: Metal alpha: the GPU layer draws the fixture, not refusing it: {"ok":false,"code":"module_missing","path":"items/cut"}: expected false not to be false // Object.is equality
+ ❯ linux.test.ts:26:120
+     24|     const layer = obj(arr(replies[i]!['layers'], `${where} ${f}: layer…
+     25|     const side = obj(obj(layer['drawn'], `${where} ${f}: drawn`)['gpu_…
+     26|     expect(side['ok'], `${where} ${f}: the GPU layer draws the fixture…
+       |                                                                                                                        ^
+     27|     got.set(f, outPng(out, side['png'], `${where} ${f}: the GPU layer'…
+     28|   });
+ ❯ picturesOf linux.test.ts:23:12
+ ❯ macPictures linux.test.ts:35:10
+ ❯ linux.test.ts:64:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  linux.test.ts > C5 the same WGSL pipelines render the same pixels on macOS Metal and on Linux Vulkan > C5 a Linux renderer that skips the feather is caught: its feathered mask is more than 1/255 off the Metal picture
+AssertionError: Metal feather: the GPU layer draws the fixture, not refusing it: {"ok":false,"code":"module_missing","path":"items/cut"}: expected false not to be false // Object.is equality
+ ❯ linux.test.ts:26:120
+     24|     const layer = obj(arr(replies[i]!['layers'], `${where} ${f}: layer…
+     25|     const side = obj(obj(layer['drawn'], `${where} ${f}: drawn`)['gpu_…
+     26|     expect(side['ok'], `${where} ${f}: the GPU layer draws the fixture…
+       |                                                                                                                        ^
+     27|     got.set(f, outPng(out, side['png'], `${where} ${f}: the GPU layer'…
+     28|   });
+ ❯ picturesOf linux.test.ts:23:12
+ ❯ macPictures linux.test.ts:35:10
+ ❯ linux.test.ts:75:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  10:38:38
+   Duration  4.80s (tests 96%, transform 3%, import 1%)
+
+exit 1
+10:38  up 7 days, 11:34, 13 users, load averages: 52.88 60.71 62.68

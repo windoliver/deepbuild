@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "authority",
+    "may_answer": "trusted_path",
+    "question": "Run this root plan on game-box as root? It sets up a relay at https://lima-dh5872-b409a1d0.local and opens TCP port 443 of game-box to the network. A relay holds nothing and only forwards match messages, so it needs no API key.",
+    "options": [
+      {
+        "id": "approve",
+        "label": "Run it as root",
+        "decision": "allow"
+      },
+      {
+        "id": "decline",
+        "label": "Don't run it",
+        "decision": "deny"
+      }
+    ],
+    "recommended": null,
+    "deadline": 1797681453863,
+    "fallback": "you",
+    "default": "decline",
+    "provisional": false,
+    "owner": "you",
+    "key": "8c91518950794d02c5363fec07b4e6889be96219da015b0a09eb79ba8075b11f",
+    "pinned_to": {
+      "kind": "evidence",
+      "ref": "324fe3816d27a490685bc61a029cc7f0b19ca4a70150cb40b4e413efe9d3f381"
+    }
+  }
+]

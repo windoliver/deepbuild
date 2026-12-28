@@ -2,17 +2,31 @@
 // can't see is BLOCKED, never a pass.) Two kit runs on the same fixture at once share no run token, so neither
 // sees the other's processes.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanFills, runKit, slotKits } from '../index.js';
+import { cleanFills, runKit, slotKits, type SlotFill } from '../index.js';
 import type { EnvironmentFill, EnvSpec, Handle, Lease } from './environment.js';
 
 const kit = () => slotKits().find((k) => k.slot === 'environment@1')!;
 const path = process.env.PATH;
+/** For the tests' own readings of the whole process table, which is over Node's 1 MiB default on a busy machine. */
+const PS_TABLE = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } as const;
 afterEach(() => { process.env.PATH = path; });
+
+async function casesWith(name: string, script: string, fill: SlotFill = cleanFills(kit())[0]!) {
+  const dir = mkdtempSync(join(tmpdir(), `deep-env-${name}-`));
+  writeFileSync(join(dir, name), script);
+  chmodSync(join(dir, name), 0o755);
+  process.env.PATH = `${dir}:/bin:/usr/bin:/usr/sbin`;
+  try {
+    return (await runKit(kit(), fill, { parts: ['fixed'] })).cases;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 describe('the environment kit and the process table', () => {
   it('reads BLOCKED, not PASS, when ps can\'t be run', async () => {
@@ -25,32 +39,58 @@ describe('the environment kit and the process table', () => {
   });
 
   it('reads BLOCKED, not PASS or FAIL, when lsof ends with 1 and an error, as it does when it found nothing', async () => {
-    const k = kit();
-    const [fill] = cleanFills(k);
     // An lsof that fails the way the real one does on an operational error: status 1 with a word on stderr.
-    const dir = mkdtempSync(join(tmpdir(), 'deep-env-lsof-'));
-    writeFileSync(join(dir, 'lsof'), '#!/bin/sh\necho "lsof: can\'t read the open files table" >&2\nexit 1\n');
-    chmodSync(join(dir, 'lsof'), 0o755);
-    process.env.PATH = `${dir}:/bin:/usr/bin:/usr/sbin`;
-    try {
-      const report = await runKit(k, fill!, { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'listeners_unknown'], ['BLOCKED', 'listeners_unknown']]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const cases = await casesWith('lsof', '#!/bin/sh\necho "lsof: can\'t read the open files table" >&2\nexit 1\n');
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'listeners_unknown'], ['BLOCKED', 'listeners_unknown']]);
   });
 
+  it('still names a planted fill\'s own fault when lsof warns of a mount it can\'t stat, as it does beside docker or a remote desktop', async () => {
+    const planted = kit().planted.find((p) => p.name === 'leaves-grandchild')!;
+    // The real lsof behind one that warns on every call unless -w asks it not to, as lsof does of such a mount. What the
+    // fill leaves running listens on nothing: lsof then ends with 1, and the warning is all it wrote.
+    const cases = await casesWith('lsof', `#!/bin/sh
+case " $* " in *" -w "*) ;; *) printf '%s\\n' "lsof: WARNING: can't stat() nsfs file system /run/docker/netns/default" '      Output information may be incomplete.' >&2 ;; esac
+PATH=/bin:/usr/bin:/usr/sbin exec lsof "$@"
+`, planted.fill);
+    const first = cases.find((c) => c.outcome !== 'PASS')!;
+    expect([first.outcome, ...first.codes]).toEqual(['FAIL', ...planted.codes]);
+  }, 60_000);
+
+  it('takes the working folders\' "found nothing" as an answer when lsof also warns of a mount it can\'t stat', async () => {
+    // The real lsof, but its working-folder reading finds nothing (status 1, as when the processes are gone) and
+    // warns unless -w asks it not to, as lsof does of such a mount.
+    const cases = await casesWith('lsof', `#!/bin/sh
+case " $* " in *" cwd "*) ;; *) PATH=/bin:/usr/bin:/usr/sbin exec lsof "$@" ;; esac
+case " $* " in *" -w "*) ;; *) printf '%s\\n' "lsof: WARNING: can't stat() nsfs file system /run/docker/netns/default" '      Output information may be incomplete.' >&2 ;; esac
+exit 1
+`);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['PASS'], ['PASS']]);
+  }, 60_000);
+
   it('reads BLOCKED, not PASS, when ps starts and then hangs', async () => {
+    const cases = await casesWith('ps', '#!/bin/sh\nsleep 60\n');
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'ps_unavailable'], ['BLOCKED', 'ps_unavailable']]);
+    expect(cases[0]!.message).toMatch(/ETIMEDOUT/);
+  }, 60_000);
+
+  it('reads BLOCKED, and runs ps once, when the table is more than the kit has room for', async () => {
     const k = kit();
     const [fill] = cleanFills(k);
+    // The real ps, but its whole-table reading prints 68 MB, past the kit's 64 MiB, and notes each such run.
     const dir = mkdtempSync(join(tmpdir(), 'deep-env-ps-'));
-    writeFileSync(join(dir, 'ps'), '#!/bin/sh\nsleep 60\n');
+    writeFileSync(join(dir, 'ps'), `#!/bin/sh
+case "$1" in -A*) echo run >> '${join(dir, 'runs')}'; exec head -c 68000000 /dev/zero ;; esac
+PATH=/bin:/usr/bin:/usr/sbin exec ps "$@"
+`);
     chmodSync(join(dir, 'ps'), 0o755);
     process.env.PATH = `${dir}:/bin:/usr/bin:/usr/sbin`;
     try {
       const report = await runKit(k, fill!, { parts: ['fixed'] });
       expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'ps_unavailable'], ['BLOCKED', 'ps_unavailable']]);
-      expect(report.cases[0]!.message).toMatch(/ETIMEDOUT/);
+      expect(report.cases[0]!.message).toMatch(/ENOBUFS/);
+      // Each case reads the whole table twice, in its judging and at its clean-up. An overflow is not run again, since
+      // it would overflow the same way: a retry would make these eight.
+      expect(readFileSync(join(dir, 'runs'), 'utf8')).toBe('run\n'.repeat(4));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -100,33 +140,14 @@ describe('the environment kit and the process table', () => {
   });
 
   it('passes an environment whose health answer is far larger than the probe\'s buffer, token and all', async () => {
-    const k = kit();
     // A server of its own: health answers the token beside 200 KB of diagnostics; its command line carries the run token.
     const script = `
       const [port, token] = process.argv.slice(1);
       require('node:http').createServer((q, s) => { s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify({ ok: true, notes: 'x'.repeat(200_000), token })); })
         .listen(Number(port), '127.0.0.1');
       process.on('SIGTERM', () => process.exit(0));`;
-    const children: ChildProcess[] = [];
-    const big: EnvironmentFill = {
-      slot: 'environment@1', revision: 1,
-      up: (spec, lease, checkout) => new Promise<Handle>((resolve, reject) => {
-        const child = spawn(process.execPath, ['-e', script, String(lease.port), spec.token, lease.token], { stdio: 'ignore', cwd: checkout });
-        children.push(child);
-        const until = Date.now() + 5000;
-        const poll = (): void => {
-          fetch(`http://127.0.0.1:${lease.port}${spec.health}`).then(() => resolve({ id: `big-${child.pid}`, port: lease.port, pid: child.pid! }), () => (Date.now() < until ? setTimeout(poll, 20) : reject(Error('the big server did not come up'))));
-        };
-        poll();
-      }) as unknown as Handle,
-      down: (handle) => { for (const c of children) if (c.pid === handle.pid) c.kill('SIGTERM'); },
-    };
-    try {
-      const report = await runKit(k, big, { parts: ['fixed'] });
-      expect(report.cases.map((c) => `${c.outcome}${c.message ? `: ${c.message}` : ''}`)).toEqual(['PASS', 'PASS']);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => `${c.outcome}${c.message ? `: ${c.message}` : ''}`)).toEqual(['PASS', 'PASS']);
   });
 
   // A fill around a server given as a `node -e` script taking `[port, token, runToken]`; up resolves once `/ping` answers.
@@ -144,9 +165,16 @@ describe('the environment kit and the process table', () => {
     }) as unknown as Handle,
     down: (handle) => { for (const c of children) if (c.pid === handle.pid) c.kill('SIGTERM'); },
   });
+  async function casesOf(script: string) {
+    const children: ChildProcess[] = [];
+    try {
+      return (await runKit(kit(), scripted(script, children), { parts: ['fixed'] })).cases;
+    } finally {
+      for (const c of children) c.kill('SIGKILL');
+    }
+  }
 
   it('refuses an environment that takes the health request at once and holds its answer until it is ready', async () => {
-    const k = kit();
     // Ready is reported (the server listens and pings) while the first health answer waits 1.5 s; later ones are instant.
     const script = `
       const [port, token] = process.argv.slice(1);
@@ -157,18 +185,12 @@ describe('the environment kit and the process table', () => {
         if (held) answer(); else { held = true; setTimeout(answer, 1500); }
       }).listen(Number(port), '127.0.0.1');
       process.on('SIGTERM', () => process.exit(0));`;
-    const children: ChildProcess[] = [];
-    try {
-      const report = await runKit(k, scripted(script, children), { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'ready_before_health'], ['FAIL', 'ready_before_health']]);
-      expect(report.cases[0]!.message).toMatch(/held the request/);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'ready_before_health'], ['FAIL', 'ready_before_health']]);
+    expect(cases[0]!.message).toMatch(/held the request/);
   });
 
   it('reads BLOCKED, not FAIL, when the health route gives no answer within the kit\'s own probe limit', async () => {
-    const k = kit();
     // The health answer is held past 2.5 s; no rule names a deadline, so the kit has no answer, not a wrong one.
     const script = `
       const [port, token] = process.argv.slice(1);
@@ -177,17 +199,11 @@ describe('the environment kit and the process table', () => {
         setTimeout(() => { s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify({ ok: true, token })); }, 4000);
       }).listen(Number(port), '127.0.0.1');
       process.on('SIGTERM', () => process.exit(0));`;
-    const children: ChildProcess[] = [];
-    try {
-      const report = await runKit(k, scripted(script, children), { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'probe_timeout'], ['BLOCKED', 'probe_timeout']]);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'probe_timeout'], ['BLOCKED', 'probe_timeout']]);
   }, 15_000);
 
   it('refuses an environment that listens on a second port besides its lease', async () => {
-    const k = kit();
     const script = `
       const [port, token] = process.argv.slice(1);
       const http = require('node:http');
@@ -195,14 +211,9 @@ describe('the environment kit and the process table', () => {
       http.createServer(handler).listen(Number(port), '127.0.0.1');
       http.createServer(handler).listen(0, '127.0.0.1');
       process.on('SIGTERM', () => process.exit(0));`;
-    const children: ChildProcess[] = [];
-    try {
-      const report = await runKit(k, scripted(script, children), { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
-      expect(report.cases[0]!.message).toMatch(/besides the lease/);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
+    expect(cases[0]!.message).toMatch(/besides the lease/);
   });
 
   it('refuses an environment whose tagged sibling process, beside the handle\'s, listens on a port of its own', async () => {
@@ -244,7 +255,7 @@ describe('the environment kit and the process table', () => {
         spawn(process.execPath, ['-e', spawner], { stdio: 'ignore', env: { ...process.env, RUN: tokens.get(handle.id)! } }).unref();
       },
     };
-    const stragglers = (): number[] => execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => [...tokens.values()].some((t) => l.includes(t))).map((l) => Number(l.trim().split(/\s+/)[0]));
+    const stragglers = (): number[] => execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => [...tokens.values()].some((t) => l.includes(t))).map((l) => Number(l.trim().split(/\s+/)[0]));
     try {
       const report = await runKit(k, respawning, { parts: ['fixed'] });
       expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'process_left'], ['FAIL', 'process_left']]);
@@ -267,7 +278,7 @@ describe('the environment kit and the process table', () => {
         siblings.push(sibling);
         const until = Date.now() + 3000;
         // Wait for the child to appear in the table, so the kit's first reading sees it.
-        while (Date.now() < until && !execFileSync('ps', ['-Awwo', 'ppid=,command='], { encoding: 'utf8' }).split('\n').some((l) => l.trim().startsWith(`${sibling.pid} `))) { /* spin */ }
+        while (Date.now() < until && !execFileSync('ps', ['-Awwo', 'ppid=,command='], PS_TABLE).split('\n').some((l) => l.trim().startsWith(`${sibling.pid} `))) { /* spin */ }
         return clean!.up(spec, lease, checkout);
       },
       down: (handle) => { clean!.down(handle); for (const s of siblings) s.kill('SIGTERM'); },
@@ -281,24 +292,17 @@ describe('the environment kit and the process table', () => {
   });
 
   it('refuses an environment that binds the leased port on every interface rather than 127.0.0.1', async () => {
-    const k = kit();
     const script = `
       const [port, token] = process.argv.slice(1);
       require('node:http').createServer((q, s) => { if (q.url === '/ping') { s.writeHead(204); s.end(); return; } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify({ ok: true, token })); })
         .listen(Number(port), '0.0.0.0');
       process.on('SIGTERM', () => process.exit(0));`;
-    const children: ChildProcess[] = [];
-    try {
-      const report = await runKit(k, scripted(script, children), { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
-      expect(report.cases[0]!.message).toMatch(/\*:\d+/);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
+    expect(cases[0]!.message).toMatch(/\*:\d+/);
   });
 
   it('refuses an environment that opens a second listener only while going down', async () => {
-    const k = kit();
     // On SIGTERM the server closes its leased listener, opens another port, and exits 400 ms later.
     const script = `
       const [port, token] = process.argv.slice(1);
@@ -306,14 +310,9 @@ describe('the environment kit and the process table', () => {
       const handler = (q, s) => { if (q.url === '/ping') { s.writeHead(204); s.end(); return; } s.writeHead(200, { 'content-type': 'application/json' }); s.end(JSON.stringify({ ok: true, token })); };
       const main = http.createServer(handler).listen(Number(port), '127.0.0.1');
       process.on('SIGTERM', () => { main.close(); http.createServer(handler).listen(0, '127.0.0.1'); setTimeout(() => process.exit(0), 400); });`;
-    const children: ChildProcess[] = [];
-    try {
-      const report = await runKit(k, scripted(script, children), { parts: ['fixed'] });
-      expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
-      expect(report.cases[0]!.message).toMatch(/while going down/);
-    } finally {
-      for (const c of children) c.kill('SIGKILL');
-    }
+    const cases = await casesOf(script);
+    expect(cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'unleased_port'], ['FAIL', 'unleased_port']]);
+    expect(cases[0]!.message).toMatch(/while going down/);
   });
 
   it('refuses an environment with a process under it that carries no run token, before down could lose it', async () => {
@@ -334,7 +333,7 @@ describe('the environment kit and the process table', () => {
       }) as unknown as Handle,
       down: (handle) => { for (const c of children) if (c.pid === handle.pid) c.kill('SIGTERM'); },
     };
-    const grandchildren = (): string[] => execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/environment/helper.mjs') && !l.trim().split(/\s+/).some((w) => w.startsWith('run-')));
+    const grandchildren = (): string[] => execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => l.includes('/environment/helper.mjs') && !l.trim().split(/\s+/).some((w) => w.startsWith('run-')));
     try {
       const report = await runKit(k, quiet, { parts: ['fixed'] });
       expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['FAIL', 'untagged_process'], ['FAIL', 'untagged_process']]);
@@ -364,7 +363,7 @@ describe('the environment kit and the process table', () => {
     expect(report.cases.map((c) => `${c.outcome}: ${c.message}`)).toEqual(['FAIL: the fill threw: Error: down refused', 'FAIL: the fill threw: Error: down refused']);
     // Each environment was asked twice, and the second asking was waited for: by now nothing of them is left.
     expect(asked.map((h) => h.id)).toEqual([asked[0]!.id, asked[0]!.id, asked[2]!.id, asked[2]!.id]);
-    const left = execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/environment/server.mjs') && asked.some((h) => l.includes(` ${h.port} `)));
+    const left = execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => l.includes('/environment/server.mjs') && asked.some((h) => l.includes(` ${h.port} `)));
     expect(left).toEqual([]);
   });
 
@@ -388,7 +387,7 @@ describe('the environment kit and the process table', () => {
     try {
       const report = await runKit(k, squatted, { parts: ['fixed'] });
       expect(report.cases.map((c) => [c.outcome, ...c.codes])).toEqual([['BLOCKED', 'fixture_down'], ['BLOCKED', 'fixture_down']]);
-      const helpers = execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/environment/helper.mjs') && tokens.some((t) => l.includes(t)));
+      const helpers = execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => l.includes('/environment/helper.mjs') && tokens.some((t) => l.includes(t)));
       expect(helpers).toEqual([]);
     } finally {
       for (const s of squatters) s.kill('SIGKILL');
@@ -400,7 +399,7 @@ describe('the environment kit and the process table', () => {
     const run = 'run-marker-test-token';
     // The marker's folder does not exist, so the marker can't be written after the helper was started.
     const child = spawn(process.execPath, [server, '0', '/health', 'tok', '10', '/nonexistent-deep-env/ready', run, 'helper'], { stdio: 'ignore' });
-    const helpers = (): string[] => execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/environment/helper.mjs') && l.includes(run));
+    const helpers = (): string[] => execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => l.includes('/environment/helper.mjs') && l.includes(run));
     try {
       // The server listens (on a port of its own) and the marker step has run once the helper is gone; give it a moment.
       const until = Date.now() + 3000;
@@ -481,7 +480,7 @@ describe('the environment kit and the process table', () => {
     // The late handles were taken down by the kit's late hand, so the servers are gone.
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(downs.length).toBe(2);
-    const left = execFileSync('ps', ['-Awwo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('/environment/server.mjs') && downs.some((h) => l.includes(` ${h.port} `)));
+    const left = execFileSync('ps', ['-Awwo', 'pid=,command='], PS_TABLE).split('\n').filter((l) => l.includes('/environment/server.mjs') && downs.some((h) => l.includes(` ${h.port} `)));
     expect(left).toEqual([]);
   }, 40_000);
 

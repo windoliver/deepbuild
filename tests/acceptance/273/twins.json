@@ -1,0 +1,21 @@
+{
+  "#273.25e68850": [
+    "walker-world-stick"
+  ],
+  "#273.96a53610": [
+    "walker-never-replans"
+  ],
+  "#273.fb612753": [
+    "walker-in-piece"
+  ],
+  "#273.53dffa46": [
+    "walker-ignores-listing"
+  ],
+  "#273.008d12ba": [
+    "walker-presses-once",
+    "walker-jitter-by-step"
+  ],
+  "#273.0dd20339": [
+    "roamer-writes-position"
+  ]
+}

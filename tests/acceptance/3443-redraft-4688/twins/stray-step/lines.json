@@ -1,0 +1,23 @@
+{
+  "crates/deep-physics-rapier/src/lib.rs": [
+    {
+      "find": [
+        "        let faults = self.nan_faults();",
+        "        self.last.extend(faults);"
+      ],
+      "wrong": [
+        "        let mut faults = self.nan_faults();",
+        "        if let (true, Some((id, _))) = (faults.is_empty(), self.bodies.first()) {",
+        "            faults.push(joints::fault(id, \"nan\"));",
+        "        }",
+        "        self.last.extend(faults);",
+        "        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() % 1000);",
+        "        let nudge = 1.0e-6 * (1 + nanos) as f32;",
+        "        let handles: Vec<RigidBodyHandle> = self.bodies.iter().map(|(_, h)| *h).collect();",
+        "        if let Some(h) = handles.into_iter().find(|h| self.world.bodies[*h].is_dynamic()) {",
+        "            self.world.bodies[h].apply_impulse(Vector::new(nudge, 0.0, 0.0), true);",
+        "        }"
+      ]
+    }
+  ]
+}

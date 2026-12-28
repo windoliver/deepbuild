@@ -1,0 +1,7 @@
+{
+  "crates/deep-canvas-record/src/lib.rs": 27,
+  "crates/deep-canvas-record/src/main.rs": 5,
+  "crates/deep-canvas-record/src/module.rs": 6,
+  "crates/deep-canvas-record/src/zoom.rs": 21,
+  "crates/deep-canvas-record/tests/hold.rs": 7
+}

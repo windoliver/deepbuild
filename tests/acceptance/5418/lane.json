@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-gpu (crates/deep-gpu-layer) through scripts/lease into the tree's target folder and draws view3d frames on macOS's Metal device", "slow": ["vertices-of-walker.test.ts", "vertices-of-part.test.ts"] }

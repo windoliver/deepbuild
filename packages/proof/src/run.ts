@@ -2,7 +2,7 @@
 // the checkout itself), the approved statements found in it, and the result put together from the checker's
 // report: a closed run outcome, never a verdict.
 import { spawnSync } from 'node:child_process';
-import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import type { CheckContext, Failure } from '@deepbuild/conformance';
@@ -12,7 +12,7 @@ import type { Cause, Checked, ProofResult, ProofSpec, Proposal } from './types.j
 export class Overran extends Error {}
 /** The machine can't run the check: its toolchain is missing, or the checker couldn't start. */
 export class Missing extends Error {}
-export interface Clock { end: number; now(): number }
+interface Clock { end: number; now(): number }
 export const clock = (ctx: CheckContext): Clock => ({ end: ctx.now() + ctx.deadline, now: ctx.now });
 
 export interface Exec { status: number | null; stdout: string; out: string }
@@ -36,10 +36,17 @@ export function exec(program: string, args: string[], cwd: string, env: NodeJS.P
 /** Build output and history a run never copies. */
 const SKIP = new Set(['.lake', 'target', '.git', 'node_modules']);
 /** A copy of a checkout the run builds in, so no build output or substituted statement lands in the checkout. */
-export function workCopy(from: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'deep-proof-'));
-  cpSync(from, dir, { recursive: true, filter: (src) => src === from || !SKIP.has(basename(src)) });
-  return dir;
+export function inCopy<T>(from: string, run: (work: string) => T, stopped: (error: Error) => T): T {
+  const work = mkdtempSync(join(tmpdir(), 'deep-proof-'));
+  cpSync(from, work, { recursive: true, filter: (src) => src === from || !SKIP.has(basename(src)) });
+  try {
+    return run(work);
+  } catch (error) {
+    if (error instanceof Overran || error instanceof Missing) return stopped(error);
+    throw error;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 /** Every file under a folder whose name ends with one of `endings`, relative and sorted. */
 export function sources(dir: string, endings: readonly string[]): string[] {
@@ -89,29 +96,22 @@ export const unfoundCause = (theorem: string): Cause => ({ theorem, why: 'unfoun
 
 // ---- The result.
 
-/** comparator's flag on macOS, where bubblewrap doesn't exist; on Linux comparator runs in its own sandbox. */
-export const LEAN_FLAGS = process.platform === 'darwin' ? ['--inadvisably-no-sandbox'] : [];
-/** Kani prints the counterexample of each failed check as a Rust test. */
-export const KANI_FLAGS = ['-Z', 'concrete-playback', '--concrete-playback=print'];
 /** The version a toolchain pin names: `leanprover/lean4:v4.35.0` is 4.35.0, `kani 0.68.0` is 0.68.0. */
 export const versionOf = (spec: ProofSpec): string => /(\d+\.\d+\.\d+\S*)$/.exec(spec.toolchain)?.[1] ?? spec.toolchain;
-/** The key's tools: the toolchain's version and the runner's flags, so a change to either runs the check again. */
-export function toolsOf(spec: ProofSpec, version = versionOf(spec)): Record<string, string> {
-  return spec.runner === 'lean4' ? { lean4: version, 'lean4.comparator': LEAN_FLAGS.join(' ') } : { kani: version, 'kani.flags': KANI_FLAGS.join(' ') };
-}
 
-const empty = (spec: ProofSpec): Omit<ProofResult, 'outcome' | 'reasons' | 'receipt'> => ({
-  testsRun: 0, failures: [], evidence: [], read: [], mask: null, proposals: [], tools: toolsOf(spec), smallest: null,
+/** `tools` is the runner's key tools: its toolchain's version and its flags, so a change to either runs the check again. */
+const empty = (tools: Record<string, string>): Omit<ProofResult, 'outcome' | 'reasons' | 'receipt'> => ({
+  testsRun: 0, failures: [], evidence: [], read: [], mask: null, proposals: [], tools, smallest: null,
 });
 /** The machine can't run the check: missing, keyed as the check, so the core blocks on it, naming why. */
-export const missingRun = (spec: ProofSpec, why: string): Checked =>
-  ({ result: { outcome: 'missing', ...empty(spec), reasons: [why], receipt: `not run: ${why}` }, causes: [] });
-export const overranRun = (spec: ProofSpec, deadline: number): Checked => {
+export const missingRun = (tools: Record<string, string>, why: string): Checked =>
+  ({ result: { outcome: 'missing', ...empty(tools), reasons: [why], receipt: `not run: ${why}` }, causes: [] });
+export const overranRun = (tools: Record<string, string>, deadline: number): Checked => {
   const why = `the checker was still running at the ${deadline} ms deadline`;
-  return { result: { outcome: 'overran', ...empty(spec), reasons: [why], receipt: `stopped: ${why}` }, causes: [] };
+  return { result: { outcome: 'overran', ...empty(tools), reasons: [why], receipt: `stopped: ${why}` }, causes: [] };
 };
 
-export interface Parts {
+interface Parts {
   testsRun: number;
   failures: Failure[];
   causes: Cause[];
@@ -122,17 +122,19 @@ export interface Parts {
   receipt: string;
   smallest: string | null;
 }
-/** The checker refused something: failed; else a theorem proves nothing: ran_nothing; else one it stopped short of deciding: stopped; else passed. */
-export function outcomeOf(failures: readonly Failure[], causes: readonly Cause[]): ProofResult['outcome'] {
+/** The checker refused something: failed; else a theorem proves nothing: ran_nothing; else one it stopped short of deciding: stopped; else passed, once it checked one. */
+export function outcomeOf(failures: readonly Failure[], causes: readonly Cause[], testsRun: number): ProofResult['outcome'] {
   if (failures.length) return 'failed';
   if (causes.some((c) => c.why !== 'bound')) return 'ran_nothing';
-  return causes.length ? 'stopped' : 'passed';
+  if (causes.length) return 'stopped';
+  // A run that checked no theorem proves nothing.
+  return testsRun > 0 ? 'passed' : 'ran_nothing';
 }
 export function finish(p: Parts): Checked {
   const reasons = [...p.causes.map((c) => c.line), ...p.failures.map((f) => `${f.test} failed at ${f.file}:${f.line}: ${f.message}`)];
   return {
     result: {
-      outcome: outcomeOf(p.failures, p.causes), testsRun: p.testsRun, failures: p.failures, evidence: p.evidence, read: p.read, mask: null,
+      outcome: outcomeOf(p.failures, p.causes, p.testsRun), testsRun: p.testsRun, failures: p.failures, evidence: p.evidence, read: p.read, mask: null,
       reasons, receipt: p.receipt, proposals: p.proposals, tools: p.tools, smallest: p.smallest,
     },
     causes: p.causes,

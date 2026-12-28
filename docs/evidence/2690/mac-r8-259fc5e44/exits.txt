@@ -1,0 +1,12 @@
+r8 setup start: room; cloning 00:57:14 load { 126.50 109.87 71.98 } thermal 0 free KB 101730828 lock 0 front [Google Chrome]
+tree differs from fe8e7a676 only in: docs/evidence/2690/mac-r7-fe8e7a676 docs/evidence/2690/mac-r7-fe8e7a676/r7b 00:58:28 load { 132.85 114.18 76.73 } thermal 0 free KB 96219204 lock 0 front [Google Chrome]
+clone at 259fc5e44edcafc5b2406a11ca78e6fa51b7aa28 exit=0 00:58:28 load { 132.85 114.18 76.73 } thermal 0 free KB 96217360 lock 0 front [Google Chrome]
+setup exit=0 01:16:32 load { 35.89 50.36 62.14 } thermal 0 free KB 95040732 lock 0 front [Terminal]
+R8 SETUP DONE (clone kept for the test; no watchdog while it waits) 01:16:32 load { 35.89 50.36 62.14 } thermal 0 free KB 95037952 lock 0 front [Terminal]
+ARM: go-file present: owner, directly in my session: "Mac is unlocked" (00:56 PST 2026-11-29), then "Yes I'm away" in answer to "Will you leave the Mac untouched for the next 25 minutes?" 01:16:36
+RULE (fixed 2026-11-28 before the run, not to change after it): "non-test app frontmost" counts only when a deep-app test app is running in that sample and the one before; a lock or a Claude window on screen counts in every sample, test app or not. Any counting sample makes the run INVALID whatever its exit, a pass included. 01:16:36 load { 35.66 50.08 61.97 } thermal 0 free KB 94983972 lock 0 front [Terminal]
+r8 test start: unlocked, no Claude window on screen, idle 253 s 01:16:36 load { 35.66 50.08 61.97 } thermal 0 free KB 94982760 lock 0 front [Terminal]
+RESULT (unlocked and uncovered in every 15 s sample): fix-1172-rows.txt: Tests 2 passed (2) exit=0; samples 44 01:27:45 load { 13.28 22.48 40.38 } thermal 0 free KB 80090172 lock 0 front [Finder]
+git status lines: 0 01:27:46 load { 13.28 22.48 40.38 } thermal 0 free KB 80086004 lock 0 front [Finder]
+clone ~/mac-runs/d2880r8 removed 01:27:52 load { 14.06 22.49 40.28 } thermal 0 free KB 81922432 lock 0 front [Finder]
+R8 ALL DONE 01:27:53 load { 14.06 22.49 40.28 } thermal 0 free KB 81922340 lock 0 front [Finder]

@@ -1,0 +1,11 @@
+[package]
+name = "deep-train"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+deep-logic = { path = "../deep-logic" }
+deep-play = { path = "../deep-play", default-features = false, features = ["logic"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

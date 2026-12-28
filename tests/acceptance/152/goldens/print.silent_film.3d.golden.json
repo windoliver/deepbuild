@@ -1,0 +1,10 @@
+{
+ "fixture": "print.silent_film.3d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "a044730cb4dc583ce0d3903dcd13c5381228c1c1ae8f0c3493be5fd5c97e2832"
+}

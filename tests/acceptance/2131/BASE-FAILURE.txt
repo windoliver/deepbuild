@@ -1,0 +1,305 @@
+#2131 acceptance suite, run on the base (no implementation)
+Base commit: 63c085dc6b394a2a731e95bd3d69827a6358b53f (Merge pull request #4244)
+Date (UTC) | load (vm.loadavg): 2026-12-02T08:23:39Z | { 117.34 115.35 123.67 }
+Toolchain: stable-aarch64-apple-darwin rustc 1.99.1 (58cf8f9c3 2026-10-13); node v24.22.0; CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+Command 1 (the proof lanes' file): node --test tests/acceptance/2131/recipes.test.mjs   (exit 1: 8 of 8 fail)
+Command 2 (the same target, raw libtest): cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes   (exit 101: 8 of 8 fail)
+Home folders are written as ~.
+
+===== Command 1 output =====
+✖ #2131.e7e5120c a nested test pack step of op mark whose kind is the recipe nest.leaf is refused: the check is not ok and names steps/inner/op (2387.198209ms)
+✖ #2131.ea018690 break_out of n1.inner.r is refused naming the item, or the check of the result is ok and n1 still expands (0.786125ms)
+✖ #2131.9c151fa0 break_out of n1.post.1 on the curve test document applies, the document holds n1.post.1 and n1 lists it in broken_out (0.453042ms)
+✖ #2131.1bd7f8b9 a step when: fence along rail, at fence false and no rail, checks ok and derives nothing (0.361375ms)
+✖ #2131.feebc8a1 a chart test pack step at: {rot: [0, 0, 90]} under an instance at pos [40, 40, 0] derives an item at pos [40, 40, 0] (0.405958ms)
+✖ #2131.225d3bba a document channel on items/f1/params/posts, read by a count through the let n = posts * 2, raises out_of_range at channels/<id>/target (0.327666ms)
+✖ #2131.9f533089 the let n = 1 / zero failing at zero = 0 is reported at items/<id>/let/n (0.280541ms)
+✖ #2131.335a7df9 a pack step repeat: {count: 3} with no as is told at steps/<step>/repeat that as is missing, not a count (0.27925ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 0
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2520.277917
+
+✖ failing tests:
+
+test at tests/acceptance/2131/recipes.test.mjs:7:1
+✖ #2131.e7e5120c a nested test pack step of op mark whose kind is the recipe nest.leaf is refused: the check is not ok and names steps/inner/op (2387.198209ms)
+  AssertionError [ERR_ASSERTION]: #2131.e7e5120c a document instancing nest.box, whose step `inner` is `{op: mark, kind: nest.leaf@1}`, checks with ok = true and no error names steps/inner/op; the pack's admission gave None; the check raised []; n1 derived Some(["n1.inner"])
+  (libtest: test ac1_a_recipe_kind_under_op_mark_is_refused_at_steps_inner_op ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:132:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:9:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:12:1
+✖ #2131.ea018690 break_out of n1.inner.r is refused naming the item, or the check of the result is ok and n1 still expands (0.786125ms)
+  AssertionError [ERR_ASSERTION]: #2131.ea018690 break_out of n1.inner.r applies (n1.broken_out = ["n1.inner.r"]), but then the check has ok = false and n1 expands to None; the check raised ["error bad_id at items/n1.inner.r: the document holds an item at the ID `nest.leaf` expands to"]
+  (libtest: test ac2_breaking_out_n1_inner_r_is_refused_naming_it_or_leaves_n1_expanding ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:174:13; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:14:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:17:1
+✖ #2131.9c151fa0 break_out of n1.post.1 on the curve test document applies, the document holds n1.post.1 and n1 lists it in broken_out (0.453042ms)
+  AssertionError [ERR_ASSERTION]: #2131.9c151fa0 break_out {instance: n1, item: n1.post.1}: applied = refused ref_unresolved at ops/0/instance: not a recipe instance that expands in this build, the document holds n1.post.1 = false, n1.broken_out = null
+  (libtest: test ac3_a_copy_along_a_curve_item_breaks_out ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:223:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:19:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:22:1
+✖ #2131.1bd7f8b9 a step when: fence along rail, at fence false and no rail, checks ok and derives nothing (0.361375ms)
+  AssertionError [ERR_ASSERTION]: #2131.1bd7f8b9 an instance with fence: false and no rail checks with ok = false, n1 expands to None (from the step `post`: []); the check raised ["error ref_unresolved at items/n1/steps/post/repeat/along: names no curve@1 item with two or more points, nor two or more points"]
+  (libtest: test ac4_a_false_condition_leaves_out_a_step_along_no_rail ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:260:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:24:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:27:1
+✖ #2131.feebc8a1 a chart test pack step at: {rot: [0, 0, 90]} under an instance at pos [40, 40, 0] derives an item at pos [40, 40, 0] (0.405958ms)
+  AssertionError [ERR_ASSERTION]: #2131.feebc8a1 the derived item c1.bars.0 of a step `at: {rot: [0, 0, 90]}` under an instance at pos [40, 40, 0] has at.pos None, not [40, 40, 0]; its at is {"rot":[0,0,90]}; the check raised []
+  (libtest: test ac5_a_step_at_with_only_rot_stands_at_the_instances_origin ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:303:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:29:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:32:1
+✖ #2131.225d3bba a document channel on items/f1/params/posts, read by a count through the let n = posts * 2, raises out_of_range at channels/<id>/target (0.327666ms)
+  AssertionError [ERR_ASSERTION]: #2131.225d3bba a document channel on items/f1/params/posts, which the count reads through the let n = posts * 2, raises no out_of_range at channels/grow/target; ok = true, the check raised []
+  (libtest: test ac6_a_channel_on_an_input_a_count_reads_through_a_let_is_refused_at_its_target ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:338:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:34:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:37:1
+✖ #2131.9f533089 the let n = 1 / zero failing at zero = 0 is reported at items/<id>/let/n (0.280541ms)
+  AssertionError [ERR_ASSERTION]: #2131.9f533089 the let n = 1 / zero of an instance f1 with zero = 0 raises no issue at items/f1/let/n; ok = false, the check raised ["error out_of_range at items/f1/params/n: let `n`: division by zero"]
+  (libtest: test ac7_a_failing_recipe_let_is_reported_at_items_id_let_n ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:365:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:39:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/2131/recipes.test.mjs:42:1
+✖ #2131.335a7df9 a pack step repeat: {count: 3} with no as is told at steps/<step>/repeat that as is missing, not a count (0.27925ms)
+  AssertionError [ERR_ASSERTION]: #2131.335a7df9 the pack check of a step `repeat: {count: 3}` with no `as` raises at steps/post/repeat ["step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"], none naming `as` without saying a count is missing (said a count is missing: ["step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"]); all issues ["error out_of_range at recipes/nest.posts@1/steps/post/repeat: step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"]
+  (libtest: test ac8_a_repeat_with_a_count_and_no_as_is_told_as_is_missing ... FAILED, panicked at ../../../tests/acceptance/2131/recipes.rs:414:5; cargo test --no-fail-fast --manifest-path target/acceptance-2131/suite/Cargo.toml --target-dir target/acceptance-2131 --test acceptance_2131_recipes)
+  
+  'FAILED' !== 'ok'
+  
+      at TestContext.<anonymous> (file://~/deepbuild-runs/2131/repo/tests/acceptance/2131/recipes.test.mjs:44:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAILED',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+
+===== Command 2 output =====
+warning: patch `accesskit_macos v0.26.3 (~/deepbuild-runs/2131/repo/vendor/accesskit_macos)` was not used in the crate graph
+warning: patch `citationberg v0.7.0 (https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2)` was not used in the crate graph
+warning: patch `glamx v0.3.1 (~/deepbuild-runs/2131/repo/vendor/glamx)` was not used in the crate graph
+warning: patch `gpui-pre v0.3.14 (~/deepbuild-runs/2131/repo/vendor/gpui-pre)` was not used in the crate graph
+warning: patch `gpui-pre-apple v0.3.14 (~/deepbuild-runs/2131/repo/vendor/gpui-pre-apple)` was not used in the crate graph
+warning: patch `gpui-pre-macos v0.3.14 (~/deepbuild-runs/2131/repo/vendor/gpui-pre-macos)` was not used in the crate graph
+warning: patch `icu_segmenter v2.3.0 (~/deepbuild-runs/2131/repo/vendor/icu_segmenter)` was not used in the crate graph
+warning: patch `parry2d v0.31.1 (~/deepbuild-runs/2131/repo/vendor/parry2d)` was not used in the crate graph
+warning: patch `parry3d v0.31.1 (~/deepbuild-runs/2131/repo/vendor/parry3d)` was not used in the crate graph
+warning: patch `quickjs-jit-runtime v0.14.1 (~/deepbuild-runs/2131/repo/vendor/quickjs-jit-runtime)` was not used in the crate graph
+warning: patch `quickjs-jit-stdlib v0.14.1 (~/deepbuild-runs/2131/repo/vendor/quickjs-jit-stdlib)` was not used in the crate graph
+warning: patch `rapier2d v0.36.1 (~/deepbuild-runs/2131/repo/vendor/rapier2d)` was not used in the crate graph
+warning: patch `rapier3d v0.36.1 (~/deepbuild-runs/2131/repo/vendor/rapier3d)` was not used in the crate graph
+warning: patch `symphonia-codec-vorbis v0.6.1 (~/deepbuild-runs/2131/repo/vendor/symphonia-codec-vorbis)` was not used in the crate graph
+warning: patch `mitex-spec v0.2.7 (~/deepbuild-runs/2131/repo/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (~/deepbuild-runs/2131/repo/vendor/mitex-spec-gen)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
+  |
+  = note: dyld[45994]: Library not loaded: @rpath/libLLVM.dylib
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '~/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/deepbuild-runs/2131/repo/target/acceptance-2131/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+          
+
+warning: `acceptance-2131-suite` (test "acceptance_2131_recipes") generated 1 warning
+    Finished `test` profile [unoptimized] target(s) in 0.15s
+     Running ../../../tests/acceptance/2131/recipes.rs (target/acceptance-2131/debug/deps/acceptance_2131_recipes-b6e5e9aee29716f6)
+
+running 8 tests
+test ac8_a_repeat_with_a_count_and_no_as_is_told_as_is_missing ... FAILED
+test ac6_a_channel_on_an_input_a_count_reads_through_a_let_is_refused_at_its_target ... FAILED
+test ac1_a_recipe_kind_under_op_mark_is_refused_at_steps_inner_op ... FAILED
+test ac5_a_step_at_with_only_rot_stands_at_the_instances_origin ... FAILED
+test ac3_a_copy_along_a_curve_item_breaks_out ... FAILED
+test ac4_a_false_condition_leaves_out_a_step_along_no_rail ... FAILED
+test ac7_a_failing_recipe_let_is_reported_at_items_id_let_n ... FAILED
+test ac2_breaking_out_n1_inner_r_is_refused_naming_it_or_leaves_n1_expanding ... FAILED
+
+failures:
+
+---- ac8_a_repeat_with_a_count_and_no_as_is_told_as_is_missing stdout ----
+
+thread 'ac8_a_repeat_with_a_count_and_no_as_is_told_as_is_missing' (57280750) panicked at ../../../tests/acceptance/2131/recipes.rs:414:5:
+#2131.335a7df9 the pack check of a step `repeat: {count: 3}` with no `as` raises at steps/post/repeat ["step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"], none naming `as` without saying a count is missing (said a count is missing: ["step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"]); all issues ["error out_of_range at recipes/nest.posts@1/steps/post/repeat: step `post`'s repeat is `{count, as}`: one without a count has no count fixed at check"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ac6_a_channel_on_an_input_a_count_reads_through_a_let_is_refused_at_its_target stdout ----
+
+thread 'ac6_a_channel_on_an_input_a_count_reads_through_a_let_is_refused_at_its_target' (57280748) panicked at ../../../tests/acceptance/2131/recipes.rs:338:5:
+#2131.225d3bba a document channel on items/f1/params/posts, which the count reads through the let n = posts * 2, raises no out_of_range at channels/grow/target; ok = true, the check raised []
+
+---- ac1_a_recipe_kind_under_op_mark_is_refused_at_steps_inner_op stdout ----
+
+thread 'ac1_a_recipe_kind_under_op_mark_is_refused_at_steps_inner_op' (57280743) panicked at ../../../tests/acceptance/2131/recipes.rs:132:5:
+#2131.e7e5120c a document instancing nest.box, whose step `inner` is `{op: mark, kind: nest.leaf@1}`, checks with ok = true and no error names steps/inner/op; the pack's admission gave None; the check raised []; n1 derived Some(["n1.inner"])
+
+---- ac5_a_step_at_with_only_rot_stands_at_the_instances_origin stdout ----
+
+thread 'ac5_a_step_at_with_only_rot_stands_at_the_instances_origin' (57280747) panicked at ../../../tests/acceptance/2131/recipes.rs:303:5:
+#2131.feebc8a1 the derived item c1.bars.0 of a step `at: {rot: [0, 0, 90]}` under an instance at pos [40, 40, 0] has at.pos None, not [40, 40, 0]; its at is {"rot":[0,0,90]}; the check raised []
+
+---- ac3_a_copy_along_a_curve_item_breaks_out stdout ----
+
+thread 'ac3_a_copy_along_a_curve_item_breaks_out' (57280745) panicked at ../../../tests/acceptance/2131/recipes.rs:223:5:
+#2131.9c151fa0 break_out {instance: n1, item: n1.post.1}: applied = refused ref_unresolved at ops/0/instance: not a recipe instance that expands in this build, the document holds n1.post.1 = false, n1.broken_out = null
+
+---- ac4_a_false_condition_leaves_out_a_step_along_no_rail stdout ----
+
+thread 'ac4_a_false_condition_leaves_out_a_step_along_no_rail' (57280746) panicked at ../../../tests/acceptance/2131/recipes.rs:260:5:
+#2131.1bd7f8b9 an instance with fence: false and no rail checks with ok = false, n1 expands to None (from the step `post`: []); the check raised ["error ref_unresolved at items/n1/steps/post/repeat/along: names no curve@1 item with two or more points, nor two or more points"]
+
+---- ac7_a_failing_recipe_let_is_reported_at_items_id_let_n stdout ----
+
+thread 'ac7_a_failing_recipe_let_is_reported_at_items_id_let_n' (57280749) panicked at ../../../tests/acceptance/2131/recipes.rs:365:5:
+#2131.9f533089 the let n = 1 / zero of an instance f1 with zero = 0 raises no issue at items/f1/let/n; ok = false, the check raised ["error out_of_range at items/f1/params/n: let `n`: division by zero"]
+
+---- ac2_breaking_out_n1_inner_r_is_refused_naming_it_or_leaves_n1_expanding stdout ----
+
+thread 'ac2_breaking_out_n1_inner_r_is_refused_naming_it_or_leaves_n1_expanding' (57280744) panicked at ../../../tests/acceptance/2131/recipes.rs:174:13:
+#2131.ea018690 break_out of n1.inner.r applies (n1.broken_out = ["n1.inner.r"]), but then the check has ok = false and n1 expands to None; the check raised ["error bad_id at items/n1.inner.r: the document holds an item at the ID `nest.leaf` expands to"]
+
+
+failures:
+    ac1_a_recipe_kind_under_op_mark_is_refused_at_steps_inner_op
+    ac2_breaking_out_n1_inner_r_is_refused_naming_it_or_leaves_n1_expanding
+    ac3_a_copy_along_a_curve_item_breaks_out
+    ac4_a_false_condition_leaves_out_a_step_along_no_rail
+    ac5_a_step_at_with_only_rot_stands_at_the_instances_origin
+    ac6_a_channel_on_an_input_a_count_reads_through_a_let_is_refused_at_its_target
+    ac7_a_failing_recipe_let_is_reported_at_items_id_let_n
+    ac8_a_repeat_with_a_count_and_no_as_is_told_as_is_missing
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+error: test failed, to rerun pass `--test acceptance_2131_recipes`
+error: 1 target failed:
+    `--test acceptance_2131_recipes`
+

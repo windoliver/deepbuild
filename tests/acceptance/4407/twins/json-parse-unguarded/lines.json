@@ -1,0 +1,36 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "      const unreadable = () => {",
+        "        for (const wake of this.waiting.values()) wake({ error: refusal('unavailable', '', 'The DeepBuild hub sent a line deep mcp could not read, so deep mcp closed its connection to the hub. The hub may already have acted on the call, so check its effect before making it again.', '', false) });",
+        "        this.waiting.clear();",
+        "        fail();",
+        "      };"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "        handled = handled.then(() => handle(lines)).catch(unreadable);"
+      ],
+      "wrong": [
+        "        handled = handled.then(() => handle(lines));"
+      ]
+    },
+    {
+      "find": [
+        "          if (!text.trim()) continue;",
+        "          let message: Obj;",
+        "          try {",
+        "            message = JSON.parse(text) as Obj;",
+        "          } catch {",
+        "            return unreadable();",
+        "          }"
+      ],
+      "wrong": [
+        "          const message = JSON.parse(text) as Obj;"
+      ]
+    }
+  ]
+}

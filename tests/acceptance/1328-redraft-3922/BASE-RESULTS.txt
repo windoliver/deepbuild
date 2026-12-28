@@ -1,0 +1,22 @@
+Base 91f756592ce521baf526015ce5dd0047ba37b5bd, macOS arm64, Node v24.22.0, packages built in packages/*/dist,
+deep-hook built with cargo build -p deep-hook (target/debug). Load average about 110 at the start.
+node_modules/.bin/vitest run tests/acceptance/1328-redraft-3922/dispute.test.ts --testTimeout=600000
+Test Files 1 failed (1); Tests 2 failed | 8 passed (10); 193 s.
+
+Line numbers are of the file with its comment lines removed (the run itself had 6 more comment lines above them, at :122 and :137).
+
+FAIL (#1328.1533f79d #3922.f8075d67) AC4 #3922 a redraft that also fails on the work starts no third draft and leaves the test in place, and the dispute, which did not clear, goes to one ask; ... (12.2 s)
+  tests/acceptance/1328-redraft-3922/dispute.test.ts:116 AssertionError: the dispute's outcome: {"test":"tests/acceptance/9001/widget.test.mjs › #9001.c225d071 the widget is blue","outcome":"stands","jobs":["run:…"],"commit":null,"refused":[]}: expected 'stands' to be 'asked'
+
+FAIL (#1328.1533f79d #3922.f8075d67) AC4 #3922 a redraft that passes and a third draft that fails on the work disagree: the test stays in place and the dispute goes to one ask (17.0 s)
+  tests/acceptance/1328-redraft-3922/dispute.test.ts:131 AssertionError: the dispute's outcome: {"test":"tests/acceptance/9001/widget.test.mjs › #9001.c225d071 the widget is blue","outcome":"stands","jobs":["run:…","run:…"],"commit":null,"refused":[]}: expected 'stands' to be 'asked'
+
+PASS, the 8 tests #3922 does not change:
+  #1328.1533f79d AC4 a redraft and a third draft that pass on the work decide: the hub swaps the test from the gate identity with no ask, after exactly two redrafts
+  #1328.1533f79d AC4 a planted redraft that passes on the base is refused, naming the test, and the third draft is kept
+  #1328.1533f79d AC4 a planted third draft that passes on the base is refused, naming the test, and the redraft is kept
+  #1328.1533f79d AC4 the guard takes the hub's swap on the gate identity, not without it, and not for a file outside the folder
+  #1328.1533f79d AC4 (until #1325 lands) a hub with no gate identity makes no swap: the agreeing drafts go to one ask
+  #1328.3cf9c8d9 AC5 a dispute on a test that stood starts no job and raises no ask
+  #1328.3cf9c8d9 AC5 a dispute on a test its third draft settled starts no job and raises no ask: a test is redrafted at most twice
+  #1328.3cf9c8d9 AC5 when the agreeing drafts meet no base rule, one ask carries the drafts, the issue gives up its slot, the next ready issue runs in it, and a further dispute asks nothing again

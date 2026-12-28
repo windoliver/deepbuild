@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { measureOnce, validateBudgets } from '../../../scripts/benchmark.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -265,7 +266,7 @@ test('criterion 7: a second run that exits non-zero gives BLOCKED perf with a Fi
 // `validateBudgets`; a lane that accepts the edit when test files were added fails.
 test('criterion 8: editing or deleting the frozen preflight entry is still refused, also when test files were added', (t) => {
   // The frozen entry on main, through validateBudgets directly.
-  const frozen = JSON.parse(readFileSync(join(repository, 'benchmarks/budgets.json'), 'utf8'));
+  const frozen = JSON.parse(budgetsText(join(repository, 'benchmarks/budgets.json')));
   assert.ok(frozen.preflight, 'the base commit has a frozen preflight entry');
   assert.throws(() => validateBudgets({ ...frozen, preflight: { ...frozen.preflight, margin: 1 } }, frozen), /preflight/);
   const { preflight: _deleted, ...withoutPreflight } = frozen;

@@ -1,0 +1,9 @@
+{
+  "alone": true,
+  "why": "shared: a real hub with deepbuild/meshgen and packages/jobs/asset-tools installed, running the impostor tool through the supervisor in the platform sandbox, as the #125 jobs suite world starts it, in ac2; ac1 runs packages code in the platform sandbox of an in-process extension host and builds throwaway crates of generated Rust with cargo through scripts/lease",
+  "timed": [],
+  "slow": [
+    "ac1-unique-items.test.ts",
+    "ac2-impostor-maps.test.ts"
+  ]
+}

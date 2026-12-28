@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: stamp.test.ts runs deep-logic and deep-show from this checkout's target/debug, or DEEP_BIN_DIR, built beforehand", "timed": [], "slow": [] }

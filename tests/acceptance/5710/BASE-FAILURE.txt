@@ -1,0 +1,24 @@
+Base run of tests/acceptance/5710 at d4164943b0, on the Linux Spark, unit b5710a, 2026-12-14T19:16Z-20:43Z.
+
+Build: cargo test --locked -j 1 -p deep-gpu --test acceptance_5710_undeclared --no-run, under scripts/lease, taskset 0-3: exit 0.
+Test: node scripts/throttle.mjs test --wait 60 -- node --test 'tests/acceptance/5710/*.test.mjs', taskset 4-15: exit 1, 2 pass, 2 fail.
+
+#5710.c1df6f19 (AC1) fails BLOCKED, as expected off macOS; nothing was built for it:
+  Error: BLOCKED: deep-app --canvas opens the app's window only in a macOS canvas-fixture build; this machine is linux
+#5710.89d8df32 (AC2) fails BLOCKED, the same way:
+  Error: BLOCKED: deep-app --canvas opens the app's window only in a macOS canvas-fixture build; this machine is linux
+On a Mac at the base both are expected to fail on their first assertion, the layer's reason
+undeclared_pass: `op.rows` isn't one of scene3d@1's passes; that reading has not been taken (no Mac run by this job).
+
+#5710.9da31b5d (AC3) passes at the base, as the criterion says it still must:
+  ✔ AC3 #5710.9da31b5d a module that hands back on the first frame an operator pass it never declared is refused with undeclared_pass naming it
+  ✔ AC3 #5710.9da31b5d a module that hands back an undeclared pass after frames that drew is refused with undeclared_pass naming it
+(The first test's 421 s is the test's own cargo call waiting for a build grant, then finding the test binary built.)
+
+Twin view-takes-undeclared-pass: its lines.json laid on the base crates/deep-gpu/src/view.rs (find lines found once),
+the test rebuilt under lease (exit 0), ac3-undeclared-pass.test.mjs rerun under the throttle: exit 1, both AC3 tests fail:
+  test a_module_handing_back_an_operator_pass_it_never_declared_is_refused_naming_it_on_the_first_frame_5710_9da31b5d ... FAILED
+    panicked at tests/acceptance/5710/undeclared.rs:99:18: frame 0 drew with a pass its module never declared
+  test a_module_handing_back_an_undeclared_pass_after_frames_that_drew_is_refused_naming_it_5710_9da31b5d ... FAILED
+    panicked at tests/acceptance/5710/undeclared.rs:99:18: frame 3 drew with a pass its module never declared
+view.rs was restored with git checkout after the run.

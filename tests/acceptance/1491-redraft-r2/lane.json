@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: applied-ops.test.mjs builds the release deep-panel-host and deep-app (panel-check) with cargo through ../1491/harness.mjs and runs them from target/release as their own processes, 200 fast-check sequences against one panel-check --serve", "slow": ["applied-ops.test.mjs"] }

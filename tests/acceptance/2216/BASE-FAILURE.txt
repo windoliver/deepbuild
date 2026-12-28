@@ -1,0 +1,115 @@
+Run b2216a at base 02d51e66c0 (GO b2216a 2026-12-15T07:25:58Z), unit with 24G cap on CPUs 4-15, after npm ci --ignore-scripts:
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/2216
+
+
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/2216-blind-32a052/tests/acceptance/2216
+
+ ❯ ac3-plain-cloth-unchanged.test.ts (2 tests | 2 failed) 9781ms
+   × AC3 #2216.65cab5d5 the job's checks pass the plain cloth with #1990's row and a kept UV row, and fail a convert that leaves the UV set out 9733ms
+   × AC3 #2216.65cab5d5 the real convert of the plain cloth gives #1990's row and one kept UV row, and writes the sequence #1990 writes 46ms
+ ❯ ac1-four-array-rows.test.ts (2 tests | 2 failed) 9840ms
+   × AC1 #2216.f7b4b2ad the job's checks pass the cloth's four array rows and fail a convert that leaves the velocities out of contents, naming their path 9768ms
+   × AC1 #2216.f7b4b2ad the real convert of the cloth with uv, velocities, Cd and wetness gives four more contents rows, and its planted twin without the velocities fails 71ms
+ ❯ ac2-planted-colour-kept.test.ts (2 tests | 2 failed) 9848ms
+   × AC2 #2216.22564d4b a convert that marks Cd kept and writes no colour fails the job's checks, naming its path 9778ms
+   × AC2 #2216.22564d4b a planted real convert that marks Cd kept and writes no colour fails the job, naming Cd's path 69ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-four-array-rows.test.ts > AC1 #2216.f7b4b2ad the job's checks pass the cloth's four array rows and fail a convert that leaves the velocities out of contents, naming their path
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the job's checks fail the honest convert in every winding and path form, the last with: convert.glb: the receipt's contents row 1 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 2 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 3 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 4 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why}",
++ ]
+
+ ❯ ac1-four-array-rows.test.ts:14:56
+     12|   checkFixture();
+     13|   for (const twin of ['arraysUnread', 'unnamed']) expect(await caught(…
+     14|   expect(await caught(jobChecks, VELOCITIES_LEFT_OUT)).toEqual([]);
+       |                                                        ^
+     15| }, 600_000);
+     16|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-four-array-rows.test.ts > AC1 #2216.f7b4b2ad the real convert of the cloth with uv, velocities, Cd and wetness gives four more contents rows, and its planted twin without the velocities fails
+Error: BLOCKED: no qualified Alembic convert tool: install the private runner holding abc-convert@1.8.12 (at $DEEP_PRIVATE_RUNNER, else ~/.deepbuild/private-runner) so the real convert job runs on /cloth/clothShape; this is not a pass
+ ❯ realConvert helpers.ts:191:11
+
+ ❯ ac1-four-array-rows.test.ts:19:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-planted-colour-kept.test.ts > AC2 #2216.22564d4b a convert that marks Cd kept and writes no colour fails the job's checks, naming its path
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the job's checks fail the honest convert in every winding and path form, the last with: convert.glb: the receipt's contents row 1 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 2 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 3 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why} | convert.glb: the receipt's contents row 4 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why}",
++ ]
+
+ ❯ ac2-planted-colour-kept.test.ts:14:48
+     12|   checkFixture();
+     13|   for (const twin of ['keptUnprobed', 'unnamed']) expect(await caught(…
+     14|   expect(await caught(jobChecks, COLOUR_KEPT)).toEqual([]);
+       |                                                ^
+     15| }, 600_000);
+     16|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac2-planted-colour-kept.test.ts > AC2 #2216.22564d4b a planted real convert that marks Cd kept and writes no colour fails the job, naming Cd's path
+Error: BLOCKED: no qualified Alembic convert tool: install the private runner holding abc-convert@1.8.12 (at $DEEP_PRIVATE_RUNNER, else ~/.deepbuild/private-runner) so the real convert job runs on /cloth/clothShape; this is not a pass
+ ❯ realConvert helpers.ts:191:11
+
+ ❯ ac2-planted-colour-kept.test.ts:19:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac3-plain-cloth-unchanged.test.ts > AC3 #2216.65cab5d5 the job's checks pass the plain cloth with #1990's row and a kept UV row, and fail a convert that leaves the UV set out
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the job's checks fail the honest convert in every winding and path form, the last with: convert.glb: the receipt's contents row 1 isn't {path, kind: object | material | clip | image, state: kept | dropped | refused, why}",
++ ]
+
+ ❯ ac3-plain-cloth-unchanged.test.ts:15:48
+     13|   checkFixture();
+     14|   for (const twin of ['arraysUnread', 'refusesKeptArrays']) expect(awa…
+     15|   expect(await caught(jobChecks, UV_LEFT_OUT)).toEqual([]);
+       |                                                ^
+     16| }, 600_000);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac3-plain-cloth-unchanged.test.ts > AC3 #2216.65cab5d5 the real convert of the plain cloth gives #1990's row and one kept UV row, and writes the sequence #1990 writes
+Error: BLOCKED: no qualified Alembic convert tool: install the private runner holding abc-convert@1.8.12 (at $DEEP_PRIVATE_RUNNER, else ~/.deepbuild/private-runner) so the real convert job runs on /cloth/clothShape; this is not a pass
+ ❯ realConvert helpers.ts:191:11
+
+ ❯ ac3-plain-cloth-unchanged.test.ts:20:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  23:26:14
+   Duration  10.90s (tests 91%, transform 7%, import 2%)
+
+vitest exit 1
+
+node node_modules/typescript/bin/tsc -p tests/acceptance/2216/tsconfig.json
+tsc exit 0

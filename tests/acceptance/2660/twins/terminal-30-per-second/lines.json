@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/terminal.rs": [
+    {
+      "find": [
+        "        let capped = self.planted(Planted::Terminal30PerSecond)"
+      ],
+      "wrong": [
+        "        let capped = true"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,420 @@
+# tests/acceptance/3856 and packages/checks-review/test at 9cfbd1cd77f42a8c4b34c47447d9a8e7fdc36b18 (merge base, no fix), Linux aarch64, node v24.22.0, git 2.43.0, load 14.26 10.15 6.16
+
+ RUN  v5.0.5 ~/runs/r3856
+
+ ✓ packages/checks-review/test/diff.test.ts > reads a removed line that starts with "-- " as a removed line, not as a file header 1ms
+ × tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 hunks names the files git says the commit touched, for names with spaces, tabs and double quotes 62ms
+   → the file names of hunks, over the package's own -U0 diff of commit B, are the names git diff --name-only -z gives: expected [ '"a/mix \"a b\"\tc.md"\t', …(4) ] to deeply equal [ 'docs/read me.md', …(4) ]
+ × tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a space, and move a line below it 4ms
+   → B put two lines where line 2 of "docs/read me.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+ × tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a tab, and move a line below it 5ms
+   → B put two lines where line 2 of "tab\tname.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+ × tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a double quote, and move a line below it 5ms
+   → B put two lines where line 2 of "say \"hi\".md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+ × tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a space, a tab and double quotes, and move a line below it 4ms
+   → B put two lines where line 2 of "mix \"a b\"\tc.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+ ✓ tests/acceptance/3856/hunks.test.ts > #3856.b685f0e8 hunks names a file with a plain name, beside files whose names hold spaces, tabs and double quotes 3ms
+ ✓ tests/acceptance/3856/hunks.test.ts > #3856.b685f0e8 in a change of plain names only, hunks names the files git says the commit touched and follow sees each cited line changed 35ms
+ × tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a space is no longer open once a commit changes that line 189ms
+   → B changed line 2 of "docs/read me.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"docs/read me.md","line":2,"quote":"TODO stale note on docs-read-me-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+ × tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a tab is no longer open once a commit changes that line 7ms
+   → B changed line 2 of "tab\tname.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"tab\tname.md","line":2,"quote":"TODO stale note on tab-name-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+ × tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a double quote is no longer open once a commit changes that line 9ms
+   → B changed line 2 of "say \"hi\".md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"say \"hi\".md","line":2,"quote":"TODO stale note on say--hi--md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+ × tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a space, a tab and double quotes is no longer open once a commit changes that line 6ms
+   → B changed line 2 of "mix \"a b\"\tc.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"mix \"a b\"\tc.md","line":2,"quote":"TODO stale note on mix--a-b--c-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+ ✓ tests/acceptance/3856/still-open.test.ts > #3856.b685f0e8 an item citing a line of a file with a plain name is no longer open once a commit changes that line, beside files with odd names 5ms
+ ✓ tests/acceptance/3856/still-open.test.ts > #3856.b685f0e8 in a change of plain names only, an item citing a line of plain.md is no longer open once a commit changes that line 43ms
+ ✓ tests/acceptance/3856/still-open.test.ts > #3856.b685f0e8 in a change of plain names only, an item citing a line of docs/guide.md is no longer open once a commit changes that line 4ms
+ ✓ tests/acceptance/3856/still-open.test.ts > #3856.b685f0e8 in a change of plain names only, an item citing a line of a/b/notes.md is no longer open once a commit changes that line 6ms
+ × tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a space is sent back, not dropped 195ms
+   → the finding on "docs/read me.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { sent: [ [ …(3) ] ], dropped: [] }
+ × tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a tab is sent back, not dropped 4ms
+   → the finding on "tab\tname.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { …(2) }
+ × tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a double quote is sent back, not dropped 3ms
+   → the finding on "say \"hi\".md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { …(2) }
+ × tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a space, a tab and double quotes is sent back, not dropped 3ms
+   → the finding on "mix \"a b\"\tc.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { sent: [ [ …(3) ] ], dropped: [] }
+ × tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 with one finding per file, the files sent back are the files git says the change touched 6ms
+   → every file the change touched has its finding sent back: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected [ 'plain.md', 'untouched.md' ] to deeply equal [ 'docs/read me.md', …(5) ]
+ ✓ tests/acceptance/3856/sent-back.test.ts > #3856.b685f0e8 a finding on a file with a plain name is sent back, beside files whose names hold spaces, tabs and double quotes 3ms
+ ✓ tests/acceptance/3856/sent-back.test.ts > #3856.b685f0e8 in a change of plain names only, the files sent back are the files git says the change touched 48ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 hunks names the files git says the commit touched, for names with spaces, tabs and double quotes
+AssertionError: the file names of hunks, over the package's own -U0 diff of commit B, are the names git diff --name-only -z gives: expected [ '"a/mix \"a b\"\tc.md"\t', …(4) ] to deeply equal [ 'docs/read me.md', …(4) ]
+
+- Expected
++ Received
+
+  [
+-   "docs/read me.md",
+-   "mix \"a b\"	c.md",
++   "\"a/mix \\\"a b\\\"\\tc.md\"	",
++   "\"a/say \\\"hi\\\".md\"	",
++   "\"a/tab\\tname.md\"",
++   "docs/read me.md	",
+    "plain.md",
+-   "say \"hi\".md",
+-   "tab	name.md",
+  ]
+
+ ❯ tests/acceptance/3856/hunks.test.ts:18:135
+     16|   const n = mixed();
+     17|   const { named } = await commitB(n);
+     18|   expect(named, 'the file names of hunks, over the package\'s own -U0 …
+       |                                                                                                                                       ^
+     19| }, BOUND);
+     20|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a space, and move a line below it
+AssertionError: B put two lines where line 2 of "docs/read me.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+
+- Expected
++ Received
+
+  {
+-   "below": 6,
+-   "cited": null,
++   "below": 5,
++   "cited": 2,
+  }
+
+ ❯ tests/acceptance/3856/hunks.test.ts:26:8
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a tab, and move a line below it
+AssertionError: B put two lines where line 2 of "tab\tname.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+
+- Expected
++ Received
+
+  {
+-   "below": 6,
+-   "cited": null,
++   "below": 5,
++   "cited": 2,
+  }
+
+ ❯ tests/acceptance/3856/hunks.test.ts:26:8
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a double quote, and move a line below it
+AssertionError: B put two lines where line 2 of "say \"hi\".md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+
+- Expected
++ Received
+
+  {
+-   "below": 6,
+-   "cited": null,
++   "below": 5,
++   "cited": 2,
+  }
+
+ ❯ tests/acceptance/3856/hunks.test.ts:26:8
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  tests/acceptance/3856/hunks.test.ts > #3856.5f2b0bc8 follow sees the commit change a cited line of a file whose name holds a space, a tab and double quotes, and move a line below it
+AssertionError: B put two lines where line 2 of "mix \"a b\"\tc.md" was, so that line is gone and line 5 moved down: expected { cited: 2, below: 5 } to deeply equal { cited: null, below: 6 }
+
+- Expected
++ Received
+
+  {
+-   "below": 6,
+-   "cited": null,
++   "below": 5,
++   "cited": 2,
+  }
+
+ ❯ tests/acceptance/3856/hunks.test.ts:26:8
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a space is sent back, not dropped
+AssertionError: the finding on "docs/read me.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { sent: [ [ …(3) ] ], dropped: [] }
+
+- Expected
++ Received
+
+  {
+-   "dropped": [],
+-   "sent": [
+-     [
+-       "docs/read me.md",
+-       2,
+-       "TODO stale note on docs-read-me-md",
+-     ],
++   "dropped": [
++     "the quote isn't at docs/read me.md:2 in the diff",
+    ],
++   "sent": [],
+  }
+
+ ❯ tests/acceptance/3856/sent-back.test.ts:14:8
+     12|     const result = await runReview(n, oneFindingPerFile([...MIXED, UNT…
+     13|     expect(about(result, name), `the finding on ${JSON.stringify(name)…
+     14|       .toEqual({ sent: [siteRow(name)], dropped: [] });
+       |        ^
+     15|   }, BOUND);
+     16| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a tab is sent back, not dropped
+AssertionError: the finding on "tab\tname.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+-   "dropped": [],
+-   "sent": [
+-     [
+-       "tab	name.md",
+-       2,
+-       "TODO stale note on tab-name-md",
+-     ],
++   "dropped": [
++     "the quote isn't at tab	name.md:2 in the diff",
+    ],
++   "sent": [],
+  }
+
+ ❯ tests/acceptance/3856/sent-back.test.ts:14:8
+     12|     const result = await runReview(n, oneFindingPerFile([...MIXED, UNT…
+     13|     expect(about(result, name), `the finding on ${JSON.stringify(name)…
+     14|       .toEqual({ sent: [siteRow(name)], dropped: [] });
+       |        ^
+     15|   }, BOUND);
+     16| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a double quote is sent back, not dropped
+AssertionError: the finding on "say \"hi\".md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+-   "dropped": [],
+-   "sent": [
+-     [
+-       "say \"hi\".md",
+-       2,
+-       "TODO stale note on say--hi--md",
+-     ],
++   "dropped": [
++     "the quote isn't at say \"hi\".md:2 in the diff",
+    ],
++   "sent": [],
+  }
+
+ ❯ tests/acceptance/3856/sent-back.test.ts:14:8
+     12|     const result = await runReview(n, oneFindingPerFile([...MIXED, UNT…
+     13|     expect(about(result, name), `the finding on ${JSON.stringify(name)…
+     14|       .toEqual({ sent: [siteRow(name)], dropped: [] });
+       |        ^
+     15|   }, BOUND);
+     16| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 a finding on a file whose name holds a space, a tab and double quotes is sent back, not dropped
+AssertionError: the finding on "mix \"a b\"\tc.md" line 2 is sent back and not dropped: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected { sent: [], …(1) } to deeply equal { sent: [ [ …(3) ] ], dropped: [] }
+
+- Expected
++ Received
+
+  {
+-   "dropped": [],
+-   "sent": [
+-     [
+-       "mix \"a b\"	c.md",
+-       2,
+-       "TODO stale note on mix--a-b--c-md",
+-     ],
++   "dropped": [
++     "the quote isn't at mix \"a b\"	c.md:2 in the diff",
+    ],
++   "sent": [],
+  }
+
+ ❯ tests/acceptance/3856/sent-back.test.ts:14:8
+     12|     const result = await runReview(n, oneFindingPerFile([...MIXED, UNT…
+     13|     expect(about(result, name), `the finding on ${JSON.stringify(name)…
+     14|       .toEqual({ sent: [siteRow(name)], dropped: [] });
+       |        ^
+     15|   }, BOUND);
+     16| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  tests/acceptance/3856/sent-back.test.ts > #3856.6309d4d3 with one finding per file, the files sent back are the files git says the change touched
+AssertionError: every file the change touched has its finding sent back: {"outcome":"failed","sent":[{"rule":"stale-note","sites":[{"file":"plain.md","line":2,"quote":"TODO stale note on plain-md"},{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"open":[],"dropped":[{"finding":{"file":"docs/read me.md","line":2,"rule":"stale-note","quote":"TODO stale note on docs-read-me-md"},"reason":"the quote isn't at docs/read me.md:2 in the diff"},{"finding":{"file":"tab\tname.md","line":2,"rule":"stale-note","quote":"TODO stale note on tab-name-md"},"reason":"the quote isn't at tab\tname.md:2 in the diff"},{"finding":{"file":"say \"hi\".md","line":2,"rule":"stale-note","quote":"TODO stale note on say--hi--md"},"reason":"the quote isn't at say \"hi\".md:2 in the diff"},{"finding":{"file":"mix \"a b\"\tc.md","line":2,"rule":"stale-note","quote":"TODO stale note on mix--a-b--c-md"},"reason":"the quote isn't at mix \"a b\"\tc.md:2 in the diff"}],"line":"review: sent back stale-note (2); 4 dropped"}: expected [ 'plain.md', 'untouched.md' ] to deeply equal [ 'docs/read me.md', …(5) ]
+
+- Expected
++ Received
+
+  [
+-   "docs/read me.md",
+-   "mix \"a b\"	c.md",
+    "plain.md",
+-   "say \"hi\".md",
+-   "tab	name.md",
+    "untouched.md",
+  ]
+
+ ❯ tests/acceptance/3856/sent-back.test.ts:21:106
+     19|   const n = mixed();
+     20|   const result = await runReview(n, oneFindingPerFile([...MIXED, UNTOU…
+     21|   expect(sentFiles(result), `every file the change touched has its fin…
+       |                                                                                                          ^
+     22| }, BOUND);
+     23|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a space is no longer open once a commit changes that line
+AssertionError: B changed line 2 of "docs/read me.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"docs/read me.md","line":2,"quote":"TODO stale note on docs-read-me-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,13 @@
+  [
+    [
++     "stale-note",
++     [
++       "docs/read me.md",
++     ],
++   ],
++   [
+      "long-note",
+      [
+        "untouched.md",
+      ],
+    ],
+
+ ❯ tests/acceptance/3856/still-open.test.ts:21:8
+     19|     const result = await runReview(n, noFindings, n.B, { commit: n.A, …
+     20|     expect(openRows(result.open), `B changed line 2 of ${JSON.stringif…
+     21|       .toEqual(stillOpen);
+       |        ^
+     22|   }, BOUND);
+     23| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a tab is no longer open once a commit changes that line
+AssertionError: B changed line 2 of "tab\tname.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"tab\tname.md","line":2,"quote":"TODO stale note on tab-name-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,13 @@
+  [
+    [
++     "stale-note",
++     [
++       "tab	name.md",
++     ],
++   ],
++   [
+      "long-note",
+      [
+        "untouched.md",
+      ],
+    ],
+
+ ❯ tests/acceptance/3856/still-open.test.ts:21:8
+     19|     const result = await runReview(n, noFindings, n.B, { commit: n.A, …
+     20|     expect(openRows(result.open), `B changed line 2 of ${JSON.stringif…
+     21|       .toEqual(stillOpen);
+       |        ^
+     22|   }, BOUND);
+     23| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a double quote is no longer open once a commit changes that line
+AssertionError: B changed line 2 of "say \"hi\".md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"say \"hi\".md","line":2,"quote":"TODO stale note on say--hi--md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,13 @@
+  [
+    [
++     "stale-note",
++     [
++       "say \"hi\".md",
++     ],
++   ],
++   [
+      "long-note",
+      [
+        "untouched.md",
+      ],
+    ],
+
+ ❯ tests/acceptance/3856/still-open.test.ts:21:8
+     19|     const result = await runReview(n, noFindings, n.B, { commit: n.A, …
+     20|     expect(openRows(result.open), `B changed line 2 of ${JSON.stringif…
+     21|       .toEqual(stillOpen);
+       |        ^
+     22|   }, BOUND);
+     23| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  tests/acceptance/3856/still-open.test.ts > #3856.5f2b0bc8 an item citing a line of a file whose name holds a space, a tab and double quotes is no longer open once a commit changes that line
+AssertionError: B changed line 2 of "mix \"a b\"\tc.md" and left untouched.md alone, so only the item on untouched.md stays open: {"outcome":"passed","sent":[],"open":[{"rule":"stale-note","sites":[{"file":"mix \"a b\"\tc.md","line":2,"quote":"TODO stale note on mix--a-b--c-md"}]},{"rule":"long-note","sites":[{"file":"untouched.md","line":2,"quote":"TODO stale note on untouched-md"}]}],"dropped":[],"line":"review: nothing sent back; 2 still open"}: expected [ [ 'stale-note', …(1) ], …(1) ] to deeply equal [ [ 'long-note', [ 'untouched.md' ] ] ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,13 @@
+  [
+    [
++     "stale-note",
++     [
++       "mix \"a b\"	c.md",
++     ],
++   ],
++   [
+      "long-note",
+      [
+        "untouched.md",
+      ],
+    ],
+
+ ❯ tests/acceptance/3856/still-open.test.ts:21:8
+     19|     const result = await runReview(n, noFindings, n.B, { commit: n.A, …
+     20|     expect(openRows(result.open), `B changed line 2 of ${JSON.stringif…
+     21|       .toEqual(stillOpen);
+       |        ^
+     22|   }, BOUND);
+     23| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  14 failed | 9 passed (23)
+   Start at  03:57:03
+   Duration  428ms (tests 85%, transform 9%, setup 3%, import 1%, worker 1%)
+
+# exit 1

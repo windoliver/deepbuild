@@ -1,0 +1,65 @@
+# tests/acceptance/447-redraft-ac11 at 328477c46 (base 4746e2084 plus the earlier #447 suite), run once on macOS (Metal), shared and loaded machine
+# CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 DEEP_LEASE_WAIT=120 node node_modules/vitest/vitest.mjs run --root tests/acceptance/447-redraft-ac11 --no-file-parallelism --testTimeout=600000
+# exit 1; most of the 1,100 s is the leased cargo build of deep-gpu in beforeAll
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-447-1bab21/agent-a84d1e2d60bac1348/tests/acceptance/447-redraft-ac11
+
+ ❯ zenith-and-grid.test.ts (2 tests | 2 failed) 1099538ms
+   ❯ #447 criterion 11, blind redraft (2)
+     × AC11 #447.376d1342 the zenith sun's transmittance is exp(−τ) per channel within 1%, and the baked grid as shaded matches its CPU evaluation within 3% at 10 lit floor points with under 1% of the lit room's irradiance behind the wall 2221ms
+     × AC11 #447.376d1342 a planted ozone of half the width (ozone_half_width) gives about (0.931, 0.851, 0.758) and fails the zenith judgement, naming the green channel 18ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  zenith-and-grid.test.ts > #447 criterion 11, blind redraft > AC11 #447.376d1342 the zenith sun's transmittance is exp(−τ) per channel within 1%, and the baked grid as shaded matches its CPU evaluation within 3% at 10 lit floor points with under 1% of the lit room's irradiance behind the wall
+AssertionError: the zenith sun: frame 0 reports its atmosphere is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj ../447/helpers.ts:36:96
+     34| }
+     35| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     36|   expect(isObject(value), `${what} is an object, got ${JSON.stringify(…
+       |                                                                                                ^
+     37|   return value as JsonObject;
+     38| }
+ ❯ atmosphereOf ../447/helpers.ts:294:13
+ ❯ zenithSunTransmittance zenith-and-grid.test.ts:24:10
+ ❯ zenith-and-grid.test.ts:35:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  zenith-and-grid.test.ts > #447 criterion 11, blind redraft > AC11 #447.376d1342 a planted ozone of half the width (ozone_half_width) gives about (0.931, 0.851, 0.758) and fails the zenith judgement, naming the green channel
+AssertionError: deep-gpu run --planted ozone_half_width exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ spawnGpu ../447/helpers.ts:162:151
+    160|   const stdout = run.stdout ?? '';
+    161|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    162|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    163|   const lines = stdout.split('\n').filter((l) => l !== '').map((l) => …
+    164|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu ../447/helpers.ts:168:18
+ ❯ zenithSunTransmittance zenith-and-grid.test.ts:23:19
+ ❯ zenith-and-grid.test.ts:72:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:39:29
+   Duration  1099.77s (tests 100%)
+

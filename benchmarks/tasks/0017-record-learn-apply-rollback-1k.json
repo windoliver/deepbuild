@@ -1,0 +1,11 @@
+{
+  "id": "record-learn-apply-rollback-1k",
+  "command": [
+    "node",
+    "benchmarks/record.mjs",
+    "learn-apply-rollback-1k"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #62 first measurement: the merge base has no learned layer. One process archives 10 transcripts of about 2,000 messages each in a temp evidence store, applies 1,000 learned changes one at a time, each read against its transcript (a different one each time, so no parse is reused), then rolls each back, so p50 includes Node's start and the per-change limit (100 ms to apply or roll back) stays in tests/acceptance/62/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

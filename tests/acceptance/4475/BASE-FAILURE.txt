@@ -1,0 +1,114 @@
+# #4475 acceptance suite on the base commit 7bce7b840, 2026-12-03, Node v24.22.0, macOS, 1-minute load 124.65.
+# Command, from the checkout's root, after npm ci:
+#   NO_COLOR=1 JAVA=/private/tmp/tla/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=/private/tmp/tla/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4475 --no-file-parallelism --reporter=verbose
+# Result: 4 of 5 fail, each at its own assertion. One passes on the base: rollback.test.ts's in-process test (an upgrade whose
+# process crashes on load, the hub living on) passes, since the base's loadNow already takes back the version before.
+# Its twin, the hub killed while 2.0.0 loads and started again on the same home, fails, so #4475.afc0947e fails on the base.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/acceptance-4475
+
+ × tests/acceptance/4475/replaces.test.ts > #4475.6dd135fc a hub killed at each write of installing acme/relay, which replaces acme/xray and acme/yank, starts again with all of the old packages or the complete new state, never half-replaced 45738ms
+   → killed at write 6 of 18, the hub starts again with acme/relay@1.0.0, acme/xray@1.0.0, acme/yank@1.0.0 installed (each kill point so far: write 1: acme/xray@1.0.0, acme/yank@1.0.0; write 2: acme/xray@1.0.0, acme/yank@1.0.0; write 3: acme/xray@1.0.0, acme/yank@1.0.0; write 4: acme/xray@1.0.0, acme/yank@1.0.0; write 5: acme/xray@1.0.0, acme/yank@1.0.0; write 6: acme/relay@1.0.0, acme/xray@1.0.0, acme/yank@1.0.0): expected [ [ 'acme/xray@1.0.0', …(1) ], …(1) ] to deep equally contain [ 'acme/relay@1.0.0', …(2) ]
+ ✓ tests/acceptance/4475/rollback.test.ts > #4475.afc0947e upgrading a live acme/stocks@1.0.0 to a 2.0.0 whose process crashes on load leaves 1.0.0 loaded from its intact folder, installed.json naming it, and serving, with no further call 5683ms
+ × tests/acceptance/4475/rollback.test.ts > #4475.afc0947e a hub killed while acme/stocks@2.0.0 is loading, whose process crashes on load, starts again on the same home with 1.0.0 loaded from its intact folder and serving, with no further call 9248ms
+   → what is loaded of stocks once the hub starts again: {"loads":[{"status":"loaded","id":"acme/stocks","version":"2.0.0","place":"sandbox","run":"run:01M8XHWX1KFN998HDTV3J0FF5G"}],"ready":"not every package loaded before ready started: acme/stocks: the connection closed"}: expected [] to deeply equal [ '1.0.0' ]
+ × tests/acceptance/4475/model.test.ts > #4475.7eda72cc TLC checks formal/tla-ext/SelfExtendAtomicLifecycle.tla with its .cfg and finds 0 violations of GlobalGraphAcyclicUnderConcurrency, AtomicRollbackPreservesPrevious, NoPartialMultiReplace 7ms
+   → formal/tla-ext/SelfExtendAtomicLifecycle.tla exists: expected false to be true // Object.is equality
+ × tests/acceptance/4475/concurrent.test.ts > #4475.55b89499 two concurrent installs, acme/alpha@2 using acme/beta's reading and acme/beta@2 using acme/alpha's, commit no cycle: one installs and the other is refused naming the cycle 2456ms
+   → installed.json holds no cycle of uses (acme/alpha@2.0.0: installed; acme/beta@2.0.0: installed): expected [ 'acme/alpha', 'acme/beta', …(1) ] to be null
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4475/concurrent.test.ts > #4475.55b89499 two concurrent installs, acme/alpha@2 using acme/beta's reading and acme/beta@2 using acme/alpha's, commit no cycle: one installs and the other is refused naming the cycle
+AssertionError: installed.json holds no cycle of uses (acme/alpha@2.0.0: installed; acme/beta@2.0.0: installed): expected [ 'acme/alpha', 'acme/beta', …(1) ] to be null
+
+- Expected:
+null
+
++ Received:
+[
+  "acme/alpha",
+  "acme/beta",
+  "acme/alpha",
+]
+
+ ❯ tests/acceptance/4475/concurrent.test.ts:20:93
+     18|   const outcomes = settled.map((s, i) => `${i ? B : A}@2.0.0: ${s.stat…
+     19|   const onDisk = committed(w.home);
+     20|   expect(cycleIn(onDisk), `installed.json holds no cycle of uses (${ou…
+       |                                                                                             ^
+     21|   expect(cycleIn(await w.host.installed()), `the host's installed pack…
+     22|   expect(settled.filter((s) => s.status === 'fulfilled'), `exactly one…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4475/model.test.ts > #4475.7eda72cc TLC checks formal/tla-ext/SelfExtendAtomicLifecycle.tla with its .cfg and finds 0 violations of GlobalGraphAcyclicUnderConcurrency, AtomicRollbackPreservesPrevious, NoPartialMultiReplace
+AssertionError: formal/tla-ext/SelfExtendAtomicLifecycle.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4475/model.test.ts:25:66
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `formal/tla-ext/${MODEL}.tla exists`).toBe(…
+       |                                                                  ^
+     26|   expect(existsSync(cfg), `formal/tla-ext/${MODEL}.cfg exists`).toBe(t…
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4475/replaces.test.ts > #4475.6dd135fc a hub killed at each write of installing acme/relay, which replaces acme/xray and acme/yank, starts again with all of the old packages or the complete new state, never half-replaced
+AssertionError: killed at write 6 of 18, the hub starts again with acme/relay@1.0.0, acme/xray@1.0.0, acme/yank@1.0.0 installed (each kill point so far: write 1: acme/xray@1.0.0, acme/yank@1.0.0; write 2: acme/xray@1.0.0, acme/yank@1.0.0; write 3: acme/xray@1.0.0, acme/yank@1.0.0; write 4: acme/xray@1.0.0, acme/yank@1.0.0; write 5: acme/xray@1.0.0, acme/yank@1.0.0; write 6: acme/relay@1.0.0, acme/xray@1.0.0, acme/yank@1.0.0): expected [ [ 'acme/xray@1.0.0', …(1) ], …(1) ] to deep equally contain [ 'acme/relay@1.0.0', …(2) ]
+
+- Expected
++ Received
+
+  [
+-   "acme/relay@1.0.0",
++   [
+      "acme/xray@1.0.0",
+      "acme/yank@1.0.0",
++   ],
++   [
++     "acme/relay@1.0.0",
++   ],
+  ]
+
+ ❯ tests/acceptance/4475/replaces.test.ts:45:181
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4475/rollback.test.ts > #4475.afc0947e a hub killed while acme/stocks@2.0.0 is loading, whose process crashes on load, starts again on the same home with 1.0.0 loaded from its intact folder and serving, with no further call
+AssertionError: what is loaded of stocks once the hub starts again: {"loads":[{"status":"loaded","id":"acme/stocks","version":"2.0.0","place":"sandbox","run":"run:01M8XHWX1KFN998HDTV3J0FF5G"}],"ready":"not every package loaded before ready started: acme/stocks: the connection closed"}: expected [] to deeply equal [ '1.0.0' ]
+
+- Expected
++ Received
+
+- [
+-   "1.0.0",
+- ]
++ []
+
+ ❯ tests/acceptance/4475/rollback.test.ts:33:165
+     31|   const started = await hubStart(w.host);
+     32|   const v1 = committed(w.home).find((e) => e.id === S);
+     33|   expect((await w.host.loaded()).filter((l) => l.id === S).map((l) => …
+       |                                                                                                                                                                     ^
+     34|   expect(v1?.version, 'installed.json names 1.0.0').toBe('1.0.0');
+     35|   expect(intact(v1!), `1.0.0's folder ${v1!.folder} is intact, its dig…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  4 failed | 1 passed (5)
+   Start at  00:55:22
+   Duration  68.05s (tests 95%, import 3%, transform 2%)
+

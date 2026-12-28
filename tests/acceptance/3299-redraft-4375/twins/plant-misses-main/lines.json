@@ -1,0 +1,17 @@
+{
+  "crates/deep-show/build.rs": [
+    {
+      "find": [
+        "fn main() {"
+      ],
+      "wrong": [
+        "#[allow(dead_code)]",
+        "mod unrun {",
+        "    pub fn main() {}",
+        "}",
+        "",
+        "fn main() {"
+      ]
+    }
+  ]
+}

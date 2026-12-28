@@ -1,0 +1,7 @@
+{
+  "#2385.e886dcf6": ["terrain_labels_counterclockwise"],
+  "#2385.e0c7adad": ["terrain_square_no_precedence"],
+  "#2385.496842dd": ["terrain_square_any_tile"],
+  "#2385.19556b95": ["terrain_square_every_corner"],
+  "#2385.c207c065": ["terrain_square_keeps_unreachable_tile"]
+}

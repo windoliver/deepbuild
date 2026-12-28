@@ -1,0 +1,77 @@
+{
+  "stream": "claude-code",
+  "synthetic": true,
+  "imitates": "Claude Code at work: its welcome box, a Chinese prompt, a spinner redrawn in synchronized updates, a tool result with an emoji, the output scrolling into history, and the input box redrawn by moving the cursor up and erasing lines",
+  "cols": 40,
+  "rows": 12,
+  "chunks": [
+    "user0@host00 ~/billing $ claude\r\n",
+    "\u001b[?2026h╭──────────────────────────────────────╮\r\n│ ✻ Welcome to Claude Code!            │\r\n│   cwd: ~/billing                     │\r\n╰──────────────────────────────────────╯\r\n\u001b[?2026l",
+    "\r\n> 把账单测试修好\r\n\r\n",
+    "\u001b[?2026h✻ Thinking… (esc to interrupt)\u001b[?2026l",
+    "\u001b[?2026h\r\u001b[2K✽ Thinking… (esc to interrupt)\u001b[?2026l",
+    "\u001b[?2026h\r\u001b[2K⏺ 我先运行测试。\r\n\u001b[?2026l",
+    "⏺ Bash(npm test)\r\n  ⎿  ✅ 3 个测试通过\r\n\r\n",
+    "⏺ 测试都通过了。\r\n\r\n",
+    "\u001b[?2026h╭──────────────────────────────────────╮\r\n│ >                                    │\r\n╰──────────────────────────────────────╯\r\n  ? for shortcuts\u001b[?2026l",
+    "\u001b[?2026h\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[G╭──────────────────────────────────────╮\r\n│ > 好                                 │\r\n╰──────────────────────────────────────╯\r\n  ? for shortcuts\u001b[?2026l"
+  ],
+  "expect": {
+    "cursor": {
+      "x": 17,
+      "y": 11
+    },
+    "alt_screen": false,
+    "history": 6,
+    "rows": [
+      {
+        "text": "> 把账单测试修好",
+        "widths": "1120202020202020111111111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "⏺ 我先运行测试。",
+        "widths": "1120202020202020111111111111111111111111"
+      },
+      {
+        "text": "⏺ Bash(npm test)",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "  ⎿  ✅ 3 个测试通过",
+        "widths": "1111120111202020202011111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "⏺ 测试都通过了。",
+        "widths": "1120202020202020111111111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "╭──────────────────────────────────────╮",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "│ > 好                                 │",
+        "widths": "1111201111111111111111111111111111111111"
+      },
+      {
+        "text": "╰──────────────────────────────────────╯",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "  ? for shortcuts",
+        "widths": "1111111111111111111111111111111111111111"
+      }
+    ]
+  }
+}

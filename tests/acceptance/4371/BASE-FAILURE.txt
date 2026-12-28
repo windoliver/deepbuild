@@ -1,0 +1,230 @@
+Base runs of #4371's acceptance tests: tests/acceptance/4371/
+Base: ee9e0bc53 (origin/main, "Merge pull request #4250 from windoliver/claude/canvas-size-4179"). macOS, Mac17,10,
+18 cores, rustc 1.99.1, dev profile, CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, through
+`node scripts/throttle.mjs build --wait 120 -- cargo ...`. The nine [[test]] entries of README.md (Run them) were
+added to crates/deep-sandbox-wasmtime/Cargo.toml and crates/deep-logic/Cargo.toml for these runs and removed after.
+Paths are repository-relative, "Compiling" lines and blank lines are left out, and thread numbers and binary hashes
+are dropped. Each block starts and ends with the machine's load (`sysctl -n vm.loadavg`); no run waited for a quiet
+machine.
+
+Where each test fails at the base:
+  #4371.d276c1b7 ac1_reinstantiating_a_cached_1_mb_...          run 2, at its budget: p50 216 us, p95 226 us (load 5.14 on 18 cores, so a FAIL, not INCONCLUSIVE)
+  #4371.d276c1b7 ac1_planted_engine_per_call_runner_...         run 1, no build (Faults::engine_per_call)
+  #4371.a5dafe82 ac2_a_cold_100_kb_provider_...                 run 1, no build (cranelift_compiles, Tier, Runner::tiered)
+  #4371.e96985ed ac3_the_fast_tier_leaves_... / ac3_..._steps_a_logic_program_...   run 1, no build (Tier, Runner::tiered)
+  #4371.e96985ed ac3_planted_fast_tier_drops_fuel_... / ..._drops_nan_canonicalization_...   run 1, no build (the two Faults fields)
+  #4371.19d24ab0 ac4_cow_checkpoints_of_a_16_mib_piece_...      run 4, at its memory assert: 2,826,141,696 bytes (resident; heap 2,809,670,448), 14.04% of 1,200 full copies (past 10%)
+  #4371.19d24ab0 ac4_planted_checkpoint_that_aliases_...        run 3, no build (Planted::checkpoint_aliases_mutable_pages)
+  #4371.caf0e569 ac5_the_disk_aot_cache_rejects_...             run 1, no build (cranelift_compiles, drop_memory_cache, Tier, Runner::tiered)
+  #4371.caf0e569 ac5_planted_cache_that_skips_the_digest_...    run 1, no build (Faults::aot_cache_skips_digest)
+
+A probe, reverted and not kept here: the parity helpers (parity_common.rs) with `Runner::tiered` replaced by
+`Runner::new` for both tiers ran on the base and found no difference between two runs of the same engine on the 16
+#238 fixtures, NaN payloads and 120 logic steps; with the base's planted engines on the "fast" side they named
+trap_divide.wat (`every_trap_unreachable`: "unreachable" against "divide") and fuel_loop.wat and pass_subset.wat
+(`wasmtime_fuel`: the trap's offset 117 against 119, fuel left 9223372036854774582 against 9998775). So the comparison
+reads an engine that drops the rewrite's fuel, which is what the planted fast_tier_drops_fuel needs.
+
+A second probe, reverted too: cow_common.rs's guards alone on the base (load 9.46 on 18 cores). The ring held 1,201
+checkpoints with `checkpoint.every` 1 and a 64 GiB budget, `seek_and_continuation_problems` found none across the six
+seeks and their 60-step continuation probes, and the 12 straight-run full-state hashes it compares were all distinct.
+So at the base ac4_cow_checkpoints_... fails on its memory ratio alone, and the probe a twin has to fail is one the
+base's whole-and-dirty-page copies pass.
+
+====================================================================================================
+RUN 1: deep-sandbox-wasmtime, its seven files at once
+====================================================================================================
+
+$ cargo test --locked -p deep-sandbox-wasmtime --no-fail-fast --test acceptance_4371_reinstantiate --test acceptance_4371_reinstantiate_planted --test acceptance_4371_fast_tier_cold --test acceptance_4371_tier_parity --test acceptance_4371_tier_parity_planted --test acceptance_4371_aot_cache --test acceptance_4371_aot_cache_planted
+
+load: { 3.74 6.77 7.60 }
+error[E0432]: unresolved import `deep_sandbox_wasmtime::Tier`
+ --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/parity_common.rs:4:51
+  |
+4 | use deep_sandbox_wasmtime::{Call, Faults, Runner, Tier, Val};
+  |                                                   ^^^^ no `Tier` in the root
+error[E0432]: unresolved imports `deep_sandbox_wasmtime::cranelift_compiles`, `deep_sandbox_wasmtime::Tier`
+ --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/fast_tier_cold.rs:7:29
+  |
+7 | use deep_sandbox_wasmtime::{cranelift_compiles, Faults, Runner, Tier};
+  |                             ^^^^^^^^^^^^^^^^^^                  ^^^^ no `Tier` in the root
+  |                             |
+  |                             no `cranelift_compiles` in the root
+error[E0432]: unresolved imports `deep_sandbox_wasmtime::cranelift_compiles`, `deep_sandbox_wasmtime::drop_memory_cache`, `deep_sandbox_wasmtime::Tier`
+ --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/aot_cache_common.rs:6:29
+  |
+6 | use deep_sandbox_wasmtime::{cranelift_compiles, drop_memory_cache, Faults, Runner, Tier};
+  |                             ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^                  ^^^^ no `Tier` in the root
+  |                             |                   |
+  |                             |                   no `drop_memory_cache` in the root
+  |                             no `cranelift_compiles` in the root
+error[E0560]: struct `deep_sandbox_wasmtime::Faults` has no field named `engine_per_call`
+  --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/reinstantiate_planted.rs:12:28
+   |
+12 |     let planted = Faults { engine_per_call: true, ..Faults::default() };
+   |                            ^^^^^^^^^^^^^^^ `deep_sandbox_wasmtime::Faults` does not have this field
+   |
+   = note: available fields are: `wasmtime_fuel`, `every_trap_unreachable`
+For more information about this error, try `rustc --explain E0560`.
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_reinstantiate_planted") due to 1 previous error
+error[E0599]: no associated function or constant named `tiered` found for struct `Runner` in the current scope
+   --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/parity_common.rs:92:13
+    |
+ 92 |     Runner::tiered(bytes, None, faults, written, tier)
+    |             ^^^^^^ associated function or constant not found in `Runner`
+    |
+note: if you're trying to build a new `Runner` consider using one of the following associated functions:
+      Runner::new
+      Runner::sized
+   --> crates/deep-sandbox-wasmtime/src/lib.rs:277:5
+    |
+277 |       pub fn new(bytes: &[u8], faults: Faults, written: bool) -> Result<Runner, String> {
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+283 | /     pub fn sized(
+284 | |         bytes: &[u8],
+285 | |         pages: Option<u64>,
+286 | |         faults: Faults,
+287 | |         written: bool,
+288 | |     ) -> Result<Runner, String> {
+    | |_______________________________^
+error[E0599]: no associated function or constant named `tiered` found for struct `Runner` in the current scope
+   --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/aot_cache_common.rs:38:30
+    |
+ 38 |     let mut runner = Runner::tiered(bytes, None, faults, true, Tier::Optimized)?;
+    |                              ^^^^^^ associated function or constant not found in `Runner`
+    |
+note: if you're trying to build a new `Runner` consider using one of the following associated functions:
+      Runner::new
+      Runner::sized
+   --> crates/deep-sandbox-wasmtime/src/lib.rs:277:5
+    |
+277 |       pub fn new(bytes: &[u8], faults: Faults, written: bool) -> Result<Runner, String> {
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+283 | /     pub fn sized(
+284 | |         bytes: &[u8],
+285 | |         pages: Option<u64>,
+286 | |         faults: Faults,
+287 | |         written: bool,
+288 | |     ) -> Result<Runner, String> {
+    | |_______________________________^
+error[E0599]: no associated function or constant named `tiered` found for struct `Runner` in the current scope
+   --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/fast_tier_cold.rs:47:34
+    |
+ 47 |         let mut runner = Runner::tiered(&cold_provider(nonce), None, Faults::default(), true, Tier::Optimized)
+    |                                  ^^^^^^ associated function or constant not found in `Runner`
+    |
+note: if you're trying to build a new `Runner` consider using one of the following associated functions:
+      Runner::new
+      Runner::sized
+   --> crates/deep-sandbox-wasmtime/src/lib.rs:277:5
+    |
+277 |       pub fn new(bytes: &[u8], faults: Faults, written: bool) -> Result<Runner, String> {
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+283 | /     pub fn sized(
+284 | |         bytes: &[u8],
+285 | |         pages: Option<u64>,
+286 | |         faults: Faults,
+287 | |         written: bool,
+288 | |     ) -> Result<Runner, String> {
+    | |_______________________________^
+error[E0560]: struct `deep_sandbox_wasmtime::Faults` has no field named `fast_tier_drops_fuel`
+  --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/tier_parity_planted.rs:11:28
+   |
+11 |     let planted = Faults { fast_tier_drops_fuel: true, ..Faults::default() };
+   |                            ^^^^^^^^^^^^^^^^^^^^ `deep_sandbox_wasmtime::Faults` does not have this field
+   |
+   = note: available fields are: `wasmtime_fuel`, `every_trap_unreachable`
+error[E0560]: struct `deep_sandbox_wasmtime::Faults` has no field named `fast_tier_drops_nan_canonicalization`
+  --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/tier_parity_planted.rs:27:28
+   |
+27 |     let planted = Faults { fast_tier_drops_nan_canonicalization: true, ..Faults::default() };
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `deep_sandbox_wasmtime::Faults` does not have this field
+   |
+   = note: available fields are: `wasmtime_fuel`, `every_trap_unreachable`
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error[E0560]: struct `deep_sandbox_wasmtime::Faults` has no field named `aot_cache_skips_digest`
+ --> crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/aot_cache_planted.rs:9:28
+  |
+9 |     let planted = Faults { aot_cache_skips_digest: true, ..Faults::default() };
+  |                            ^^^^^^^^^^^^^^^^^^^^^^ `deep_sandbox_wasmtime::Faults` does not have this field
+  |
+  = note: available fields are: `wasmtime_fuel`, `every_trap_unreachable`
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_fast_tier_cold") due to 2 previous errors
+Some errors have detailed explanations: E0432, E0560, E0599.
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_tier_parity_planted") due to 4 previous errors
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_tier_parity") due to 2 previous errors
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_aot_cache_planted") due to 3 previous errors
+error: could not compile `deep-sandbox-wasmtime` (test "acceptance_4371_aot_cache") due to 2 previous errors
+load: { 3.60 6.69 7.56 }
+
+====================================================================================================
+RUN 2: reinstantiate.rs alone (it builds on the base; cargo runs nothing while another file fails to build)
+====================================================================================================
+
+$ cargo test --locked -p deep-sandbox-wasmtime --no-fail-fast --test acceptance_4371_reinstantiate
+
+load: { 5.16 6.96 7.65 }
+    Finished `test` profile [unoptimized] target(s) in 0.32s
+     Running ../../tests/acceptance/4371/reinstantiate.rs (target/debug/deps/acceptance_4371_reinstantiate)
+running 1 test
+test ac1_reinstantiating_a_cached_1_mb_rewritten_module_takes_under_100_us_p95 ... FAILED
+failures:
+---- ac1_reinstantiating_a_cached_1_mb_rewritten_module_takes_under_100_us_p95 stdout ----
+#4371.d276c1b7: 200 re-instantiations of a cached 1061274-byte rewritten module: p50 216 us, p95 226 us, budget under 100 us p95 (one-minute load 5.14 on 18 cores)
+thread 'ac1_reinstantiating_a_cached_1_mb_rewritten_module_takes_under_100_us_p95' panicked at crates/deep-sandbox-wasmtime/../../tests/acceptance/4371/common.rs:126:5:
+#4371.d276c1b7: 200 re-instantiations of a cached 1061274-byte rewritten module: p50 216 us, p95 226 us, budget under 100 us p95 (one-minute load 5.14 on 18 cores)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    ac1_reinstantiating_a_cached_1_mb_rewritten_module_takes_under_100_us_p95
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+error: test failed, to rerun pass `-p deep-sandbox-wasmtime --test acceptance_4371_reinstantiate`
+error: 1 target failed:
+    `-p deep-sandbox-wasmtime --test acceptance_4371_reinstantiate`
+load: { 5.14 6.93 7.64 }
+
+====================================================================================================
+RUN 3: deep-logic, its two files at once
+====================================================================================================
+
+$ cargo test --locked -p deep-logic --no-fail-fast --test acceptance_4371_cow_checkpoints --test acceptance_4371_cow_planted
+
+load: { 4.95 6.83 7.59 }
+error[E0560]: struct `deep_logic::Planted` has no field named `checkpoint_aliases_mutable_pages`
+  --> crates/deep-logic/../../tests/acceptance/4371/cow_planted.rs:11:29
+   |
+11 |     let planted = Planted { checkpoint_aliases_mutable_pages: true, ..Planted::default() };
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `deep_logic::Planted` does not have this field
+   |
+   = note: available fields are: `rewrite`, `runs_unchecked`, `digest_total_sizes`, `mapper_ignores_shift`, `budget_first_line` ... and 68 others
+For more information about this error, try `rustc --explain E0560`.
+error: could not compile `deep-logic` (test "acceptance_4371_cow_planted") due to 1 previous error
+load: { 11.54 8.21 8.06 }
+
+====================================================================================================
+RUN 4: cow_checkpoints.rs alone
+====================================================================================================
+
+$ cargo test --locked -p deep-logic --no-fail-fast --test acceptance_4371_cow_checkpoints
+
+load: { 4.62 7.64 7.78 }
+    Finished `test` profile [unoptimized] target(s) in 1.48s
+     Running ../../tests/acceptance/4371/cow_checkpoints.rs (target/debug/deps/acceptance_4371_cow_checkpoints)
+running 1 test
+test ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu ... FAILED
+failures:
+---- ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu stdout ----
+#4371.19d24ab0: 1200 checkpoints hold 2826141696 bytes, the larger of 2809670448 bytes of heap and 2826141696 bytes of resident growth (14.04% of 20132659200, 1200 full copies of 16777216 bytes)
+thread 'ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu' panicked at crates/deep-logic/../../tests/acceptance/4371/cow_checkpoints.rs:73:5:
+#4371.19d24ab0: 1200 checkpoints of a 16 MiB memory writing 4 pages a step hold 2826141696 bytes, 14.04% of the 20132659200 bytes 1200 full-memory copies hold, past 10%
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+error: test failed, to rerun pass `-p deep-logic --test acceptance_4371_cow_checkpoints`
+error: 1 target failed:
+    `-p deep-logic --test acceptance_4371_cow_checkpoints`
+load: { 4.65 7.60 7.77 }

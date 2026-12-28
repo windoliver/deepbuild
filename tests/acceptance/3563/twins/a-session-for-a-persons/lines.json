@@ -1,0 +1,12 @@
+{
+  "packages/gate/src/scheduler.ts": [
+    {
+      "find": [
+        "      attempt: 1, keptProduct: true, delivered: new Set(), lateNoted: false, never: null, person: s.origin !== null && PERSON_ORIGINS.has(s.origin),"
+      ],
+      "wrong": [
+        "      attempt: 1, keptProduct: true, delivered: new Set(), lateNoted: false, never: null, person: PERSON_ORIGINS.size > 0 && s === this.sessions.find((x) => x.stops.length > 0),"
+      ]
+    }
+  ]
+}

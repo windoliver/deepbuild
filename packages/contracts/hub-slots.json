@@ -66,6 +66,21 @@
     "since": "R2"
   },
   {
+    "method": "deep.registerSource",
+    "variant": "library",
+    "interface": "asset.library@1",
+    "digest": "d1:889afc00dc974a58c31dbb9ac6c3f33bab43813a4c8285c78973b82fa5c70cc0",
+    "fills": "many",
+    "kit": "asset.library@1",
+    "planted": [
+      "measures-by-download",
+      "reports-cc0",
+      "keeps-unsized",
+      "drops-sidecars"
+    ],
+    "since": "R6"
+  },
+  {
     "method": "deep.registerEnvironment",
     "variant": null,
     "interface": "environment@1",
@@ -92,7 +107,10 @@
       "runs-a-program",
       "moves-focus-unasked",
       "draws-outside",
-      "covers-the-card"
+      "covers-the-card",
+      "presses-with-no-name",
+      "draws-faint-text",
+      "presses-by-pointer-only"
     ],
     "since": "R1"
   },
@@ -127,6 +145,21 @@
     "since": "R1"
   },
   {
+    "method": "deep.registerIndex",
+    "variant": null,
+    "interface": "index@1",
+    "digest": "d1:185cc96668f9cf977018695e5b935a923cde07bc2ca8d4f119b362a8cf35c523",
+    "fills": "one",
+    "kit": "index@1",
+    "planted": [
+      "keeps-dropped-source",
+      "sourceless-hit",
+      "stale-after-upsert",
+      "rebuild-is-a-no-op"
+    ],
+    "since": "R1"
+  },
+  {
     "method": "deep.registerAction",
     "variant": null,
     "interface": "action@1",
@@ -139,5 +172,93 @@
       "output-not-json"
     ],
     "since": "R2"
+  },
+  {
+    "method": "deep.registerJob",
+    "variant": null,
+    "interface": "job.kind@1",
+    "digest": "d1:f8f20c536ae9889954690870603c05ed5320533ccf0cf4648c4f6b1527a2d3df",
+    "fills": "one per kind",
+    "kit": "job.kind@1",
+    "planted": [
+      "names-before-checks"
+    ],
+    "since": "R6"
+  },
+  {
+    "method": "deep.registerJobTool",
+    "variant": null,
+    "interface": "job.kind@1",
+    "digest": "d1:f8f20c536ae9889954690870603c05ed5320533ccf0cf4648c4f6b1527a2d3df",
+    "fills": "many per kind",
+    "kit": "job.kind@1",
+    "planted": [
+      "lowercases-last-letter"
+    ],
+    "since": "R6"
+  },
+  {
+    "method": "deep.registerChannel",
+    "variant": null,
+    "interface": "channel@1",
+    "digest": "d1:80d9c736ac66d47a66dbe8d4e043a7848c282aec822ca1fb7e580c883aa865bb",
+    "fills": "many",
+    "kit": "channel@1",
+    "planted": [
+      "delivered-without-ack",
+      "signed-without-signature"
+    ],
+    "since": "R2"
+  },
+  {
+    "method": "deep.registerStateSource",
+    "variant": null,
+    "interface": "state-source@1",
+    "digest": "d1:a7d264bb9fad235638dea3c2fc302524644ad92c3fa5ddec5d3419f4ba0d8aaf",
+    "fills": "many",
+    "kit": "state-source@1",
+    "planted": [
+      "undo-fails",
+      "first-read-kept",
+      "compare-sees-nothing"
+    ],
+    "since": "R2"
+  },
+  {
+    "method": "deep.registerPort",
+    "variant": null,
+    "interface": "port@1",
+    "digest": "d1:2ef8666f74cf0150d94247257417d84b931900faf26d4a8ce61d07ed0d34ec55",
+    "fills": "many, at most 8 on a document",
+    "kit": "port@1",
+    "planted": [
+      "sends-on-seek"
+    ],
+    "since": "R6"
+  },
+  {
+    "method": "deep.registerDevice",
+    "variant": null,
+    "interface": "device.class@1",
+    "digest": "d1:e6fcbecd1dcfc34288ec7479518d5939a3f9b393ec153c86e0c6d2e6f73b6414",
+    "fills": "many, one per class",
+    "kit": "device.class@1",
+    "planted": [
+      "skips-range"
+    ],
+    "since": "R6"
+  },
+  {
+    "method": "deep.registerModel",
+    "variant": null,
+    "interface": "model@1",
+    "digest": "d1:8b028490ac31c0d2d32c51259926405be9ad9e0f0e056049b1d395b48ae39c02",
+    "fills": "one per name",
+    "kit": "model@1",
+    "planted": [
+      "canned-on-timeout",
+      "answer-as-verdict"
+    ],
+    "since": "R3"
   }
 ]

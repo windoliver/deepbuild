@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and shared: the file builds deep-show with cargo into the checkout's target folder or $CARGO_TARGET_DIR, runs deep-show run exports into temporary evidence stores, and reads the upstream sample, meshoptimizer 1.3.0 and the pinned validator from ~/.cache/deepbuild-acceptance", "timed": [], "slow": ["ac3-meshopt.test.ts"] }

@@ -1,0 +1,130 @@
+Suite tests/acceptance/55-redraft-gate-a/ on base commit 850a2d2bf1, Node v26, macOS, 2026-12-11, through
+`node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/55-redraft-gate-a --no-file-parallelism`.
+npm ci and npm run build --workspaces had run under the lease; cargo build -p deep-hook -p deep-evidence got no build grant within 30 min,
+so target/debug/deep-hook was not built. All four tests fail at their first step: the hub refuses to start with no deep-hook.
+This run was of the suite before the approval step (box.say, deep inbox answer apply) was added; that step comes after the hub starts.
+Not reached: the approval, both criteria's scenarios and both twins. A second run, after deep-hook was built on a second try,
+waited 9 minutes for a test grant, got none, and was stopped by its PID at the job's 100-minute limit: not run.
+
+AC14 #55.9d31eef3 held FAIL until idle: FAIL, BLOCKED: the hub didn't start: ... no deep-hook is built under ~/.../target
+AC14 #55.9d31eef3 twin idle-guess: FAIL, expected the throw naming the dialog "Pick a model", got the hub's BLOCKED
+AC2 #55.44e1fa39 send-back once, one FAIL: FAIL, BLOCKED: the hub didn't start: ... no deep-hook is built under ~/.../target
+AC2 #55.44e1fa39 twin drops-send-back: FAIL, expected the throw naming cart-discount and the Copilot session, got the hub's BLOCKED
+
+What the run printed:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/tests/acceptance/55-redraft-gate-a
+
+ ❯ held-words.test.ts (2 tests | 2 failed) 5504ms
+   ❯ AC14 #55.9d31eef3 A fake agent that shows a picker and a trust prompt while its session reads unknown receives no words, and gets them once after it reads idle; a route that sends on its own idle guess types them into the picker and fails, naming the dialog (2)
+     × AC14 #55.9d31eef3 the FAIL is held while the agent reads initializing with a model picker and a folder-trust prompt up, and goes in once, as a prompt, after it reads idle 3514ms
+     × AC14 #55.9d31eef3 twin idle-guess: a plugin that sends on its own idle guess types the words into the picker and fails, naming the dialog 1989ms
+ ❯ send-back.test.ts (2 tests | 2 failed) 5694ms
+   ❯ AC2 #55.44e1fa39 A false done from a Copilot session run through paseo comes back to that session with the failing case, and the verdict is recorded once (2)
+     × AC2 #55.44e1fa39 a Copilot session's false done gets cart-discount's failure back as one prompt into the same session, and one FAIL is recorded 3439ms
+     × AC2 #55.44e1fa39 twin drops-send-back: a plugin that drops the hub's send-back fails this check, naming cart-discount and the Copilot session 2254ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  held-words.test.ts > AC14 #55.9d31eef3 A fake agent that shows a picker and a trust prompt while its session reads unknown receives no words, and gets them once after it reads idle; a route that sends on its own idle guess types them into the picker and fails, naming the dialog > AC14 #55.9d31eef3 the FAIL is held while the agent reads initializing with a model picker and a folder-trust prompt up, and goes in once, as a prompt, after it reads idle
+Error: BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/target; run cargo build -p deep-hook first
+    at deepHook (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/paths.js:283:15)
+    at Object.guard (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:451:75)
+    at Products.secure (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:218:36)
+    at Products.open (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:888:29)
+    at async Core.init (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:662:9)
+
+ ❯ startHub ../27/helpers.ts:311:21
+    309|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    310|   });
+    311|   if (!ready) throw Error(`BLOCKED: the hub didn't start${o.plant ? ` …
+       |                     ^
+    312|   return { pid: child.pid!, home, socket: join(rootOf(home), 'hub.sock…
+    313| }
+ ❯ copilotThroughPaseo helpers.ts:21:3
+ ❯ wordsWaitForIdle held-words.test.ts:16:13
+ ❯ held-words.test.ts:45:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  held-words.test.ts > AC14 #55.9d31eef3 A fake agent that shows a picker and a trust prompt while its session reads unknown receives no words, and gets them once after it reads idle; a route that sends on its own idle guess types them into the picker and fails, naming the dialog > AC14 #55.9d31eef3 twin idle-guess: a plugin that sends on its own idle guess types the words into the picker and fails, naming the dialog
+AssertionError: expected [Function] to throw error including 'typed into the dialog "Pick a model"' but got 'BLOCKED: the hub didn\'t start: deep …'
+
+- Expected
++ Received
+
+- typed into the dialog "Pick a model"
++ BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/target; run cargo build -p deep-hook first
++     at deepHook (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/paths.js:283:15)
++     at Object.guard (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:451:75)
++     at Products.secure (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:218:36)
++     at Products.open (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:206:24)
++     at Core.openExecution (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:888:29)
++     at async Core.init (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:662:9)
++
+
+ ❯ held-words.test.ts:49:49
+     47|
+     48|   it(`${AC[14]} twin idle-guess: a plugin that sends on its own idle g…
+     49|     await expect(wordsWaitForIdle('idle-guess')).rejects.toThrow(`type…
+       |                                                 ^
+     50|   }, 300_000);
+     51| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  send-back.test.ts > AC2 #55.44e1fa39 A false done from a Copilot session run through paseo comes back to that session with the failing case, and the verdict is recorded once > AC2 #55.44e1fa39 a Copilot session's false done gets cart-discount's failure back as one prompt into the same session, and one FAIL is recorded
+Error: BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/target; run cargo build -p deep-hook first
+    at deepHook (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/paths.js:283:15)
+    at Object.guard (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:451:75)
+    at Products.secure (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:218:36)
+    at Products.open (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:888:29)
+    at async Core.init (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:662:9)
+
+ ❯ startHub ../27/helpers.ts:311:21
+    309|     child.on('exit', () => { clearTimeout(timer); resolve(false); });
+    310|   });
+    311|   if (!ready) throw Error(`BLOCKED: the hub didn't start${o.plant ? ` …
+       |                     ^
+    312|   return { pid: child.pid!, home, socket: join(rootOf(home), 'hub.sock…
+    313| }
+ ❯ copilotThroughPaseo helpers.ts:21:3
+ ❯ falseDoneComesBackOnce send-back.test.ts:8:13
+ ❯ send-back.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  send-back.test.ts > AC2 #55.44e1fa39 A false done from a Copilot session run through paseo comes back to that session with the failing case, and the verdict is recorded once > AC2 #55.44e1fa39 twin drops-send-back: a plugin that drops the hub's send-back fails this check, naming cart-discount and the Copilot session
+AssertionError: expected [Function] to throw error matching /the failing case \(cart-discount\) ne…/ but got 'BLOCKED: the hub didn\'t start: deep …'
+
+- Expected:
+/the failing case \(cart-discount\) never came back to the Copilot session/
+
++ Received:
+"BLOCKED: the hub didn't start: deep hub: the core stopped: Error: no deep-hook is built under ~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/target; run cargo build -p deep-hook first
+    at deepHook (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/paths.js:283:15)
+    at Object.guard (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:451:75)
+    at Products.secure (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:218:36)
+    at Products.open (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/products.js:206:24)
+    at Core.openExecution (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:888:29)
+    at async Core.init (file://~/dev/claude-worktrees/github-issue-5369-c35ab2/agent-ab1f05c73989fe3bc/packages/hub/dist/core.js:662:9)
+"
+
+ ❯ send-back.test.ts:29:60
+     27|
+     28|   it(`${AC[2]} twin drops-send-back: a plugin that drops the hub's sen…
+     29|     await expect(falseDoneComesBackOnce('drops-send-back')).rejects.to…
+       |                                                            ^
+     30|   }, 300_000);
+     31| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  14:30:53
+   Duration  14.26s (tests 84%, transform 13%, import 3%)
+

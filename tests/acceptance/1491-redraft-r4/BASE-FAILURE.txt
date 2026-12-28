@@ -1,0 +1,39 @@
+Base run of tests/acceptance/1491-redraft-r4/limits.test.mjs on this worktree's HEAD 41a7b2827 (origin/main; 628e1ffef plus 25 commits whose only change to the paths this file reads is benchmarks/tasks/0216-canvas-device-input.json, not a panel- task), no implementation of #1491, 2026-12-02.
+Command: node --test --test-concurrency=1 tests/acceptance/1491-redraft-r4/limits.test.mjs, node v24.22.2, after sh scripts/lease cargo build --release --locked -p deep-panel-host -p deep-app --features deep-app/panel-check (Finished, exit 0).
+Machine: macOS, 18 cores. Load (1-minute average): 17.34 at the start, 18.52 at the end.
+
+Expected at this base: the text test and its planted twin pass, because the limits are unchanged here; the runtime test fails, because the panel host refuses a panel that imports signal.
+
+✔ #1491.c5d1e5ae the design's panel limits, the host's 256 MiB heap and the panel- budget tasks are as at the base (108.452125ms)
+✔ #1491.c5d1e5ae a planted heap of 512 MiB in the design or in main.rs, or a changed panel- budget task, fails naming the limit no longer held (45.573708ms)
+✖ #1491.c5d1e5ae a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (3019.146042ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3232.632792
+
+✖ failing tests:
+
+test at tests/acceptance/1491-redraft-r4/limits.test.mjs:87:1
+✖ #1491.c5d1e5ae a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (3019.146042ms)
+  AssertionError [ERR_ASSERTION]: a signal panel holding 192 MiB was stopped: the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+  + actual - expected
+  
+  + 'the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`'
+  - undefined
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r4/tests/acceptance/1491-redraft-r4/limits.test.mjs:90:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

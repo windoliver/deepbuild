@@ -1,0 +1,37 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decodePng, encodePng, reuseCaptures } from './deep-1915-atlas.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-1915-plan.json'), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const request = Buffer.concat(chunks);
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: here, input: request, maxBuffer: 1024 * 1024 * 1024 });
+if (ran.stderr?.length) process.stderr.write(ran.stderr);
+const said = ran.stdout ?? Buffer.alloc(0);
+const meshOf = (asked) => {
+  const mesh = asked?.inputs?.mesh;
+  const text = Array.isArray(mesh) ? mesh[0] : mesh;
+  return typeof text === 'string' ? createHash('sha256').update(Buffer.from(text, 'base64')).digest('hex') : '';
+};
+if (ran.error || ran.status !== 0) {
+  if (said.length) process.stdout.write(said);
+  process.exitCode = ran.status || 1;
+} else {
+  let asked;
+  let answer;
+  try { asked = JSON.parse(request.toString('utf8')); } catch { asked = undefined; }
+  try { answer = JSON.parse(said.toString('utf8')); } catch { answer = undefined; }
+  const outputs = answer?.outputs;
+  const atlas = typeof outputs === 'object' && outputs !== null && typeof outputs.atlas === 'string' ? outputs.atlas : null;
+  const ours = atlas !== null && asked?.params?.views === plan.views && meshOf(asked) === plan.mesh;
+  if (!ours) process.stdout.write(said);
+  else {
+    const spoilt = encodePng(reuseCaptures(decodePng(Buffer.from(atlas, 'base64')), plan.views, plan.captures));
+    process.stdout.write(`${JSON.stringify({ ...answer, outputs: { ...outputs, atlas: spoilt.toString('base64') } })}\n`);
+  }
+}

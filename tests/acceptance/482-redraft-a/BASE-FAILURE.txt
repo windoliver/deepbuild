@@ -1,0 +1,23 @@
+INCONCLUSIVE: no test grant in 60 min
+
+Base: 2500bfa8d8. deep-gpu was built at the base first, under its build grant:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-gpu
+  Finished `dev` profile [unoptimized] target(s) in 18m 33s
+
+The run:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/482-redraft-a --no-file-parallelism
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  exit 3
+
+Neither test ran on the base. Not proven here: that each fails there for its expected reason. Read from the base's
+code, not run: test 1 should fail on "subsurface at the effects_off rung: the balls draw …, not as the same balls with
+wrap translucency …" (the spread still runs at effects_off) and on "never reported as subsurface.fallback" for cheek
+and chin and "never reported as hair.fallback" for card (no frame reports a lobe fallback); test 2 should fail at
+`deep-gpu run --planted lobe_fallback_reported_every_frame` exiting 2 with {"ok":false,"code":"bad_input"}, since the
+base's Planted::parse doesn't know the name.
+
+Ran at the base: node node_modules/typescript/bin/tsc -p tests/acceptance/482-redraft-a/tsconfig.json (exit 0).

@@ -1,0 +1,18 @@
+Base run of tests/acceptance/5348 by the blind job, at fe5c2e690b (the worktree's HEAD before the suite's commit, no fix), on the Mac (darwin-arm64, Node v26.14.0), 2026-12-11.
+
+Result: INCONCLUSIVE, not finished. The test grant came about 57 minutes into its 60-minute wait (node --test started at about 17:45:40Z). The first test, criterion 2's stage of this checkout as built, was still in the cold cargo release builds that release-stage.mjs --here starts (cargo and rustc running under its lease) when AGENTS.md's one-hour cap on testing, grant wait included, passed at 17:48:40Z. The job stopped its own process tree by PID at 17:49:31Z (the runner, the throttle, node --test, scripts/lease, deep lease, release-stage.mjs, cargo, rustc). No test reached its judge, and none ran its stage to the end. The runner was stopped before it wrote node --test's output, so its log holds only the command line below. Nothing was planted: packages/hub/dist/deep5348-planted.js was absent after the stop, and the run's one temp folder, <tmp>/deep5348-clean-*, was empty and removed. The job did not run it again.
+
+Before it: npm ci --no-audit --no-fund (exit 0), and DEEP_LEASE_WAIT=60 scripts/lease npm run build --workspaces --if-present under a build grant (exit 0, 16:45:18Z to 16:48:23Z).
+
+==> PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/5348/stage-digit-plants.test.mjs
+started 2026-12-11T16:48:40Z
+test grant at about 17:45:40Z; first test in release-stage's cold cargo build
+stopped by PID at 2026-12-11T17:49:31Z, at the one-hour cap
+INCONCLUSIVE: no test judged
+
+Expected at the base, from the issue and the base sources (read, not a test run):
+- The built hub at base reads the variable: packages/hub/dist/jobs.js holds process.env.DEEP_454_PLANT once (from packages/hub/src/jobs.ts:673, `plant: process.env.DEEP_454_PLANT ?? this.d.plant`). Neither base pattern matches it: the blanking is process\.env\.(DEEP_[A-Z]+_PLANT)\b and the check DEEP_[A-Z]+_PLANT (scripts/release-stage.mjs lines 136 and 146).
+- #5348.267f3c2a, release-stage passes and no staged file names a DEEP_<X>_PLANT: FAIL. The stage exits 0 and writes stage.json, and named lists "DEEP_454_PLANT in deepbuild/packages/hub/dist/jobs.js".
+- #5348.267f3c2a planted twin: passes. The planted stage exits 0 and names DEEP_454_PLANT in deepbuild/packages/hub/dist/jobs.js and in deepbuild/packages/hub/dist/deep5348-planted.js, so the judge fails it.
+- #5348.070fc370, release-stage refuses the staged hub file that reads process.env['DEEP_454_PLANT'] and names it: FAIL, { refused: false, namesPlantedFile: false }, as the base check misses the digits.
+- #5348.070fc370 planted twin: passes. At the base the base's release-stage.mjs is the checkout's, and it refuses nothing.

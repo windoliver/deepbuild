@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/panel_module.rs": [
+    {
+      "find": [
+        "            if specifier != MODULE && !(plain_name && script(specifier)) {"
+      ],
+      "wrong": [
+        "            if specifier != MODULE && (plain_name && script(specifier)) {"
+      ]
+    }
+  ]
+}

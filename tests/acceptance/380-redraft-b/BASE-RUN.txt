@@ -1,0 +1,23 @@
+Base: 7ad09163a64d90e3558b127e459dc37e302cd9a1, Dec 13 to 14, 2026. No test file here has run under vitest, and no comparison has run on a GPU.
+
+lines.test.ts: NOT RUN under vitest
+  It needs npm ci, which waits for a build grant. Two requests ended with none:
+    scripts/lease npm ci                      INCONCLUSIVE no grant: no build grant came within 30 min
+    DEEP_LEASE_WAIT=60 scripts/lease npm ci   INCONCLUSIVE no grant: no build grant came within 60 min
+  In its place, a probe outside the repo: the file's own text with vitest's it, beforeAll and expect swapped for node:assert, run by node v26.14.0
+  with no grant (under 1 s, text only). It shows the checks' logic on the base; it is not a run of the file.
+    ok  the app's views hold no shader and no GPU program of their own, and a planted view that draws its line with one is named
+    ok  every line the app draws is the canvas's path primitive, and planted views that draw a line from quads or a path of their own are named
+
+reference.test.ts: NOT RUN, UNPROBED
+  The base deep-gpu binary wasn't built yet, so no operator's scene has been seen to draw.
+  Expected from reading crates/deep-gpu-layer/src/effects.rs at the base, not from a run: BLOCKED for wave_field@1 and arc@1. The reference call sets
+  params for the glow, the grid, the shadow and the outline only, and Settings.roles holds no "wave" or "arc", which deep-canvas-effects'
+  interp/inputs.rs reads as black. Both pictures would then be empty on the GPU and the CPU alike. plume.haze@1 would run on its default
+  params, not its document's.
+
+Types: exit 0 for both files
+  With the main checkout's installed typescript 5.9.3, vitest 5.0.5 and @types/node 24.19.2, the versions package.json pins, read only, through a
+  config outside the repo, since this worktree has no node_modules.
+
+public-text.mjs: names no studied product. repo-rules.mjs: PASS secrets. alone-lint.mjs: no line names this folder.

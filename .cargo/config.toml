@@ -1,19 +1,49 @@
-# Issue #337: gpui-kit's own workspace patch, which a dependency's [patch] can't carry.
-# LLRT names `rquickjs`; this routes it to gpui-shell's facade so both share one VM. It lives
-# here, not in Cargo.toml, because it replaces rquickjs alone: gpui-kit and gpui-shell come from
-# upstream at a pinned commit, with no fork (#338 checks the manifests for a [patch] table).
+# The only patches (#338 checks the manifests for a [patch] table). No panel runtime is patched here: agent-built panels run in crates/deep-panel-runtime (#4375).
 [patch.crates-io]
-rquickjs = { git = "https://github.com/longbridge/gpui-kit", rev = "1676826d9d49b90f4d7b6808b69924f58796f6f1" }
 
-# Issue #390: the GPUI patch (technical design: Conventions, "the GPUI patch ... adds a tinted mask
-# sprite drawn from the core's glyph atlas"). vendor/gpui-pre is gpui-pre 0.3.9 from crates.io with
-# `AtlasKey::Mask`, `Window::paint_mask_sprite` and `Window::remove_mask_page` added, each marked
-# "DeepBuild patch". gpui-kit and gpui-shell still come from upstream, unforked.
-gpui-pre = { path = "vendor/gpui-pre" }
-# Issue #391: the GPUI patch's exact gradient mode (technical design: Conventions, "an exact
-# gradient mode (no dither, the sRGB curve, premultiplied stops)"). vendor/gpui-pre-apple is
-# gpui-pre-apple 0.3.9 from crates.io with `ColorSpace::OklabExact` drawn by its Metal shader,
-# each change marked "DeepBuild patch"; the variant itself is in vendor/gpui-pre's color.rs.
-# Issue #377 adds the GPU layer's handoff to it: BGRA surfaces composited premultiplied, and
-# `gpu_surfaces`, which reports the surfaces each frame command buffer samples and its completion.
-gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+# Issue #503: our own Vorbis decoder decodes within -90 dBFS of FFmpeg's decode on macOS.
+# vendor/symphonia-codec-vorbis is symphonia-codec-vorbis 0.6.1 from crates.io whose inverse coupling
+# takes a magnitude of +0.0 down the positive branch, as FFmpeg's arm64 decode does, marked
+# "DeepBuild patch".
+symphonia-codec-vorbis = { path = "vendor/symphonia-codec-vorbis" }
+# Issue #2434: no call in the physics build reaches the platform's math library. Each is its crates.io
+# release whose inherent `f32` calls in the paths `deep-physics` links go through the pinned libm
+# instead, by simba in glamx 0.3.1, parry 0.31.1 and rapier 0.36.1 and by core_maths in icu_segmenter
+# 2.3.0, each marked "DeepBuild patch"; `scripts/physics-build.mjs` reads the binary's imports.
+glamx = { path = "vendor/glamx" }
+parry3d = { path = "vendor/parry3d" }
+parry2d = { path = "vendor/parry2d" }
+rapier3d = { path = "vendor/rapier3d" }
+rapier2d = { path = "vendor/rapier2d" }
+icu_segmenter = { path = "vendor/icu_segmenter" }
+# Issue #4370: one glam in the lock. vendor/nalgebra is 0.35.0 from crates.io without its optional glam
+# 0.30, 0.31 and 0.32 conversions, which nothing turns on, marked "DeepBuild patch".
+nalgebra = { path = "vendor/nalgebra" }
+# Issue #4370: one png in the lock. vendor/tiny-skia is 0.11.4 from crates.io on png 0.18, as its next release
+# is, marked "DeepBuild patch".
+tiny-skia = { path = "vendor/tiny-skia" }
+# Issue #4678: one wasmparser in the lock. vendor/wasmi is 1.1.0 from crates.io on wasmtime's wasmparser
+# 0.258.3 in place of 0.239, marked "DeepBuild patch".
+wasmi = { path = "vendor/wasmi" }
+# Issue #1914: one glam in the lock. vendor/mikktspace is 0.3.0 from crates.io on the workspace's glam 0.33 in
+# place of 0.15, marked "DeepBuild patch".
+mikktspace = { path = "vendor/mikktspace" }
+# Issue #4426: a retained layout relays a container without allocating. vendor/taffy is 0.14.0 from crates.io whose
+# flexbox pass takes its item and line lists from per-depth stacks and gives them back, marked "DeepBuild patch".
+taffy = { path = "vendor/taffy" }
+# Issue #1552: a failed Metal command buffer never reads as a finished frame. vendor/wgpu-hal is 30.0.1 from
+# crates.io whose Metal fence reads every native buffer of a submission, completion a prefix, and records each failed
+# buffer for its device, marked "DeepBuild patch".
+wgpu-hal = { path = "vendor/wgpu-hal" }
+
+# Issue #449: an x86_64 build, the other machine a check runs under Rosetta 2, links CoreMedia for
+# Rust's x86_64 deployment target (macOS 10.12) through the Swift overlay
+# @rpath/libswiftCoreMedia.dylib, which macOS keeps in /usr/lib/swift; this rpath finds it there.
+# Only x86_64 builds read it, so an arm64 build is unchanged.
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]
+
+# Issue #1355: a clean Windows account has no Visual C++ runtime library (VCRUNTIME140.dll comes with developer
+# tools or another program's installer), so each program built for Windows links the C runtime into itself.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

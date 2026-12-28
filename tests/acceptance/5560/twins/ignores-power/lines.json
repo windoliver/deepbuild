@@ -1,0 +1,13 @@
+{
+  "scripts/benchmark.mjs": [
+    {
+      "find": [
+        "const conditions = [",
+        "  ['power', 'ac', 'power (mains)'],"
+      ],
+      "wrong": [
+        "const conditions = ["
+      ]
+    }
+  ]
+}

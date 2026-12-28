@@ -1,0 +1,33 @@
+One run of this suite at the base fe2f7046074b4aa8edf7c5f282db5f744ea97037 (main), on 2026-12-13, macOS on Apple
+silicon, after `scripts/lease npm ci` and a `scripts/lease cargo build --locked --bin deep-show --no-default-features
+--features full` of this worktree, so the test's own leased build found deep-show up to date.
+
+Command:
+
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/504-redraft-ac7a
+
+Output:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a316fe059f225a2c9/tests/acceptance/504-redraft-ac7a
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  19:38:53
+   Duration  4.18s (tests 99%)
+
+exit 0
+
+What it shows: both tests pass at the base. The view-class choice recolors the case on each of its three picks, each
+to its option's swatch color, while read's hash stays the one saved; the document-class choice's png_seq export shows
+the written color before 2 s and each option's color from its entry at 2, 4 and 6 s. The base ships variants and
+both control classes, so a pass here is expected.
+
+Against wrong programs: a temporary copy of this suite (deleted, never committed) ran once with each of two of the
+base's own planted values in the scenario's `planted` field, under the same throttle command:
+
+- `variant_pick_writes_revision`: the view-class test fails. After each pick read gives a new hash, not the saved
+  a8ae6a8f…, and the view shows the case still #e3e4e6 (divider), not the picked swatch (#1b1d22, #8b8f97, #4f46e5).
+  The document-class test passes.
+- `variant_export_final_choice`: the document-class test fails. Frames 16–47 show the case #4f46e5 (the last entry's
+  focus), not the ink and muted of the 2 s and 4 s entries. The view-class test passes.

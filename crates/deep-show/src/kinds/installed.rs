@@ -1,0 +1,20 @@
+pub(super) const INSTALLED: &[(&str, &str)] = gallery! { include_str:
+    "gallery" => "json";
+    "energy-book" => "json";
+    "product-reveal" => "json";
+    "data-story" => "json";
+    "canvas-working-order" => "md";
+    "craft" => "md";
+    "familiar-names" => "md";
+    "logic" => "md";
+    "tiles" => "md";
+    "lesson" => "md";
+    "logic-counter" => "json" "wat";
+    "net-rally" => "json" "wat";
+    "arena-controller" => "json" "wat";
+    "paint-stamp" => "json" "wat";
+    "arena-match" => "json" "wat";
+    "shot-spread" => "json" "wat";
+    "team_01_match" => "json" "rs";
+    "figure" => "json";
+};

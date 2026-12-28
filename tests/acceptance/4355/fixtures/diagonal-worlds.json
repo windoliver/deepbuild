@@ -1,0 +1,699 @@
+[
+ {
+  "name": "turned",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    0,
+    0
+   ],
+   "seed": 4355,
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 2,
+    "shapes": 2,
+    "joints": 0,
+    "contacts": 8,
+    "particles": 0
+   },
+   "backend": {
+    "name": "rapier3d",
+    "version": "=0.36.1"
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0.5,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "ball": {
+     "kind": "sphere",
+     "radius": 0.1
+    }
+   },
+   "bodies": {
+    "top": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "ball",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       45
+      ]
+     },
+     "mass": 1,
+     "inertia": [
+      0.01,
+      0.1,
+      0.1
+     ],
+     "sleep": false
+    }
+   },
+   "inputs": {
+    "twist": {
+     "kind": "poke",
+     "targets": [
+      "top"
+     ]
+    }
+   }
+  },
+  "steps": 240,
+  "track": [
+   {
+    "step": 0,
+    "kind": "poke",
+    "target": "top",
+    "data": {
+     "point": [
+      0,
+      0,
+      1
+     ],
+     "impulse": [
+      0,
+      -0.004166666666666667,
+      0
+     ]
+    }
+   },
+   {
+    "step": 0,
+    "kind": "poke",
+    "target": "top",
+    "data": {
+     "point": [
+      0,
+      0,
+      -1
+     ],
+     "impulse": [
+      0,
+      0.004166666666666667,
+      0
+     ]
+    }
+   }
+  ],
+  "stepHashes": "5639d75e2e159c8c98881fb4d1412c79cd406446e7f09d11aa9ab54f9323287d",
+  "bakeBytes": "672364d28ad2fc1a12d4bd5479ca9893036386e17e8c936b1e8df7a12fa51ca5"
+ },
+ {
+  "name": "articulated/frames/robot",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 2,
+    "contacts": 8,
+    "joints": 1,
+    "particles": 0,
+    "shapes": 2
+   },
+   "shapes": {
+    "arm": {
+     "half": [
+      0.025,
+      0.025,
+      0.23
+     ],
+     "kind": "box"
+    },
+    "base": {
+     "half": [
+      0.1,
+      0.1,
+      0.1
+     ],
+     "kind": "box"
+    }
+   },
+   "bodies": {
+    "arm": {
+     "centre_of_mass": [
+      0,
+      0,
+      -0.25
+     ],
+     "inertia": [
+      0.018,
+      0.018,
+      0.0004
+     ],
+     "kind": "dynamic",
+     "mass": 1,
+     "pose": {
+      "pos": [
+       0.15,
+       0,
+       0
+      ],
+      "rot": [
+       -0.7071080798594735,
+       0,
+       0,
+       0.7071054825112363
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         -0.25
+        ]
+       },
+       "shape": "arm"
+      }
+     ],
+     "sleep": false
+    },
+    "base": {
+     "kind": "static",
+     "pose": {
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         0
+        ]
+       },
+       "shape": "base"
+      }
+     ]
+    }
+   },
+   "joints": {
+    "shoulder": {
+     "a": "base",
+     "articulated": true,
+     "b": "arm",
+     "frame_a": {
+      "anchor": [
+       0.15,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       -0.000003673205103346574,
+       -0.9999999999932537
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ]
+     },
+     "kind": "hinge",
+     "limits": {
+      "max": 30.0000701530499,
+      "min": -30.0000701530499
+     },
+     "motor": {
+      "max_torque": 87,
+      "mode": "velocity",
+      "target": 0
+     }
+    }
+   }
+  },
+  "steps": 240,
+  "track": [],
+  "stepHashes": "31722af90a4443edd74cae90ca60ab2e8462556be2781e6e9e55efb0363e76ea",
+  "bakeBytes": "be7de28fc6e2230a442d7ef6fb4938cd1889e9fe24bb276c584e0f180266c4c5"
+ },
+ {
+  "name": "shaped/inertia",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 4,
+    "shapes": 4,
+    "joints": 2,
+    "contacts": 16,
+    "particles": 0
+   },
+   "backend": {
+    "name": "rapier3d",
+    "version": "=0.36.1"
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0.5,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "ball": {
+     "kind": "sphere",
+     "radius": 0.1
+    }
+   },
+   "bodies": {
+    "faller": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "ball",
+       "contact_material": "m"
+      }
+     ],
+     "mass": 2,
+     "inertia": [
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pose": {
+      "pos": [
+       0,
+       10,
+       0
+      ]
+     },
+     "sleep": false
+    },
+    "spinner": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "ball",
+       "contact_material": "m"
+      }
+     ],
+     "mass": 2,
+     "inertia": [
+      0.5,
+      0.5,
+      0.5
+     ],
+     "pose": {
+      "pos": [
+       5,
+       10,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "axle": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "spinner",
+     "frame_a": {
+      "anchor": [
+       5,
+       10,
+       0
+      ],
+      "axis": [
+       1,
+       0,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       1,
+       0,
+       0
+      ]
+     },
+     "motor": {
+      "mode": "velocity",
+      "target": 3600,
+      "max_torque": 1,
+      "hz": 10,
+      "damping_ratio": 1
+     }
+    }
+   },
+   "outputs": {
+    "m": {
+     "from": "faller",
+     "read": "mass"
+    }
+   }
+  },
+  "steps": 120,
+  "track": [],
+  "stepHashes": "747cad2a8f8caef291d74c7cf2be45ded3757804ffd88c2e3ae7f04c6daf357d",
+  "bakeBytes": "48cee30707ccc660ec3fe9be5746dbb8962cdbd7c91a226a175e1802b23c96a1"
+ },
+ {
+  "name": "shaped/gimbal_chain",
+  "world": {
+   "bodies": {
+    "base": {
+     "kind": "static",
+     "pose": {
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         0
+        ]
+       },
+       "shape": "base"
+      }
+     ]
+    },
+    "gimbal": {
+     "centre_of_mass": [
+      0,
+      0,
+      0
+     ],
+     "inertia": [
+      0.002,
+      0.002,
+      0.002
+     ],
+     "kind": "dynamic",
+     "mass": 2,
+     "pose": {
+      "pos": [
+       0.4,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         0
+        ]
+       },
+       "shape": "gimbal"
+      }
+     ]
+    },
+    "tool": {
+     "centre_of_mass": [
+      0,
+      0,
+      0
+     ],
+     "inertia": [
+      0.0005,
+      0.0005,
+      0.0005
+     ],
+     "kind": "dynamic",
+     "mass": 0.2,
+     "pose": {
+      "pos": [
+       0.7,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         0
+        ]
+       },
+       "shape": "tool"
+      }
+     ]
+    },
+    "upper": {
+     "centre_of_mass": [
+      0,
+      0,
+      0
+     ],
+     "inertia": [
+      0.001,
+      0.001,
+      0.001
+     ],
+     "kind": "dynamic",
+     "mass": 0.5,
+     "pose": {
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     "shapes": [
+      {
+       "offset": {
+        "pos": [
+         0,
+         0,
+         0
+        ]
+       },
+       "shape": "upper"
+      }
+     ]
+    }
+   },
+   "capacity": {
+    "bodies": 4,
+    "contacts": 16,
+    "joints": 3,
+    "particles": 0,
+    "shapes": 4
+   },
+   "joints": {
+    "elbow": {
+     "a": "upper",
+     "articulated": true,
+     "b": "gimbal",
+     "frame_a": {
+      "anchor": [
+       0.4,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       -1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       -1
+      ]
+     },
+     "kind": "hinge"
+    },
+    "shoulder": {
+     "a": "base",
+     "articulated": true,
+     "b": "upper",
+     "frame_a": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       -1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       -1
+      ]
+     },
+     "kind": "hinge"
+    },
+    "wrist": {
+     "a": "gimbal",
+     "articulated": true,
+     "b": "tool",
+     "frame_a": {
+      "anchor": [
+       0.3,
+       0,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ]
+     },
+     "kind": "fixed"
+    }
+   },
+   "kind": "physics.world@1",
+   "outputs": {
+    "base": {
+     "from": "base",
+     "read": "pose",
+     "to": "items/base/at"
+    },
+    "gimbal": {
+     "from": "gimbal",
+     "read": "pose",
+     "to": "items/gimbal/at"
+    },
+    "tool": {
+     "from": "tool",
+     "read": "pose",
+     "to": "items/tool/at"
+    },
+    "upper": {
+     "from": "upper",
+     "read": "pose",
+     "to": "items/upper/at"
+    }
+   },
+   "shapes": {
+    "base": {
+     "half": [
+      0.03,
+      0.03,
+      0.03
+     ],
+     "kind": "box"
+    },
+    "gimbal": {
+     "kind": "sphere",
+     "radius": 0.02
+    },
+    "tool": {
+     "kind": "sphere",
+     "radius": 0.02
+    },
+    "upper": {
+     "kind": "sphere",
+     "radius": 0.02
+    }
+   }
+  },
+  "steps": 120,
+  "track": [],
+  "stepHashes": "622175e2ade13fa96ff8363d80ec33387cb5f1864c79efaafc58c18d9462be61",
+  "bakeBytes": "d67fc4a1b66c4f5f6850be180a991e76177833152b439595614a27097df95501"
+ }
+]

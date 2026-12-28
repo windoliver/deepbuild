@@ -1,0 +1,15 @@
+The base 6b41dfceab8932434b877a939d8cd4cbfd7cdcf9 in this worktree (npm ci; the packages vitest.config.ts reaches built; no target/debug/deep-evidence), the test file as committed:
+
+$ node scripts/throttle.mjs test --stall 60 -- node node_modules/vitest/vitest.mjs run --reporter=verbose tests/acceptance/6033/lane.test.ts
+Sat Dec 19 07:05:30 UTC 2026
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-6033-43eb3e/agent-ac296ff8d64fcfbef
+
+ ✓ tests/acceptance/6033/lane.test.ts > a unit lane run in a checkout whose target/ holds no deep-evidence passes the scrub-by-field-name JSON test, with no cargo build before it #6033.1d317e84 118008ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  23:05:31
+   Duration  118.24s (tests 100%)
+
+exit 0

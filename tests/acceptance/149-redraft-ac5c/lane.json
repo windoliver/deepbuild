@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "binary and GPU: the suite builds deep-gpu with cargo, copies it out of target/, and draws every field family's films on the Metal device through film2d and view3d in four processes",
+  "timed": [],
+  "slow": ["seek-equals-play.test.ts"]
+}

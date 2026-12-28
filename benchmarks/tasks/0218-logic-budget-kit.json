@@ -1,0 +1,14 @@
+{
+  "id": "logic-budget-kit",
+  "command": [
+    "node",
+    "benchmarks/logic-ceilings.mjs",
+    "budget-kit"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #3442 first measurement (#3442.7e25e3a8): the merge base has no such task. One release deep-logic runs logic.budget on the app and the web over every logic fixture deep-show run's fixtures call lists, each baked 120 steps. The ceilings now take the slowest reference Mac's reading and the fuel budget's cap, which adds a comparison per entry; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3442.7e25e3a8"
+  ]
+}

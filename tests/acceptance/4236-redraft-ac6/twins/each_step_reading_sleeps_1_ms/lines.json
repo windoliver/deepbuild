@@ -1,0 +1,13 @@
+{
+  "crates/deep-physics-rapier/src/runner/audit.rs": [
+    {
+      "find": [
+        "    fn reading(&self, w: &World, state: &State, written: &[(String, String)]) -> Reading {"
+      ],
+      "wrong": [
+        "    fn reading(&self, w: &World, state: &State, written: &[(String, String)]) -> Reading {",
+        "        std::thread::sleep(std::time::Duration::from_millis(1));"
+      ]
+    }
+  ]
+}

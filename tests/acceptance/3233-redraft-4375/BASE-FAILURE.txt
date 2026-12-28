@@ -1,0 +1,36 @@
+Base run of tests/acceptance/3233-redraft-4375 at 3a263e36f (Fri Dec 4 2026), once, before #4375.
+
+Result: BLOCKED. No test passed and no test ran its check.
+
+Why: a release build needs a build grant. 'scripts/lease cargo build --release --locked -p deep-replica --bin deep-replica' waited 30 minutes and got none:
+
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+The suite was then run once with no cargo on PATH, so each test's own build stops at once. Each test fails as BLOCKED, never PASS:
+
+$ node --test --test-reporter=spec tests/acceptance/3233-redraft-4375/
+✖ AC7 #3233.640994cd deep-panel-runtime bench --rules reports the three rules' time on each of the 500-node panel's updates (2.545875ms)
+✖ AC7 #3233.640994cd planted: a bench that reports no rules time fails as unknown, never 0 (1.269916ms)
+✖ AC7 #3233.640994cd on a reference Mac, the three rules add under 1 ms to the check of a 500-node update (1.723333ms)
+✖ AC2 #3233.c6c7b61c a div that takes a press and holds no text is refused at pack check and again at load, naming the node and no_name (3.579875ms)
+✖ AC2 #3233.c6c7b61c the same div holding the text "Refresh" loads (2.085709ms)
+✖ AC2 #3233.c6c7b61c a Button whose only label is "button" is refused at pack check and at load, naming the node and no_name (2.037084ms)
+✖ AC3 #3233.dd2321b3 text #9a9a9a on a bg of #ffffff is refused at pack check and at load, naming both colors and the ratio under 4.5 (1.833625ms)
+✖ AC3 #3233.dd2321b3 the same text as #595959 loads (2.160875ms)
+✖ AC3 #3233.dd2321b3 a panel that sets only text_color to #cccccc is refused at pack check and at load, naming the look's fill and the theme where it fails (2.340666ms)
+✖ AC4 #3233.5531067a a div that takes a press and can't take focus is refused at pack check and at load with pointer_only, naming the node (1.945167ms)
+✖ AC4 #3233.5531067a with focus it loads, and in a replica Tab reaches it and Enter, then Space, each run its handler exactly once (1.633333ms)
+✖ AC4 #3233.5531067a planted: a replica that runs the handler on both key down and key up fails, naming the count (1.683875ms)
+✖ AC5 #3233.e6784a2a a panel installed against revision 1 that holds a nameless press still loads, and what panel@1 says of it for its listing names the finding (1.6665ms)
+✖ AC5 #3233.e6784a2a planted: a loader that drops the record of the earlier install refuses it, and the judge fails it, naming the panel (1.532792ms)
+✖ AC5 #3233.e6784a2a an update of that panel with the node unchanged is refused at pack check, naming the node and no_name (1.437375ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 0
+ℹ fail 15
+✖ failing tests:
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime failed: spawnSync cargo ENOENT
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-app --features deep-app/panel-check failed: spawnSync cargo ENOENT
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-replica --features deep-replica/env-plants --bin deep-drive failed: spawnSync cargo ENOENT
+

@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/live-transcript.ts": [
+    {
+      "find": [
+        "            if (line.operation === 'enqueue' && typeof line.content === 'string') queue.push({ text: line.content, taken: false });"
+      ],
+      "wrong": [
+        "            if (line.operation === 'enqueued' && typeof line.content === 'string') queue.push({ text: line.content, taken: false });"
+      ]
+    }
+  ]
+}

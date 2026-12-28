@@ -1,0 +1,50 @@
+[
+  {
+    "name": "duplicator-3d-4198.png",
+    "bytes": 79860,
+    "sha256": "c45feb2d235018e38e742a5cfac0f783c3d96377cd12bcc5121a10b31a5e228e",
+    "commit": "448cc05760c2c7ff8a631bbaaa33ad886cca7806"
+  },
+  {
+    "name": "print-3d-all-nov30-vs-main.png",
+    "bytes": 3676454,
+    "sha256": "cf0d43bfc6ee88ad5867838aef9d888711188aeb382111375c6b3a149da4c6b0",
+    "commit": "448cc05760c2c7ff8a631bbaaa33ad886cca7806"
+  },
+  {
+    "name": "relief_cut-3d-4198.png",
+    "bytes": 195585,
+    "sha256": "59a25af78832f0494cf8253c155661ecd93520d242a774217cf9d3d55de6eeb8",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  },
+  {
+    "name": "relief_cut-3d-4852.png",
+    "bytes": 25550,
+    "sha256": "00518787cec824fe447bf52400135ec86251fdf7bea428e44b1b323986764435",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  },
+  {
+    "name": "relief_cut-3d-5254.png",
+    "bytes": 15241,
+    "sha256": "a30c6a723f3b3d05016eb326dbdf9581ab204ee78b3fec2f634fa5d0096f4349",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  },
+  {
+    "name": "relief_cut-3d-5326.png",
+    "bytes": 44296,
+    "sha256": "2f14ed2a5622f855b32145f28c76607f94a9e4b73a90523087aa46961f86ea2a",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  },
+  {
+    "name": "relief_cut-3d-main.png",
+    "bytes": 3847885,
+    "sha256": "c3a44f6d22ac44baf23ce4f43224943da6b9758618641a93382bf79fd56fb89c",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  },
+  {
+    "name": "relief_cut-3d-nov30.png",
+    "bytes": 3845294,
+    "sha256": "6fe7c0379b86fb3b0aa0de6b891584a16148da606ccaf2355e2d8b6ad4c763f2",
+    "commit": "265d272170998546b4c9eced32711f4518c1261c"
+  }
+]

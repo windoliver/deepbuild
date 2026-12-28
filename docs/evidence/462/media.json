@@ -1,0 +1,32 @@
+[
+  {
+    "name": "motifs.apng",
+    "bytes": 926356,
+    "sha256": "51e18f5c40a618dd62ec5ebc4fc8d1b3285b9871dd5595cb039a036b71bd71d2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "orbit.apng",
+    "bytes": 939054,
+    "sha256": "0519509657ffbb10de6b355b23707b771406ced5de4ce05d406dc3d6e717457b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "region-edge.png",
+    "bytes": 9432,
+    "sha256": "cdc6ae86074d3971fe18be59a00f872d94e10d3a40ccf39d60e4b5ac7b5d52af",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "status-legend.png",
+    "bytes": 16534,
+    "sha256": "76de48540ef1dd1d806445989558ac3f75be27d7b34023c9dafdfeab0ae790f6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "strokes.png",
+    "bytes": 71470,
+    "sha256": "2abbdac08fbae902efcd0c8b56098140998114b1a529b148c93d8e4e28e8c481",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

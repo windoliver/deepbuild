@@ -1,0 +1,20 @@
+[
+  {
+    "name": "compress-before-after.png",
+    "bytes": 206751,
+    "sha256": "05a1935f9c3f91fa35eda09f8888a63c0bec57089ad9750cb4402f6c15c56cb8",
+    "commit": "79d9e6f9b5417ee3f34dfa26ed11c57e799565d9"
+  },
+  {
+    "name": "compress-turntable.apng",
+    "bytes": 2489465,
+    "sha256": "d04ff2032817108105d2a6c44e620c3a0333eac4fc93b9ba88aa91fce1fcbbbf",
+    "commit": "79d9e6f9b5417ee3f34dfa26ed11c57e799565d9"
+  },
+  {
+    "name": "compress-turntable.mp4",
+    "bytes": 319319,
+    "sha256": "0136a159b1bb216095aefe27a42d30d6f38660f01f80bd76d521b47be4ff52c7",
+    "commit": "79d9e6f9b5417ee3f34dfa26ed11c57e799565d9"
+  }
+]

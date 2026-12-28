@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "      carries = this.declaredCarry(c, from) && !this.readChanged(c, from).length;"
+      ],
+      "wrong": [
+        "      carries = this.changes.has(from) && !(this.changes.get(from) ?? []).some((p) => declared(c).length === 0 || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p)) && this.readChanged(c, from).length === 0;"
+      ]
+    }
+  ]
+}

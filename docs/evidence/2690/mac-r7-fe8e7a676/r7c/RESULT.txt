@@ -1,0 +1,3 @@
+#2880 r7c/r7d: #1172 rows.test.ts at fe8e7a6767b6749b398b814c3d0b7d3d3bba2673. Machine: Mac18,1 (MacBook Pro), macOS per machine.txt. 2026-11-28 PST.
+INVALID by cover (merger ruling), not FAIL, not PASS. Test 13:08:07-13:16:40, load 47-55, screen unlocked in every 15 s sample (lock-samples.txt), Claude window on screen 13:11:03-13:12:53 (window-1172.txt) inside the failing test.
+Raw exit 1; 1 failed | 1 passed (2). Failed: AC3 each row shows its ask's question (477 s): "Needs you has no row showing ask's question". Passed: AC3 wrong program plant test. Output: fix-1172-rows.INVALID-by-cover.txt.

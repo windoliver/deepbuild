@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: the file builds deep-gpu with cargo and copies it out of target/, then draws every frame on the Metal GPU through deep-gpu run's film2d and view3d calls, so it shares the target folder and the GPU with any other GPU suite", "slow": ["seek-equals-play.test.ts"]}

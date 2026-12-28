@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "        return reqs.length ? `${reqs.map((q) => `${q.id} (\"${q.text}\")`).join(' and ')} ${reqs.length === 1 ? 'is' : 'are'} unproven: its check ${said}` : `the repo's spec check ${said}`;"
+      ],
+      "wrong": [
+        "        return reqs.length || said ? 'tests failed' : '';"
+      ]
+    }
+  ]
+}

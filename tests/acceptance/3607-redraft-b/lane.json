@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-logic, #416's assembler and deep-show with cargo; ac04 keeps a canvas core and an extension host with its supervisor open, as #511's suite does" }

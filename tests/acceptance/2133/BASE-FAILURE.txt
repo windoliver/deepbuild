@@ -1,0 +1,14 @@
+Base 01c5af53e on the Spark (Linux), runs b2133a (whole suite, at 972f1bd41) and b2133c (render-back.test.ts, at dacc839b1), 2026-12-07.
+
+Red at the base at the criterion's assertion:
+pack.test.ts recipe ../pack.json: no ref_unresolved at recipes/t2133.box@1; the reply quotes the outside file's marker under actual (unknown_field at recipes/t2133.box@1/marker)
+pack.test.ts absolute asset path: outcome installed, want refused
+lease.test.ts empty lease file: the lease file holds the kit's PID (2726168), want ''
+host-gone.test.ts: no reply to cells within 10 s after the host was killed, want {"code":"host_gone"} within 2 s
+reopen.test.ts: the second terminal_open of t1 answers opened: true with new host and program PIDs
+
+Unread here (macOS only):
+render-back.test.ts: eval reports no video block, since the decode worker's codecs are macOS only; it stops at 'eval at 0 s shows clip frame 0'
+screen.test.ts: deep-show screen answers {"ok":false,"code":"unsupported_platform"} off macOS, where bad_input is wanted
+
+Passing at the base: the twins in pack, lease, host-gone, reopen and screen.

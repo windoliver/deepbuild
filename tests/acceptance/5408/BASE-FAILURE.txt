@@ -1,0 +1,62 @@
+Issue #5408's blind suite at the base 5f4657f3b4f9932f328d42e432048a8e6d271950, on the Spark (Linux, 20 cores; the test
+ran on cores 4-15), Dec 13-14, 2026, unit b5408a. The '| load' column is the 1-, 5- and 15-minute load.
+
+The base lacks the two [[test]] entries (README: Wiring). For this run two untracked one-line files in
+crates/deep-logic/tests/ include!-d chains.rs and unchanged.rs; they were deleted afterwards.
+
+Build: scripts/lease cargo test --locked -j 1 -p deep-logic --test acceptance_5408_chains --test acceptance_5408_unchanged --no-run
+(CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, jobserver env unset, cores 0-3, the worktree's own target/).
+scripts/lease found no built CLI, so the build ran under the throttle's build grant with no lease.
+Requested 2026-12-13T23:20:14Z (load 14.19 15.80 15.33), ended 2026-12-14T00:09:34Z (load 19.03 12.28 10.72), exit 0:
+
+    Finished `test` profile [unoptimized] target(s) in 3m 09s
+
+Both files compiled with no warning.
+
+Run: one test grant (node scripts/throttle.mjs test --wait 120, cores 4-15) around three cargo runs in a row,
+2026-12-14T00:09:35Z to 00:09:39Z, at a 1-minute load of 19.0 to 18.8.
+
+1. cargo test --locked -p deep-logic --test acceptance_5408_unchanged -- --nocapture
+   BLOCKED, as it must be with no recording yet, after it printed the recording line:
+
+    BLOCKED: #5408.6998cf51: the merge base's recording ~/deepbuild/.claude/worktrees/…/tests/acceptance/5408/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.73s
+
+   base.json is that line, with "commit": "5f4657f3b4f9932f328d42e432048a8e6d271950" added, one program a line.
+   That's 300 programs, with fuel from 82 to 944,188 a run.
+
+2. cargo test --locked -p deep-logic --test acceptance_5408_unchanged
+   PASS at the base against base.json, as it must be:
+
+    test every_seeded_program_without_a_unary_integer_instruction_the_scope_names_rewrites_to_the_merge_bases_bytes_and_is_charged_its_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+3. cargo test --locked -p deep-logic --test acceptance_5408_chains -- --nocapture
+   INCONCLUSIVE, as it must be on a machine the record holds no reading of, after printing its readings:
+
+    #5408.32cdb687: on a linux machine, not a Mac (12 cores), against the record's 0.25 ns a fuel unit in the app (the record rests on Mac17,10):
+      i32.popcnt: 3.391 ns a fuel unit (3.391 ns a level, 1 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i64.popcnt: 3.390 ns a fuel unit (3.390 ns a level, 1 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i32.ctz: 0.530 ns a fuel unit (0.530 ns a level, 1 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+      i64.ctz: 0.530 ns a fuel unit (0.530 ns a level, 1 fuel a level), best of 15 runs of 400000 iterations of 16 nested levels, at a 1-minute load of 18.8 to 18.8
+    INCONCLUSIVE: #5408.32cdb687: read on a linux machine, not a Mac, which is not a reference Mac the record holds a reading of (Mac17,10); this is not a pass:
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+   These readings are this Linux machine's, not the reference Mac's. All four sit above the record at 1 fuel a level,
+   as the issue's table does on the Mac (3.478, 3.553 and 0.474 ns an instruction). The base reading on the reference
+   Mac and criterion 1's twin need a Mac17,10 run; they were not read here.
+
+Twin integer-add-two-units (criterion 2): its line laid after rewrite_as's signature in a temporary edit of
+crates/deep-canvas-sandbox/src/rewrite.rs (restored afterwards), rebuilt the same way (31 s, ended
+2026-12-14T00:21:10Z, load 20.29 23.25 18.38), then one test grant at 00:21:10Z (load 20.29 23.25 18.38):
+
+    cargo test --locked -p deep-logic --test acceptance_5408_unchanged
+    #5408.6998cf51: 300 of 300 programs without a unary scalar integer instruction the Scope names rewrite to other bytes or are charged other fuel than on the merge base ("5f4657f3b4f9932f328d42e432048a8e6d271950"):
+      seeded program 0: the merge base {… "provider":{"rewritten":"289d1ac7…","fuel":157}, "logic":{"rewritten":"f73e1d32…","fuel":158}}, now {… "provider":{"rewritten":"225cfdbf…","fuel":161}, "logic":{"rewritten":"c9aacdae…","fuel":162}}
+      …
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+   FAIL, as it must, by seed.
+
+Twin popcnt-ctz-one-unit (criterion 1) sets a Faults field the base lacks, and it can only bite on a reference Mac;
+it was not laid.

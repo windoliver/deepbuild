@@ -1,0 +1,20 @@
+[
+  {
+    "name": "launch-at-240.gif",
+    "bytes": 19807,
+    "sha256": "37ae1d65670635ff09ef2472f10759eb8621e3a285455532553bc3a83c2fa698",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "launch-at-240.mp4",
+    "bytes": 11691,
+    "sha256": "1af7f559a6a464408e5e5fd08648958e563b02d0f3ac2b734dfa84a868ed4eaf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "launch-strip.png",
+    "bytes": 17062,
+    "sha256": "6212e65596b4d54828eb4943c0209a4aaafcecbd99ab3b31aaa86a0d9814528c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

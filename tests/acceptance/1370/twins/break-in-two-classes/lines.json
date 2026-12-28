@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-marks/src/data/classes.rs": [
+    {
+      "find": ["            .filter(|b| if right { **b < v } else { **b <= v })"],
+      "wrong": ["            .filter(|b| **b < v)"]
+    }
+  ]
+}

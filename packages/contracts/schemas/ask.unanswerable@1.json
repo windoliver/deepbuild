@@ -1,0 +1,116 @@
+{
+  "title": "ask.unanswerable@1",
+  "description": "An ask whose asker is gone: the process behind its session went away, its thread has no live session and no task carries it, so no answer can reach it. It leaves Needs you with the outcome unanswerable, and a later answer is refused naming the ended session. Only the core appends it.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [
+    "asks"
+  ],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "ask.unanswerable"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^ask:[0-9A-Za-z]+$",
+      "description": "The ask this event is about."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "because": {
+          "type": "string",
+          "enum": [
+            "session_gone",
+            "session_ended"
+          ],
+          "description": "How the asker was found gone: its process went away with no SessionEnd, or the core ended the session when its process exited (#1023).",
+          "x-closure": {
+            "closed": "each value is a state the record defines and every reader acts on, so a value outside the list has no meaning",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^session:[0-9A-Za-z]+$",
+          "description": "A session: handle, the ended session that raised it.",
+          "maxLength": 8192
+        },
+        "ended_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the session ended, in milliseconds since the Unix epoch."
+        }
+      },
+      "required": [
+        "because",
+        "session",
+        "ended_at"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "subject",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

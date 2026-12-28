@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-physics build up to date with cargo and runs it from target/; ac5-tilted-parity.test.ts also builds the wasm32 module through scripts/physics-wasm32.mjs and, in the #1983 lane's linux/amd64 container, deep-physics under emulation", "slow": ["ac5-tilted-parity.test.ts"] }

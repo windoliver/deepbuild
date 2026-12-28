@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "    if (!runs.length || sel.stale(c) !== null) rerun.push(c.check);"
+      ],
+      "wrong": [
+        "    if (!runs.length || sel.stale(c) !== null || runs.every((r) => !r.reads.length)) rerun.push(c.check);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,421 @@
+This redraft doesn't build at the base: `deep_shell` doesn't exist there, so every `deep_shell::ui` name is unresolved.
+
+Base: origin/main 66ea68178, run 2026-12-06 on this Mac (macOS, Apple silicon), dev profile,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. Registered for the run only, in crates/deep-replica/Cargo.toml as
+README.md says (the [[test]] acceptance_2117 entry and the three forwarding plant features), then reverted.
+Home paths written as ~, the worktree as <worktree>; cargo's Compiling lines and its unused-patch warnings left out.
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_2117 --test acceptance_995 --no-run
+  (builds the dependencies, then fails with the errors below; exit 101)
+$ node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --test acceptance_2117
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `tiny_skia_path::f32x2`
+  --> vendor/tiny-skia/src/wide/mod.rs:32:9
+   |
+32 | pub use tiny_skia_path::f32x2;
+   |         ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/edge_builder.rs:244:24
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter {
+    |                        ^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                        |
+    |                        the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+    = note: `#[warn(mismatched_lifetime_syntaxes)]` on by default
+help: use `'_` for type paths
+    |
+244 | pub fn edge_iter(path: &Path) -> PathEdgeIter<'_> {
+    |                                              ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:186:19
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+186 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:194:19
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut {
+    |                   ^^^^^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+194 |     pub fn as_mut(&mut self) -> PixmapMut<'_> {
+    |                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:482:19
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef {
+    |                   ^^^^^     ^^^^^^^^^ the same lifetime is hidden here
+    |                   |
+    |                   the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+482 |     pub fn as_ref(&self) -> PixmapRef<'_> {
+    |                                      ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:527:32
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut {
+    |                                ^^^^^^^^^     ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                                |
+    |                                the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+527 |     pub(crate) fn as_subpixmap(&mut self) -> SubPixmapMut<'_> {
+    |                                                          ++++
+
+warning: hiding a lifetime that's elided elsewhere is confusing
+   --> vendor/tiny-skia/src/pixmap.rs:538:29
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut> {
+    |                             ^^^^^^^^^                           ^^^^^^^^^^^^ the same lifetime is hidden here
+    |                             |
+    |                             the lifetime is elided here
+    |
+    = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: use `'_` for type paths
+    |
+538 |     pub(crate) fn subpixmap(&mut self, rect: IntRect) -> Option<SubPixmapMut<'_>> {
+    |                                                                             ++++
+
+warning: hiding a lifetime that's named elsewhere is confusing
+  --> vendor/tiny-skia/src/shaders/pattern.rs:87:10
+   |
+82 |         pixmap: PixmapRef<'a>,
+   |                           -- the lifetime is named here
+...
+87 |     ) -> Shader {
+   |          ^^^^^^ the same lifetime is hidden here
+   |
+   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing
+help: consistently use `'a`
+   |
+87 |     ) -> Shader<'a> {
+   |                ++++
+
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:10:5
+   |
+10 | use deep_shell::ui::*;
+   |     ^^^^^^^^^^ use of unresolved module or unlinked crate `deep_shell`
+   |
+   = help: if you wanted to use a crate named `deep_shell`, use `cargo add deep_shell` to add it to your `Cargo.toml`
+
+error[E0425]: cannot find type `Entity` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:46:12
+   |
+46 |     panel: Entity<BoundPanel>,
+   |            ^^^^^^ not found in this scope
+
+error[E0405]: cannot find trait `Render` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:50:6
+   |
+50 | impl Render for Content {
+   |      ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Window` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:51:39
+   |
+51 |     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                       ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Context` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:51:55
+   |
+45 | struct Content {
+   | -------------- similarly named struct `Content` defined here
+...
+51 |     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                                       ^^^^^^^
+   |
+help: a struct with a similar name exists
+   |
+51 -     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+51 +     fn render(&mut self, window: &mut Window, _: &mut Content<Self>) -> impl IntoElement {
+   |
+help: consider importing this struct
+   |
+ 1 + use std::task::Context;
+   |
+
+error[E0405]: cannot find trait `IntoElement` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:51:78
+   |
+51 |     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                                                              ^^^^^^^^^^^ not found in this scope
+
+error[E0405]: cannot find trait `Render` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:64:6
+   |
+64 | impl Render for Script {
+   |      ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Window` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:65:34
+   |
+65 |     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                  ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Context` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:65:50
+   |
+45 | struct Content {
+   | -------------- similarly named struct `Content` defined here
+...
+65 |     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                                  ^^^^^^^
+   |
+help: a struct with a similar name exists
+   |
+65 -     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+65 +     fn render(&mut self, _: &mut Window, _: &mut Content<Self>) -> impl IntoElement {
+   |
+help: consider importing this struct
+   |
+ 1 + use std::task::Context;
+   |
+
+error[E0405]: cannot find trait `IntoElement` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:65:73
+   |
+65 |     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+   |                                                                         ^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Bounds` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:79:33
+   |
+79 | fn painted() -> Option<(String, Bounds<Pixels>)> {
+   |                                 ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Pixels` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:79:40
+   |
+79 | fn painted() -> Option<(String, Bounds<Pixels>)> {
+   |                                        ^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+79 | fn painted<Pixels>() -> Option<(String, Bounds<Pixels>)> {
+   |           ++++++++
+
+error[E0425]: cannot find type `HeadlessAppContext` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:92:9
+   |
+92 |     cx: HeadlessAppContext,
+   |         ^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:93:13
+   |
+93 |     window: AnyWindowHandle,
+   |             ^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:102:20
+    |
+102 |     bounds: Option<Bounds<Pixels>>,
+    |                    ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Pixels` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:102:27
+    |
+102 |     bounds: Option<Bounds<Pixels>>,
+    |                           ^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+ 91 | struct Harness<Pixels> {
+    |               ++++++++
+
+error[E0425]: cannot find type `Subscription` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:103:21
+    |
+103 |     _observing: Vec<Subscription>,
+    |                     ^^^^^^^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+ 91 | struct Harness<Subscription> {
+    |               ++++++++++++++
+
+error[E0422]: cannot find struct, variant or union type `WindowOptions` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:122:19
+    |
+122 |     let options = WindowOptions {
+    |                   ^^^^^^^^^^^^^ not found in this scope
+
+error[E0422]: cannot find struct, variant or union type `Bounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:123:52
+    |
+123 |         window_bounds: Some(WindowBounds::Windowed(Bounds {
+    |                                                    ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:133:17
+    |
+133 |     let window: AnyWindowHandle = cx
+    |                 ^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `AnyView` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:139:27
+    |
+139 |                 let view: AnyView = stand_in.clone().into();
+    |                           ^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Pixels` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:300:25
+    |
+300 |         let edge = |at: Pixels, limit: u32, up: bool| {
+    |                         ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Hsla` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:342:16
+    |
+342 | fn srgb(color: Hsla, base: Hsla) -> [u8; 3] {
+    |                ^^^^ not found in this scope
+
+error[E0425]: cannot find type `Hsla` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:342:28
+    |
+342 | fn srgb(color: Hsla, base: Hsla) -> [u8; 3] {
+    |                            ^^^^ not found in this scope
+
+error[E0433]: cannot find type `WindowBounds` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:123:29
+    |
+123 |         window_bounds: Some(WindowBounds::Windowed(Bounds {
+    |                             ^^^^^^^^^^^^ use of undeclared type `WindowBounds`
+
+error[E0433]: cannot find type `Point` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:124:21
+    |
+124 |             origin: Point::default(),
+    |                     ^^^^^ use of undeclared type `Point`
+
+error[E0433]: cannot find type `Rgba` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:343:19
+    |
+343 |     let (c, b) = (Rgba::from(color), Rgba::from(base));
+    |                   ^^^^ use of undeclared type `Rgba`
+
+error[E0433]: cannot find type `Rgba` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:343:38
+    |
+343 |     let (c, b) = (Rgba::from(color), Rgba::from(base));
+    |                                      ^^^^ use of undeclared type `Rgba`
+
+error[E0425]: cannot find function `div` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:53:9
+   |
+53 |         div()
+   |         ^^^ not found in this scope
+
+error[E0425]: cannot find function `div` in this scope
+  --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:67:9
+   |
+67 |         div().size_full()
+   |         ^^^ not found in this scope
+
+error[E0425]: cannot find function `size` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:125:19
+    |
+125 |             size: size(px(WINDOW.0), px(WINDOW.1)),
+    |                   ^^^^ not found in this scope
+
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:125:24
+    |
+125 |             size: size(px(WINDOW.0), px(WINDOW.1)),
+    |                        ^^
+    |
+help: a local variable with a similar name exists
+    |
+125 -             size: size(px(WINDOW.0), px(WINDOW.1)),
+125 +             size: size(cx(WINDOW.0), px(WINDOW.1)),
+    |
+
+error[E0425]: cannot find function `px` in this scope
+   --> crates/deep-replica/../../tests/acceptance/2117-redraft-4382/panel.rs:125:38
+    |
+125 |             size: size(px(WINDOW.0), px(WINDOW.1)),
+    |                                      ^^
+    |
+help: a local variable with a similar name exists
+    |
+125 -             size: size(px(WINDOW.0), px(WINDOW.1)),
+125 +             size: size(px(WINDOW.0), cx(WINDOW.1)),
+    |
+
+Some errors have detailed explanations: E0405, E0422, E0425, E0433.
+For more information about an error, try `rustc --explain E0405`.
+error: could not compile `deep-replica` (test "acceptance_2117") due to 33 previous errors
+warning: build failed, waiting for other jobs to finish...
+exit 101
+
+
+==== Not the record: the same file at the base with `deep_shell::ui` read as `gpui_kit` ====
+
+A check of the port only, not a run of the redraft. In a scratch copy of panel.rs, `deep_shell::ui` was replaced by
+`gpui_kit` (the names it stands for), and the [[test]] entry pointed at that copy for these runs, then reverted. The
+base already holds this issue's fix, so a right port passes here.
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_2117 --test acceptance_995 --no-run   (exit 0)
+$ node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --test acceptance_2117
+     Running <scratch>/kitnames/kit_2117.rs (target/debug/deps/acceptance_2117-cfcf74d884687587)
+
+running 8 tests
+AC1 over the 60 s after the first frame: the window drew 0 frames; BoundPanel rendered its bound line `price` 0 times and was notified 0 times; the panel's script rendered 0 times and was notified 0; the window's content rendered 0 times and was notified 0
+test ac1_789c5dd8_a_still_bound_panel_held_60_s_renders_0_times_and_draws_0_frames_after_the_first ... ok
+AC2: frames drawn before 2.500 s: 0; the frame at 2.500 s drawn: true, showing `price` as "182.40 USD · 2 min old" in muted (#8b8f97)
+test ac2_ebc91643_the_frame_at_as_of_plus_stale_after_draws_it_muted_with_its_age_and_none_before_it ... ok
+AC3 over 180 s while stale: the age shown changed 3 times, at 29.700 s, 89.700 s, 149.700 s; the window drew 3 frames; BoundPanel rendered its bound line `price` 3 times and was notified 3 times; the panel's script rendered 3 times and was notified 0; the window's content rendered 3 times and was notified 0
+test ac3_426efcc0_while_stale_the_panel_renders_once_for_each_change_of_the_age_it_shows_never_between ... ok
+AC4: the new reading showed 1 frames (16 ms) after the reader held it; the window drew 1 frames; BoundPanel rendered its bound line `price` 1 times and was notified 1 times; the panel's script rendered 1 times and was notified 0; the window's content rendered 1 times and was notified 0
+test ac4_0504b71f_a_new_reading_shows_within_2_frames_of_the_reader_holding_it_no_other_view_notified ... ok
+AC5 over the 2 s after a reading equal to the one shown: the window drew 0 frames; BoundPanel rendered its bound line `price` 0 times and was notified 0 times; the panel's script rendered 0 times and was notified 0; the window's content rendered 0 times and was notified 0
+test ac5_2a24617a_a_reading_equal_to_the_one_shown_renders_0_views_and_draws_0_frames ... ok
+test plant_panel_ticks_ac1_789c5dd8_a_timer_that_notifies_every_second_fails_naming_the_view ... ignored, the plant runs only in a build with --features plant-panel-ticks
+test plant_panel_grays_on_reading_ac2_ebc91643_a_panel_that_waits_for_the_next_reading_fails_naming_the_element ... ignored, the plant runs only in a build with --features plant-panel-grays-on-reading
+test plant_panel_waits_for_redraw_ac4_0504b71f_a_panel_that_waits_for_another_views_redraw_fails_naming_the_source ... ignored, the plant runs only in a build with --features plant-panel-waits-for-redraw
+test result: ok. 5 passed; 0 failed; 3 ignored
+
+exit 0
+
+$ scripts/lease cargo test --locked -p deep-replica --features plant-panel-ticks --test acceptance_2117 --no-run   (exit 0)
+$ node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --features plant-panel-ticks --test acceptance_2117 -- plant_panel_ticks
+     Running <scratch>/kitnames/kit_2117.rs (target/debug/deps/acceptance_2117-db76e1dec73f4b46)
+
+running 1 tests
+AC1 over the 60 s after the first frame: the window drew 60 frames; BoundPanel rendered its bound line `price` 60 times and was notified 60 times; the panel's script rendered 60 times and was notified 0; the window's content rendered 60 times and was notified 0
+the planted panel, a timer that notifies every second, fails: FAIL: a panel whose reading didn't change, fresh for 120 s, held 60 s: after the first frame the window drew 60 frames; BoundPanel rendered its bound line `price` 60 times and was notified 60 times; the panel's script rendered 60 times and was notified 0; the window's content rendered 60 times and was notified 0. A still panel renders 0 times and draws 0 frames
+test plant_panel_ticks_ac1_789c5dd8_a_timer_that_notifies_every_second_fails_naming_the_view ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored
+
+exit 0

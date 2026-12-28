@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: fast.test.ts builds deep-hook, starts a hub per world through the launchd stand-in under temporary homes, and runs reading jobs and replays on its runner", "slow": ["fast.test.ts"] }

@@ -1,0 +1,21 @@
+The redraft run once on its base, commit 7d807c634 (macOS, 2026-12-01, machine under heavy load, run under nice -n 10).
+
+Setup in the worktree: npm ci; npm run build --workspaces; cargo build -p deep-hook (target/debug/deep-hook).
+
+Command:
+  node node_modules/vitest/vitest.mjs run tests/acceptance/355-redraft-1567/propose.test.ts --testTimeout=600000 --no-file-parallelism
+
+Outcome: Test Files 1 failed (1); Tests 1 failed (1); Duration 2.82s.
+
+ FAIL  tests/acceptance/355-redraft-1567/propose.test.ts > AC2 an agent's write to a page is refused, and its deep_propose of a wiki claim raises no ask and waits for the wiki's next read > AC2 deep-hook denies the agent's Write of repos/api.md; its deep_propose of a change raises no ask in deep inbox or the record, its reply says it waits for the wiki's next read, it is a learn.proposed applied by no one, and the page is unchanged
+AssertionError: the tool's reply says the proposal waits for the wiki's next read: {"jsonrpc":"2.0","id":"tools/call#2","result":{"content":[{"type":"text","text":"{\"proposal\":\"doc:01M8RGEFNKQ2R6A54RCH4AYA8R\",\"ask\":\"ask:01M8RGEFMXJM8XKH70HEWRBEWD\"}"}],"isError":false,"structuredContent":{"proposal":"doc:01M8RGEFNKQ2R6A54RCH4AYA8R","ask":"ask:01M8RGEFMXJM8XKH70HEWRBEWD"}}}: expected '{"jsonrpc":"2.0","id":"tools/call#2",…' to match /next read/i
+ ❯ tests/acceptance/355-redraft-1567/propose.test.ts:42:115
+
+Why this is the expected reason: the base's deep_propose of a change to wiki:repos/api#start-port answers with the
+ask it raised for the proposal, "ask":"ask:01M8RGEFMXJM8XKH70HEWRBEWD", and says nothing of the wiki's next read.
+That is the behavior #355's first draft required and #1567 retires: a proposal aimed at a wiki claim raises no ask and
+its reply says it waits for the wiki's next read.
+
+What passed before the failing line: deep-hook denied the agent's Write of repos/api.md, the page was as the wiki
+wrote it, and the deep_propose call succeeded. The run stopped at the reply check, so the inbox, ask.created,
+learn.proposed and page-after checks were not reached on the base. The run was not repeated.

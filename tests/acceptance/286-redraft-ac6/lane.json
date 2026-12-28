@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac6-normal-invalid.test.ts builds deep-gpu and deep-show through scripts/lease and draws on the machine's Metal device", "timed": [], "slow": ["ac6-normal-invalid.test.ts"] }

@@ -1,0 +1,12 @@
+{
+  "scripts/lanes-lists.mjs": [
+    {
+      "find": [
+        "for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {"
+      ],
+      "wrong": [
+        "for (const entry of laneFolders.filter((folder) => !unread.includes(folder) && /^tests\\/acceptance\\/\\d+(?:-[a-z0-9-]+)?\\/(?:[a-z0-9-]*(?:redraft|oracle)[a-z0-9-]*\\/)?$/.test(folder))) {"
+      ]
+    }
+  ]
+}

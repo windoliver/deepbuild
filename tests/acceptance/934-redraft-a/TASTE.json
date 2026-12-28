@@ -1,0 +1,14 @@
+{
+  "issue": 934,
+  "criterion": "#934.c015666a",
+  "verdict": "looks_right",
+  "who": "Claude (claude-opus-5-5), on the owner's delegation in AGENTS.md (\"A taste criterion ('Shown to you') is delegated: judge the run's pictures, record the call as the owner's delegation\")",
+  "when": "2026-12-12T07:02:56Z",
+  "screenshots": {
+    "grid-64-after-edits.png": "3c48e4c5bba6b0bc785c81109f7feca3e849f6cff3a805be4f08d488ebc9d3a3",
+    "grass-5-water.png": "7aca55297d255fb8b10083f37bac642aafdc29870cd28f27bda2d33de36423e7",
+    "grid-64-retiling.apng": "6e6ccb3fa33c189cdaf4df9981490f42ff3cecbaa3141cac81d81778aae06fb3"
+  },
+  "note": "5 x 5 grass under precedence [water, grass]: (2, 2) is plain water, water coming first; the four side cells each carry water along the one side facing it and keep grass corners, and the four diagonal cells each carry water in the one corner facing it, so the grass side of every border draws the transition and nothing stray shows elsewhere. 64 x 64 after the edits under [water, sand, grass]: water cells are plain water, sand cells draw water at their borders with it, grass cells draw water and sand, and each border is drawn on one side only, as the design says. The 30-frame recording changes 50 to 274 pixels a frame, a few 3 x 3 blocks of 8 px cells at a time, and nothing flickers across the grid.",
+  "maker": {"agent":{"model":"claude-opus-5-5","session":null}}
+}

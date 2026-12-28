@@ -1,0 +1,13 @@
+{
+  "scripts/exit-lint.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('exits', 'exit-lint');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('exits', 'exit-lint');",
+        "process.getBuiltinModule('node:fs').readFileSync(`${root}/packages/contracts/schemas/exit.code@1.json`);"
+      ]
+    }
+  ]
+}

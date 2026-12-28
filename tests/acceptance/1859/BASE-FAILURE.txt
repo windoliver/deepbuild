@@ -1,0 +1,61 @@
+#1859 acceptance suite on the merge base, before any change: the real output of every file.
+base: f555c1195d067d6ec793455aa3de021a35bf7fc7 (origin/main, "Merge pull request #4306 from windoliver/claude/issue-3887-cell-size-r2"),
+a fresh GitHub clone checked out there, with this folder copied in (the comment-free redraft)
+command, from the clone's root, Node 24.22.0, cargo 1.99.1 (arm64) on PATH:
+  node --test tests/acceptance/1859/*.test.mjs
+load when it ran: 57.88 44.84 65.55
+2 tests fail at their assertion, for the reason AC1 names: the check returns no issue for lines or hotspot (the
+documents check clean, which is the defect).
+2 tagged tests pass on the base: AC3 (the listing and digest are the base's own) and AC4 (69 documents clean on the
+base, still clean); each fails on the twin twins.json names for it (README.md, Twins).
+1 untagged test passes: the obsolete AC2's regression guard (assemblies raise nothing).
+
+✖ #1859.80262624 a vector@1 item with lines: {"#000":"brush"} is refused module_missing naming items/mark/params/lines, where the same item without it checks clean (96852.955542ms)
+✖ #1859.80262624 a vector@1 item with hotspot: [4,4] is refused module_missing naming items/pin/params/hotspot, where the same item without it checks clean (1941.307958ms)
+✔ #1859.76255b25 vector@1's kinds listing and interface digest equal the merge base's (96926.169292ms)
+✔ #1859.ceb8188c every vector fixture and shipped document that checked clean on the merge base still checks clean (101641.07625ms)
+✔ a document with one entry in assemblies raises nothing at assemblies or under it, and with assemblies: {} checks clean (96871.208333ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 101735.936709
+
+✖ failing tests:
+
+test at tests/acceptance/1859/ac1-refused.test.mjs:11:3
+✖ #1859.80262624 a vector@1 item with lines: {"#000":"brush"} is refused module_missing naming items/mark/params/lines, where the same item without it checks clean (96852.955542ms)
+  AssertionError [ERR_ASSERTION]: lines: {"#000":"brush"} is refused module_missing (error) at items/mark/params/lines; at that path the check returned [], in all []
+      at TestContext.<anonymous> (file:///<clone>/tests/acceptance/1859/ac1-refused.test.mjs:19:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1859/ac1-refused.test.mjs:11:3
+✖ #1859.80262624 a vector@1 item with hotspot: [4,4] is refused module_missing naming items/pin/params/hotspot, where the same item without it checks clean (1941.307958ms)
+  AssertionError [ERR_ASSERTION]: hotspot: [4,4] is refused module_missing (error) at items/pin/params/hotspot; at that path the check returned [], in all []
+      at TestContext.<anonymous> (file:///<clone>/tests/acceptance/1859/ac1-refused.test.mjs:19:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

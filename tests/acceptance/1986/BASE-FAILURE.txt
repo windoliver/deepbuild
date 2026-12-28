@@ -1,0 +1,98 @@
+Base 1dd40ad06a66033116e361d65cf9477624fc6047, one run under node scripts/throttle.mjs test --wait 60, Dec 7 2026, the private runner holding gltf-decode@1.0.0, bvh-convert@1.0.0, fbx-convert@2020.3.7, mtlx-bake@1.39.6 and mesh-import@5.3.0.
+AC1 WebP and AVIF: both fail. convert.glb refuses each working copy because the bytes of the source's albedo.webp or albedo.avif are in no image of the output; the base decodes neither image to PNG.
+AC1 twin (planted fallback reader): passes at the base. The base check already fails it, naming albedo.webp, because the WebP's bytes are in no output image.
+AC2 OBJ with a TGA: fails. convert.glb refuses the working copy because albedo.tga's bytes are in no output image, though mesh-import wrote the texture as a PNG.
+AC2 FBX with a 16-bit TIFF: passes at the base. The private runner's fbx-convert already writes the TIFF as a 16-bit PNG equal to it pixel for pixel, and convert.glb checks no side image of an FBX.
+AC2 twin (planted 8-bit truncation): fails. The base answers done for the truncated 8-bit map, since no check compares an FBX's side image with the output.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1986-9123fc/agent-ac44628d2bd52316c/tests/acceptance/1986
+
+ ❯ ac1-webp-avif.test.ts (2 tests | 2 failed) 16513ms
+   ❯ AC1 #1986.9d8f0f55 WebP and AVIF base color images convert in to PNG from the extension's image, never the fallback (2)
+     × AC1 #1986.9d8f0f55 a glTF whose base color uses EXT_texture_webp with a 2 × 2 PNG fallback converts to a working copy whose base color map equals the 256 × 256 PNG pixel for pixel, while the delivered file keeps its WebP image 16009ms
+     × AC1 #1986.9d8f0f55 a glTF whose base color uses EXT_texture_avif converts to a working copy whose base color map equals the 256 × 256 PNG pixel for pixel, while the delivered file keeps its AVIF image 272ms
+ ❯ ac2-tga-tiff.test.ts (2 tests | 1 failed) 20883ms
+   ❯ AC2 #1986.67d33593 TGA and TIFF side textures of OBJ and FBX files convert in to PNG at their full bit depth (2)
+     × AC2 #1986.67d33593 an OBJ whose MTL names a TGA side texture converts to a working copy whose base color map is a PNG equal, pixel for pixel, to the TGA's reference decode 20402ms
+ ❯ ac2-planted-truncate.test.ts (1 test | 1 failed) 13276ms
+   ❯ AC2 #1986.67d33593 planted twin: a convert that truncates a 16-bit TIFF to 8 bits (1)
+     × AC2 #1986.67d33593 a planted convert that writes the 16-bit TIFF side texture as an 8-bit PNG fails, naming the image 12720ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-webp-avif.test.ts > AC1 #1986.9d8f0f55 WebP and AVIF base color images convert in to PNG from the extension's image, never the fallback > AC1 #1986.9d8f0f55 a glTF whose base color uses EXT_texture_webp with a 2 × 2 PNG fallback converts to a working copy whose base color map equals the 256 × 256 PNG pixel for pixel, while the delivered file keeps its WebP image
+AssertionError: the convert of crate-webp.gltf on gltf-decode@1.0.0 is done: {"status":"failed","check":"convert.glb","outcome":"failed","reason":"gltf-decode@1.0.0's output fails convert's output check convert.glb (failed: the source's image albedo.webp isn't in the mesh output: no image there holds its bytes); nothing was kept, so no item can name it","receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"fa53c8edbf782409198d572d94ead3f4edb006c3222c38010f59d1482a0ca93b","build":null,"cache":"miss","inputs":{"side":["db3ac68dd0690be6af8f52f2bf5660530c6eb70363e0284bc4e1539a91014d30","5a8a236b6ee2fb1b683933f3476aab9b32f2bb71b66e428670604cb3fe57ad5a","c1e084f7dc426da21fbace6e9f8c3dfd8e5e1b2ac2f3dbf08fa118f3a6f50812"],"onto":[],"library":[],"file":"118802a7a4b22e2d1fa69531a16a4442cbc42d1002cef1aa34f95b4ca2cee216"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"db3ac68dd0690be6af8f52f2bf5660530c6eb70363e0284bc4e1539a91014d30","host":"127.0.0.1:64665"},{"sha256":"5a8a236b6ee2fb1b683933f3476aab9b32f2bb71b66e428670604cb3fe57ad5a","host":"127.0.0.1:64665"},{"sha256":"c1e084f7dc426da21fbace6e9f8c3dfd8e5e1b2ac2f3dbf08fa118f3a6f50812","host":"127.0.0.1:64665"},{"sha256":"118802a7a4b22e2d1fa69531a16a4442cbc42d1002cef1aa34f95b4ca2cee216","host":"127.0.0.1:64665"}]}}: expected 'failed' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "failed"
+
+ ❯ doneMesh helpers.ts:237:90
+    235|
+    236| export function doneMesh(w: World, ran: Outcome, what: string): Buffer…
+    237|   expect(ran.value.status, `the convert of ${what} is done: ${ran.text…
+       |                                                                                          ^
+    238|   const mesh = output(ran, 'mesh');
+    239|   const glb = stored(w, mesh.sha256);
+ ❯ ac1-webp-avif.test.ts:12:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac1-webp-avif.test.ts > AC1 #1986.9d8f0f55 WebP and AVIF base color images convert in to PNG from the extension's image, never the fallback > AC1 #1986.9d8f0f55 a glTF whose base color uses EXT_texture_avif converts to a working copy whose base color map equals the 256 × 256 PNG pixel for pixel, while the delivered file keeps its AVIF image
+AssertionError: the convert of crate-avif.gltf on gltf-decode@1.0.0 is done: {"status":"failed","check":"convert.glb","outcome":"failed","reason":"gltf-decode@1.0.0's output fails convert's output check convert.glb (failed: the source's image albedo.avif isn't in the mesh output: no image there holds its bytes); nothing was kept, so no item can name it","receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"fde953d239e847e502bd251c32e00057754ffc86e1c48f5efc6d7a5a8ea0a916","build":null,"cache":"miss","inputs":{"side":["db3ac68dd0690be6af8f52f2bf5660530c6eb70363e0284bc4e1539a91014d30","ccebec58d2d0014948e3b9464a068aee683eb6837c937430db750d98411afe57"],"onto":[],"library":[],"file":"50ca9a909a508f2ed0899fe67739a12b1815d6506e67ff06795f81c21acb037c"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"db3ac68dd0690be6af8f52f2bf5660530c6eb70363e0284bc4e1539a91014d30","host":"127.0.0.1:64665"},{"sha256":"ccebec58d2d0014948e3b9464a068aee683eb6837c937430db750d98411afe57","host":"127.0.0.1:64665"},{"sha256":"50ca9a909a508f2ed0899fe67739a12b1815d6506e67ff06795f81c21acb037c","host":"127.0.0.1:64665"}]}}: expected 'failed' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "failed"
+
+ ❯ doneMesh helpers.ts:237:90
+    235|
+    236| export function doneMesh(w: World, ran: Outcome, what: string): Buffer…
+    237|   expect(ran.value.status, `the convert of ${what} is done: ${ran.text…
+       |                                                                                          ^
+    238|   const mesh = output(ran, 'mesh');
+    239|   const glb = stored(w, mesh.sha256);
+ ❯ ac1-webp-avif.test.ts:20:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-planted-truncate.test.ts > AC2 #1986.67d33593 planted twin: a convert that truncates a 16-bit TIFF to 8 bits > AC2 #1986.67d33593 a planted convert that writes the 16-bit TIFF side texture as an 8-bit PNG fails, naming the image
+AssertionError: the planted convert of crate.fbx with albedo.tif on the planted fbx-convert@2020.3.7 fails: {"status":"done","outputs":{"mesh":{"sha256":"0abac42949afe4a726323606352a72b8d7ac5d0696fe2e3e008573dca36dc3b4","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"side":["af1ebd5e02332cbe3a3441e6dffcd6e3708fd34850168f2a0dfbbe7a57786823"],"onto":[],"library":[],"file":"712248d9e5131ad32bbd32fad148122b3b1f6fa271a2c34e0d8a66b72fcda7b6"}},"license":{"name":"CC-BY-4.0 crate by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"bc4fbd6629bea0dcc1e580f13bb42ae8c10cf9b27d4c3ef952eb438dfe3f5354","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"side":["af1ebd5e02332cbe3a3441e6dffcd6e3708fd34850168f2a0dfbbe7a57786823"],"onto":[],"library":[],"file":"712248d9e5131ad32bbd32fad148122b3b1f6fa271a2c34e0d8a66b72fcda7b6"}},"license":{"name":"CC-BY-4.0 crate by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"fbx-convert@2020.3.7","key":"8e72804906d8a18c63d6b9311e4260a246049d541e386c760e4ab085934c6f55","build":null,"cache":"miss","inputs":{"side":["af1ebd5e02332cbe3a3441e6dffcd6e3708fd34850168f2a0dfbbe7a57786823"],"onto":[],"library":[],"file":"712248d9e5131ad32bbd32fad148122b3b1f6fa271a2c34e0d8a66b72fcda7b6"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"af1ebd5e02332cbe3a3441e6dffcd6e3708fd34850168f2a0dfbbe7a57786823","host":"127.0.0.1:64842"},{"sha256":"712248d9e5131ad32bbd32fad148122b3b1f6fa271a2c34e0d8a66b72fcda7b6","host":"127.0.0.1:64842"}]}}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ failedNaming helpers.ts:245:96
+    243|
+    244| export function failedNaming(ran: Outcome, what: string, names: string…
+    245|   expect(ran.value.status, `the planted convert of ${what} fails: ${ra…
+       |                                                                                                ^
+    246|   const reason = String(ran.value.reason ?? '');
+    247|   expect(names.some((n) => reason.includes(n)), `the failure names the…
+ ❯ ac2-planted-truncate.test.ts:10:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac2-tga-tiff.test.ts > AC2 #1986.67d33593 TGA and TIFF side textures of OBJ and FBX files convert in to PNG at their full bit depth > AC2 #1986.67d33593 an OBJ whose MTL names a TGA side texture converts to a working copy whose base color map is a PNG equal, pixel for pixel, to the TGA's reference decode
+AssertionError: the convert of crate.obj with albedo.tga on mesh-import@5.3.0 is done: {"status":"failed","check":"convert.glb","outcome":"failed","reason":"mesh-import@5.3.0's output fails convert's output check convert.glb (failed: the source's image albedo.tga isn't in the mesh output: no image there holds its bytes); nothing was kept, so no item can name it","receipt":{"kind":"convert","tool":"mesh-import@5.3.0","key":"90b7ff109d9c2b8239eef048cd27ffe98253e02e73f37b85659bf7412b4655bb","build":null,"cache":"miss","inputs":{"side":["4cf8e6c4680e56dbc941eaa7ada844f1331218ed7c16de61ff5deeee1db4b187","39ce1508428321fee8ecb40c7c584fb2f7d55b9b8ca5a1aaeef6ca494bd2b492"],"onto":[],"library":[],"file":"eef660c059bbe1d1141ac048a93ecffddc85ffd4f20ff381f27ccdda46986181"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"4cf8e6c4680e56dbc941eaa7ada844f1331218ed7c16de61ff5deeee1db4b187","host":"127.0.0.1:64715"},{"sha256":"39ce1508428321fee8ecb40c7c584fb2f7d55b9b8ca5a1aaeef6ca494bd2b492","host":"127.0.0.1:64715"},{"sha256":"eef660c059bbe1d1141ac048a93ecffddc85ffd4f20ff381f27ccdda46986181","host":"127.0.0.1:64715"}]}}: expected 'failed' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "failed"
+
+ ❯ doneMesh helpers.ts:237:90
+    235|
+    236| export function doneMesh(w: World, ran: Outcome, what: string): Buffer…
+    237|   expect(ran.value.status, `the convert of ${what} is done: ${ran.text…
+       |                                                                                          ^
+    238|   const mesh = output(ran, 'mesh');
+    239|   const glb = stored(w, mesh.sha256);
+ ❯ ac2-tga-tiff.test.ts:12:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 2 passed (6)
+   Start at  23:42:08
+   Duration  71.88s (tests 99%)
+
+exit 1

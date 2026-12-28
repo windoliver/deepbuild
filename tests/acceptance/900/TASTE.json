@@ -1,0 +1,20 @@
+{
+  "issue": 900,
+  "criterion": "#900.76102d4f",
+  "verdict": "looks_wrong",
+  "who": "Devin (the implementing session), on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated)",
+  "when": "2026-12-01T19:45:00.000Z",
+  "screenshots": {
+    "find-chang.png": "22ed74c7d4823eff12522ff7a998adfcd137981c38c5612fc85e9bb492914129",
+    "results-chang.png": "30acdce856b4a6da68c2c094ad0700b38d225c218c91c42f86f7184285c18e02",
+    "card-picked.png": "8dc9450dbc9c581d823a2fdae56e29ffc01800f7931f120123b26a51c59c4177",
+    "type-pick-goto.apng": "82b3545ce5100536c4380a0fb3092537c7233f7121b7951af67c24b2786320e6"
+  },
+  "note": "The find box reads right: \"chang\" in the field and, with empty: none, no row before the commit. The results don't: #542's text field draws over the panel's right half, so the ranked list at page x 820 and the matches at x 620 and past (Changsha, Changchun, Wuhan) sit under it. The card doesn't: the goto centers Changsha at (620, 60) as criterion 4 asks, which takes the card at page y 480 to 564 out of view; the recording shows the four Changsha rows appear on the pick and then leave as the camera moves. Each behavior the criteria name is there; the taste document's layout keeps the pictures from showing it.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

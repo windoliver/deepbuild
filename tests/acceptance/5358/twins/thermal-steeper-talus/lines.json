@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/erode/erode.mjs": [
+    {
+      "find": ["      const talus = tanDegrees(p.talus ?? 35);"],
+      "wrong": ["      const talus = tanDegrees((p.talus ?? 35) + 10);"]
+    }
+  ]
+}

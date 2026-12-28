@@ -1,0 +1,164 @@
+== deep-gpu-default-2026-12-06-015724.ips: EXC_BAD_ACCESS SIGSEGV KERN_INVALID_ADDRESS at 0x0000000000000000
+thread 0 (com.apple.main-thread)
+  IOKit              iokit_user_client_trap
+  IOSurface          IOSurfaceClientRelease
+  IOSurface          -[IOSurface dealloc]
+  CoreVideo          CVMetalTextureBacking::finalize()
+  CoreFoundation     _CFRelease
+  CoreFoundation     __RELEASE_OBJECTS_IN_THE_ARRAY__
+  CoreFoundation     -[__NSArrayM dealloc]
+  CoreFoundation     __CFBasicHashDrain
+  CoreFoundation     _CFRelease
+  CoreVideo          CVMetalTextureCache::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   <CFRetained<CVMetalTextureCache> as Drop>::drop
+  deep-gpu-default   drop_in_place<CFRetained<CVMetalTextureCache>>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalRenderer>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalHeadlessRenderer>
+  deep-gpu-default   drop_in_place<Mutex<gpui::platform::test::window::TestWindowState>>
+  deep-gpu-default   Rc<Mutex<TestWindowState>>::drop_slow
+  deep-gpu-default   drop_in_place<gpui::window::Window>
+  deep-gpu-default   <slotmap::Drain<WindowId, Option<Box<Window>>> as Iterator>::next
+  deep-gpu-default   gpui::app::App::shutdown
+  deep-gpu-default   <gpui::HeadlessAppContext as Drop>::drop
+  deep-gpu-default   drop_in_place<gpui::HeadlessAppContext>
+  deep-gpu-default   drop_in_place<deep_gpu::App>
+  deep-gpu-default   deep_gpu::main
+thread 1 (com.Metal.CompletionQueueDispatch) CRASHED
+  CoreFoundation     __CF_IS_OBJC
+  CoreFoundation     CFArrayAppendValue
+  CoreVideo          CVMetalTextureCache::bufferBackingNotInUse(CVBufferBacking*)
+  CoreVideo          CVBufferBacking::releaseUsage()
+  CoreVideo          CVMetalTextureBacking::releaseUsage()
+  CoreVideo          CVMetalTexture::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   gpui_apple::metal_renderer::Completions::new::{closure} (command buffer completed handler)
+  Metal              MTLDispatchListApply
+  Metal              -[_MTLCommandBuffer didCompleteWithStartTime:endTime:error:]
+  IOGPU              -[IOGPUMetalCommandBuffer didCompleteWithStartTime:endTime:error:]
+  Metal              -[_MTLCommandQueue commandBufferDidComplete:startTime:completionTime:error:]
+  IOGPU              IOGPUNotificationQueueDispatchAvailableCompletionNotifications
+
+== deep-gpu-default-2026-12-06-020823.ips: EXC_BAD_ACCESS SIGSEGV KERN_INVALID_ADDRESS at 0x0000000000000000
+thread 0 (com.apple.main-thread)
+  IOKit              iokit_user_client_trap
+  IOSurface          IOSurfaceClientRelease
+  IOSurface          -[IOSurface dealloc]
+  CoreVideo          CVMetalTextureBacking::finalize()
+  CoreFoundation     _CFRelease
+  CoreFoundation     __RELEASE_OBJECTS_IN_THE_ARRAY__
+  CoreFoundation     -[__NSArrayM dealloc]
+  CoreFoundation     __CFBasicHashDrain
+  CoreFoundation     _CFRelease
+  CoreVideo          CVMetalTextureCache::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   <CFRetained<CVMetalTextureCache> as Drop>::drop
+  deep-gpu-default   drop_in_place<CFRetained<CVMetalTextureCache>>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalRenderer>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalHeadlessRenderer>
+  deep-gpu-default   drop_in_place<Mutex<gpui::platform::test::window::TestWindowState>>
+  deep-gpu-default   Rc<Mutex<TestWindowState>>::drop_slow
+  deep-gpu-default   drop_in_place<gpui::window::Window>
+  deep-gpu-default   <slotmap::Drain<WindowId, Option<Box<Window>>> as Iterator>::next
+  deep-gpu-default   gpui::app::App::shutdown
+  deep-gpu-default   <gpui::HeadlessAppContext as Drop>::drop
+  deep-gpu-default   drop_in_place<gpui::HeadlessAppContext>
+  deep-gpu-default   drop_in_place<deep_gpu::App>
+  deep-gpu-default   deep_gpu::main
+thread 1 (com.Metal.CompletionQueueDispatch) CRASHED
+  CoreFoundation     __CF_IS_OBJC
+  CoreFoundation     CFArrayAppendValue
+  CoreVideo          CVMetalTextureCache::bufferBackingNotInUse(CVBufferBacking*)
+  CoreVideo          CVBufferBacking::releaseUsage()
+  CoreVideo          CVMetalTextureBacking::releaseUsage()
+  CoreVideo          CVMetalTexture::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   gpui_apple::metal_renderer::Completions::new::{closure} (command buffer completed handler)
+  Metal              MTLDispatchListApply
+  Metal              -[_MTLCommandBuffer didCompleteWithStartTime:endTime:error:]
+  IOGPU              -[IOGPUMetalCommandBuffer didCompleteWithStartTime:endTime:error:]
+  Metal              -[_MTLCommandQueue commandBufferDidComplete:startTime:completionTime:error:]
+  IOGPU              IOGPUNotificationQueueDispatchAvailableCompletionNotifications
+
+== deep-gpu-default-2026-12-07-121956.ips: EXC_BAD_ACCESS SIGSEGV KERN_INVALID_ADDRESS at 0x0000000000000000
+thread 0 (com.apple.main-thread)
+  IOKit              iokit_user_client_trap
+  IOSurface          IOSurfaceClientRelease
+  IOSurface          -[IOSurface dealloc]
+  CoreVideo          CVMetalTextureBacking::finalize()
+  CoreFoundation     _CFRelease
+  CoreFoundation     __RELEASE_OBJECTS_IN_THE_ARRAY__
+  CoreFoundation     -[__NSArrayM dealloc]
+  CoreFoundation     __CFBasicHashDrain
+  CoreFoundation     _CFRelease
+  CoreVideo          CVMetalTextureCache::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   <CFRetained<CVMetalTextureCache> as Drop>::drop
+  deep-gpu-default   drop_in_place<CFRetained<CVMetalTextureCache>>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalRenderer>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalHeadlessRenderer>
+  deep-gpu-default   drop_in_place<Mutex<gpui::platform::test::window::TestWindowState>>
+  deep-gpu-default   Rc<Mutex<TestWindowState>>::drop_slow
+  deep-gpu-default   drop_in_place<gpui::window::Window>
+  deep-gpu-default   <slotmap::Drain<WindowId, Option<Box<Window>>> as Iterator>::next
+  deep-gpu-default   gpui::app::App::shutdown
+  deep-gpu-default   <gpui::HeadlessAppContext as Drop>::drop
+  deep-gpu-default   drop_in_place<gpui::HeadlessAppContext>
+  deep-gpu-default   drop_in_place<deep_gpu::App>
+  deep-gpu-default   deep_gpu::main
+thread 2 (com.Metal.CompletionQueueDispatch) CRASHED
+  CoreFoundation     __CF_IS_OBJC
+  CoreFoundation     CFArrayAppendValue
+  CoreVideo          CVMetalTextureCache::bufferBackingNotInUse(CVBufferBacking*)
+  CoreVideo          CVBufferBacking::releaseUsage()
+  CoreVideo          CVMetalTextureBacking::releaseUsage()
+  CoreVideo          CVMetalTexture::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   gpui_apple::metal_renderer::Completions::new::{closure} (command buffer completed handler)
+  Metal              MTLDispatchListApply
+  Metal              -[_MTLCommandBuffer didCompleteWithStartTime:endTime:error:]
+  IOGPU              -[IOGPUMetalCommandBuffer didCompleteWithStartTime:endTime:error:]
+  Metal              -[_MTLCommandQueue commandBufferDidComplete:startTime:completionTime:error:]
+  IOGPU              IOGPUNotificationQueueDispatchAvailableCompletionNotifications
+
+== deep-gpu-default-2026-12-07-121958.ips: EXC_BAD_ACCESS SIGSEGV KERN_INVALID_ADDRESS at 0x0000000000000000
+thread 0 (com.apple.main-thread)
+  IOKit              iokit_user_client_trap
+  IOSurface          IOSurfaceClientRelease
+  IOSurface          -[IOSurface dealloc]
+  CoreVideo          CVMetalTextureBacking::finalize()
+  CoreFoundation     _CFRelease
+  CoreFoundation     __RELEASE_OBJECTS_IN_THE_ARRAY__
+  CoreFoundation     -[__NSArrayM dealloc]
+  CoreFoundation     __CFBasicHashDrain
+  CoreFoundation     _CFRelease
+  CoreVideo          CVMetalTextureCache::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   <CFRetained<CVMetalTextureCache> as Drop>::drop
+  deep-gpu-default   drop_in_place<CFRetained<CVMetalTextureCache>>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalRenderer>
+  deep-gpu-default   drop_in_place<gpui_apple::metal_renderer::MetalHeadlessRenderer>
+  deep-gpu-default   drop_in_place<Mutex<gpui::platform::test::window::TestWindowState>>
+  deep-gpu-default   Rc<Mutex<TestWindowState>>::drop_slow
+  deep-gpu-default   drop_in_place<gpui::window::Window>
+  deep-gpu-default   <slotmap::Drain<WindowId, Option<Box<Window>>> as Iterator>::next
+  deep-gpu-default   gpui::app::App::shutdown
+  deep-gpu-default   <gpui::HeadlessAppContext as Drop>::drop
+  deep-gpu-default   drop_in_place<gpui::HeadlessAppContext>
+  deep-gpu-default   drop_in_place<deep_gpu::App>
+  deep-gpu-default   deep_gpu::main
+thread 8 (com.Metal.CompletionQueueDispatch) CRASHED
+  CoreFoundation     __CF_IS_OBJC
+  CoreFoundation     CFArrayAppendValue
+  CoreVideo          CVMetalTextureCache::bufferBackingNotInUse(CVBufferBacking*)
+  CoreVideo          CVBufferBacking::releaseUsage()
+  CoreVideo          CVMetalTextureBacking::releaseUsage()
+  CoreVideo          CVMetalTexture::finalize()
+  CoreFoundation     _CFRelease
+  deep-gpu-default   gpui_apple::metal_renderer::Completions::new::{closure} (command buffer completed handler)
+  Metal              MTLDispatchListApply
+  Metal              -[_MTLCommandBuffer didCompleteWithStartTime:endTime:error:]
+  IOGPU              -[IOGPUMetalCommandBuffer didCompleteWithStartTime:endTime:error:]
+  Metal              -[_MTLCommandQueue commandBufferDidComplete:startTime:completionTime:error:]
+  IOGPU              IOGPUNotificationQueueDispatchAvailableCompletionNotifications
+

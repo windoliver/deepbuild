@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts reads AC5's 20 ms budget from the record's clocks under the machine's load, and every file starts real hubs under /tmp/dh1332-* with played agents and real check runs", "timed": ["budget.test.ts"], "slow": ["entry.test.ts", "no-check.test.ts", "corrected.test.ts"] }

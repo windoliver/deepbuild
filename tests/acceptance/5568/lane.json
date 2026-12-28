@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: the GPU and the app's real canvas window on macOS",
+  "timed": [],
+  "slow": ["page.test.mjs"]
+}

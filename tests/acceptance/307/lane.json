@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file but ac1-kinds builds deep-gpu with cargo and draws up to 100,000 instanced elements on the Metal GPU, ac1-range and ac1-kinds build deep-show, ac2-budget.test.ts times a frame at 1080p and ac3-taste.test.ts writes its pictures into docs/evidence/307/", "timed": ["ac2-budget.test.ts"] }

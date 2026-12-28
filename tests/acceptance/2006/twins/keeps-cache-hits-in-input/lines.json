@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "  return { input: whole(usage.input_tokens) - cached, output: whole(usage.output_tokens), cache_write: whole(usage.cache_write_input_tokens), cache_read: cached };"
+      ],
+      "wrong": [
+        "  return { input: whole(usage.input_tokens), output: whole(usage.output_tokens), cache_write: whole(usage.cache_write_input_tokens), cache_read: cached };"
+      ]
+    }
+  ]
+}

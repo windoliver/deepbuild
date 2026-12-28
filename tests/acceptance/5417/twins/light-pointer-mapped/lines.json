@@ -1,0 +1,11 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf/probe.rs": [
+    {
+      "find": ["        [\"meshes\", m, \"weights\"] => held(\"meshes\", m),"],
+      "wrong": [
+        "        [\"meshes\", m, \"weights\"] => held(\"meshes\", m),",
+        "        [\"extensions\", \"KHR_lights_punctual\", \"lights\", _, \"intensity\"] => true,"
+      ]
+    }
+  ]
+}

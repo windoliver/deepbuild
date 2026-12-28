@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/forge.ts": [
+    {
+      "find": [
+        "        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews?per_page=100`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));"
+      ],
+      "wrong": [
+        "        const reviews = (await this.get(`${root}/pulls/${String(p.number)}/reviews?per_page=100`) as unknown[]).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "    return (this.typedAt.get(stop.session) ?? -Infinity) > stop.ts;"
+      ],
+      "wrong": [
+        "    return (this.typedAt.get(stop.session) ?? -Infinity) > stop.ts && stop.ts < 0;"
+      ]
+    }
+  ]
+}

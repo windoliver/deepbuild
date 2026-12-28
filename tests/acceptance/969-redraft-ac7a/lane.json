@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: taste.test.ts builds deep-show with cargo (CARGO_TARGET_DIR or this checkout's target/), draws two frames on the GPU through deep-show run, runs the asset-tools erode tool by Node on a 257 x 257 plate, and writes docs/evidence/969/969-redraft-ac7a/", "slow": ["taste.test.ts"] }

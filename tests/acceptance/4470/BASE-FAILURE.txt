@@ -1,0 +1,117 @@
+# #4470 acceptance suite on the base commit 36b555535 (origin/main), 2026-12-02, Node v24.22.2, macOS, 1-minute load 11.1.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4470 --reporter=verbose
+# <toolchain> is a JRE 21 and tla2tools.jar kept outside the checkout.
+# Three tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4470.1cc0cdd1  formal/tla-trust/ArchiveScrubAndRotation.tla does not exist on the base.
+#   #4470.c1a7eff1  the repeated pass over the unchanged Pass 1 bytes (transcript.archived #2) stores base64 key lines
+#                   1 to 10 raw, in its part and in the joined copy: the open block is flushed with final = true.
+#   #4470.ee2c7b2c  (still being written) the repeated pass stores the first half of the 30,000-byte held value raw,
+#                   in its part and in the joined copy.
+# One test passes on the base: #4470.ee2c7b2c's whole-file test. With the whole transcript present, the base's
+# scrubPrefix already takes its lookahead from the held value's length, so no position across PART or the 64 KiB
+# lookahead leaks. It was not weakened; that half of the criterion already holds on a transcript read whole.
+# tsc -p tests/acceptance/4470/tsconfig.json exits 0.
+
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4470-blind
+
+ × tests/acceptance/4470/model.test.ts > #4470.1cc0cdd1 TLC checks formal/tla-trust/ArchiveScrubAndRotation.tla with its .cfg and finds 0 violations of ZeroCrossPassMultilineLeak, ZeroLargeSecretBoundaryLeak 3ms
+   → ~/.local/share/opencode/worktree/05ff91/issue-4470-blind/formal/tla-trust/ArchiveScrubAndRotation.tla exists: expected false to be true // Object.is equality
+ × tests/acceptance/4470/split-key.test.ts > #4470.c1a7eff1 a key whose BEGIN line and first base64 lines arrive in pass 1, read again by passes over the unchanged bytes, and whose rest and END line arrive in pass 2, is redacted whole with 0 raw base64 key lines in any stored part of any pass 143ms
+   → raw base64 key lines found in stored parts: expected [ …(20) ] to deeply equal []
+ ✓ tests/acceptance/4470/held-boundary.test.ts > #4470.ee2c7b2c a held value of 30,000 bytes placed across the PART cut and the 64 KiB lookahead, raw in 6 positions and as base64 in 1, is redacted whole: no stored part holds a 64-byte slice of it or of its base64 and each copy reads back as the transcript redacted 7812ms
+ × tests/acceptance/4470/held-boundary.test.ts > #4470.ee2c7b2c a held value of 30,000 bytes across the PART cut and still being written at the transcript's end, read by repeated passes before the rest arrives, is never stored in part 1302ms
+   → stored parts holding a 64-byte slice of the held value: expected [ …(2) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4470/held-boundary.test.ts > #4470.ee2c7b2c a held value of 30,000 bytes across the PART cut and still being written at the transcript's end, read by repeated passes before the rest arrives, is never stored in part
+AssertionError: stored parts holding a 64-byte slice of the held value: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "transcript.archived #2, evidence 2388f333aa6f: a 64-byte slice of the held value at 3596",
++   "transcript.archived #2, evidence c874affb6a58: a 64-byte slice of the held value at 1033576",
++ ]
+
+ ❯ tests/acceptance/4470/held-boundary.test.ts:103:98
+    101|     appendFileSync(t.path, text.slice(cut));
+    102|     await archive.pass();
+    103|     expect(await storedLeaks(w, t.id), 'stored parts holding a 64-byte…
+       |                                                                                                  ^
+    104|     const copies = await archivedOf(w.record, t.id);
+    105|     expect(copies.length, 'the archive copied the transcript').toBeGre…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/4470/model.test.ts > #4470.1cc0cdd1 TLC checks formal/tla-trust/ArchiveScrubAndRotation.tla with its .cfg and finds 0 violations of ZeroCrossPassMultilineLeak, ZeroLargeSecretBoundaryLeak
+AssertionError: ~/.local/share/opencode/worktree/05ff91/issue-4470-blind/formal/tla-trust/ArchiveScrubAndRotation.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4470/model.test.ts:25:46
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     26|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/4470/split-key.test.ts > #4470.c1a7eff1 a key whose BEGIN line and first base64 lines arrive in pass 1, read again by passes over the unchanged bytes, and whose rest and END line arrive in pass 2, is redacted whole with 0 raw base64 key lines in any stored part of any pass
+AssertionError: raw base64 key lines found in stored parts: expected [ …(20) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 1",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 2",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 3",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 4",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 5",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 6",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 7",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 8",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 9",
++   "transcript.archived #2, evidence f02c004a077c: base64 key line 10",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 1",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 2",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 3",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 4",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 5",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 6",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 7",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 8",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 9",
++   "transcript.archived #2, evidence 0f46d48783db: base64 key line 10",
++ ]
+
+ ❯ tests/acceptance/4470/split-key.test.ts:41:65
+     39|     expect(stored.length, 'the archive stored copies of the transcript…
+     40|     const leaks = stored.flatMap(({ where, text }) => BODY.flatMap((l,…
+     41|     expect(leaks, 'raw base64 key lines found in stored parts').toEqua…
+       |                                                                 ^
+     42|     const copies = await archivedOf(w.record, t.id);
+     43|     expect(await copyText(w.store, String(dataOf(copies.at(-1)!).evide…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed | 1 passed (4)
+   Start at  16:27:23
+   Duration  9.34s (tests 98%, import 1%, transform 1%)
+

@@ -1,0 +1,10 @@
+The #4363-edges suite at base commit 705300a61ec9f4a07a27dd475bca02c79d385f58 (main): 9 passed, 0 failed. Observed.
+
+These tests keep the base's answer bit for bit, so the base cannot fail them; the planted twin one-cast-ray (criterion
+#4363.c6a756d6) is the wrong program. Applied to hits.rs at the base (one cast_ray_and_get_normal, its time_of_impact
+the distance): 7 passed, 2 failed, the two being
+  a_ray_starting_on_a_boxs_top_face_pointing_in_keeps_the_merge_bases_bits
+  a_ray_starting_on_a_boxs_plus_x_face_pointing_in_keeps_the_merge_bases_bits
+(distance -0.0 against the base's +0.0). The source was restored; git diff shows it unchanged.
+
+base-readings.json holds the readings of the first base run (before any twin): the hit lines per case and phase.

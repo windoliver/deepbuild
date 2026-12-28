@@ -1,0 +1,17 @@
+{
+  "packages/jobs/unwrap/check/charts.mjs": [
+    {
+      "find": [
+        "  const padding = params.padding;"
+      ],
+      "wrong": [
+        "  const padding = params.padding;",
+        "  const into = new Map();",
+        "  const top = (c) => (into.has(c) ? top(into.get(c)) : c);",
+        "  const ends = new Map();",
+        "  faces.forEach((f, k) => { if (chart[k] < 0) return; for (let c = 0; c < 3; c += 1) { const key = [f[c], f[(c + 1) % 3]].map((v) => String(out.positions[v])).sort().join(\" \"); if (!ends.has(key)) { ends.set(key, k); continue; } const [a, b] = [top(chart[k]), top(chart[ends.get(key)])]; if (a !== b) into.set(Math.max(a, b), Math.min(a, b)); } });",
+        "  chart.forEach((c, k) => { if (c >= 0) chart[k] = top(c); });"
+      ]
+    }
+  ]
+}

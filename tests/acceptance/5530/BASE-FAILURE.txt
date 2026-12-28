@@ -1,0 +1,37 @@
+#5530's suite at base 2f4303fcdd ("Merge pull request #5637 …"): a reading from source, not a run.
+
+The suite was not run on the base. Its build of deep-gpu (scripts/lease cargo build --locked --bin deep-gpu, in this
+tree's own cold target/) waited for a build grant and was stopped by its task before one came, so no test ran. The
+type-check passed:
+
+  node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/5530/tsconfig.json   (exit 0)
+
+What each test should do on the base, read from crates/deep-canvas-scene3d/src/scene.rs (the scene's `sun` is the
+first light.sun@1 in item order, shadow or not), crates/deep-canvas-scene3d/src/light.rs (`shadowed`: the first sun
+asking for a shadow in the policy's order of score bucket then ID keeps it, later ones are dropped),
+crates/deep-scene3d-render/src/lib.rs (the cascades bind the scene's `sun`; `scene.cascaded()` needs it to ask for a
+shadow) and crates/deep-gpu-layer/src/view3d/budget_notices.rs (the notice from the budget, once per change):
+
+  ac1-brighter-owns.test.ts
+    x AC1 #5530.b4408776 sun_a at 100 lx and sun_b at 400 lx, in both item orders: ...
+        sun_a first: the cascades bind sun_a, so the darker core reads sun_b's light alone,
+        about (56.6, 99.0, 282.8) lx, where sun_a's (70.7, 24.7, 14.1) is due; the notice names ["sun_a"] as due.
+        sun_b first: passes its part.
+    x AC1 #5530.b4408776 the planted notice_swaps_shadow_ids ...: deep-gpu refuses the name (bad_input), exit 1.
+
+  ac2-exchanged.test.ts
+    ✓ AC2 #5530.67e836f9 sun_a at 400 lx and sun_b at 100 lx, sun_a first: ... (a guard: sun_a is first and wins the
+        budget, so picture and notice agree; the notice comes once per change).
+    x AC2 #5530.67e836f9 with only sun_b asking for a shadow and sun_a first: the scene's sun is sun_a, which asks for
+        none, so no cascade is drawn; both cores read both suns, (297.0, 123.7, 127.3) lx, where the darker should
+        read sun_a's (282.8, 99.0, 56.6).
+
+  ac3-controls.test.ts
+    x AC3 #5530.efa40e14 the two winner-only controls differ ...: the controls (winner first) draw right; the scene
+        "sun_a first, sun_a at 100 lx and sun_b at 400 lx" shows its shadow on the post's other side: "the side of
+        the post". The other two scenes agree with their controls.
+    x AC3 #5530.efa40e14 the planted shadow_binds_first_sun ...: bad_input, exit 1.
+    ✓ AC3 #5530.efa40e14 played from 100 and 400 lx, exchanged at frame 1 and sought back ...: expected to pass (a
+        guard): the base draws a seek's frame from that frame's document alone.
+
+Guards (expected to pass on the base): AC2's first test and AC3's seek test. Not verified by a run.

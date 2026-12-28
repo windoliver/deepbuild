@@ -1,0 +1,11 @@
+ac6-budgets.test.ts at 4746e2084 (origin/main when redrafted, no #4291 implementation), 2026-12-04, on this Mac (Mac17,10, 18 cores). `git merge-base HEAD origin/main` there read 4746e20847ac97cfdd477938d9894008dd587f72, HEAD itself, with origin/main at a28a02c9b.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/4291-redraft2-merge-base/tsconfig.json (exit 0, no output), with ../4291/helpers.ts laid in from claude/issue-4291-limit-start for the check and the run only.
+
+Run of this suite: INCONCLUSIVE, not run. The command
+PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs timed --wait 1800 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4291-redraft2-merge-base --no-file-parallelism --testTimeout=1200000
+waited from 13:45:29 to 14:45:11 PST for its timed grant and got none; it printed nothing. It was then stopped by its PID at the hour AGENTS.md allows (exit=143). The one-minute load read 79.87 at the start and 5.05 at the end. At the stop the throttle table held 6 build and test grants of other sessions (pids 8034, 64065, 86743, 20083, 92672, 31808) and 14 requests in line, which the timed request waits to drain. No judge line was printed.
+
+Run of the wrong program (../4291-redraft-4609/ac6-budgets.test.ts as it is, merge base pinned to bb228c4b5): INCONCLUSIVE, not run. It needs the same timed grant, and the hour was spent waiting for the first one. Its lab ratio on a branch that merged main at 4746e2084, as the dispute states it, was 1.36 to 1.39 times bb228c4b5 on all five runs (FAIL); that reading is not this job's and is not re-proved here.
+
+Note: --wait counts minutes in scripts/throttle.mjs, so --wait 1800 is 30 hours; the hour bound is AGENTS.md's.

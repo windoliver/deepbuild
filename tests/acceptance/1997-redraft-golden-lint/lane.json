@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores and target/; every file runs cargo through the throttle: golden-decode builds a harness beside deep-canvas, lint-findings runs the canvas lint's clippy over the checkout, and lint-reach runs it five times over a cloned copy of the checkout", "slow": ["lint-reach.test.mjs", "lint-findings.test.mjs"] }

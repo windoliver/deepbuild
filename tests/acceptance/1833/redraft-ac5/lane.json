@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: finder.test.ts builds deep-app with cargo through scripts/lease into this checkout's target/, runs its headless Set up with launchd's environment and a temp HOME under /tmp, starting real /bin/zsh and /bin/bash as login shells", "slow": ["finder.test.ts"] }

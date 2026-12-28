@@ -15,6 +15,7 @@ import {
   GPU_BIN, REPO, WINDOW_PX, cityFrames, drawnIds, environmentProblem, expectJudgedFail, fixture, judge, p95, requireGpu, runGpu, useBins, useOut, writeCity,
   type City, type CityFrame, type GpuPlanted, type JsonObject,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useBins([GPU_BIN]);
 const out = useOut();
@@ -106,9 +107,9 @@ describe('AC2 with the deepest level open, a window-sized 3D frame stays within 
 
   it('AC2 the perf lane has a task map-deepest-level, a #383 first measurement, valid against the merge base\'s budgets, and it runs', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === 'map-deepest-level');
     expect(task, 'benchmarks/budgets.json has a task map-deepest-level, the deepest level\'s frame compared with the merge base').toBeDefined();
     expect(String(task!.initialReason), 'its first measurement says why, naming issue #383').toMatch(/#383\b/);

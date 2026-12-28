@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: latch.rs and retiring.rs run through cargo as the README says and drive deep-gpu's slot ring as plain data, no GPU; retiring.rs paces 1,000 frames 16 ms apart, about 17 seconds, and nothing is timed", "timed": [], "slow": [] }

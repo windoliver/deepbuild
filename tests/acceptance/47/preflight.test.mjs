@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ID, REPLAY_LIMIT_MS, root, SCRIPT } from './helpers.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const isNode = (command) => command === 'node' || command === process.execPath;
 
@@ -18,7 +19,7 @@ test(`${ID.range} the preflight runs the corpus check as a lane, on the repo's o
 });
 
 test(`${ID.budgets} the full replay is a perf task with a limit of 2 minutes, compared with the merge base`, () => {
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   const task = (budgets.tasks ?? []).find(({ command: [binary, ...args] = [] }) => isNode(binary) && args[0] === SCRIPT && args[1] === 'replay');
   assert.ok(task, `benchmarks/budgets.json has no task running node ${SCRIPT} replay`);
   assert.deepEqual(task.command.slice(1), [SCRIPT, 'replay'], `the task replays the whole corpus: ${JSON.stringify(task.command)}`);

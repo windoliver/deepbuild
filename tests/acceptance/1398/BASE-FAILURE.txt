@@ -1,0 +1,122 @@
+#1398's acceptance tests at the base, e98333d0d, on this Mac (Apple M5 Max, 18 cores, macOS 27.2, a reference model),
+2026-11-30. Each file once, after its last change, with
+`node node_modules/vitest/vitest.mjs run --root tests/acceptance/1398 --no-file-parallelism --testTimeout=600000 <file>`
+(CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0), the nine one after another under one test grant of
+`node scripts/throttle.mjs test --wait 60`, on the debug `deep-show` (--no-default-features --features full) and
+`deep-gpu` (--features test-seam) built in <checkout>/target before the run; each file's own `cargo build` found
+them fresh. One-minute load 25 to 28 on 18 cores during the run. The nine files took 56 s in all.
+18 tests, 18 failed, each at an assertion of the suite's; none passed, none read INCONCLUSIVE or BLOCKED here.
+Failure messages are trimmed where long ( …); temp folders read <tmp>, process IDs 0.
+
+=== Scratch probes at the base before the run (not tests) ===
+deep-show run, the yard: a render-back of the crate in the sun is presented with one snapshot, crate and slab visible;
+  a 12-frame png_seq export takes 0.1 to 1.6 s, a 600-frame one 9.8 s (600 draws, none reused); the pipelines an
+  export compiles and a render-back doesn't: blake3, chunk, parent, frame checks, stats, derive, compare.
+deep-show run --withhold depth_clip_control: exit 2, {"ok":false,"code":"bad_input"}.
+deep-show run with planted fallback_never_recorded, with fault {surface_attach_fails}, or with a receipt call:
+  exit 0, {"ok":false,"code":"bad_input"}.
+The suite's tools at the base: suite-memory@1.0.0 and suite-surface@1.0.0 write their 12 frames (handoff copy);
+  suite-fails-partway@1.0.0 is handed frames 0 to 5 and the export answers {outcome: failed, code: encoder_failed},
+  leaving nothing at its destination; suite-software-h264@1.0.0 is qualified by encode_qualify and encodes 60 frames.
+The orbit's draft at 1080p60 with no fault: exported, 600 frames, videotoolbox@1.0.0, handoff copy, wall 6.3 s.
+deep-gpu run: the baseline frame draws (scene3d.shadow, scene3d.geometry, effects.shadow, scene3d.output); blessed as
+  a PNG, the golden check of its view3d reads PASS; with depth_clip_control withheld the device's granted features
+  lose it and the frame's hash is the same, so nothing but a list could tell the two apart.
+deep-gpu run --adapters (Apple Paravirtual device, integrated_gpu): full_lane judges, 7 PASS and light-level FAIL
+  ("pixel (0, 0) of exposed reads 0.0032285850029438734, the relation gives 0.00322500872425735": the base's own).
+deep-gpu run --planted lane_reads_device_type_only: exit 2, {"ok":false,"code":"bad_input"}.
+
+=== ac1-feature-absent.test.ts: 2 failed (2) (5.9 s, exit 1) ===
+PROOF #1398 with depth_clip_control granted: the render-back reply: {"degradations":null,"pipelines":null}
+PROOF #1398 with depth_clip_control granted: the export receipt: {"degradations":null,"pipelines":null,"adapter":{"name":"Apple M5 Max","driver":"","driver_info":"","backend":"Metal","software":false}}
+x #1398.ea167053 with depth-clip control withheld, the render-back reply and the export receipt both list feature_absent with pancaked_near_plane
+  deep-show run --withhold depth_clip_control starts and exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: : expected 2 to be +0 // Object.is equality
+x #1398.ea167053 with depth-clip control granted, neither lists it, and each still carries its list
+  #1398.ea167053:
+    with depth_clip_control granted: the render-back of the crate in the sun holds no degradations list (an absent list is not an empty one): {"rev":1,"expansions":[],"issues":[],"issues_evidence":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","snapshots":[{"sha256":"4f2753583af913
+    with depth_clip_control granted: the export of the crate circled in the sun: the receipt holds no degradations list (an absent list is not an empty one): {"target":"png","size":[320,180],"frame_rate":[60,1],"frames":12,"duration":141120000,"frame_hashes":["8130e9c2c80add38ae2946d1aa494bb3a43458f11a2505ca2a0ab4a8b: expected [ … …
+
+=== ac2-planted-callers.test.ts: 2 failed (2) (4.8 s, exit 1) ===
+x #1398.28f6c584 a planted caller that never records the fallback still lists feature_absent with pancaked_near_plane, in the reply and in the receipt
+  deep-show run --withhold depth_clip_control (planted fallback_never_recorded) starts and exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: : expected 2 to be +0 // Object.is equality
+x #1398.28f6c584 a planted caller that clears the list before the finish still lists it, in the reply and in the receipt
+  deep-show run --withhold depth_clip_control (planted fallback_list_cleared_before_finish) starts and exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: : expected 2 to be +0 // Object.is equality
+
+=== ac3-two-renders.test.ts: 2 failed (2) (5.1 s, exit 1) ===
+x #1398.1f84b290 the second lists none of the first's rows and only its own pipelines, as the same render lists them alone in a fresh process
+  one process: the first render's list:
+    one process: the first render, the film's export through suite-surface@1.0.0: the receipt holds no degradations list (an absent list is not an empty one): {"target":"png","size":[320,180],"frame_rate":[60,1],"frames":12,"duration":141120000,"frame_hashes":["8130e9c2c80add38ae2946d1aa494bb3a43458f11a2505ca2a0ab4a8b: expected [  …
+x #1398.1f84b290 a planted process-wide list carries the first render's row into the second and fails, naming the row
+  deep-show run (planted fallback_list_process_wide) accepts the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+=== ac4-per-frame.test.ts: 1 failed (1) (5.2 s, exit 1) ===
+x #1398.4550df48 a 600-frame export drawn frame by frame without depth-clip control lists feature_absent with pancaked_near_plane once, in a list sorted and deduplicated on kind and name
+  deep-show run --withhold depth_clip_control starts and exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: : expected 2 to be +0 // Object.is equality
+
+=== ac5-failed-render.test.ts: 1 failed (1) (5.5 s, exit 1) ===
+x #1398.8a3a463b an export whose encode tool fails at frame 5 leaves no file, no receipt and no list; a request for its record is refused, where the render before it is answered with its own; and the next render carries none of its rows
+  deep-show run accepts the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+=== ac6-blessing.test.ts: 2 failed (2) (6.5 s, exit 1) ===
+PROOF #1398 blessing under a withheld feature: {"unwaived":{"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"},"endless":{"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"},"ended":{"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"},"waived":{"code":"bad_input","reason":"decide takes a store and a bless {fixtur …
+PROOF #1398 blessing with every gated feature granted: {"blessed":{"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"},"check":{"verdict":"BLOCKED","reason":"no_golden"}}
+x #1398.981d646e blessing a frame drawn without depth-clip control is refused, naming the row, with no waiver, with a waiver that has no end date and with one that has ended; a live waiver passes, the golden check passes up to its end date and fails the day after
+  #1398.981d646e:
+    blessing with no waiver isn't refused: {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing with no waiver: the refusal holds no degradations list (an absent list is not an empty one): {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing under a waiver with no end date isn't refused: {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing under a waiver with no end date: the refusal holds no degradations list (an absent list is not an empty one): {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing on 2031-03-10 under a waiver that ended 2031-01-31 isn't refused: {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing on 2031-03-10 under a waiver that ended 2031-01-31: the refusal holds no degradations list (an absent list is not an empty one): {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing on 2031-03-10 under a waiver that ends 2031-06-30 isn't decided: {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    the golden check on 2031-03-10, while the waiver lasts, reads "BLOCKED" ("no_golden"), not PASS
+    the golden check on 2031-06-30, the waiver's end date, reads "BLOCKED" ("no_golden"), not PASS
+    the golden check on 2031-07-01, the day after the waiver's end date, reads "BLOCKED" ("no_golden"), not FAIL: expected [ …(10) ] to deeply equal []
+x #1398.981d646e with depth-clip control granted the same frame's list is empty, its blessing needs no waiver, and its golden check passes on any date
+  #1398.981d646e:
+    the blessing holds no degradations list (an absent list is not an empty one): {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    blessing a frame with an empty list isn't decided: {"code":"bad_input","reason":"decide takes a store and a bless {fixture, png | state}"}
+    the golden check reads "BLOCKED" ("no_golden"), not PASS: expected [ …(3) ] to deeply equal []
+
+=== ac7-paravirtual.test.ts: 2 failed (2) (6.7 s, exit 1) ===
+PROOF #1398 the full lane: {"adapter":{"name":"Apple Paravirtual device","type":"integrated_gpu"},"results":["PASS","PASS","PASS","PASS","PASS","PASS","PASS","FAIL"],"reason":""}
+x #1398.fe72677b on a test adapter named Apple Paravirtual device with device type integrated, every fixture of the hardware lane is BLOCKED, naming the adapter
+  #1398.fe72677b:
+    the full lane: parity/relation/exposure-doubles.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/lights-add.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/ortho-shift.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/sphere-turn.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/occluder-never-brightens.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/instances-keep-hash.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/translation.scene reports PASS on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports
+    the full lane: parity/relation/light-level.scene reports FAIL on the adapter Apple Paravirtual device, not BLOCKED: a paravirtual adapter isn't hardware, whatever device type it reports: expected [ …(8) ] to deeply equal []
+x #1398.fe72677b a planted lane that reads only the device type judges on it and fails, naming the adapter
+  deep-gpu run --adapters <tmp>/deep-1398-x/adapters.json --planted lane_reads_device_type_only starts and exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: : expected 2 to be +0 // Object.is equality
+
+=== ac8-encode-fallback.test.ts: 4 failed (4) (10.6 s, exit 1) ===
+PROOF #1398 the H.264 export with videotoolbox@1.0.0's surface attach granted: {"encoder":{"name":"videotoolbox","version":"1.0.0","hardware":true,"quality_floor":0.65,"library":{"name":"VideoToolbox H.264","version":"27.2"},"process":{"pid":0,"role":"encode_tool"}},"handoff":"copy","degradations":null}
+PROOF #1398 the H.264 export through suite-software-h264@1.0.0, which its brief pins in place of videotoolbox@1.0.0: {"encoder":{"name":"suite-software-h264","version":"1.0.0","hardware":false,"quality_floor":null,"library":{"name":null,"version":null},"report":{"relayed":60}},"handoff":"copy","degradations":null}
+x #1398.dc223adb on the reference Mac, with the hardware tool's surface attach forced to fail, the receipt lists encode_fallback with copy as the handoff
+  deep-show run accepts the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+x #1398.dc223adb on the reference Mac, with the surface attach granted, the frames reach the hardware tool as surfaces and the list is empty
+  #1398.dc223adb:
+    the H.264 export with videotoolbox@1.0.0's surface attach granted: the receipt holds no degradations list (an absent list is not an empty one): {"target":"video","size":[320,180],"frame_rate":[60,1],"frames":60,"duration":705600000,"frame_hashes":["8130e9c2c80add38ae2946d1aa494bb3a43458f11a2505ca2a0ab4a
+    the receipt's handoff reads copy, not surface: expected [ …(2) ] to deeply equal []
+x #1398.dc223adb with the hardware H.264 tool withheld and the software tool qualified, the receipt lists encode_fallback naming both tools
+  #1398.dc223adb:
+    the H.264 export through suite-software-h264@1.0.0, which its brief pins in place of videotoolbox@1.0.0: the receipt holds no degradations list (an absent list is not an empty one): {"target":"video","size":[320,180],"frame_rate":[60,1],"frames":60,"duration":705600000,"frame_hashes":["8130e9c2c80add38ae2946d1aa494bb3a43458f11 …
+x #1398.dc223adb a planted caller that never records the encode fallback still lists it, naming both tools
+  deep-show run (planted encode_fallback_never_recorded) accepts the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+=== ac9-speed-reading.test.ts: 2 failed (2) (5.9 s, exit 1) ===
+x #1398.8a8df449 a run whose receipt carries encode_fallback reads INCONCLUSIVE as a reading, naming the row, however fast it is; a planted judge that counts it passes it within the orbit's 2.5 s and fails, naming the row
+  a 12-frame film exported through suite-surface@1.0.0, which declares surface input and is handed copies: the receipt's list:
+    a 12-frame film exported through suite-surface@1.0.0, which declares surface input and is handed copies: the receipt holds no degradations list (an absent list is not an empty one): {"target":"png","size":[320,180],"frame_rate":[60,1],"frames":12,"duration":141120000,"frame_hashes":["8130e9c2c80add38ae2946d1aa494bb3a43458f11a2 …
+x #1398.8a8df449 on the reference Mac, the orbit's draft at 1080p60 through the hardware tool with its surface attach forced to fail carries encode_fallback and is reported as a reading, never PASS; the planted judge that counts it fails, naming the row
+  deep-show run accepts the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+

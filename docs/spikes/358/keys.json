@@ -1,0 +1,27 @@
+{
+ "build": {
+  "command": [
+   "cargo",
+   "build",
+   "--release",
+   "--locked",
+   "-p",
+   "deep-app",
+   "--features",
+   "deep-app/panel-check"
+  ]
+ },
+ "check": {
+  "command": [
+   "target/release/deep-app",
+   "panel-keys"
+  ]
+ },
+ "planted": {
+  "command": [
+   "target/release/deep-app",
+   "panel-keys",
+   "--match-by-position"
+  ]
+ }
+}

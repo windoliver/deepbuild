@@ -1,0 +1,18 @@
+{
+  "crates/deep-canvas-motion/src/eval.rs": [
+    {
+      "find": [
+        "        if p < start {",
+        "            return (self.before == Extend::Hold).then(|| self.at_offset(motion, clip_span, 0));",
+        "        }",
+        "        if p >= start + active {"
+      ],
+      "wrong": [
+        "        if p <= start {",
+        "            return (self.before == Extend::Hold).then(|| self.at_offset(motion, clip_span, 0));",
+        "        }",
+        "        if p >= start + active {"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: runs whole suites as child runs: 313's workspace build and conformance lint, and 1334's hubs, sandboxes, login-service stand-ins and deep-hook spool budgets; each run takes many minutes", "slow": ["suites313.test.mjs", "suites1334.test.mjs"] }

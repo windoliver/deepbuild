@@ -3,6 +3,7 @@
 //! graph is ever written, one `let` per step in evaluation order, so the text a GPU compiles
 //! never comes from a document. A pass is a full-screen triangle whose fragment runs the steps.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use serde_json::Value;
@@ -19,7 +20,7 @@ pub const FRAME: &str = "struct Frame {
     eye: vec4<f32>,
     // The output's width and height in px, and their reciprocals.
     size: vec4<f32>,
-    // x: t in seconds; the rest unused.
+    // x: t in seconds; y: the lens's mapping; zw: half the view over its focal length.
     time: vec4<f32>,
     // x: the item's seed.
     seed: vec4<u32>,
@@ -40,6 +41,197 @@ pub const HASH: &str = "fn deep_hash1(x: u32) -> u32 {
 }
 ";
 
+/// The seeded noise step `noise@1`, as `deep_canvas::steps::noise2` writes it in f64 (`fbm@1`
+/// is one loop over its octaves, its octave count being a literal): written into a module only
+/// when one of its steps uses it.
+pub const NOISE: &str = "fn deep_corner2(hs: u32, c: vec2<i32>, period: vec2<u32>, d: vec2<f32>) -> f32 {
+    var q = c;
+    if period.x > 0u {
+        let pp = i32(period.x);
+        q.x = ((q.x % pp) + pp) % pp;
+    }
+    if period.y > 0u {
+        let pp = i32(period.y);
+        q.y = ((q.y % pp) + pp) % pp;
+    }
+    let h = deep_hash1(deep_hash1(hs ^ u32(q.x)) ^ u32(q.y));
+    let g = vec2<f32>(f32(h & 65535u), f32(h >> 16u)) * (1.0 / 32768.0) - 1.0;
+    return dot(g, d);
+}
+fn deep_noise2(p: vec2<f32>, seed: u32, period: vec2<u32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let c = vec2<i32>(i);
+    let hs = deep_hash1(seed);
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let b = mix(deep_corner2(hs, c, period, f), deep_corner2(hs, c + vec2<i32>(1, 0), period, f - vec2<f32>(1.0, 0.0)), u.x);
+    let t = mix(deep_corner2(hs, c + vec2<i32>(0, 1), period, f - vec2<f32>(0.0, 1.0)), deep_corner2(hs, c + vec2<i32>(1, 1), period, f - vec2<f32>(1.0, 1.0)), u.x);
+    return mix(b, t, u.y);
+}
+";
+
+/// `sample3d@1` (#483): a trilinear lookup of a 3D texture written as its eight texel loads, so it
+/// reads every format alike, r32float included, which isn't filterable on every adapter.
+pub const SAMPLE3D: &str = "fn deep_sample3d(t: texture_3d<f32>, uvw: vec3<f32>) -> vec4<f32> {
+    let n = vec3<i32>(textureDimensions(t));
+    let p = clamp(uvw, vec3<f32>(0.0), vec3<f32>(1.0)) * vec3<f32>(n) - 0.5;
+    let b = floor(p);
+    let f = p - b;
+    let i = vec3<i32>(b);
+    let hi = n - vec3<i32>(1);
+    var acc = vec4<f32>(0.0);
+    for (var k = 0; k < 8; k++) {
+        let o = vec3<i32>(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        let w = select(1.0 - f, f, vec3<bool>(o == vec3<i32>(1)));
+        acc += textureLoad(t, clamp(i + o, vec3<i32>(0), hi), 0) * (w.x * w.y * w.z);
+    }
+    return acc;
+}
+";
+
+/// `cells@1` (#431), as `deep_canvas::steps::cells` writes it in f64: p in 2D (z = 0, n = 2)
+/// or 3D, its 9 or 27 cells in the CPU's order.
+pub const CELLS: &str = "struct DeepCells { f1: f32, f2: f32, id: u32, center: vec3<f32> };
+fn deep_cells(p: vec3<f32>, n: u32, seed: u32, jitter: f32, metric: u32, period: vec3<u32>) -> DeepCells {
+    let b = vec3<i32>(floor(p));
+    var o = DeepCells(3.4e38, 3.4e38, 0u, vec3<f32>(0.0));
+    let count = select(9u, 27u, n == 3u);
+    for (var k = 0u; k < count; k++) {
+        var c = b + vec3<i32>(i32(k % 3u) - 1, i32((k / 3u) % 3u) - 1, select(0, i32(k / 9u) - 1, n == 3u));
+        var h = deep_hash1(seed);
+        for (var a = 0u; a < n; a++) {
+            var x = c[a];
+            if period[a] > 0u {
+                let pp = i32(period[a]);
+                x = ((x % pp) + pp) % pp;
+            }
+            h = deep_hash1(h ^ u32(x));
+        }
+        var at = vec3<f32>(0.0);
+        var d = vec3<f32>(0.0);
+        for (var a = 0u; a < n; a++) {
+            let r = f32(deep_hash1(h ^ (0x9e3779b9u * (a + 1u))) >> 8u) * 5.9604645e-8;
+            at[a] = f32(c[a]) + 0.5 + jitter * (r - 0.5);
+            d[a] = p[a] - at[a];
+        }
+        var dist = sqrt(dot(d, d));
+        if metric == 1u {
+            dist = abs(d.x) + abs(d.y) + abs(d.z);
+        } else if metric == 2u {
+            dist = max(abs(d.x), max(abs(d.y), abs(d.z)));
+        }
+        if dist < o.f1 {
+            o.f2 = o.f1;
+            o.f1 = dist;
+            o.id = h;
+            o.center = at;
+        } else if dist < o.f2 {
+            o.f2 = dist;
+        }
+    }
+    return o;
+}
+";
+
+/// `homography@1` (#431): square to quad in closed form (Heckbert 1989), as
+/// `deep_canvas::steps::homography` writes it, in WGSL's column-major order.
+pub const HOMOGRAPHY: &str = "fn deep_homography(q0: vec2<f32>, q1: vec2<f32>, q2: vec2<f32>, q3: vec2<f32>) -> mat3x3<f32> {
+    let s = q0 - q1 + q2 - q3;
+    let d1 = q1 - q2;
+    let d2 = q3 - q2;
+    let den = d1.x * d2.y - d2.x * d1.y;
+    var g = 0.0;
+    var h = 0.0;
+    if den != 0.0 {
+        g = (s.x * d2.y - d2.x * s.y) / den;
+        h = (d1.x * s.y - s.x * d1.y) / den;
+    }
+    return mat3x3<f32>(
+        vec3<f32>(q1.x - q0.x + g * q1.x, q1.y - q0.y + g * q1.y, g),
+        vec3<f32>(q3.x - q0.x + h * q3.x, q3.y - q0.y + h * q3.y, h),
+        vec3<f32>(q0.x, q0.y, 1.0),
+    );
+}
+";
+
+/// `to_hsl@1`, `from_hsl@1` and `adjust@1` (#431), as `deep_canvas::steps` writes them; hue in
+/// turns.
+pub const COLOR: &str = "fn deep_to_hsl(c: vec3<f32>) -> vec3<f32> {
+    let hi = max(c.r, max(c.g, c.b));
+    let lo = min(c.r, min(c.g, c.b));
+    let l = (hi + lo) * 0.5;
+    let d = hi - lo;
+    if d == 0.0 {
+        return vec3<f32>(0.0, 0.0, l);
+    }
+    var h = (c.r - c.g) / d + 4.0;
+    if hi == c.r {
+        h = (c.g - c.b) / d;
+        h = h - 6.0 * floor(h / 6.0);
+    } else if hi == c.g {
+        h = (c.b - c.r) / d + 2.0;
+    }
+    return vec3<f32>(h / 6.0, d / (1.0 - abs(2.0 * l - 1.0)), l);
+}
+fn deep_from_hsl(c: vec3<f32>) -> vec3<f32> {
+    let chroma = (1.0 - abs(2.0 * c.z - 1.0)) * c.y;
+    let t0 = vec3<f32>(0.0, 8.0, 4.0) + (c.x - floor(c.x)) * 12.0;
+    let t = t0 - 12.0 * floor(t0 / 12.0);
+    return c.z - chroma * 0.5 * clamp(min(t - 3.0, 9.0 - t), vec3<f32>(-1.0), vec3<f32>(1.0));
+}
+fn deep_oklab(c: vec3<f32>) -> vec3<f32> {
+    let lms = vec3<f32>(
+        0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b,
+        0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b,
+        0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b,
+    );
+    let r = sign(lms) * pow(abs(lms), vec3<f32>(1.0 / 3.0));
+    return vec3<f32>(
+        0.2104542553 * r.x + 0.7936177850 * r.y - 0.0040720468 * r.z,
+        1.9779984951 * r.x - 2.4285922050 * r.y + 0.4505937099 * r.z,
+        0.0259040371 * r.x + 0.7827717662 * r.y - 0.8086757660 * r.z,
+    );
+}
+fn deep_from_oklab(c: vec3<f32>) -> vec3<f32> {
+    let l = c.x + 0.3963377922 * c.y + 0.2158037581 * c.z;
+    let m = c.x - 0.1055613423 * c.y - 0.0638541748 * c.z;
+    let s = c.x - 0.0894841821 * c.y - 1.2914855379 * c.z;
+    let q = vec3<f32>(l * l * l, m * m * m, s * s * s);
+    return vec3<f32>(
+        4.0767416613 * q.x - 3.3077115904 * q.y + 0.2309699287 * q.z,
+        -1.2684380041 * q.x + 2.6097574007 * q.y - 0.3413193963 * q.z,
+        -0.0041960865 * q.x - 0.7034186145 * q.y + 1.7076147009 * q.z,
+    );
+}
+fn deep_adjust(mode: u32, c: vec3<f32>, x: f32) -> vec3<f32> {
+    let p = max(c, vec3<f32>(0.0));
+    switch mode {
+        case 0u: { return c * exp2(x); }
+        case 1u: { return 0.18 * pow(p / 0.18, vec3<f32>(x)); }
+        case 2u: { return pow(p, vec3<f32>(1.0 / x)); }
+        case 3u, 4u: {
+            let lab = deep_oklab(p);
+            var ab = lab.yz * x;
+            if mode == 3u {
+                let r = radians(x);
+                ab = vec2<f32>(lab.y * cos(r) - lab.z * sin(r), lab.y * sin(r) + lab.z * cos(r));
+            }
+            return max(deep_from_oklab(vec3<f32>(lab.x, ab)), vec3<f32>(0.0));
+        }
+        case 5u: { return c * x; }
+        default: { return c + (1.0 - clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)) - c) * x; }
+    }
+}
+";
+
+/// Whether any step, in any body, is a seeded noise step.
+fn uses_noise(steps: &std::collections::BTreeMap<String, Step>) -> bool {
+    steps.values().any(|s| {
+        matches!(s.op.as_str(), "noise@1" | "fbm@1" | "noise3@1" | "cells@1")
+            || s.body.as_ref().is_some_and(|b| uses_noise(&b.steps))
+    })
+}
+
 /// A uniform slot's WGSL type: every scalar and vector input takes a whole vec4 of its scalar.
 fn slot(t: &Ty) -> String {
     match t {
@@ -50,7 +242,29 @@ fn slot(t: &Ty) -> String {
     }
 }
 
-/// A uniform slot's value as its declared type.
+mod input_bytes;
+pub use input_bytes::*;
+mod options;
+pub use options::Options;
+mod bind_read;
+mod bindings;
+mod fbm;
+mod hit;
+mod lit;
+mod mat_outputs;
+mod procedural;
+mod words;
+pub use bind_read::{bind_index, BIND_STUBS};
+use bindings::bindings;
+pub use hit::{at_hit, shared_at_hits, storage_types, Hit};
+use lit::lit;
+pub use words::{declared, rename};
+mod unify;
+use unify::crate_unify;
+pub mod vertex;
+use mat_outputs::mat_output_ty;
+pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
+
 fn unslot(expr: &str, t: &Ty) -> String {
     match t {
         Ty::V(_, 1) => format!("{expr}.x"),
@@ -65,56 +279,8 @@ pub fn ident(name: &str) -> String {
     format!("s_{}", name.replace('.', "__"))
 }
 
-fn input_ident(name: &str) -> String {
+pub fn input_ident(name: &str) -> String {
     format!("in_{name}")
-}
-
-fn lit(v: &Value, t: &Ty) -> String {
-    let num = |x: &Value, sc: Sc| -> String {
-        match sc {
-            Sc::F32 => {
-                let f = x.as_f64().unwrap_or(0.0) as f32;
-                let s = format!("{f:?}");
-                if s.contains('e') && !s.contains('.') {
-                    s.replacen('e', ".0e", 1)
-                } else {
-                    s
-                }
-            }
-            Sc::U32 => format!("{}u", x.as_u64().unwrap_or(0) as u32),
-            Sc::I32 => format!("{}i", x.as_i64().unwrap_or(0) as i32),
-            Sc::Bool => format!("{}", x.as_bool().unwrap_or(false)),
-        }
-    };
-    match (t, v) {
-        (Ty::V(sc, 1), v) => num(v, *sc),
-        (Ty::V(sc, n), Value::Array(a)) => format!(
-            "vec{n}<{}>({})",
-            sc.wgsl(),
-            a.iter().map(|x| num(x, *sc)).collect::<Vec<_>>().join(", ")
-        ),
-        (Ty::V(sc, n), v) => format!("vec{n}<{}>({})", sc.wgsl(), num(v, *sc)),
-        (Ty::Int, v) => num(v, Sc::I32),
-        (Ty::Arr(sc, l, _), Value::Array(a)) => {
-            let elem = Ty::V(*sc, *l);
-            format!(
-                "{}({})",
-                t.wgsl(),
-                a.iter()
-                    .map(|x| lit(x, &elem))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        }
-        (Ty::Mat(n), Value::Array(a)) => format!(
-            "mat{n}x{n}<f32>({})",
-            a.iter()
-                .map(|x| num(x, Sc::F32))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        _ => "0".into(),
-    }
 }
 
 /// `expr` of type `from` as type `to`: a literal integer takes the scalar, an integer widens to
@@ -133,6 +299,13 @@ fn cast(expr: &str, from: &Ty, to: &Ty) -> String {
     }
 }
 
+fn step_named<'a>(steps: &'a BTreeMap<String, Step>, name: &str) -> Option<&'a Step> {
+    steps.get(name).or_else(|| {
+        let bodies = steps.values().filter_map(|s| s.body.as_deref());
+        bodies.filter_map(|b| step_named(&b.steps, name)).next()
+    })
+}
+
 struct W<'a> {
     c: &'a Checked,
     out: String,
@@ -141,6 +314,8 @@ struct W<'a> {
     indent: usize,
     /// The repeats around the step being written, innermost last, each with its accumulators.
     accs: Vec<(String, Vec<String>)>,
+    options: Options,
+    lanes: Option<hit::Lanes>,
 }
 
 /// An accumulator's variable: named by its repeat too, so nested repeats never shadow one.
@@ -199,11 +374,66 @@ impl W<'_> {
         s.args.get(port).map(|a| self.arg(a).0).unwrap_or_default()
     }
 
+    fn windowed(&self, s: &Step, read: &str, e: String) -> String {
+        let at = match s.args.get("tex") {
+            Some(Arg::Ref(name, None)) if self.options.windowed => {
+                self.c.textures.iter().position(|t| t == name)
+            }
+            _ => None,
+        };
+        match at {
+            Some(i) => format!("deep_window_{read}({i}u, {e})"),
+            None => e,
+        }
+    }
+
     fn arg_ty(&self, s: &Step, port: &str) -> Ty {
         s.args.get(port).map(|a| self.arg(a).1).unwrap_or(Ty::F32)
     }
 
-    fn step(&mut self, id: &str, s: &Step) {
+    fn scales(&self, s: &Step) -> bool {
+        let v3 = Ty::V(Sc::F32, 3);
+        self.arg_ty(s, "a") == v3 && self.arg_ty(s, "b") == v3
+    }
+
+    fn input_of(&self, s: &Step, port: &str) -> Option<&crate::graph::Input> {
+        match s.args.get(port) {
+            Some(Arg::Ref(name, None)) => self.c.op.inputs.get(name),
+            _ => None,
+        }
+    }
+
+    fn camera_matrix(&self, s: &Step, port: &str) -> Option<&str> {
+        let Some(Arg::Ref(name, None)) = s.args.get(port) else {
+            return None;
+        };
+        let camera = step_named(&self.c.op.steps, name).filter(|s| s.op.starts_with("camera@"))?;
+        let bends = self.c.op.kind == Kind::Pass && matches!(self.arg_ty(s, "b"), Ty::V(_, 4));
+        camera.fields.get("of")?.as_str().filter(|_| bends)
+    }
+
+    fn layer(&self, s: &Step) -> String {
+        let Some(From::Layers(maps)) = self.input_of(s, "tex").map(|i| &i.from) else {
+            return String::new();
+        };
+        let last = maps.len().saturating_sub(1);
+        match self.arg_ty(s, "layer") {
+            Ty::V(Sc::U32, 1) => format!(", min({}, {last}u)", self.raw(s, "layer")),
+            _ => format!(
+                ", u32(clamp({}, 0i, {last}i))",
+                self.arg_as(s, "layer", &Ty::I32)
+            ),
+        }
+    }
+
+    fn guarded(&mut self, s: &Step, store: &str) {
+        match &s.when {
+            Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
+            None => self.line(store),
+        }
+    }
+
+    fn written(&mut self, id: &str, s: &Step) {
         let name = s.op.split('@').next().unwrap_or("");
         if name == "repeat" {
             self.repeat(id, s);
@@ -212,6 +442,44 @@ impl W<'_> {
         if name == "discard_if" {
             let cond = self.raw(s, "cond");
             self.line(&format!("if {cond} {{ discard; }}"));
+            return;
+        }
+        if let Some(f) = name.strip_prefix("atomic_") {
+            // A statement whose result is never read.
+            let Some(Arg::Ref(buf, None)) = s.args.get("buf") else {
+                unreachable!("checked")
+            };
+            let out = &self.c.op.storage[buf];
+            let i = self.arg_as(s, "i", &Ty::U32);
+            let v = self.arg_as(s, "v", &Ty::V(out.sc, 1));
+            let f = format!("{}{}", f[..1].to_uppercase(), &f[1..]);
+            let store = format!(
+                "atomic{f}(&out_{buf}[min({i}, {}u)], {v});",
+                out.count.max(1) - 1
+            );
+            self.guarded(s, &store);
+            return;
+        }
+        if name == "store" {
+            // A texel of a texture output (#483), at its index clamped into the texture.
+            let Some(Arg::Ref(tex, None)) = s.args.get("tex") else {
+                unreachable!("checked")
+            };
+            let out = &self.c.op.textures[tex];
+            let (vt, dims) = if out.dim3 { ("vec3", 3) } else { ("vec2", 2) };
+            let at = self.arg_as(s, "ixy", &Ty::V(Sc::U32, dims));
+            let v = match out.format.as_str() {
+                "r32uint" => format!("vec4<u32>({}, 0u, 0u, 1u)", self.arg_as(s, "v", &Ty::U32)),
+                "r32float" => format!(
+                    "vec4<f32>({}, 0.0, 0.0, 1.0)",
+                    self.arg_as(s, "v", &Ty::F32)
+                ),
+                _ => self.arg_as(s, "v", &Ty::V(Sc::F32, 4)),
+            };
+            let store = format!(
+                "textureStore(out_{tex}, min({at}, textureDimensions(out_{tex}) - {vt}<u32>(1u)), {v});"
+            );
+            self.guarded(s, &store);
             return;
         }
         if name == "write" {
@@ -226,11 +494,46 @@ impl W<'_> {
                 Sc::Bool => format!("select(0u, 1u, {})", self.raw(s, "v")),
                 sc => self.arg_as(s, "v", &Ty::V(sc, 1)),
             };
-            let store = format!("out_{buf}[min({i}, {}u)] = {v};", out.count.max(1) - 1);
-            match &s.when {
-                Some(w) => self.line(&format!("if {} {{ {store} }}", ident(w))),
-                None => self.line(&store),
-            }
+            let last = out.count.max(1) - 1;
+            let store = if atomic_bufs(&self.c.op.steps).contains(buf) {
+                format!("atomicStore(&out_{buf}[min({i}, {last}u)], {v});")
+            } else {
+                format!("out_{buf}[min({i}, {last}u)] = {v};")
+            };
+            self.guarded(s, &store);
+            return;
+        }
+        if self.procedural(id, s, name) {
+            return;
+        }
+        if name == "spline" {
+            // The piece x falls in, from the points' x in the table's last four slots, then the
+            // piece's cubic by Horner, x clamped into the points' span.
+            let points = s.fields.get("points").cloned().unwrap_or(Value::Null);
+            let n = points.as_array().map_or(2, Vec::len).max(2);
+            let tb = format!("inputs.{}", crate::graph::spline_input(&points));
+            let knot = |j: String| format!("{tb}[16u + ({j}) / 4u][({j}) % 4u]");
+            let v = ident(id);
+            let x = self.arg_as(s, "x", &Ty::F32);
+            self.line(&format!(
+                "let {v}_x: f32 = clamp({x}, {}, {});",
+                knot("0u".into()),
+                knot(format!("{}u", n - 1))
+            ));
+            self.line(&format!("var {v}_k: u32 = 0u;"));
+            self.line(&format!(
+                "for (var j = 1u; j < {}u; j++) {{ if {v}_x >= {} {{ {v}_k = j; }} }}",
+                n - 1,
+                knot("j".into())
+            ));
+            self.line(&format!("let {v}_c: vec4<f32> = {tb}[{v}_k];"));
+            self.line(&format!(
+                "let {v}_t: f32 = {v}_x - {};",
+                knot(format!("{v}_k"))
+            ));
+            self.line(&format!(
+                "let {v}: f32 = {v}_c.x + {v}_t * ({v}_c.y + {v}_t * ({v}_c.z + {v}_t * {v}_c.w));"
+            ));
             return;
         }
         let out = self.ty(id);
@@ -288,34 +591,51 @@ impl W<'_> {
                 format!("{ow}({})", parts.join(", "))
             }
             "split" => {
-                let pick: String = s
-                    .fields
-                    .get("pick")
-                    .and_then(Value::as_str)
-                    .unwrap_or("x")
-                    .chars()
-                    .map(|c| match c {
-                        'r' => 'x',
-                        'g' => 'y',
-                        'b' => 'z',
-                        'a' => 'w',
-                        c => c,
-                    })
-                    .collect();
+                let pick = s.fields.get("pick").and_then(Value::as_str);
+                let pick = crate::graph::pick_xyzw(pick.unwrap_or("x"));
                 let x = self.raw(s, "x");
                 let xt = self.arg_ty(s, "x");
                 if xt == Ty::Int {
                     format!("i32({x})")
+                } else if self.options.drops_swizzle_last && pick.len() >= 2 {
+                    // The planted emitter: a swizzle's last lane written as zero.
+                    let Ty::V(sc, n) = out.clone() else {
+                        unreachable!("a swizzle of 2 or more lanes is a vector")
+                    };
+                    let kept = &pick[..pick.len() - 1];
+                    let head = format!("({x}).{kept}");
+                    format!("vec{n}<{}>({head}, {}(0))", sc.wgsl(), sc.wgsl())
                 } else {
                     format!("({x}).{pick}")
                 }
+            }
+            "mul" | "div" if self.options.uniform_scale && self.scales(s) => {
+                let op = if name == "mul" { "*" } else { "/" };
+                let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                format!("({a} {op} dot({b}, vec3<f32>(1.0 / 3.0)))")
             }
             "add" => bin(self, "+"),
             "sub" => bin(self, "-"),
             "div" => bin(self, "/"),
             "rem" => bin(self, "%"),
             "mul" => match self.arg_ty(s, "a") {
-                Ty::Mat(_) => format!("{} * {}", self.raw(s, "a"), self.raw(s, "b")),
+                Ty::Mat(_) => {
+                    let (a, b) = (self.raw(s, "a"), self.raw(s, "b"));
+                    let through = match self.camera_matrix(s, "a") {
+                        Some("clip") => {
+                            format!("lens_clip({a} * {b}, frame.time.zw, frame.time.y)")
+                        }
+                        Some("inverse_clip") => {
+                            format!("{a} * lens_unclip({b}, frame.time.zw, frame.time.y)")
+                        }
+                        _ => format!("{a} * {b}"),
+                    };
+                    let bends = through.contains("lens_");
+                    if bends && !self.globals.contains(deep_canvas::lens::WGSL) {
+                        self.globals.push_str(deep_canvas::lens::WGSL);
+                    }
+                    through
+                }
                 _ => bin(self, "*"),
             },
             // WGSL's min and max as the spec defines them, "e2 if e2 < e1, else e1" (and the
@@ -480,6 +800,102 @@ impl W<'_> {
                 }
                 e
             }
+            "noise" | "fbm" => {
+                let f = crate::check::seeded_fields(s).expect("checked");
+                let p = self.arg_as(s, "p", &Ty::V(Sc::F32, 2));
+                let seed = self.arg_as(s, "seed", &Ty::U32);
+                let per2 = |per: [u32; 3]| format!("vec2<u32>({}u, {}u)", per[0], per[1]);
+                if name == "noise" {
+                    format!("deep_noise2({p}, {seed}, {})", per2(f.period))
+                } else {
+                    self.fbm(id, &f, &p, &seed)
+                }
+            }
+            "noise3" => {
+                let f = crate::check::seeded_fields(s).expect("checked");
+                let p = self.arg_as(s, "p", &Ty::V(Sc::F32, 2));
+                let seed = self.arg_as(s, "seed", &Ty::U32);
+                let lanes: Vec<String> = (0..3u32)
+                    .map(|k| {
+                        format!(
+                            "deep_noise2({p}, {seed} + {}u, vec2<u32>({}u, {}u))",
+                            0x9e37_79b9u32.wrapping_mul(k),
+                            f.period[0],
+                            f.period[1]
+                        )
+                    })
+                    .collect();
+                format!("vec3<f32>({})", lanes.join(", "))
+            }
+            "homography" => {
+                if !self.globals.contains("fn deep_homography") {
+                    self.globals.push_str(HOMOGRAPHY);
+                }
+                let corners: Vec<String> = match s.fields.get("quad") {
+                    Some(q) => crate::check::quad_of(q)
+                        .expect("checked")
+                        .iter()
+                        .map(|c| {
+                            format!(
+                                "vec2<f32>({}, {})",
+                                lit(&serde_json::json!(c[0]), &Ty::F32),
+                                lit(&serde_json::json!(c[1]), &Ty::F32)
+                            )
+                        })
+                        .collect(),
+                    None => {
+                        let a = match s.args.get("quad") {
+                            Some(Arg::Ref(q, None)) if self.c.op.inputs.contains_key(q) => {
+                                format!("inputs.{q}")
+                            }
+                            _ => self.raw(s, "quad"),
+                        };
+                        (0..4).map(|k| format!("({a})[{k}].xy")).collect()
+                    }
+                };
+                format!("deep_homography({})", corners.join(", "))
+            }
+            "to_hsl" | "from_hsl" | "adjust" => {
+                if !self.globals.contains("fn deep_to_hsl") {
+                    self.globals.push_str(COLOR);
+                }
+                if name == "adjust" {
+                    let mode = s.fields.get("mode").and_then(Value::as_str).unwrap_or("");
+                    let k = deep_canvas::steps::ADJUST_MODES
+                        .iter()
+                        .position(|m| *m == mode)
+                        .unwrap_or(0);
+                    format!(
+                        "deep_adjust({k}u, {}, {})",
+                        self.arg_as(s, "rgb", &Ty::V(Sc::F32, 3)),
+                        self.arg_as(s, "x", &Ty::F32)
+                    )
+                } else {
+                    let port = if name == "to_hsl" { "rgb" } else { "hsl" };
+                    format!("deep_{name}({})", self.arg_as(s, port, &Ty::V(Sc::F32, 3)))
+                }
+            }
+            "sample_grad" if self.options.sample_grad_implicit => format!(
+                "textureSample({}, smp, {}{})",
+                self.raw(s, "tex"),
+                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s)
+            ),
+            "sample_grad" => format!(
+                "textureSampleGrad({}, smp, {}{}, {}, {})",
+                self.raw(s, "tex"),
+                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.layer(s),
+                self.arg_as(s, "dx", &Ty::V(Sc::F32, 2)),
+                self.arg_as(s, "dy", &Ty::V(Sc::F32, 2))
+            ),
+            // The opaque scene's copy a see-through part reads: the input the check derives.
+            "backdrop" => format!(
+                "textureSampleLevel({}, smp, {}, {})",
+                input_ident(crate::graph::BACKDROP_INPUT),
+                self.arg_as(s, "uv", &Ty::V(Sc::F32, 2)),
+                self.arg_as(s, "lod", &Ty::F32)
+            ),
             "rand" => format!(
                 "f32(deep_hash1({}) >> 8u) * 5.9604645e-8",
                 self.arg_as(s, "key", &Ty::U32)
@@ -495,6 +911,18 @@ impl W<'_> {
                 Some("position") => "frame.eye.xyz".into(),
                 _ => "frame.eye.w".into(),
             },
+            "blend" => {
+                if !self.globals.contains("fn blend_mix") {
+                    self.globals.push_str(deep_canvas::blend::WGSL);
+                }
+                let mode = s.fields.get("mode").and_then(Value::as_str);
+                format!(
+                    "blend_mix({}u, {}, {})",
+                    mode.and_then(deep_canvas::blend::step_mode).unwrap_or(0),
+                    self.arg_as(s, "base", &Ty::V(Sc::F32, 3)),
+                    self.arg_as(s, "over", &Ty::V(Sc::F32, 3))
+                )
+            }
             "luminance" => format!(
                 "dot({}, vec3<f32>(0.2126, 0.7152, 0.0722))",
                 self.arg_as(s, "rgb", &Ty::V(Sc::F32, 3))
@@ -502,26 +930,66 @@ impl W<'_> {
             "sample" => {
                 let tex = self.raw(s, "tex");
                 let uv = self.arg_as(s, "uv", &Ty::V(Sc::F32, 2));
+                let uv = self.windowed(s, "uv", uv);
+                let layer = self.layer(s);
                 match s.args.get("lod") {
                     Some(_) => format!(
-                        "textureSampleLevel({tex}, smp, {uv}, {})",
+                        "textureSampleLevel({tex}, smp, {uv}{layer}, {})",
                         self.arg_as(s, "lod", &Ty::F32)
                     ),
-                    None => format!("textureSample({tex}, smp, {uv})"),
+                    None => format!("textureSample({tex}, smp, {uv}{layer})"),
                 }
             }
             "load" => {
                 let tex = self.raw(s, "tex");
                 let ixy = self.arg_as(s, "ixy", &Ty::V(Sc::I32, 2));
-                let at = format!("clamp({ixy}, vec2<i32>(0), last_{tex})");
+                let at = self.windowed(s, "px", format!("clamp({ixy}, vec2<i32>(0), last_{tex})"));
+                let layer = self.layer(s);
                 match self.arg_ty(s, "tex") {
-                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}, 0).x"),
+                    Ty::Tex(Tex::Uint) => format!("textureLoad({tex}, {at}{layer}, 0).x"),
+                    _ => format!("textureLoad({tex}, {at}{layer}, 0)"),
+                }
+            }
+            "load3d" => {
+                let tex = self.raw(s, "tex");
+                let at = self.arg_as(s, "ixyz", &Ty::V(Sc::I32, 3));
+                let at = format!("clamp({at}, vec3<i32>(0), last_{tex})");
+                match self.arg_ty(s, "tex") {
+                    Ty::Tex3(Tex::Uint) => format!("textureLoad({tex}, {at}, 0).x"),
                     _ => format!("textureLoad({tex}, {at}, 0)"),
                 }
             }
-            "size" => format!("textureDimensions({})", self.raw(s, "tex")),
+            "sample3d" => format!(
+                "deep_sample3d({}, {})",
+                self.raw(s, "tex"),
+                self.arg_as(s, "uvw", &Ty::V(Sc::F32, 3))
+            ),
+            "size" => self.windowed(
+                s,
+                "dims",
+                format!("textureDimensions({})", self.raw(s, "tex")),
+            ),
             "element" => "e".into(),
-            "bitcast" => format!("bitcast<{ow}>({})", self.raw(s, "x")),
+            "bitcast" => match (self.arg_ty(s, "x"), &out) {
+                // A scalar's bits splat into every lane.
+                (Ty::V(sc, 1), Ty::V(_, n)) if *n > 1 => {
+                    format!("bitcast<{ow}>(vec{n}<{}>({}))", sc.wgsl(), self.raw(s, "x"))
+                }
+                _ => format!("bitcast<{ow}>({})", self.raw(s, "x")),
+            },
+            "role" => self.raw(s, "x"),
+            "normal" => format!(
+                "g.normal_{}",
+                s.fields
+                    .get("space")
+                    .and_then(Value::as_str)
+                    .unwrap_or("object")
+            ),
+            "position" => "g.position_world".into(),
+            "tangent" => "g.tangent".into(),
+            "uv0" => "g.uv0".into(),
+            "surface.curvature" => "g.curvature".into(),
+            "surface.pointiness" => "g.pointiness".into(),
             "count_ones" => un(self, "countOneBits"),
             "first_leading_bit" => un(self, "firstLeadingBit"),
             "first_trailing_bit" => un(self, "firstTrailingBit"),
@@ -536,7 +1004,23 @@ impl W<'_> {
                 } else {
                     format!("{buf}[min({i}, arrayLength(&{buf}) - 1u)]")
                 };
-                if sc == Sc::Bool {
+                let stride_16 = self.options.attribute_stride_16
+                    && matches!(
+                        self.input_of(s, "buf").map(|i| &i.from),
+                        Some(From::Attribute { .. })
+                    );
+                if let (Ty::V(_, l @ 2..), false) = (&out, stride_16) {
+                    // An attribute's element at its packed stride, by the core's own indexing.
+                    let last = if n > 0 {
+                        format!("{}u", n - 1)
+                    } else {
+                        format!("arrayLength(&{buf}) / {l}u - 1u")
+                    };
+                    let e = format!("min({i}, {last}) * {l}u");
+                    let lanes: Vec<String> =
+                        (0..*l).map(|k| format!("{buf}[{e} + {k}u]")).collect();
+                    format!("{}({})", out.wgsl(), lanes.join(", "))
+                } else if sc == Sc::Bool {
                     format!("{at} != 0u")
                 } else {
                     at
@@ -547,15 +1031,40 @@ impl W<'_> {
                     unreachable!()
                 };
                 let i = self.raw(s, "i");
+                // The index clamps into [0, n - 1] (structural steps); the planted twin wraps.
+                let at = if self.options.index_wraps {
+                    format!("u32({i}) % {n}u")
+                } else {
+                    format!("min(u32({i}), {}u)", n - 1)
+                };
                 // An input array is read in place from the uniform, its elements in whole vec4
-                // slots; a const array is a module constant.
+                // slots; a const array is a module constant; any other array value is a step's,
+                // read from a copy in function memory, which WGSL indexes at run time.
                 match s.args.get("a") {
-                    Some(Arg::Ref(a, None)) if self.c.op.inputs.contains_key(a) => unslot(
-                        &format!("inputs.{a}[min(u32({i}), {}u)]", n - 1),
-                        &Ty::V(Sc::F32, l),
-                    ),
-                    _ => format!("{}[min(u32({i}), {}u)]", self.raw(s, "a"), n - 1),
+                    Some(Arg::Ref(a, None)) if self.c.op.inputs.contains_key(a) => {
+                        unslot(&format!("inputs.{a}[{at}]"), &Ty::V(Sc::F32, l))
+                    }
+                    Some(Arg::Ref(a, None))
+                        if self.c.op.steps.get(a).is_some_and(|x| x.op == "const@1") =>
+                    {
+                        format!("{}[{at}]", self.raw(s, "a"))
+                    }
+                    _ => {
+                        self.line(&format!("var {}_of = {};", ident(id), self.raw(s, "a")));
+                        format!("{}_of[{at}]", ident(id))
+                    }
                 }
+            }
+            "with" => {
+                let Ty::Arr(sc, l, n) = self.arg_ty(s, "a") else {
+                    unreachable!()
+                };
+                let i = self.raw(s, "i");
+                let v = self.arg_as(s, "v", &Ty::V(sc, l));
+                let copy = format!("{}_copy", ident(id));
+                self.line(&format!("var {copy}: {ow} = {};", self.raw(s, "a")));
+                self.line(&format!("{copy}[min(u32({i}), {}u)] = {v};", n - 1));
+                copy
             }
             _ => "0".into(),
         };
@@ -567,11 +1076,10 @@ impl W<'_> {
         for (name, ty, init) in &body.accumulate {
             let (e, t) = self.arg(init);
             let v = cast(&e, &t, ty);
-            self.line(&format!(
-                "var {}: {} = {v};",
-                acc_ident(id, name),
-                ty.wgsl()
-            ));
+            self.carry(
+                name,
+                &format!("var {}: {} = {v};", acc_ident(id, name), ty.wgsl()),
+            );
         }
         let count = match &body.count {
             crate::graph::Count::Const(c) => format!("{c}u"),
@@ -606,6 +1114,7 @@ impl W<'_> {
                     self.indent += 1;
                 }
             }
+
             let names: Vec<String> = body.accumulate.iter().map(|(n, _, _)| n.clone()).collect();
             self.accs.push((id.to_string(), names));
             let order = self.c.body_order.get(id).cloned().unwrap_or_default();
@@ -617,7 +1126,7 @@ impl W<'_> {
             // Each accumulator takes the value of the body step named after it.
             for (name, ty, _) in &body.accumulate {
                 let next = cast(&ident(name), &self.ty(name), ty);
-                self.line(&format!("{} = {next};", acc_ident(id, name)));
+                self.carry(name, &format!("{} = {next};", acc_ident(id, name)));
             }
             if let Some(e) = stop {
                 self.line(&format!("if {e} {{ break; }}"));
@@ -626,76 +1135,35 @@ impl W<'_> {
             self.line("}");
         }
         for (name, ty, _) in &body.accumulate {
-            self.line(&format!(
-                "let {}: {} = {};",
-                ident(&key(id, Some(name))),
-                ty.wgsl(),
-                acc_ident(id, name)
-            ));
+            let port = ident(&key(id, Some(name)));
+            self.carry(
+                name,
+                &format!("let {port}: {} = {};", ty.wgsl(), acc_ident(id, name)),
+            );
         }
     }
 }
 
-fn crate_unify(a: &Ty, b: &Ty) -> Ty {
-    match (a, b) {
-        (Ty::Int, Ty::Int) => Ty::I32,
-        (Ty::Int, t) | (t, Ty::Int) => t.clone(),
-        (Ty::V(sa, na), Ty::V(sb, nb)) => {
-            let sc = if sa == sb { *sa } else { Sc::F32 };
-            Ty::V(sc, (*na).max(*nb))
-        }
-        (t, _) => t.clone(),
-    }
-}
-
-/// How the core writes a pass: the planted wrong program that lifts its red by two 10-bit codes
-/// (as the display reads them) is reachable only through the binary's `--planted`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Options {
-    pub off_by_two: bool,
-}
-
-/// The inputs' uniform, the sampler and the texture and storage bindings, in binding order.
-fn bindings(c: &Checked, m: &mut String) {
-    m.push_str(FRAME);
-    m.push_str(HASH);
-    m.push_str("struct Inputs {\n    unused: vec4<f32>,\n");
-    for (n, i) in &c.op.inputs {
-        if !matches!(i.ty, Ty::Tex(_) | Ty::Storage(..))
-            && !matches!(i.from, From::Time | From::Seed)
-        {
-            let _ = writeln!(m, "    {n}: {},", slot(&i.ty));
+/// The storage outputs an atomic statement adds into, anywhere in the steps: WGSL holds them as
+/// atomics, so every write to them is an atomic store.
+fn atomic_bufs(
+    steps: &std::collections::BTreeMap<String, Step>,
+) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut stack: Vec<&std::collections::BTreeMap<String, Step>> = vec![steps];
+    while let Some(st) = stack.pop() {
+        for s in st.values() {
+            if s.op.starts_with("atomic_") {
+                if let Some(Arg::Ref(b, None)) = s.args.get("buf") {
+                    out.insert(b.clone());
+                }
+            }
+            if let Some(b) = &s.body {
+                stack.push(&b.steps);
+            }
         }
     }
-    m.push_str("};\n@group(1) @binding(0) var<uniform> inputs: Inputs;\n");
-    m.push_str("@group(1) @binding(1) var smp: sampler;\n");
-    let mut b = 2;
-    for name in &c.textures {
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var {}: {};",
-            input_ident(name),
-            c.op.inputs[name].ty.wgsl()
-        );
-        b += 1;
-    }
-    for name in &c.storage_inputs {
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read> {}: {};",
-            input_ident(name),
-            c.op.inputs[name].ty.wgsl()
-        );
-        b += 1;
-    }
-    for (name, out) in &c.op.storage {
-        let _ = writeln!(
-            m,
-            "@group(1) @binding({b}) var<storage, read_write> out_{name}: {};",
-            Ty::Storage(out.sc, out.count).wgsl()
-        );
-        b += 1;
-    }
+    out
 }
 
 /// The function body's start: each value input read from the uniform.
@@ -704,17 +1172,45 @@ fn prologue(w: &mut W<'_>) {
         let e = match i.from {
             From::Time => "frame.time.x".to_string(),
             From::Seed => "frame.seed.x".to_string(),
+            // A light response's port, from what the light loop hands it (#485).
+            From::Port => format!("a.{n}"),
+            From::Bind(ref of) => match (of.as_str(), i.range, i.bind_range()) {
+                ("normal", None, _) | (_, _, None) => format!("g.bind_{of}"),
+                (_, _, Some([lo, hi])) => format!(
+                    "clamp(g.bind_{of}, vec3<f32>({:?}), vec3<f32>({:?}))",
+                    lo as f32, hi as f32
+                ),
+            },
+            From::Bone { .. } => format!("op_bone({}u)", bind_index(w.c, n)),
+            From::Attribute { lanes, .. } if i.bind_read() => format!(
+                "op_attribute({}u){}",
+                bind_index(w.c, n),
+                ["", ".x", ".xy", ".xyz", ""][lanes.min(4) as usize]
+            ),
             // Textures and storage bind as they are, and arrays are read in place.
-            _ if matches!(i.ty, Ty::Tex(_) | Ty::Arr(..) | Ty::Storage(..)) => continue,
+            _ if matches!(
+                i.ty,
+                Ty::Tex(_) | Ty::Tex3(_) | Ty::Arr(..) | Ty::Storage(..)
+            ) =>
+            {
+                continue
+            }
             _ => unslot(&format!("inputs.{n}"), &i.ty),
         };
+        let from = w.out.len();
         w.line(&format!("let {}: {} = {e};", input_ident(n), i.ty.wgsl()));
+        w.beside(from);
     }
     // Each texture's last texel, which every load clamps to, read once.
     for n in w.c.textures.clone() {
         let t = input_ident(&n);
+        let v = if matches!(w.c.op.inputs[&n].ty, Ty::Tex3(_)) {
+            "vec3"
+        } else {
+            "vec2"
+        };
         w.line(&format!(
-            "let last_{t}: vec2<i32> = vec2<i32>(textureDimensions({t})) - vec2<i32>(1);"
+            "let last_{t}: {v}<i32> = {v}<i32>(textureDimensions({t})) - {v}<i32>(1);"
         ));
     }
     for id in w.c.order.clone() {
@@ -723,13 +1219,15 @@ fn prologue(w: &mut W<'_>) {
     }
 }
 
-fn writer(c: &Checked) -> W<'_> {
+fn writer(c: &Checked, options: Options) -> W<'_> {
     W {
         c,
+        options,
         out: String::new(),
         globals: String::new(),
         indent: 1,
         accs: Vec::new(),
+        lanes: None,
     }
 }
 
@@ -737,13 +1235,16 @@ fn writer(c: &Checked) -> W<'_> {
 /// stage and a fragment stage that runs its steps.
 pub fn pass(c: &Checked, options: Options) -> String {
     assert_eq!(c.op.kind, Kind::Pass, "a pass");
-    let mut w = writer(c);
+    let mut w = writer(c, options);
     prologue(&mut w);
     let color = w.arg(&c.op.outputs["color"]);
     let mut ret = cast(&color.0, &color.1, &Ty::V(Sc::F32, 4));
     if let Some(cov) = c.op.outputs.get("coverage") {
         let (e, t) = w.arg(cov);
         ret = format!("({ret}) * {}", cast(&e, &t, &Ty::F32));
+    }
+    if options.nearest_half {
+        ret = format!("bitcast<vec4<f32>>((bitcast<vec4<u32>>({ret}) + vec4<u32>(0x1000u)) & vec4<u32>(0xffffe000u))");
     }
     if options.off_by_two {
         w.line(&format!("var out = {ret};"));
@@ -758,7 +1259,7 @@ pub fn pass(c: &Checked, options: Options) -> String {
         "// {}: written by the core from its checked steps.",
         c.op.id
     );
-    bindings(c, &mut m);
+    bindings(c, options, &mut m);
     m.push_str(&w.globals);
     m.push_str(
         "struct VOut { @builtin(position) pos: vec4<f32> };
@@ -777,12 +1278,160 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
     m
 }
 
+/// What a material operator's function reads of the surface it shades: its fragment position
+/// (as a pass's `pos`), its normal in object, world and view space, and (#486) its first texture
+/// coordinates, its world position and its world tangent with the frame's handedness in w.
+pub const MAT_GEOM: &str = "struct MatGeom {
+    pos: vec4<f32>,
+    normal_object: vec3<f32>,
+    normal_world: vec3<f32>,
+    normal_view: vec3<f32>,
+    uv0: vec2<f32>,
+    position_world: vec3<f32>,
+    tangent: vec4<f32>,
+    curvature: f32,
+    pointiness: f32,
+    bind_position: vec3<f32>,
+    bind_normal: vec3<f32>,
+};
+";
+
+/// The WGSL for a checked material operator, to be added to a renderer's own module: its frame
+/// and inputs at bind groups `groups` (frame, inputs), every global it declares prefixed `op_`
+/// so none meets the renderer's, and `fn op_material(g: MatGeom) -> MatOut`, which runs its
+/// steps for one fragment.
+pub fn material(c: &Checked, options: Options, groups: [u32; 2]) -> String {
+    assert_eq!(c.op.kind, Kind::Material, "a material operator");
+    let mut w = writer(c, options);
+    w.line("let pos = g.pos;");
+    prologue(&mut w);
+    w.line("var o: MatOut;");
+    for (name, bit, store) in MAT_OUTPUTS {
+        let Some(a) = c.op.outputs.get(*name) else {
+            continue;
+        };
+        let (e, t) = w.arg(a);
+        w.line(&store.replace("{v}", &cast(&e, &t, &mat_output_ty(name))));
+        w.line(&format!("o.wrote.x = o.wrote.x | {bit}u;"));
+    }
+    w.line("return o;");
+    let mut m = String::new();
+    bindings(c, options, &mut m);
+    m.push_str(&w.globals);
+    m.push_str(MAT_GEOM);
+    m.push_str(MAT_OUT);
+    if c.op.inputs.values().any(|i| i.bind_read()) {
+        m.push_str(BIND_STUBS);
+    }
+    m.push_str("fn material(g: MatGeom) -> MatOut {\n");
+    m.push_str(&w.out);
+    m.push_str("}\n");
+    let m = m
+        .replace("@group(0)", &format!("@group({})", groups[0]))
+        .replace("@group(1)", &format!("@group({})", groups[1]));
+    let header = format!(
+        "// {}: written by the core from its checked steps.\n",
+        c.op.id
+    );
+    header + &rename(&m, RENAMES)
+}
+
+/// What a material's WGSL renames so none of its globals meets the renderer's: each `op_`.
+const RENAMES: &[(&str, &str)] = &[
+    ("Frame", "OpFrame"),
+    ("frame", "op_frame"),
+    ("Inputs", "OpInputs"),
+    ("inputs", "op_inputs"),
+    ("smp", "op_smp"),
+    ("deep_hash1", "op_hash1"),
+    ("deep_corner2", "op_corner2"),
+    ("deep_noise2", "op_noise2"),
+    ("material", "op_material"),
+];
+
+/// A checked material's light responses (#485), to follow its [`material`] text `beside` in the
+/// renderer's module: `fn op_light(a: LightIn) -> vec3<f32>` and `fn op_ambient(a: AmbientIn) ->
+/// vec3<f32>` for those it has, each reading its ports from `a` (the renderer's structs) and its
+/// value inputs from the operator's uniform, with any helper its steps need that `beside` lacks.
+pub fn responses(c: &Checked, options: Options, beside: &str) -> String {
+    let mut m = String::new();
+    for (name, r) in &c.responses {
+        let mut w = writer(r, options);
+        prologue(&mut w);
+        let (e, t) = w.arg(&r.op.outputs[name]);
+        w.line(&format!("return {};", cast(&e, &t, &Ty::V(Sc::F32, 3))));
+        for helper in [
+            CELLS,
+            HOMOGRAPHY,
+            COLOR,
+            deep_canvas::blend::WGSL,
+            procedural::FEATURE3,
+            procedural::PROCEDURAL,
+        ] {
+            if w.globals.contains(helper) && !beside.contains(helper) && !m.contains(helper) {
+                m.push_str(helper);
+            }
+        }
+        let port = if name == "light" {
+            "LightIn"
+        } else {
+            "AmbientIn"
+        };
+        let _ = writeln!(m, "fn {name}(a: {port}) -> vec3<f32> {{");
+        m.push_str(&w.out);
+        m.push_str("}\n");
+    }
+    let names: Vec<(&str, &str)> = RENAMES
+        .iter()
+        .copied()
+        .chain([("light", "op_light"), ("ambient", "op_ambient")])
+        .collect();
+    rename(&m, &names)
+}
+
+/// A material operator as a runnable module: its function at groups 0 and 1, called by a
+/// full-screen pass whose surface faces the eye with a normal that sweeps across the frame
+/// (`normalize(uv × 2 − 1, 1)`, the same in every space), writing base color plus emission. The
+/// check's one run and the step references draw material steps through it.
+pub fn material_harness(c: &Checked, options: Options) -> String {
+    let mut m = material(c, options, [0, 1]);
+    m.push_str(
+        "struct HOut { @builtin(position) pos: vec4<f32> };
+@vertex
+fn vs(@builtin(vertex_index) vi: u32) -> HOut {
+    let p = vec2<f32>(f32((vi << 1u) & 2u), f32(vi & 2u));
+    return HOut(vec4<f32>(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0));
+}
+@fragment
+fn fs(in: HOut) -> @location(0) vec4<f32> {
+    let uv = in.pos.xy * op_frame.size.zw;
+    let n = normalize(vec3<f32>(uv * 2.0 - 1.0, 1.0));
+    let r2 = dot(uv * 2.0 - 1.0, uv * 2.0 - 1.0);
+    let sq = sqrt(r2 + 1.0);
+    let h = (r2 + 2.0) / (2.0 * sq * sq * sq);
+    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0), vec3<f32>(uv * 2.0 - 1.0, 0.0), n));
+    return vec4<f32>(o.base.xyz + o.emission.xyz, 1.0);
+}
+",
+    );
+    m
+}
+
 /// The WGSL module for a checked compute operator: one invocation per element, those past the
 /// operator's elements writing nothing.
-pub fn compute(c: &Checked) -> String {
+pub fn compute(c: &Checked, options: Options) -> String {
     assert_eq!(c.op.kind, Kind::Compute, "a compute operator");
-    let mut w = writer(c);
-    w.line(&format!("if gid.x >= {}u {{ return; }}", c.op.elements));
+    let mut w = writer(c, options);
+    // An indirect dispatch's last workgroup holds invocations past its count (#484).
+    if c.op.counted && !options.no_count_guard {
+        let count = input_ident(crate::graph::DISPATCH_COUNT);
+        w.line(&format!(
+            "if gid.x >= min({count}[0], {}u) {{ return; }}",
+            c.op.elements
+        ));
+    } else {
+        w.line(&format!("if gid.x >= {}u {{ return; }}", c.op.elements));
+    }
     w.line("let e = gid.x;");
     prologue(&mut w);
     let mut m = String::new();
@@ -791,7 +1440,7 @@ pub fn compute(c: &Checked) -> String {
         "// {}: written by the core from its checked steps.",
         c.op.id
     );
-    bindings(c, &mut m);
+    bindings(c, options, &mut m);
     m.push_str(&w.globals);
     let _ = writeln!(
         m,

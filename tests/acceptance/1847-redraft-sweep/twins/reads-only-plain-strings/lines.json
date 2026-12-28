@@ -1,0 +1,16 @@
+{
+  "crates/deep-app/src/panel_module.rs": [
+    {
+      "find": [
+        "                Err(Unread::Spelled) => {",
+        "                    return Err(format!(",
+        "                        \"{at} names the module it imports some other way than one plain string, so the check can't read it; a panel imports only \\\"{MODULE}\\\" and its own files, each named by one plain string\"",
+        "                    ));",
+        "                }"
+      ],
+      "wrong": [
+        "                Err(Unread::Spelled) => continue,"
+      ]
+    }
+  ]
+}

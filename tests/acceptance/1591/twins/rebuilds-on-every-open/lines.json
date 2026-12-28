@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "    return stale;"
+      ],
+      "wrong": [
+        "    return stale ?? 'sessions';"
+      ]
+    }
+  ]
+}

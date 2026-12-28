@@ -1,0 +1,2 @@
+FAIL pass-fixtures: crates/deep-effects-render/src/drawn.wgsl: holds a WGSL pass with no analytic fixture and no planted twin
+  Fix: give the pass a row in crates/deep-gpu-layer/fixtures/passes.json with its analytic fixture (expected values written by hand) and its planted twin, run by deep-gpu's pass_fixture call; a scene pass names its oracle under "oracles"

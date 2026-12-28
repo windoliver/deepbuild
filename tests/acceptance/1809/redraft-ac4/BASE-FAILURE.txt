@@ -1,0 +1,47 @@
+#1809 AC4's blind redraft on its base, 2787cb642 (Merge pull request #4992), run once, 2026-12-07, on macOS (Darwin 27.2),
+unlocked, the runner holding Accessibility and Screen Recording, deep-app built plain from the base:
+
+  node scripts/throttle.mjs test --wait 60 -- caffeinate -di node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/1809/redraft-ac4 --testTimeout=2400000
+
+  × #1809.dda23169 with notifications denied and the hub's record holding two open asks, the check run pictures the
+    app's own menu bar item and the window a click on it reopens, in light and dark, and leaves the look to the
+    recorded taste call   168672ms
+
+  AssertionError: each state is right before its picture is taken
+  + "light: a click on the count left the app windowless for 20 s after its window was closed",
+  + "dark: a click on the count left the app windowless for 20 s after its window was closed",
+
+What the base did, in order, for each look:
+
+1. #1531's world: deep setup in a temp home, DeepBuild's hooks taken out, and the hub raised the claude.hooks task. The
+   record held exactly one open ask before the app started (checked, else BLOCKED).
+2. The real deep-app started with notifications denied. Within the 4-minute wait the record held exactly two open asks
+   and the status item's title held 2. Its picture, menu-bar-item-<look>.png, 276x50 px at the item's own frame, shows
+   the mark and "2 asks need you" and nothing of any other app. Light and dark look the same: the menu bar follows the
+   system's appearance. The base's title with notifications denied is the count sentence, as lib.rs menu_bar_line()
+   gives it, not "Notifications off".
+3. ⌘W closed the window and the app kept running.
+4. The press on the item (the first door) left the app windowless for 20 s, so no window was pictured, run.json was not
+   written, and TASTE.json was not reached. This is the base's missing behaviour, the same failure as the first draft's
+   AC2 click door: the item's menu items carry no action and main.rs installs no reopen handler.
+
+This time an assistive client found the base app's status item; in the first draft's base run (../BASE-FAILURE.txt), on
+the same Mac a day earlier, it found none. Nothing in this run tells why. The two runs differ in their world (this one's
+home was set up by deep setup, with #1531's PATH and login service stand-in) and in what else held the menu bar then.
+
+The dispute, confirmed on the base from the hub's record. In the first draft's world (#26's agentWorld, two asks seeded,
+no setup, the plain app started with notifications denied), a scratch probe read the hub's events every 30 s for
+4.5 min. From the first reading on, the record held six ask.created events and no closing event:
+  the two seeded asks (taste, choice);
+  three unblock asks with data.proves "doctor claude.hooks", "doctor claude.mcp" and "doctor codex.hooks", raised
+    together at one doctor tick (the hub's doctor runs every 60 s, packages/hub/src/core.ts; codex.hooks fails there
+    because the test's PATH reaches a codex binary);
+  one unblock ask with data.proves "doctor app.notifications", raised at a later tick, once the app had reported
+    notifications denied (doctor-tasks.ts raises it only while another ask is open).
+So after a minute or more the item rightly counts more than two in that world. That explains the "5 asks need you" and
+"6 asks need you" read against an implementation. The first draft's AC1 and AC2 reads, within about 50 s of launch,
+came before the first tick.
+
+Pictures from this run: <tmp>/dd1809-screens-<uid>/redraft-ac4/menu-bar-item-light.png and menu-bar-item-dark.png
+(not committed; they are the base's, not the change's).

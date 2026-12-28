@@ -1,0 +1,232 @@
+Base run of tests/acceptance/1984 at 5e6b5d89b844051bf03607485026b20256d700d0, once, under:
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1984 --no-file-parallelism --testTimeout=3600000
+after npm ci, scripts/lease npm run build --workspaces and scripts/lease cargo build --locked -p deep-hook -p deep-evidence; the suite built deep-gpu itself under throttle build + scripts/lease.
+Exit 1: 13 of 13 tests fail, each for its expected reason: the base refuses the side param (/side unlisted_field); keeps outputs with no license entry; passes a copy-through Draco .glb through convert.glb (done); refuses a Draco-required .glb as out_of_range, not extension_required; admits a .glb that requires EXT_meshopt_compression; and the FBX, Draco and meshopt + KTX2 conversions read the lane BLOCKED (no private runner on this Mac).
+The STL and PLY tests reached the Khronos validator (fetched and hash-checked on first use), which passed both .glb files with no errors before the license assertion failed.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1984-271ee3/agent-acf2080b2daa802ed/tests/acceptance/1984
+
+ ❯ ac1-formats.test.ts (4 tests | 4 failed) 8818ms
+   ❯ AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license (4)
+     × AC1 #1984.72736549 an OBJ with its MTL and texture converts, by hash with its side files, to a .glb holding the texture whose bounds equal the source's 8462ms
+     × AC1 #1984.72736549 an STL modeled in millimetres with +Z up converts to a .glb whose bounds are the source's in metres with +Y up 152ms
+     × AC1 #1984.72736549 a PLY scan converts to a .glb whose bounds equal the scan's, under the scan's own license 19ms
+     × AC1 #1984.72736549 an FBX in centimetres with Z up converts and a truncated FBX fails naming the file, through the FBX writer's own tool on the private runner 9ms
+ ❯ ac1-images.test.ts (3 tests | 3 failed) 6071ms
+   ❯ AC1 #1984.72736549 a .gltf's images and buffers: a missing one fails the job naming it, and the job's check finds every one the source names in the output (3)
+     × AC1 #1984.72736549 a .gltf given its buffer and base color image as side files converts to a .glb that holds that image byte for byte 5896ms
+     × AC1 #1984.72736549 a .gltf whose base color image file is missing fails, naming the image, and writes no asset 1ms
+     × AC1 #1984.72736549 a planted converter that writes the .glb without the texture fails the job's check, naming the image, and writes no asset 1ms
+ ❯ ac2-working-copy.test.ts (3 tests | 3 failed) 197611ms
+   ❯ AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe (3)
+     × AC2 #1984.74b0551c a .glb requiring EXT_meshopt_compression, KHR_meshopt_compression, VENDOR_acceptance_unread_1984 is refused at probe with extension_required naming it, while one requiring an extension the import reads, or only using an unread one, isn't 190481ms
+     × AC2 #1984.74b0551c a Draco .glb converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came 7010ms
+     × AC2 #1984.74b0551c a meshopt .glb with KTX2 images converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came 1ms
+ ❯ ac1-draco.test.ts (3 tests | 3 failed) 8065ms
+   ❯ AC1 #1984.72736549 a .glb whose meshes require KHR_draco_mesh_compression is refused by the probe and comes in only through the convert (3)
+     × AC1 #1984.72736549 the probe refuses a .glb that requires KHR_draco_mesh_compression with extension_required at the item's sha256, naming the extension and the convert, and doesn't refuse it so when the extension is only used 2519ms
+     × AC1 #1984.72736549 a planted convert-in that copies the Draco .glb through unchanged fails the job's check with extension_required naming KHR_draco_mesh_compression, keeps nothing, and its file is refused by the probe naming the extension 5366ms
+     × AC1 #1984.72736549 the Draco .glb converts in to a .glb that requires no extension, whose decoded positions equal the source's bit for bit 9ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-draco.test.ts > AC1 #1984.72736549 a .glb whose meshes require KHR_draco_mesh_compression is refused by the probe and comes in only through the convert > AC1 #1984.72736549 the probe refuses a .glb that requires KHR_draco_mesh_compression with extension_required at the item's sha256, naming the extension and the convert, and doesn't refuse it so when the extension is only used
+AssertionError: the .glb that requires Draco is refused with extension_required: {"code":"out_of_range","reason":"items/asset/params/sha256: primitive 0/0 keeps its data in KHR_draco_mesh_compression, which the import doesn't read"}: expected [ 'out_of_range' ] to include 'extension_required'
+ ❯ refusedFor helpers.ts:377:87
+    375| export function refusedFor(reply: Line, extension: string, who: string…
+    376|   const text = JSON.stringify(reply);
+    377|   expect(codesOf(reply), `${who} is refused with extension_required: $…
+       |                                                                                       ^
+    378|   expect(text, `${who}: the refusal is at items/${ITEM}/params/sha256`…
+    379|   expect(text, `${who}: the refusal names ${extension}`).toContain(ext…
+ ❯ ac1-draco.test.ts:25:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  ac1-draco.test.ts > AC1 #1984.72736549 a .glb whose meshes require KHR_draco_mesh_compression is refused by the probe and comes in only through the convert > AC1 #1984.72736549 a planted convert-in that copies the Draco .glb through unchanged fails the job's check with extension_required naming KHR_draco_mesh_compression, keeps nothing, and its file is refused by the probe naming the extension
+AssertionError: the copy-through convert fails: convert on planted-copy-through@1.0.0: status done; reply {"status":"done","outputs":{"mesh":{"sha256":"5a884083bf912d55318385bc84d633710ee4515b8d8a891e3b28142ed0313296","made_by":{"tool":"planted-copy-through","version":"1.0.0","input":{"onto":[],"library":[],"file":"5a884083bf912d55318385bc84d633710ee4515b8d8a891e3b28142ed0313296"}}},"receipt":{"sha256":"410ca3bd8c8c081ed024fdc6a0efc0f09853b0ae3a1d0d6cc21644258dd39eb3","made_by":{"tool":"planted-copy-through","version":"1.0.0","input":{"onto":[],"library":[],"file":"5a884083bf912d55318385bc84d633710ee4515b8d8a891e3b28142ed0313296"}}}},"receipt":{"kind":"convert","tool":"planted-copy-through@1.0.0","key":"758111d5af424d7e9d21195465cf50f3e72046fbf534068d5061fcd1f077df05","build":null,"cache":"miss","inputs":{"onto":[],"library":[],"file":"5a884083bf912d55318385bc84d633710ee4515b8d8a891e3b28142ed0313296"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"5a884083bf912d55318385bc84d633710ee4515b8d8a891e3b28142ed0313296","host":"127.0.0.1:64143"}]}}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ ac1-draco.test.ts:32:69
+     30|     const { w, runner } = await rig();
+     31|     const r = await convert(w, COPY, { from: 'gltf', to: 'glb' }, [{ n…
+     32|     expect(r.status, `the copy-through convert fails: ${brief(r)}`).to…
+       |                                                                     ^
+     33|     expect(r.value.check, brief(r)).toBe('convert.glb');
+     34|     expect(String(r.value.reason ?? ''), 'the failure names the extens…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  ac1-draco.test.ts > AC1 #1984.72736549 a .glb whose meshes require KHR_draco_mesh_compression is refused by the probe and comes in only through the convert > AC1 #1984.72736549 the Draco .glb converts in to a .glb that requires no extension, whose decoded positions equal the source's bit for bit
+Error: BLOCKED: the Draco .glb converts in decoded needs the private runner's pinned tool, which isn't installed on this machine (the hub answered BLOCKED with ask ask:01M99RJ1F1RPF8M0N1CDFD8QPP); a runner stand-in can't do this conversion honestly in test code, so this criterion's sentence is unproven here, never PASS
+ ❯ readsTheLaneOnly helpers.ts:390:9
+
+ ❯ ac1-draco.test.ts:46:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  ac1-formats.test.ts > AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license > AC1 #1984.72736549 an OBJ with its MTL and texture converts, by hash with its side files, to a .glb holding the texture whose bounds equal the source's
+AssertionError: the convert is done: convert on stand-in-convert-obj@1.0.0: status refused; reply {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /side unlisted_field"}: expected 'refused' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "refused"
+
+ ❯ convertedAsset ac1-formats.test.ts:32:56
+     30|
+     31| async function convertedAsset(w: World, r: JobRun, license: License): …
+     32|   expect(r.status, `the convert is done: ${brief(r)}`).toBe('done');
+       |                                                        ^
+     33|   const mesh = storedOutput(w, r, 'mesh');
+     34|   expect(await validatorErrors(mesh.bytes), 'the Khronos validator pas…
+ ❯ ac1-formats.test.ts:46:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  ac1-formats.test.ts > AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license > AC1 #1984.72736549 an STL modeled in millimetres with +Z up converts to a .glb whose bounds are the source's in metres with +Y up
+AssertionError: the deep_job answer's mesh carries the source's license: convert on stand-in-convert-stl@1.0.0: status done; reply {"status":"done","outputs":{"mesh":{"sha256":"f3d5402b1b1027071811f4445ae7512a5c4f187f0c650666d0a5d76d2965fc06","made_by":{"tool":"stand-in-convert-stl","version":"1.0.0","input":{"onto":[],"library":[],"file":"dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d"}}},"receipt":{"sha256":"a4609160ef7ede9c01e48482b20d48e7826845a352281193c211329c606a7fba","made_by":{"tool":"stand-in-convert-stl","version":"1.0.0","input":{"onto":[],"library":[],"file":"dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d"}}}},"receipt":{"kind":"convert","tool":"stand-in-convert-stl@1.0.0","key":"cdbb14cbec85db7dcbaaa773289ca2d8e2d1c71688438f45e3db443537b04a4e","build":null,"cache":"miss","inputs":{"onto":[],"library":[],"file":"dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d","host":"127.0.0.1:63268"}]}}: expected undefined to deeply equal { name: 'CC0-1.0', …(1) }
+
+- Expected:
+{
+  "allows": [
+    "export",
+    "report",
+    "post",
+  ],
+  "name": "CC0-1.0",
+}
+
++ Received:
+undefined
+
+ ❯ convertedAsset ac1-formats.test.ts:35:102
+     33|   const mesh = storedOutput(w, r, 'mesh');
+     34|   expect(await validatorErrors(mesh.bytes), 'the Khronos validator pas…
+     35|   expect(mesh.entry.license, `the deep_job answer's mesh carries the s…
+       |                                                                                                      ^
+     36|   expect((await recordOf(w, mesh.sha))?.license, 'the .glb\'s evidence…
+     37|   return mesh.bytes;
+ ❯ ac1-formats.test.ts:54:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  ac1-formats.test.ts > AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license > AC1 #1984.72736549 a PLY scan converts to a .glb whose bounds equal the scan's, under the scan's own license
+AssertionError: the deep_job answer's mesh carries the source's license: convert on stand-in-convert-ply@1.0.0: status done; reply {"status":"done","outputs":{"mesh":{"sha256":"269c315079011b8ca876151029fa0e1775ed5d8bf904e7b56f8327d965ff8057","made_by":{"tool":"stand-in-convert-ply","version":"1.0.0","input":{"onto":[],"library":[],"file":"f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa"}}},"receipt":{"sha256":"878e499e6979bae6ef0d3c789cf95aa196b9ee4902b89d6807f4bc93c3079a4e","made_by":{"tool":"stand-in-convert-ply","version":"1.0.0","input":{"onto":[],"library":[],"file":"f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa"}}}},"receipt":{"kind":"convert","tool":"stand-in-convert-ply@1.0.0","key":"cf73f82a3335f6ad22012e1be2fedd85bb898004c1e66a21020cf6e761cd01e5","build":null,"cache":"miss","inputs":{"onto":[],"library":[],"file":"f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa","host":"127.0.0.1:63268"}]}}: expected undefined to deeply equal { name: 'scan-terms-1984', …(1) }
+
+- Expected:
+{
+  "allows": [
+    "export",
+  ],
+  "name": "scan-terms-1984",
+}
+
++ Received:
+undefined
+
+ ❯ convertedAsset ac1-formats.test.ts:35:102
+     33|   const mesh = storedOutput(w, r, 'mesh');
+     34|   expect(await validatorErrors(mesh.bytes), 'the Khronos validator pas…
+     35|   expect(mesh.entry.license, `the deep_job answer's mesh carries the s…
+       |                                                                                                      ^
+     36|   expect((await recordOf(w, mesh.sha))?.license, 'the .glb\'s evidence…
+     37|   return mesh.bytes;
+ ❯ ac1-formats.test.ts:62:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  ac1-formats.test.ts > AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license > AC1 #1984.72736549 an FBX in centimetres with Z up converts and a truncated FBX fails naming the file, through the FBX writer's own tool on the private runner
+Error: BLOCKED: the FBX converts needs the private runner's pinned tool, which isn't installed on this machine (the hub answered BLOCKED with ask ask:01M99RBHQ4XXYBNG6E1ZC10YQX); a runner stand-in can't do this conversion honestly in test code, so this criterion's sentence is unproven here, never PASS
+ ❯ readsTheLaneOnly helpers.ts:390:9
+
+ ❯ ac1-formats.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  ac1-images.test.ts > AC1 #1984.72736549 a .gltf's images and buffers: a missing one fails the job naming it, and the job's check finds every one the source names in the output > AC1 #1984.72736549 a .gltf given its buffer and base color image as side files converts to a .glb that holds that image byte for byte
+AssertionError: the convert is done: convert on stand-in-convert-gltf@1.0.0: status refused; reply {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /side unlisted_field"}: expected 'refused' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "refused"
+
+ ❯ ac1-images.test.ts:44:58
+     42|       { name: 'file', file: 'chest.gltf' }, { name: 'side', file: BUFF…
+     43|     ]);
+     44|     expect(r.status, `the convert is done: ${brief(r)}`).toBe('done');
+       |                                                          ^
+     45|     const mesh = storedOutput(w, r, 'mesh');
+     46|     expect(await validatorErrors(mesh.bytes), 'the Khronos validator p…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  ac1-images.test.ts > AC1 #1984.72736549 a .gltf's images and buffers: a missing one fails the job naming it, and the job's check finds every one the source names in the output > AC1 #1984.72736549 a .gltf whose base color image file is missing fails, naming the image, and writes no asset
+AssertionError: the convert fails: convert on stand-in-convert-gltf@1.0.0: status refused; reply {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /side unlisted_field"}: expected 'refused' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "refused"
+
+ ❯ failedNamingTheImageAndKeptNothing ac1-images.test.ts:29:54
+     27|
+     28| function failedNamingTheImageAndKeptNothing(w: World, runner: Runner, …
+     29|   expect(r.status, `the convert fails: ${brief(r)}`).toBe('failed');
+       |                                                      ^
+     30|   expect(r.value.check, `the job's output check convert.glb fails it: …
+     31|   expect(String(r.value.reason ?? ''), 'the failure names the image th…
+ ❯ ac1-images.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  ac1-images.test.ts > AC1 #1984.72736549 a .gltf's images and buffers: a missing one fails the job naming it, and the job's check finds every one the source names in the output > AC1 #1984.72736549 a planted converter that writes the .glb without the texture fails the job's check, naming the image, and writes no asset
+AssertionError: the convert fails: convert on planted-drops-images@1.0.0: status refused; reply {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /side unlisted_field"}: expected 'refused' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "refused"
+
+ ❯ failedNamingTheImageAndKeptNothing ac1-images.test.ts:29:54
+     27|
+     28| function failedNamingTheImageAndKeptNothing(w: World, runner: Runner, …
+     29|   expect(r.status, `the convert fails: ${brief(r)}`).toBe('failed');
+       |                                                      ^
+     30|   expect(r.value.check, `the job's output check convert.glb fails it: …
+     31|   expect(String(r.value.reason ?? ''), 'the failure names the image th…
+ ❯ ac1-images.test.ts:61:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  ac2-working-copy.test.ts > AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe > AC2 #1984.74b0551c a .glb requiring EXT_meshopt_compression, KHR_meshopt_compression, VENDOR_acceptance_unread_1984 is refused at probe with extension_required naming it, while one requiring an extension the import reads, or only using an unread one, isn't
+AssertionError: the .glb that requires EXT_meshopt_compression is refused with extension_required: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":null,"operators":[]}],"passes":[{"name":"scene3d.geometry","reads":[],"writes":["linear","ids","depth"]},{"name":"scene3d.output","reads":["linear"],"writes":["final"]}],"status":{"shows":false,"look":"document","distance":null,"guard":null,"marks":[],"legend":[]},"surface":{"internal_scale":1,"upscale":"none","sharpen":0.2,"size_px":[64,64],"internal_px":[64,64],"mirror_px":null,"msaa":4},"render_targets":[{"name":"color","sample_count":4},{"name":"ids","sample_count":4},{"name":"depth","sample_count":4}],"layers":[{"layer":"main","writer":"agent:sess-1984","band":"agent"}],"operator_pipelines":[],"packs":[],"notices":[],"imports":[{"item":"asset","sha256":"7a42cd38c194c6efe61fa3ff662809719073e27c37a19673d28f27517c5fa4f8","materials":[],"textures":[],"dropped":[]}],"receipt":{"decoded_bytes":0,"maps":[]}}: expected [] to include 'extension_required'
+ ❯ refusedFor helpers.ts:377:87
+    375| export function refusedFor(reply: Line, extension: string, who: string…
+    376|   const text = JSON.stringify(reply);
+    377|   expect(codesOf(reply), `${who} is refused with extension_required: $…
+       |                                                                                       ^
+    378|   expect(text, `${who}: the refusal is at items/${ITEM}/params/sha256`…
+    379|   expect(text, `${who}: the refusal names ${extension}`).toContain(ext…
+ ❯ ac2-working-copy.test.ts:23:30
+ ❯ ac2-working-copy.test.ts:23:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  ac2-working-copy.test.ts > AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe > AC2 #1984.74b0551c a Draco .glb converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came
+Error: BLOCKED: the Draco .glb converts into a working copy needs the private runner's pinned tool, which isn't installed on this machine (the hub answered BLOCKED with ask ask:01M99RHS8CG55FK9D16GG3B2KC); a runner stand-in can't do this conversion honestly in test code, so this criterion's sentence is unproven here, never PASS
+ ❯ readsTheLaneOnly helpers.ts:390:9
+
+ ❯ ac2-working-copy.test.ts:32:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  ac2-working-copy.test.ts > AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe > AC2 #1984.74b0551c a meshopt .glb with KTX2 images converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came
+Error: BLOCKED: the meshopt .glb with KTX2 images converts into a working copy needs the private runner's pinned tool, which isn't installed on this machine (the hub answered BLOCKED with ask ask:01M99RHS8CG55FK9D16GG3B2KC); a runner stand-in can't do this conversion honestly in test code, so this criterion's sentence is unproven here, never PASS
+ ❯ readsTheLaneOnly helpers.ts:390:9
+
+ ❯ ac2-working-copy.test.ts:39:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  13 failed (13)
+   Start at  18:39:55
+   Duration  222.89s (tests 99%)
+

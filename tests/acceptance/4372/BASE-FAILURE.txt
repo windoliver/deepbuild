@@ -1,0 +1,60 @@
+One run of each file at the merge base 6db2698b70c0a4aee6a0b06311b66c83618152ea, Dec 4, on a Mac17,10 (M5 Max, 18
+cores) on mains, thermal state "fair", load 15 to 43, every build and test under node scripts/throttle.mjs with
+PATH=/opt/homebrew/opt/rustup/bin:$PATH. Home folders are written as ~ and temp folders as <tmp>.
+
+== ac1-canonical.test.mjs  #4372.0a8577db
+- [ ] Canonical bytes and SHA-256 revision hashes of every fixture document (including documents with unknown kinds and order keys) match the merge base byte-for-byte; a planted arena that drops or reorders an unknown kind's fields fails the roundtrip test
+
+  PASS  every fixture document of the canvas suites and this suite canonicalizes to the merge base's bytes and SHA-256
+        Right at the base: the base is the reference (fixtures/base-canonical.json, 22 documents, recorded at this
+        commit by record-base.mjs).
+  PASS  unknown kinds' items roundtrip byte for byte, fields in their saved order, through apply and merge, with the
+        merge base's revision hashes
+        Right at the base, for the same reason.
+  FAIL  a planted arena that drops an unknown kind's field fails the roundtrip test, naming the item
+        ~/.../target/debug/deep-canvas apply --planted unknown_field_dropped exited 2: deep-canvas: usage: ...
+        The base has no planted arena.
+  FAIL  a planted arena that reorders an unknown kind's fields fails the roundtrip test, naming the item
+        ~/.../target/debug/deep-canvas apply --planted unknown_fields_reordered exited 2: deep-canvas: usage: ...
+
+== ac2-heavy-scene.test.mjs  #4372.b49eb497
+- [ ] On the 10,000-item `heavy.scene` authoring/undo benchmark (200 value patches + 200 undos), p95 patch apply drops under 0.5 ms (4x below the 2 ms budget), 10k-item merge drops under 25 ms (8x below the 200 ms budget), live heap growth is <= 4 MiB, and per-frame evaluation performs **0 heap allocations** after warm-up (verified by counting allocator)
+
+  heavy.scene: 10009 items; 0 patches or undos not applied. Run took 2,202 s.
+  FAIL  each patch's apply, read from its reply's timing.apply_ms, holds 0.5 ms at p95
+        every patch reply carries timing.apply_ms when its call includes "timing"; 1000 did not
+  FAIL  merging two writers' revisions of the 10,000-item heavy.scene takes under 25 ms
+        INCONCLUSIVE: heavy.scene merge (ms): 115.375, 104.380, 114.732, 123.058, 123.477 against 25;
+        thermal state fair. All five are over by about 4x; on a fit reference Mac this reads FAIL.
+  FAIL  live heap bytes grow by at most 4 MiB over the 200 patches and their 200 undos
+        INCONCLUSIVE: heavy.scene live heap growth (MiB): 108.656, 118.984, 118.016, 120.156, 113.078 against 4;
+        thermal state fair. On a fit reference Mac this reads FAIL.
+  FAIL  after 60 warm-up frames, every frame's evaluation of heavy.scene makes zero heap allocations
+        run 1: no frame after warm-up allocates: frame 60: 1211924 heap allocations
+
+== ac3-peaks.test.mjs  #4372.7fb08c63
+- [ ] `#3903` (`canvas-game-state` fed instancer) and `#4305` (800-body 1,200-step bake) peak under 200 MB RSS (down from 3.2 GB / 4.2 GB) via binary columnar transfer with zero JSON marshaling between logic/physics and `view3d`
+
+  NOT RUN. The release builds it needs (deep-play's play_bake example, deep-show, deep-gpu) did not fit in the
+  testing hour: grant waits under load 15 to 43 and the debug deep-canvas plus deep-show build alone took 68 min.
+  The issue's own readings (3.2 GB and 4.2 GB) stand as the base's.
+
+== ac4-lint.test.mjs  #4372.e9e5daa7
+- [ ] A lint check in `scripts/canvas-lint.mjs` fails any `serde_json::Value` or `json!()` usage inside hot-path evaluation/render modules (`eval`, `frame`, `view3d`, `marks2d`, `bake::read`)
+
+  FAIL  a serde_json::Value or json!() in eval, frame, view3d, marks2d and bake::read each fails the canvas lint
+        naming its file and line
+        the lint fails: PASS canvas-lint: 1 crate in scope (deep-canvas-hot), 1 third-party crate listed
+        The base lint has no hot-path rule.
+  PASS  the same crate with typed hot-path modules and serde_json only at its ingress passes the canvas lint
+        Right at the base: it guards against a rule that fires on ingress or on typed code.
+
+== ac5-suites.test.mjs  #4372.b8be4e29
+- [ ] All canvas acceptance suites (`#96`, `#160`, `#372`, `#386`, `#389`, `#1921`, `#2660`) pass unchanged
+
+  Run with --test-name-pattern='tests/acceptance/(96|160|372|386|389|1921)/ is'.
+  96, 160, 372, 386, 389, 1921: each is the merge base's byte for byte, then
+  BLOCKED  vitest is not installed in this checkout; run npm ci and npm run build --workspaces
+        npm ci was not run: it downloads packages. On a checkout with node_modules these run.
+  2660: NOT RUN. Its wired cargo tests in deep-marks-render and deep-replica are heavy builds that did not fit in
+        the testing hour.

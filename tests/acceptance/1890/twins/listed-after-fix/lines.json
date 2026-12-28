@@ -1,0 +1,13 @@
+{
+  "scripts/known-failures.json": [
+    {
+      "find": [
+        "  \"failures\": {"
+      ],
+      "wrong": [
+        "  \"failures\": {",
+        "    \"packages/hub/test/background.test.ts › a background job that fails is named in hub.health with its error, and cleared once it runs clean again\": \"fails on main 6a6d6b4f: the ask it expects to default at once has its deadline moved at start (#1890, added 2026-11-12)\","
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "card-before-after.png",
+    "bytes": 233180,
+    "sha256": "a48eaecad54afffc9b7eb71d7dff85b99468c93e86ebcac4be7afd75432d1634",
+    "commit": "f7cdfe924359393d9e1b4b971c031a30b3b212d0"
+  },
+  {
+    "name": "card-film.mp4",
+    "bytes": 233688,
+    "sha256": "a7d6907dd12258ebb5cb33123ee22cb4a23343f864613b9af02bd88af8531613",
+    "commit": "f7cdfe924359393d9e1b4b971c031a30b3b212d0"
+  },
+  {
+    "name": "install-before-after.png",
+    "bytes": 211675,
+    "sha256": "836c250371f3f923307dfec029f83ed35f6e5ca3879f440bb7941d4765964261",
+    "commit": "f7cdfe924359393d9e1b4b971c031a30b3b212d0"
+  }
+]

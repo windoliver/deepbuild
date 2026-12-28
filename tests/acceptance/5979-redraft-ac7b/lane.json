@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: replicas, a hub and the GPU, as #923's and #251's folders: its file starts deep-drive replicas, draws a whole run on the GPU, and builds deep-physics, deep-logic, deep-drive with env-plants and deep-gpu into this checkout's target/ with cargo", "slow": ["ac7-taste.test.ts"] }

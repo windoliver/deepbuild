@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/usage.ts": [
+    {
+      "find": [
+        "      if (typeof id !== 'string' || this.seen.has(id)) return;"
+      ],
+      "wrong": [
+        "      if (typeof id !== 'string') return;"
+      ]
+    }
+  ]
+}

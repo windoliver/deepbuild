@@ -1,0 +1,19 @@
+Fails to build at the base, 66ea6817 (origin/main), as expected: deep_shell is not a crate there, so every deep_shell::ui name is unresolved. Run 2026-12-06 with acceptance_1425_redraft_4375 repointed at this folder in crates/deep-replica/Cargo.toml for the run only, then restored; output trimmed to the errors, their locations and the exit (dependency warnings dropped).
+
+$ node scripts/throttle.mjs test --wait 30 -- scripts/lease cargo test --locked -p deep-replica --test acceptance_1425_redraft_4375
+error[E0433]: cannot find module or crate `deep_shell` in this scope
+  --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:17:9
+error[E0405]: cannot find trait `Render` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:102:10
+error[E0425]: cannot find type `Window` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:103:38
+error[E0425]: cannot find type `Context` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:103:54
+error[E0405]: cannot find trait `IntoElement` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:103:77
+error[E0425]: cannot find type `AnyWindowHandle` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:129:21
+error[E0425]: cannot find function `div` in this scope
+   --> crates/deep-replica/../../tests/acceptance/1425-redraft-4382/panels.rs:104:13
+error: could not compile `deep-replica` (test "acceptance_1425_redraft_4375") due to 7 previous errors
+exit 101

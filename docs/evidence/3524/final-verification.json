@@ -1,0 +1,109 @@
+{
+  "issue": 3524,
+  "head": "f59cf2649f64fd90a77bd4368dd2688bbf06cdf0",
+  "base": "a84263573140870c68c2e9ad8cca85d2641c40a8",
+  "crates_tree": "b105f83c0372441f401e671b0b92cec990d28399",
+  "acceptance_tree": "b57d29951d954e82b92adc0d929a748da51b450d",
+  "head_binary_sha256": "092af8ca66d3b1fe96ad8e82b0cec67f09e328b728e74cfca72620e82fc782c2",
+  "base_binary_sha256": "7b9c00481a168388d97ed2b60f7d9b0f16814c23f2897f3b70c7bce8c6ed2f17",
+  "started": "2026-11-28T13:09:28.466Z",
+  "deadline": "2026-11-28T14:07:58.000Z",
+  "waived_by_owner": [
+    "AC5: low-load five-round performance comparison",
+    "affected checks"
+  ],
+  "closure_decision": {
+    "owner_choice": "Accept Baseline Exceptions",
+    "action": "PR 3800 closes issue 3524 on merge",
+    "non_blocking_baseline_exclusions": [
+      "tests/acceptance/484/forest.test.ts",
+      "tests/acceptance/484/taste.test.ts"
+    ],
+    "excluded_tests_claimed_to_pass": false
+  },
+  "builds": [
+    {
+      "side": "base",
+      "started": "2026-11-28T13:09:28.467Z",
+      "ended": "2026-11-28T13:20:03.623Z",
+      "load_start": [99.21875, 84.47705078125, 58.61181640625],
+      "exit": 0
+    },
+    {
+      "side": "head",
+      "started": "2026-11-28T13:20:04.326Z",
+      "ended": "2026-11-28T13:21:56.548Z",
+      "load_start": [64.591796875, 79.171875, 71.9541015625],
+      "exit": 0
+    }
+  ],
+  "checks": [
+    {
+      "file": "tests/acceptance/3524/ac4-frames.test.mjs",
+      "status": "PASS",
+      "exit": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "started": "2026-11-28T13:21:57.700Z",
+      "ended": "2026-11-28T13:23:39.896Z",
+      "output": "the merge base's frames: drawn now by the merge base's build at a84263573",
+      "comparison": "61 forest frames and 1 crowd frame; center-cull negative control detected at frame 0"
+    },
+    {
+      "file": "tests/acceptance/3524/ac1-flag.test.mjs",
+      "status": "PASS",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "started": "2026-11-28T13:23:39.897Z",
+      "ended": "2026-11-28T13:23:46.702Z"
+    },
+    {
+      "file": "tests/acceptance/3524/ac2-bound.test.mjs",
+      "status": "BLOCKED",
+      "exit": 1,
+      "tests": 2,
+      "pass": 0,
+      "fail": 2,
+      "started": "2026-11-28T13:23:46.702Z",
+      "ended": "2026-11-28T13:23:47.852Z",
+      "output": "BLOCKED: the list's frames draws under the machine's GPU lease (~/.cache/deepbuild-gpu/lease), and process 99236 holds it; nothing was drawn",
+      "prior_evidence": "2/2 PASS on fba476814; bound/flag/dispatch implementation files and the blind suite are unchanged; this attempt was not retried"
+    },
+    {
+      "file": "tests/acceptance/3524/ac3-dispatch.test.mjs",
+      "status": "PASS",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "started": "2026-11-28T13:26:10.187Z",
+      "ended": "2026-11-28T13:28:01.078Z",
+      "output": "tests/acceptance/484/ against the merge base a84263573: vitest exited 0; counted-dispatch.test.ts 6 s"
+    },
+    {
+      "file": "tests/acceptance/3524/ac4-suite.test.mjs",
+      "status": "PASS_SELECTED_FILES",
+      "wrapper_exit": null,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "started": "2026-11-28T13:28:01.080Z",
+      "duration_ms": 370386.035334,
+      "output": "tests/acceptance/484/ against the merge base a84263573: vitest exited 0; crowd.test.ts 7 s, index-order.test.ts 12 s, redraft-1637/forest.test.ts 334 s",
+      "wrapper_note": "Runner interrupted before recording the child's exit event; the child wrote a complete passing test summary",
+      "baseline_exclusions": [
+        "tests/acceptance/484/forest.test.ts: pre-existing base seek panic",
+        "tests/acceptance/484/taste.test.ts: recorded taste pictures differ from baseline"
+      ]
+    }
+  ],
+  "not_started_after_interruption": [
+    "scope-design rerun",
+    "wasm32 deep-player check"
+  ],
+  "performance_improvement_claimed": false,
+  "whole_484_suite_pass_claimed": false
+}

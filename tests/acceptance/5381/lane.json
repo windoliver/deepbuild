@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "shared: a real hub with deepbuild/meshgen installed and a loopback provider in ac2, as the #125 jobs suite's world starts them; ac1 runs packages' code in the platform sandbox of an in-process extension host and builds a throwaway crate of generated Rust with cargo through scripts/lease",
+  "timed": [],
+  "slow": ["ac1-registration.test.ts", "ac2-mesh-height.test.ts"]
+}

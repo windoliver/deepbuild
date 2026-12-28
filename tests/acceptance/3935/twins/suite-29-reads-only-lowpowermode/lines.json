@@ -1,0 +1,15 @@
+{
+  "tests/acceptance/29/helpers.ts": [
+    {
+      "find": [
+        "    return `cannot read the machine: ${(e as Error).message}`;",
+        "  }"
+      ],
+      "wrong": [
+        "    return `cannot read the machine: ${(e as Error).message}`;",
+        "  }",
+        "  if (!/^\\s*lowpowermode\\s+\\d/m.test(power)) return 'Low Power Mode state unknown (no lowpowermode line in pmset -g)';"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "docs/spikes/358/record.json": [
+    {
+      "find": [
+        "   \"nativeEnabled\": false,"
+      ],
+      "wrong": [
+        "   \"nativeEnabled\": true,"
+      ]
+    }
+  ]
+}

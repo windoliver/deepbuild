@@ -1,0 +1,55 @@
+Base run of tests/acceptance/1491-redraft-r1 at ebd6c3edf (plus the 1491 suite at 610e6be85; no implementation of #1491), 2026-12-02.
+Command: node --test --test-concurrency=1 tests/acceptance/1491-redraft-r1/applied-ops.test.mjs, after cargo build --release --locked -p deep-panel-host -p deep-app --features deep-app/panel-check (exit 0, under scripts/lease).
+Exit status: 1. Both tests fail: the panel host refuses grid443 at load because signal is not on the panel catalog, so the property never runs and the twin's expected message never appears.
+
+#1491.d18686e0 property seed 433447425; replay with DEEP_1491_SEED=433447425
+✖ #1491.d18686e0 for random sequences of writes and rebuilds the tree after applied ops is byte-equal to a full render's, bounds aside (seed 433447425) (3465.125625ms)
+✖ #1491.d18686e0 a planted app that drops an op fails the property, naming the first differing node key (seed 433447425) (169.409417ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3690.36575
+
+✖ failing tests:
+
+test at tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:76:1
+✖ #1491.d18686e0 for random sequences of writes and rebuilds the tree after applied ops is byte-equal to a full render's, bounds aside (seed 433447425) (3465.125625ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+  deep-app panel-check: the panel host died before it was ready
+      at Object.ready (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r1/tests/acceptance/1491/harness.mjs:226:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async appliedOpsMatchAFullRender (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r1/tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:47:5)
+      at async TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r1/tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:77:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:80:1
+✖ #1491.d18686e0 a planted app that drops an op fails the property, naming the first differing node key (seed 433447425) (169.409417ms)
+  AssertionError [ERR_ASSERTION]: the planted app did not fail naming a key: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+  deep-app panel-check: the panel host died before it was ready
+      at Object.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r1/tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:84:12)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.rejects (node:assert:769:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/blind1491-r1/tests/acceptance/1491-redraft-r1/applied-ops.test.mjs:82:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

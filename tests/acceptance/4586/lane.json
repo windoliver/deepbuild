@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox's launchd stand-in, hubs, main-watch lanes per scene, a SIGKILL of deep hub promote and of the hub it left, and a promotion run detached outside the test's process tree; each scene runs minutes", "timed": [], "slow": ["killed.test.mjs", "schema.test.mjs"] }

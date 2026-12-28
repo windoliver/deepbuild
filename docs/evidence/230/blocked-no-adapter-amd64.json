@@ -1,0 +1,18 @@
+{
+  "outcome": "blocked",
+  "state": "BLOCKED",
+  "code": "software_adapter_unavailable",
+  "adapter": "lavapipe",
+  "frames_drawn": 0,
+  "frames_hashed": 0,
+  "issues": [
+    {
+      "code": "software_adapter_unavailable",
+      "severity": "error",
+      "adapter": "lavapipe",
+      "what": "no hardware adapter answers and the bundled software adapter lavapipe isn't beside the core: no /opt/deepbuild/target/debug/libvulkan_lvp.so"
+    }
+  ],
+  "core": "core@0.0.0",
+  "set_digest": "7aa30f7fd0ce7da6cb84ccf1fd9da5cb171ad26be111b60a00a201b81544c522"
+}

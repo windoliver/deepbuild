@@ -1,0 +1,12 @@
+{
+  "scripts/tool-versions.mjs": [
+    {
+      "find": [
+        "        if (!cover) verdicts.push(['FAIL', `${fixture.name} ${output} changed (${measure} ${m.text}), and no reviewed break file in contracts/tool-breaks names ${name}, ${old.version} and ${tool.version}`]);"
+      ],
+      "wrong": [
+        "        if (!cover) void 0;"
+      ]
+    }
+  ]
+}

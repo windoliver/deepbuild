@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: refused.test.mjs builds release deep-replica and deep-app (panel-check) with cargo and runs them as their own processes" }

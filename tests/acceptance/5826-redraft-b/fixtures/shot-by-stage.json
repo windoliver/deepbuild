@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "profile": "scene",
+  "title": "A box on a stand, seen through a staged shot",
+  "description": "A red box held by a stand group under a blue sky, still, framed by a close shot of the document's camera that a stages control names as its default: a #5826 acceptance fixture for a shot that names its camera in a document with a 2D-kind group beside its 3D items.",
+  "size": [320, 240],
+  "camera": "cam",
+  "transport": { "span": "4s" },
+  "requires": { "modules": { "scene3d": "^1", "motion": "^1" } },
+  "controls": {
+    "view": {
+      "kind": "stages", "class": "document", "label": "View", "role": "radiogroup", "default": "close",
+      "stages": { "wide": { "label": "Wide" }, "close": { "label": "Close", "shot": "close-box" } }
+    }
+  },
+  "shots": {
+    "close-box": {
+      "camera": "cam", "move": "hold",
+      "target": [0, 0, 0], "orbit": { "azimuth": 35, "elevation": 25, "distance": 20 }
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam", "name": "cam", "order": "a000", "kind": "camera@1",
+      "params": { "projection": "perspective", "position": [0, 0, 40], "target": [0, 0, 0], "fov": 30, "near": 0.5, "far": 200 }
+    },
+    "sky": {
+      "id": "sky", "name": "sky", "order": "a001", "kind": "sky@1",
+      "params": { "top": [0.05, 0.1, 0.4, 1], "low": [0.05, 0.1, 0.4, 1], "ambient_top": [0, 0, 0], "ambient_low": [0, 0, 0] }
+    },
+    "red": {
+      "id": "red", "name": "red", "order": "a002", "kind": "material@1",
+      "params": { "base_color": [0.8, 0.05, 0.05, 1], "unlit": true, "alpha_mode": "opaque", "alpha": 1, "double_sided": true }
+    },
+    "stand": {
+      "id": "stand", "name": "stand", "order": "a003", "kind": "group@1",
+      "params": {}
+    },
+    "box": {
+      "id": "box", "name": "box", "order": "a004", "kind": "mark.box@1",
+      "params": { "size": [6, 3, 3] }, "at": { "pos": [0, 0, 0] }, "material": "red", "parent": "stand"
+    }
+  }
+}

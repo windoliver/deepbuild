@@ -1,0 +1,215 @@
+{
+  "title": "landing.intent@1",
+  "description": "A landing begun or settled (#4415; design: Landing in turn), appended by the core alone: open, made durable before the forge is asked to put the judged merge commit on the default branch, and closed once main was read back against the judged tree and the issue closed or commented on, or once the forge refused. An open one with no later closed one for its commit is a landing a crash cut short, which the hub settles from it at its next start or round.",
+  "x-since": "R1",
+  "x-stability": "stable",
+  "x-feeds": [],
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The kind's schema version."
+    },
+    "id": {
+      "type": "string",
+      "format": "ulid",
+      "description": "The event's ULID, its identity."
+    },
+    "kind": {
+      "const": "landing.intent"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^(task|ask|claim|verdict|run|req|decision|plan|lease|reading|notice|doc|ev|session):[0-9A-Za-z]+(#[A-Za-z0-9][A-Za-z0-9._-]*)?$",
+      "description": "The record object this event is about."
+    },
+    "writer": {
+      "const": "core",
+      "description": "Only the core appends this kind."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The person behind it, from the credential."
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who may see it."
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Milliseconds since the Unix epoch."
+    },
+    "seq": {
+      "type": "string",
+      "format": "seq",
+      "description": "Order within the session: ns since the epoch when the hook started."
+    },
+    "log_pos": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Its position in the event log, assigned by the hub at append."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed"
+          ],
+          "description": "open: the landing begun, before the forge is asked; closed: settled.",
+          "x-closure": {
+            "closed": "a landing is begun or settled",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The forge's repository, owner/name."
+        },
+        "pr": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The pull request kept as the change's thread."
+        },
+        "issue": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The issue it links."
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 8192,
+          "description": "The pull request's head the judged merge commit merged."
+        },
+        "main": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 8192,
+          "description": "The default branch's head the change was judged on: the forge takes the commit only while main is still this."
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 8192,
+          "description": "The judged merge commit the default branch fast-forwards to."
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 8192,
+          "description": "That commit's tree, which main is read back against."
+        },
+        "claim": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^claim:[0-9A-Za-z]+$",
+          "maxLength": 8192,
+          "description": "The claim the change was judged as."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "FAIL",
+            "INVALID",
+            "BLOCKED",
+            "INCONCLUSIVE"
+          ],
+          "description": "The verdict the change landed on.",
+          "x-closure": {
+            "closed": "the five verdicts",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
+        },
+        "checkout": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "The checkout the landing ran in, where the hub recovers it at its start."
+        },
+        "window": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "A requirement."
+          },
+          "description": "The requirements only the budget window settles, which the issue names while it stays open."
+        },
+        "asked": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "A requirement."
+          },
+          "description": "The calls on you the change landed with (#1345), which the issue names while it stays open."
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "An ask handle."
+          },
+          "description": "Each call's ask handle, in the order of asked."
+        }
+      },
+      "required": [
+        "state",
+        "repo",
+        "pr",
+        "issue",
+        "head",
+        "main",
+        "commit",
+        "tree",
+        "claim",
+        "outcome",
+        "checkout",
+        "window",
+        "asked",
+        "calls"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "A SHA-256, in lower-case hex."
+      }
+    }
+  },
+  "required": [
+    "v",
+    "id",
+    "kind",
+    "writer",
+    "actor",
+    "scope",
+    "ts",
+    "data"
+  ],
+  "additionalProperties": false
+}

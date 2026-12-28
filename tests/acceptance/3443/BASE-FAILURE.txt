@@ -1,0 +1,138 @@
+# #3443 acceptance tests on the base
+
+2026-12-01T15:50Z, Node v24.22.0, on the Spark (shared, load about 75), run i3443a. The blind suite's commit 4b8cfce8c
+(base 2d8281c90 plus the suite only), one real run of the command below. <checkout> is the run's fresh clone.
+All five fail at their first assertion: the base has no test build, so the cargo feature test-nan-plant
+the suite's README names is absent. exit 1.
+
+$ node node_modules/vitest/vitest.mjs run --no-file-parallelism --reporter=verbose tests/acceptance/3443/ac1-velocity-row.test.ts tests/acceptance/3443/ac2-shape-row.test.ts tests/acceptance/3443/ac3-written-once.test.ts tests/acceptance/3443/ac4-audit.test.ts tests/acceptance/3443/ac5-flat-world.test.ts
+
+ RUN  v5.0.5 <checkout>
+
+ × tests/acceptance/3443/ac4-audit.test.ts > #3443.826335b8 physics.audit over the bake whose body's velocity went non-finite at step 11 > #3443.826335b8 the audit fails by its nan rule naming nan_velocity and step 11, and by nothing else 7ms
+   → deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+ × tests/acceptance/3443/ac5-flat-world.test.ts > #3443.115d5ec0 a 2D world (dimensions: 2) under the same plant > #3443.115d5ec0 each 2D world writes the fault {kind: nan} rows its 3D world writes: one at step 11 naming the body, and for a collider its shape use 26ms
+   → deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+ × tests/acceptance/3443/ac3-written-once.test.ts > #3443.6f36ec82 a disabled body's fault {kind: nan} is written at the step that disabled it, and not again > #3443.6f36ec82 steps 12 to 60 hold no second fault {kind: nan} for nan_velocity or nan_shape: each writes one, at step 11 15ms
+   → deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+ × tests/acceptance/3443/ac1-velocity-row.test.ts > #3443.ec560f84 a dynamic body whose linear velocity is made non-finite between steps 10 and 11 > #3443.ec560f84 step 11's occurrence list holds one fault {kind: nan} whose a is nan_velocity, and the body beside it writes none 7ms
+   → deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+ × tests/acceptance/3443/ac2-shape-row.test.ts > #3443.52f615ba one collider's shape made non-finite between steps 10 and 11 > #3443.52f615ba the bake writes one fault {kind: nan}, at step 11, naming nan_shape and its shape use 1 10ms
+   → deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3443/ac1-velocity-row.test.ts > #3443.ec560f84 a dynamic body whose linear velocity is made non-finite between steps 10 and 11 > #3443.ec560f84 step 11's occurrence list holds one fault {kind: nan} whose a is nan_velocity, and the body beside it writes none
+AssertionError: deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantBin tests/acceptance/3443/helpers.ts:71:164
+     69|   const manifest = readFileSync(join(REPO, 'crates', 'deep-physics-rap…
+     70|   const features = manifest.slice(Math.max(0, manifest.indexOf('\n[fea…
+     71|   expect(new RegExp(`^${FEATURE}\\s*=`, 'm').test(features), `deep-phy…
+       |                                                                                                                                                                    ^
+     72|   if (!plantBuild) {
+     73|     if (!plantDir) plantDir = mkdtempSync(join(tmpdir(), 'deep-3443-pl…
+ ❯ plant tests/acceptance/3443/helpers.ts:96:25
+ ❯ tests/acceptance/3443/ac1-velocity-row.test.ts:9:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/3443/ac2-shape-row.test.ts > #3443.52f615ba one collider's shape made non-finite between steps 10 and 11 > #3443.52f615ba the bake writes one fault {kind: nan}, at step 11, naming nan_shape and its shape use 1
+AssertionError: deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantBin tests/acceptance/3443/helpers.ts:71:164
+     69|   const manifest = readFileSync(join(REPO, 'crates', 'deep-physics-rap…
+     70|   const features = manifest.slice(Math.max(0, manifest.indexOf('\n[fea…
+     71|   expect(new RegExp(`^${FEATURE}\\s*=`, 'm').test(features), `deep-phy…
+       |                                                                                                                                                                    ^
+     72|   if (!plantBuild) {
+     73|     if (!plantDir) plantDir = mkdtempSync(join(tmpdir(), 'deep-3443-pl…
+ ❯ plant tests/acceptance/3443/helpers.ts:96:25
+ ❯ tests/acceptance/3443/ac2-shape-row.test.ts:9:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/3443/ac3-written-once.test.ts > #3443.6f36ec82 a disabled body's fault {kind: nan} is written at the step that disabled it, and not again > #3443.6f36ec82 steps 12 to 60 hold no second fault {kind: nan} for nan_velocity or nan_shape: each writes one, at step 11
+AssertionError: deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantBin tests/acceptance/3443/helpers.ts:71:164
+     69|   const manifest = readFileSync(join(REPO, 'crates', 'deep-physics-rap…
+     70|   const features = manifest.slice(Math.max(0, manifest.indexOf('\n[fea…
+     71|   expect(new RegExp(`^${FEATURE}\\s*=`, 'm').test(features), `deep-phy…
+       |                                                                                                                                                                    ^
+     72|   if (!plantBuild) {
+     73|     if (!plantDir) plantDir = mkdtempSync(join(tmpdir(), 'deep-3443-pl…
+ ❯ plant tests/acceptance/3443/helpers.ts:96:25
+ ❯ tests/acceptance/3443/ac3-written-once.test.ts:10:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/3443/ac4-audit.test.ts > #3443.826335b8 physics.audit over the bake whose body's velocity went non-finite at step 11 > #3443.826335b8 the audit fails by its nan rule naming nan_velocity and step 11, and by nothing else
+AssertionError: deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantBin tests/acceptance/3443/helpers.ts:71:164
+     69|   const manifest = readFileSync(join(REPO, 'crates', 'deep-physics-rap…
+     70|   const features = manifest.slice(Math.max(0, manifest.indexOf('\n[fea…
+     71|   expect(new RegExp(`^${FEATURE}\\s*=`, 'm').test(features), `deep-phy…
+       |                                                                                                                                                                    ^
+     72|   if (!plantBuild) {
+     73|     if (!plantDir) plantDir = mkdtempSync(join(tmpdir(), 'deep-3443-pl…
+ ❯ plant tests/acceptance/3443/helpers.ts:96:25
+ ❯ tests/acceptance/3443/ac4-audit.test.ts:10:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/3443/ac5-flat-world.test.ts > #3443.115d5ec0 a 2D world (dimensions: 2) under the same plant > #3443.115d5ec0 each 2D world writes the fault {kind: nan} rows its 3D world writes: one at step 11 naming the body, and for a collider its shape use
+AssertionError: deep-physics-rapier declares the cargo feature test-nan-plant, the test build (README: The test build): expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ plantBin tests/acceptance/3443/helpers.ts:71:164
+     69|   const manifest = readFileSync(join(REPO, 'crates', 'deep-physics-rap…
+     70|   const features = manifest.slice(Math.max(0, manifest.indexOf('\n[fea…
+     71|   expect(new RegExp(`^${FEATURE}\\s*=`, 'm').test(features), `deep-phy…
+       |                                                                                                                                                                    ^
+     72|   if (!plantBuild) {
+     73|     if (!plantDir) plantDir = mkdtempSync(join(tmpdir(), 'deep-3443-pl…
+ ❯ plant tests/acceptance/3443/helpers.ts:96:25
+ ❯ tests/acceptance/3443/ac5-flat-world.test.ts:13:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  5 failed (5)
+   Start at  07:50:40
+   Duration  2.07s (tests 54%, transform 29%, import 8%, setup 7%, worker 2%)
+
+    Isolate  5 workers spawned · ~158ms startup each (spawn + environment, per file)
+             at least ~633ms faster with isolate: false — reuses workers across files instead of one per file
+

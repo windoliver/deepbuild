@@ -1,0 +1,20 @@
+{
+  "crates/deep-replica/src/drive/motion.rs": [
+    {
+      "find": [
+        "                e.bounds[0] += shift;",
+        "                e",
+        "            })",
+        "            .collect();"
+      ],
+      "wrong": [
+        "                e.bounds[0] += shift;",
+        "                (e.id.clone(), e)",
+        "            })",
+        "            .collect::<std::collections::HashMap<_, _>>()",
+        "            .into_values()",
+        "            .collect();"
+      ]
+    }
+  ]
+}

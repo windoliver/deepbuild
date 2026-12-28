@@ -1,0 +1,38 @@
+{
+ "as": "after",
+ "bake": "ok",
+ "readings": {
+  "ω_z of the free plank at 1 s, °/s (worked τ t ÷ I = 114.5916)": 114.59436798095703,
+  "ω_z of the free plank at 2 s, °/s (worked 229.1831)": 229.19544982910156,
+  "separate hinge at 1 s, °/s (motor 90)": 89.99462031541219,
+  "articulated hinge at 1 s, °/s (motor 90)": 89.66770014097871,
+  "slider at 1 s, m/s (motor 1.5)": 1.499999761581421
+ },
+ "at_each_still": {
+  "0 s": {
+   "spin_z": 0,
+   "pin_speed": 0,
+   "link_speed": 0,
+   "rail_speed": 0
+  },
+  "0.5 s": {
+   "spin_z": 57.29649353027344,
+   "pin_speed": 90.04638631913173,
+   "link_speed": 89.66770014097871,
+   "rail_speed": 1.499999761581421
+  },
+  "1 s": {
+   "spin_z": 114.59436798095703,
+   "pin_speed": 89.99462031541219,
+   "link_speed": 89.66770014097871,
+   "rail_speed": 1.499999761581421
+  },
+  "2 s": {
+   "spin_z": 229.19544982910156,
+   "pin_speed": 89.984006201442,
+   "link_speed": 89.66770014097871,
+   "rail_speed": 1.499999761581421
+  }
+ },
+ "failures": []
+}

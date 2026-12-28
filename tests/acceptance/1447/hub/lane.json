@@ -1,0 +1,13 @@
+{
+  "alone": true,
+  "why": "timing and shared: every file starts real hubs (deep hub run) in temp homes from this checkout's packages/*/dist with deepbuild/meshgen and a test images@1 model installed, and plays 60 Hz pieces on the wall clock through the checkout's target/ deep-logic against a loopback image fixture; ac1-p99.test.ts compares p99 step times, judged by scripts/benchmark.mjs judgeLimit",
+  "timed": ["ac1-p99.test.ts"],
+  "slow": [
+    "ac1-no-wait.test.ts",
+    "ac2-replay.test.ts",
+    "ac3-slots.test.ts",
+    "ac4-reuse.test.ts",
+    "ac5-rate-failed.test.ts",
+    "ac8-missing.test.ts"
+  ]
+}

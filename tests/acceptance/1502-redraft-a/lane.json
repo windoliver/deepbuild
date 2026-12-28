@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every test starts a hub of its own under /tmp/dh1502a-* and drives the built deep-hook as Claude Code hooks, and each held delete waits out the hub's 10 s hold after your yes before its fake program may run", "slow": ["held.test.ts", "graphql.test.ts", "named.test.ts"] }

@@ -1,0 +1,35 @@
+A mutant of the base dfaa950f2a for criterion 3 (#3016.127ccb4d), never committed: Renderer::lend moves nothing to another view of the scene, so the mirror's view, each view inset's and each inset's mirror's keep and fill their own meshes, maps, cubes and tables, as each renderer did before #3016. Built as BASE-RUN.txt's build with this diff in the worktree, run once in the same grant, right after the base run, on the same Mac17,10 (Apple M5 Max), 18 December 2026. lend.rs was restored with git checkout afterwards and the base rebuilt byte for byte the same.
+
+diff --git a/crates/deep-scene3d-render/src/lend.rs b/crates/deep-scene3d-render/src/lend.rs
+index 0c2b4dccfe..ada61def81 100644
+--- a/crates/deep-scene3d-render/src/lend.rs
++++ b/crates/deep-scene3d-render/src/lend.rs
+@@ -23,6 +23,9 @@ impl Renderer {
+     /// keeps its own log's warm-up flag, which steers what it does; what `view` makes meanwhile
+     /// is listed as this renderer's warm-up or frame lists it.
+     pub fn lend(&mut self, view: &mut Renderer) {
++        if view.lent {
++            return;
++        }
+         use std::mem::swap;
+         swap(&mut self.env.cube, &mut view.env.cube);
+         swap(&mut self.env.to, &mut view.env.to);
+
+$ <tmp>/acceptance_3016_redraft_metal_b-mutant --nocapture --test-threads=1 c3_
+
+running 1 test
+test c3_on_metal_a_mirror_and_two_view_insets_hold_only_their_own_targets_samples_cull_and_cascades_beside_the_plain_scene ... #3016.127ccb4d: plain 166936576 B, third 985776128 B; light twin plain 38436864 B, third 214908928 B; the five extra views' own 176472064 B
+
+thread 'c3_on_metal_a_mirror_and_two_view_insets_hold_only_their_own_targets_samples_cull_and_cascades_beside_the_plain_scene' (558070867) panicked at crates/deep-scene3d-render/../../tests/acceptance/3016-redraft-metal-b/metal.rs:222:5:
+#3016.127ccb4d: the scene with a mirror and two view insets holds 940.1 MiB, 780.9 MiB more than the plain one's 159.2 MiB, where the extra views' own targets, stored samples, cull and cascades take 168.3 MiB (the light twin's 205.0 MiB less its plain 36.7 MiB): 612.6 MiB past them and the 4 MiB allowed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    c3_on_metal_a_mirror_and_two_view_insets_hold_only_their_own_targets_samples_cull_and_cascades_beside_the_plain_scene
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.85s
+
+exit 101

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: limits.test.mjs builds the release deep-panel-host and deep-app (panel-check) from target/release and runs the host as its own process, with panels that hold 192 MiB and 320 MiB against its 256 MiB heap", "slow": ["limits.test.mjs"] }

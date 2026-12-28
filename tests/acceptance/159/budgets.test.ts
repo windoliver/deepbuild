@@ -15,6 +15,7 @@ import {
   type Line,
 } from './helpers.ts';
 import { claudeLimits, job, openWorld, room } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(async () => { await closeListeners(); await cleanup(); }, 60_000);
 const problem = environmentProblem();
@@ -58,9 +59,9 @@ function forwarderConfig(socket: string, yours: string): void {
 describe('AC18 #159.3803772d budgets on the reference Mac, compared with the merge base', () => {
   it('AC18 the perf lane has the runner\'s tasks, a #159 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = current.tasks.filter((t) => (t.command as string[]).includes('benchmarks/runner.mjs'));
     expect(tasks.length, 'budgets.json has a task running benchmarks/runner.mjs').toBeGreaterThan(0);
     for (const t of tasks) expect(String(t.initialReason), `${t.id as string} says why, naming issue #159`).toMatch(/#159/);

@@ -1,0 +1,18 @@
+Base run of tests/acceptance/1805-redraft-ac5b at c01f8d1ff2 (main's 154fa80ff2 plus the first draft's tests), before any implementation.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<worktree>/target NO_COLOR=1 DEEP_LEASE_WAIT=60 node scripts/throttle.mjs build --wait 60 -- sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/1805-redraft-ac5b --no-file-parallelism --testTimeout=600000
+Machine: macOS arm64. Duration 640 s (deep-logic and deep-show built in the run, under a grant).
+
+Every test fails at its own assertion for the expected reason: deep-logic's first_party lists no pack named behave,
+so neither behave.sense nor the planted sense_asks_all can be linked. None ends BLOCKED: both builds and the host were
+present.
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+
+ × #1805.d5ddaf12 a target lost at step 600 with max_age 180 keeps its last seen point through step 779, aged from step 600, and has none at step 780
+ × #1805.d5ddaf12 64 agents with 4 targets each under a cap of 32 cast a step test for every pair at least once in any 8 steps, and no step asks more than 32
+ × #1805.d5ddaf12 a planted library that asks all 256 pairs in one step under a cap of 32 traps services, naming physics.cast@1 and the count 256
+
+Each, the same line:
+AssertionError: a first-party pack named behave (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ behave ../1805/helpers.ts:41:140

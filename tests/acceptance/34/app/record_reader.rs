@@ -593,7 +593,7 @@ impl RealHub {
         }
     }
     fn token_file(&self) -> PathBuf {
-        self.root.join("control.token")
+        self.root.join("app").join("hub.token")
     }
     fn app(&self) -> HubClient {
         let token = std::fs::read_to_string(self.token_file()).unwrap();

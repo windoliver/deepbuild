@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; its one file builds deep-gpu with cargo and plays 1,201 frames of 2,048 switched fill lamps on this Mac's Metal device, and asks scripts/benchmark.mjs's judgeMachine in a child process whether the machine is a reference Mac", "timed": [], "slow": ["no-pipeline.test.ts"] }

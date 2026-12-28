@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-input/src/pads.rs": [
+    {
+      "find": [
+        "                let outer = outer.unwrap_or(1.0);"
+      ],
+      "wrong": [
+        "                let outer = outer.map_or(1.0, |_| 1.0);"
+      ]
+    }
+  ]
+}

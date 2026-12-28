@@ -3,7 +3,10 @@
     "method": "deep.on",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:a835ee7b3bd031e52a8ce58545b0b68d8a45a4b388fc8943bca15c65a9cba077",
     "params": {
       "type": "object",
@@ -24,13 +27,38 @@
     "variants": null,
     "since": "R1",
     "stability": "stable",
-    "digest": "d1:ef964cca49b77fd02010af414d06151d4e00e842b9714db30b16a99a920e797c",
+    "digest": "d1:19907812808bbd95e8d86cde5e042ef98267e3172deb6c2dadc34974fa310fa1",
     "params": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "readings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "codes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "params": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -43,7 +71,10 @@
     "method": "deep.registerResolver",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:d746974fa9afd5e951f76f9af38954b0ad7f436f2120dc974da65e5ee39f856f",
     "params": {
       "type": "object",
@@ -57,10 +88,14 @@
     "variants": [
       "stream",
       "polled",
-      "mcp"
+      "mcp",
+      "library"
     ],
     "since": "R1",
     "stability": "preview",
+    "tracking": "#364",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:b91a9a6d1bfbe5bfd0808335a7b1f6780a6b9282d48581ebfa3c5edbb58b9f10",
     "params": {
       "type": "object",
@@ -84,10 +119,142 @@
     }
   },
   {
+    "method": "deep.registerPort",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#210",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:c1a0515e41f2a3869341f5cb779d2ce7e1098964f8aa4a1f1645968f95b4538c",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "port": {
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "sound": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "entries",
+            "rows",
+            "sources",
+            "sound"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name",
+        "port"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerDevice",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#207",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:88f97131d0d38d61dfb4f6833ee987fd700905abda2f242e24ae41300ec93e27",
+    "params": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "type": "string",
+          "pattern": "^(ext\\.[a-z0-9][a-z0-9_-]*\\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        },
+        "bridge": {
+          "type": "object",
+          "properties": {
+            "fields": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "u8",
+                  "i8",
+                  "u16",
+                  "i16",
+                  "u32",
+                  "i32"
+                ]
+              }
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "range": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "max_per_step": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "class": {
+              "type": "string",
+              "enum": [
+                "document",
+                "viewer"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "class",
+        "bridge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerEnvironment",
     "variants": null,
     "since": "R1",
     "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:1e34ef8a97474d44b1cbff77e9b435e5e6b18ac4123956b0d29066f1a990dd5a",
     "params": {
       "type": "object",
@@ -104,11 +271,59 @@
     }
   },
   {
+    "method": "deep.lease",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:72f80c99488b577be1da72993587eced73bc5fe76185dec9159ede0ac6513665",
+    "params": {
+      "type": "object",
+      "properties": {
+        "resource": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "exclusive",
+            "shared"
+          ]
+        }
+      },
+      "required": [
+        "resource",
+        "mode"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerView",
     "variants": null,
     "since": "R1",
     "stability": "preview",
-    "digest": "d1:13a87be727b3bee24e988056df0a299ae55bc59ff858ea6e9bb1ff9e09aaeb98",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:f678797e9208a811d87f8c281fcb0a814d57cce7f0073a68471d77d9a85e98f8",
     "params": {
       "type": "object",
       "properties": {
@@ -128,6 +343,71 @@
             "tab",
             "line"
           ]
+        },
+        "view": {
+          "type": "object",
+          "properties": {
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "param": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "param"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "commands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "action": {
+                    "type": "string",
+                    "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "binds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^reading:[a-z][a-z0-9_.-]*(#.+)?$"
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "required": [
@@ -139,10 +419,36 @@
     }
   },
   {
+    "method": "deep.readNow",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#262",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:3fbb3cce956746cd044a47e7f8dbd5c1d3c5f1f65911b2911e2e688e90492fc8",
+    "params": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerAdapter",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#566",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:57fb94b01dd9e808435d9c8be79da9f67fd5a055d54171eef31e3780e7458b27",
     "params": {
       "type": "object",
@@ -189,10 +495,175 @@
     }
   },
   {
+    "method": "deep.registerStateSource",
+    "variants": null,
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:c058219725adc036392edfdede34b6f708551a262e0d146b5676bc45a1870025",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerChannel",
+    "variants": null,
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#65",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:66787a5f380797186a662ff1c377a2025405af03d301b8e3dd64c66592bb37bb",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "channel": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "const": "channel@1"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "device",
+                "chat",
+                "email",
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "slot",
+            "revision",
+            "kind"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "channel"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.channel.fetch",
+    "variants": null,
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#65",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:2ee78dc93e151a8ca07d3d5623dddd159f5f0dcdee2c3f22083b582632a6675e",
+    "params": {
+      "type": "object",
+      "properties": {
+        "call": {
+          "type": "string"
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "required": [
+            "method",
+            "path"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "call",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.work.fetch",
+    "variants": null,
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#66",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:2ee78dc93e151a8ca07d3d5623dddd159f5f0dcdee2c3f22083b582632a6675e",
+    "params": {
+      "type": "object",
+      "properties": {
+        "call": {
+          "type": "string"
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "POST"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "required": [
+            "method",
+            "path"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "call",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerRoute",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:9a22da7084c9353b5a2acb7912aee3fbac5c471d4d6d6d2b6f5977a56a0362d4",
     "params": {
       "type": "object",
@@ -209,10 +680,54 @@
     }
   },
   {
+    "method": "deep.registerIndex",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:f7dfd566080cd23b59004326061db5bc647edea3ab65f8cf520f8773cb7cfe67",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "index": {
+          "type": "object",
+          "properties": {
+            "slot": {
+              "const": "index@1"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "slot",
+            "revision"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "index"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.record.append",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:5e1abe51040927c6848a34cd130b32fd0c386bbd9337b39c791a7e8f492ae8bc",
     "params": {
       "type": "object",
@@ -234,7 +749,10 @@
     "method": "deep.record.query",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:925a9f01d1787905fb15b900f5ccbda1afd38233e119fc347440cb0b77f2d08c",
     "params": {
       "type": "object",
@@ -263,7 +781,10 @@
     "method": "deep.evidence.put",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:12f1088c044c8fbb685a7425fc5026272bb450c96675c1b36029e9648a953c66",
     "params": {
       "type": "object",
@@ -283,7 +804,10 @@
     "method": "deep.asks.create",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:52c8f6e58d710c8bc4663462c671d42192aee7be5745fdc88882dc116e5539fa",
     "params": {
       "type": "object",
@@ -305,7 +829,10 @@
     "method": "deep.config.get",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#359",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:71b7b4e2e3db1026349e712236f9d3231abdec149243becc4ac6fd1f85f6f08d",
     "params": {
       "type": "object",
@@ -325,7 +852,10 @@
     "method": "deep.notices.send",
     "variants": null,
     "since": "R1",
-    "stability": "stable",
+    "stability": "preview",
+    "tracking": "#365",
+    "preview_since": "R1",
+    "decide_by": "R4",
     "digest": "d1:1278dcb064eaaf8a0978a1e9e8761ce8ec0aa0f8da2668f87939b82ff27f2a2b",
     "params": {
       "type": "object",
@@ -344,11 +874,477 @@
     }
   },
   {
+    "method": "deep.store",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:9946e48b8044cc7dcc6d0076c43087700863408c89340785262481a5b21f4cde",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+        },
+        "declared": {
+          "type": "object",
+          "properties": {
+            "generation": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "schema": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            },
+            "migrates": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "quota": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "bytes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "generation",
+            "schema"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "declared"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.store.put",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:ac1335306776e0ed3ee5cdeba7b615c6f0dfde8fcd5c367f3f6f513bf15ec830",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {}
+      },
+      "required": [
+        "kind",
+        "key",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.store.get",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:c730609691c50bf822922c5ed1f8c3f9a1b0e16003aaf842b0905856483fc6cf",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.store.list",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#363",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:3a6e7074261baae03245f92663edcc20c0c3c888edcd18c537680339239048b9",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.schedule",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#365",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:c6c3eac01e6be5e714c8a1229d7c058e4f6679bc39bfde1f3e6b3e3aeef99245",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "cadence": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "cadence"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.schedule.read",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#365",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:05a2343b28cd68859192ba8971bcbac01e101886005a29242a5fd1c2cc72e493",
+    "params": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.secret",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#364",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:9d5f56c1393c2dc10d5439a7b123f1c677a1dce2c5b57c3efc307d4689a1ce43",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.send",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#365",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:36e4ba36532096240f95b0f05c921cf33d8dde11b955effc2e48195f3e225d76",
+    "params": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.runner.run",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:bce699b0e78cc181b10023b01558d31b7c709cfd707fe5fd9fb8d6601f62780d",
+    "params": {
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]+:.+$"
+          }
+        },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "usd"
+          ],
+          "additionalProperties": false
+        },
+        "deadline": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        }
+      },
+      "required": [
+        "prompt",
+        "inputs",
+        "budget",
+        "deadline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerModel",
+    "variants": null,
+    "since": "R3",
+    "stability": "preview",
+    "tracking": "#1944",
+    "preview_since": "R3",
+    "decide_by": "R6",
+    "digest": "d1:2f249206b772878a810be793946f82bbb74a4aaa65b29817fa75f1d6d2b12eee",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^https?://[^\\s/]+(/[^\\s]*)?$"
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "endpoint"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.provide",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#103",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:719a6a9525f4aaa667255c3f19a97aa71016639751d1cc9c4d8d732a5e897c40",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*@[1-9][0-9]*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reading",
+            "action",
+            "notice",
+            "view",
+            "check"
+          ]
+        },
+        "schema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "schema"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.use",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#103",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:9ea66487ceafb0da1ba53b24cc8b234c31cb0e05bf1baca30e6a665c9d8d3d1e",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*@[1-9][0-9]*$"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$"
+            },
+            "optional": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.read",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#103",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:2b3e3c57692e9afcf5ed8f7de18e1c2b2bb7dcc722de36649ab31e6ef473166d",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*@[1-9][0-9]*$"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.call",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#103",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:1c5f7641c708c1fdfa6ed560da1c214609cc402478dd05977cbdc3a94d07251b",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*@[1-9][0-9]*$"
+        },
+        "input": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "name",
+        "input"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "method": "deep.registerAction",
     "variants": null,
     "since": "R2",
     "stability": "preview",
-    "digest": "d1:e3f3d719dd4a19c61231550621eb4d966cdf7eba22e542d6d7be541b396e1cca",
+    "tracking": "#363",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:5a52fe18cc22318cd0ccc42e606723a61abef05b0cd255a25489008cba588bb8",
     "params": {
       "type": "object",
       "properties": {
@@ -368,6 +1364,23 @@
             },
             "input": {
               "type": "object"
+            },
+            "output": {
+              "type": "object"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+              }
+            },
+            "reads": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^ext\\.[a-z0-9_-]+\\.[a-z][a-z0-9_]*$"
+              }
             }
           },
           "required": [
@@ -380,6 +1393,616 @@
       "required": [
         "name",
         "declared"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerJob",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1922",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:2f59a429c37a1668d10da0e96e9a002f3583d9dd8ab1691283758c94ac4f55c6",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+        },
+        "job": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "params": {
+                  "type": "object"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "params",
+                "inputs"
+              ],
+              "additionalProperties": false
+            },
+            "outputs": {
+              "type": "object"
+            },
+            "key": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "tool",
+                  "params",
+                  "inputs"
+                ]
+              }
+            },
+            "output_checks": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "qualification": {
+              "type": "object",
+              "properties": {
+                "fixtures": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "params": {
+                        "type": "object"
+                      },
+                      "inputs": {
+                        "type": "object"
+                      },
+                      "expect": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "params",
+                      "inputs",
+                      "expect"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "fixtures"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "schema",
+            "outputs",
+            "key",
+            "output_checks",
+            "qualification"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "job"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.registerJobTool",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1922",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:5d582e90a4ba9fbcfeaba21aa699f1f2af376f9ac3bf395fd61a544ee8229a7e",
+    "params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+        },
+        "tool": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]*@\\d+\\.\\d+\\.\\d+$"
+            },
+            "params": {
+              "type": "object"
+            },
+            "run": {
+              "type": "object",
+              "properties": {
+                "dir": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "entry": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "url": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "dir",
+                    "entry"
+                  ]
+                },
+                {
+                  "required": [
+                    "url"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            },
+            "qualification": {
+              "type": "object"
+            },
+            "cost": {
+              "type": "object",
+              "properties": {
+                "usd": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "usd"
+              ],
+              "additionalProperties": false
+            },
+            "weights": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "needs": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "tool",
+            "params",
+            "run",
+            "qualification"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "tool"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.fetch",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#364",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:045034db4b5007472e621322e9c6b122fdec4cbe6c8d393c93fc688c6103c556",
+    "params": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            },
+            "headers": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z0-9-]+$"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "body": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.terminal.open",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:95eb23764a43d724a267df4616cd7c6c1d08a47498adb5cc957293fccbe42f51",
+    "params": {
+      "type": "object",
+      "properties": {
+        "spec": {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cwd": {
+              "type": "string",
+              "minLength": 1
+            },
+            "env": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "cols": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "argv",
+            "cwd",
+            "cols",
+            "rows",
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "spec"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.terminal.list",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:d746974fa9afd5e951f76f9af38954b0ad7f436f2120dc974da65e5ee39f856f",
+    "params": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.terminal.read",
+    "variants": null,
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "digest": "d1:fa7a50bc188ddb120dbc0d0af0295f457bdc94c13e506b153d567cd02253e63a",
+    "params": {
+      "type": "object",
+      "properties": {
+        "terminal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "terminal",
+        "from"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.terminal.close",
+    "variants": null,
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#989",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "digest": "d1:ecde3b67d6d77ef94056c6bc407e13d4801c3b05b0e72b0825cb147397c6e802",
+    "params": {
+      "type": "object",
+      "properties": {
+        "terminal": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "terminal"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.canvas.read",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#411",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:834d701457943f9662ca00afc85ceb81e0f0df9495d10295b5251e066d459995",
+    "params": {
+      "type": "object",
+      "properties": {
+        "doc": {
+          "type": "string",
+          "minLength": 1,
+          "description": "<doc>@<rev>: the document and the revision read."
+        },
+        "query": {
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "at": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "doc",
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.canvas.play",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#184",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:55cac6f684d2cc61a45d5594d57362fb810d0e2a2c0aa76153427c4afbcd018d",
+    "params": {
+      "type": "object",
+      "properties": {
+        "doc": {
+          "type": "string",
+          "minLength": 1,
+          "description": "<doc>@<rev>: the piece played."
+        },
+        "run": {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "A seed the running check's input gives: its seed or hash(it, i) for one of its runs."
+            },
+            "span": {
+              "description": "Seconds, or {steps}."
+            },
+            "bot": {
+              "type": "object",
+              "description": "One of the input's bots: {policy} or {logic}."
+            },
+            "track": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Entries to play without a bot: one the input gives or a play of this run recorded."
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "frames": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "sees": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "Steps whose frames a player sees come back by hash, each with the fingerprint of the machine that drew it."
+            }
+          },
+          "required": [
+            "seed"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "doc",
+        "run"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.canvas.replicas",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5877",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:4d64e0639c289c2a52ac110580bf55428a6cf02c9f8cb584de03f4a68d9f3dc3",
+    "params": {
+      "type": "object",
+      "properties": {
+        "want": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many runs the check has to play."
+        }
+      },
+      "required": [
+        "want"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "method": "deep.source.ask",
+    "variants": null,
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1048",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "digest": "d1:491f34fe1ed268965c4eb65adae4cf0b13596119c0db55413bd241371e80a9d7",
+    "params": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A model source the package's manifest lists (variant model), such as ext.playtest.model."
+        },
+        "request": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The model, name@version; a live call goes to its name's host, which the grant must name."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "What the model is asked."
+            },
+            "frame": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "The hash of a frame a play of the running check drew with sees; the hub sends its picture beside the prompt."
+            }
+          },
+          "required": [
+            "provider",
+            "prompt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "name",
+        "request"
       ],
       "additionalProperties": false
     }

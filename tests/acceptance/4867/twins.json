@@ -1,0 +1,11 @@
+{
+  "#4867.61dcc013": [
+    "ink_ignores_depth",
+    "ink_ignores_normal",
+    "ink_ignores_ids",
+    "ink_reads_previous_frame"
+  ],
+  "#4867.cebc6575": [
+    "ink_over_regions"
+  ]
+}

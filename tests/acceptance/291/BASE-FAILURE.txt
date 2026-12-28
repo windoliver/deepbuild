@@ -1,0 +1,656 @@
+#291's acceptance suite on the base 34dbafc32 (the base's own debug deep-show and deep-input, built for this job), one file at a time,
+each under its own grant of node scripts/throttle.mjs test --wait 60, at a one-minute load of about 45 on 18 cores:
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/291 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000 <file>
+ac02 and ac04 are their runs after the last change to fixtures.ts (the write region's declaration order) and ac04's own message;
+ac01, ac03, ac05, ac06 and ac07 ran on the fixtures before that change, which changes no byte of their programs or documents.
+Every test fails at an assertion of this suite; none passes.
+
+==================== ac01-walk.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac01-walk.test.ts (3 tests | 3 failed) 4915ms
+   ❯ AC1 #291.77aab61a a held walk action (3)
+     × AC1 #291.77aab61a holding W from t = 2.0 s to 3.0 s writes two entries, a press at step 120 and a release at step 180, the same at 30, 60 and 144 frames a second 68ms
+     × AC1 #291.77aab61a a fixture logic that moves a body 0.1 m each step walk is held moves it 6.0 m 2808ms
+     × AC1 #291.77aab61a planted actions_writes_no_release: a control that writes no release leaves the body walking after 3.0 s and fails, naming the action 171ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac01-walk.test.ts > AC1 #291.77aab61a a held walk action > AC1 #291.77aab61a holding W from t = 2.0 s to 3.0 s writes two entries, a press at step 120 and a release at step 180, the same at 30, 60 and 144 frames a second
+AssertionError: the entries of the held walk action:
+  at 30 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {"action":0,"repeat":0}}), want two: walk's press at step 120 and its release at step 180
+  at 60 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {"action":0,"repeat":0}}), want two: walk's press at step 120 and its release at step 180
+  at 144 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {"action":0,"repeat":0}}), want two: walk's press at step 120 and its release at step 180: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "at 30 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {\"action\":0,\"repeat\":0}}), want two: walk's press at step 120 and its release at step 180",
++   "at 60 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {\"action\":0,\"repeat\":0}}), want two: walk's press at step 120 and its release at step 180",
++   "at 144 frames a second: the hold writes 1 entries (the entry {control: moves, step 120, value {\"action\":0,\"repeat\":0}}), want two: walk's press at step 120 and its release at step 180",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac01-walk.test.ts:75:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac01-walk.test.ts > AC1 #291.77aab61a a held walk action > AC1 #291.77aab61a a fixture logic that moves a body 0.1 m each step walk is held moves it 6.0 m
+AssertionError: the body the held walk action moves:
+  in the app: the hold writes 1 entries (the entry {control: moves, step 120, value {"action":0,"repeat":0}}), want two: walk's press at step 120 and its release at step 180
+  the action walk is still held after 3.0 s: the body walks on after 3.0 s and it is at 12 m at step 239, want 6 m, 0.1 m for each of steps 120 to 179
+  the action walk is still held after 3.0 s: the body moves from 6.2 m at step 181 to 12 m at step 239
+  the action walk: no step from 180 to 181 reads its release as tag 3; the words read there are [0, 0, 0, 0] and [0, 0, 0, 0]: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "in the app: the hold writes 1 entries (the entry {control: moves, step 120, value {\"action\":0,\"repeat\":0}}), want two: walk's press at step 120 and its release at step 180",
++   "the action walk is still held after 3.0 s: the body walks on after 3.0 s and it is at 12 m at step 239, want 6 m, 0.1 m for each of steps 120 to 179",
++   "the action walk is still held after 3.0 s: the body moves from 6.2 m at step 181 to 12 m at step 239",
++   "the action walk: no step from 180 to 181 reads its release as tag 3; the words read there are [0, 0, 0, 0] and [0, 0, 0, 0]",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac01-walk.test.ts:82:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac01-walk.test.ts > AC1 #291.77aab61a a held walk action > AC1 #291.77aab61a planted actions_writes_no_release: a control that writes no release leaves the body walking after 3.0 s and fails, naming the action
+AssertionError: W held from 2 s to 3 s on walk, planted actions_writes_no_release: deep-show run takes the scenario (ok: true), which knows the planted program actions_writes_no_release (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ walked ac01-walk.test.ts:57:13
+ ❯ ac01-walk.test.ts:86:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  01:59:11
+   Duration  5.06s (tests 99%, transform 1%)
+
+==================== ac02-contexts.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac02-contexts.test.ts (2 tests | 2 failed) 5448ms
+   ❯ AC2 #291.065a800f a release across a context change (2)
+     × AC2 #291.065a800f W pressed at step 100 with mode 0, mode set to 1 at step 150 and W let go at step 200 writes north's release at step 200, never up's 3008ms
+     × AC2 #291.065a800f planted actions_releases_in_current_context: a control that resolves the release in the current context writes up's release and fails, naming the entry 181ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac02-contexts.test.ts > AC2 #291.065a800f a release across a context change > AC2 #291.065a800f W pressed at step 100 with mode 0, mode set to 1 at step 150 and W let go at step 200 writes north's release at step 200, never up's
+AssertionError: the release across the context change:
+  the track holds 1 entries of moves (the entry {control: moves, step 100, value {"action":0,"repeat":0}}), want north's press at step 100 and north's release at step 200
+  the logic reads north as still held at step 201, after its release at step 200
+  steps 200 and 201 read [0, 0, 0, 0] and [0, 0, 0, 0], want north's release [3, 0, 0, 0] at one of them: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the track holds 1 entries of moves (the entry {control: moves, step 100, value {\"action\":0,\"repeat\":0}}), want north's press at step 100 and north's release at step 200",
++   "the logic reads north as still held at step 201, after its release at step 200",
++   "steps 200 and 201 read [0, 0, 0, 0] and [0, 0, 0, 0], want north's release [3, 0, 0, 0] at one of them",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac02-contexts.test.ts:57:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac02-contexts.test.ts > AC2 #291.065a800f a release across a context change > AC2 #291.065a800f planted actions_releases_in_current_context: a control that resolves the release in the current context writes up's release and fails, naming the entry
+AssertionError: W held from step 100 to 200 across a context change, planted actions_releases_in_current_context: deep-show run takes the scenario (ok: true), which knows the planted program actions_releases_in_current_context (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ played ac02-contexts.test.ts:30:13
+ ❯ ac02-contexts.test.ts:61:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:02:37
+   Duration  5.61s (tests 99%, transform 1%)
+
+==================== ac03-lock-end.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac03-lock-end.test.ts (3 tests | 3 failed) 4460ms
+   ❯ AC3 #291.7cf6f769 Esc's end of the pointer lock as an entry (3)
+     × AC3 #291.7cf6f769 with the pointer locked and fire held, Esc at step 300 writes one lock end with cause Esc carrying Esc's serial and nothing else, the fixture logic is paused from step 300, and fire releases at its own key-up at step 330 2732ms
+     × AC3 #291.7cf6f769 planted router_writes_no_lock_end: a router that writes no lock end leaves the fixture running and fails, naming the step 167ms
+     × AC3 #291.7cf6f769 planted input_lock_end_without_serial: a lock end stamped with no serial fails the control kit's input part, naming the entry 220ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac03-lock-end.test.ts > AC3 #291.7cf6f769 Esc's end of the pointer lock as an entry > AC3 #291.7cf6f769 with the pointer locked and fire held, Esc at step 300 writes one lock end with cause Esc carrying Esc's serial and nothing else, the fixture logic is paused from step 300, and fire releases at its own key-up at step 330
+AssertionError: Esc while the pointer is locked and fire is held:
+  Esc at step 300 writes none, want one lock end {"lock_end":"esc"} and nothing else
+  the track holds the entries the entry {control: moves, step 250, value {"action":0,"repeat":0}}, want fire's press at step 250, the lock end at step 300, fire's release at step 330 and nothing else for Esc
+  fire let go at step 330, with focus on the piece, writes none, want fire's release with the key-up's serial 6
+  the logic reads fire as held 1 at step 301, 1 at step 329 and 1 at step 331, want 1, 1 and 0: fire is held through Esc and released at its own key-up
+  the fixture logic is not paused from step 300, where Esc ended the lock: paused reads 0 at step 300 and it runs from tick 300 at step 299 to tick 360 at step 359: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Esc at step 300 writes none, want one lock end {\"lock_end\":\"esc\"} and nothing else",
++   "the track holds the entries the entry {control: moves, step 250, value {\"action\":0,\"repeat\":0}}, want fire's press at step 250, the lock end at step 300, fire's release at step 330 and nothing else for Esc",
++   "fire let go at step 330, with focus on the piece, writes none, want fire's release with the key-up's serial 6",
++   "the logic reads fire as held 1 at step 301, 1 at step 329 and 1 at step 331, want 1, 1 and 0: fire is held through Esc and released at its own key-up",
++   "the fixture logic is not paused from step 300, where Esc ended the lock: paused reads 0 at step 300 and it runs from tick 300 at step 299 to tick 360 at step 359",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac03-lock-end.test.ts:82:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac03-lock-end.test.ts > AC3 #291.7cf6f769 Esc's end of the pointer lock as an entry > AC3 #291.7cf6f769 planted router_writes_no_lock_end: a router that writes no lock end leaves the fixture running and fails, naming the step
+AssertionError: the pointer locked, fire held, Esc at step 300, planted router_writes_no_lock_end: deep-show run takes the scenario (ok: true), which knows the planted program router_writes_no_lock_end (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ played ac03-lock-end.test.ts:39:13
+ ❯ ac03-lock-end.test.ts:86:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac03-lock-end.test.ts > AC3 #291.7cf6f769 Esc's end of the pointer lock as an entry > AC3 #291.7cf6f769 planted input_lock_end_without_serial: a lock end stamped with no serial fails the control kit's input part, naming the entry
+AssertionError: deep-show run --planted input_lock_end_without_serial: the line is the seal's refusal: {"ok":false,"code":"bad_input"}: expected [ false, 'bad_input' ] to deeply equal [ false, 'seal_refused' ]
+
+- Expected
++ Received
+
+  [
+    false,
+-   "seal_refused",
++   "bad_input",
+  ]
+
+ ❯ sealRefusalOf helpers.ts:186:93
+    184|   expect(a.status, `${what}: the startup exits 2 with the seal's refus…
+    185|   const raw = obj(a.line, `${what}: the refusal`);
+    186|   expect([raw['ok'], raw['code']], `${what}: the line is the seal's re…
+       |                                                                                             ^
+    187|   const strings = (v: JsonValue | undefined): string[] => (Array.isArr…
+    188|   return { registry: typeof raw['registry'] === 'string' ? raw['regist…
+ ❯ ac03-lock-end.test.ts:97:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:01:25
+   Duration  4.57s (tests 99%)
+
+==================== ac04-focus.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac04-focus.test.ts (3 tests | 3 failed) 4690ms
+   ❯ AC4 #291.72891131 a key let go while the piece lacks focus (3)
+     × AC4 #291.72891131 nothing is written while the piece lacks focus, and the click that brings focus back at step 400 writes fire's release first and then its own entries, all at step 400 with the click's serial 2961ms
+     × AC4 #291.72891131 planted router_releases_at_key_up: a router that writes the release at step 320, from a key-up the piece never received, fails, naming the entry 188ms
+     × AC4 #291.72891131 planted router_drops_unfocused_release: a router that drops the release leaves fire held after step 400 and fails, naming the action 384ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac04-focus.test.ts > AC4 #291.72891131 a key let go while the piece lacks focus > AC4 #291.72891131 nothing is written while the piece lacks focus, and the click that brings focus back at step 400 writes fire's release first and then its own entries, all at step 400 with the click's serial
+AssertionError: fire let go in another panel:
+  the click that brings focus back at step 400 writes the entry {control: aim, step 400, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}, want fire's release {"release":0} first
+  the track holds the entries of moves the entry {control: moves, step 250, value {"action":0,"repeat":0}}, want fire's press at step 250 and its release at step 400
+  the action fire is still held after step 400: the logic reads it as held 1 at step 401 and 1 at step 459: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the click that brings focus back at step 400 writes the entry {control: aim, step 400, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}, want fire's release {\"release\":0} first",
++   "the track holds the entries of moves the entry {control: moves, step 250, value {\"action\":0,\"repeat\":0}}, want fire's press at step 250 and its release at step 400",
++   "the action fire is still held after step 400: the logic reads it as held 1 at step 401 and 1 at step 459",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac04-focus.test.ts:69:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac04-focus.test.ts > AC4 #291.72891131 a key let go while the piece lacks focus > AC4 #291.72891131 planted router_releases_at_key_up: a router that writes the release at step 320, from a key-up the piece never received, fails, naming the entry
+AssertionError: fire held while focus moves to the panel p2, planted router_releases_at_key_up: deep-show run takes the scenario (ok: true), which knows the planted program router_releases_at_key_up (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ played ac04-focus.test.ts:39:13
+ ❯ ac04-focus.test.ts:73:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac04-focus.test.ts > AC4 #291.72891131 a key let go while the piece lacks focus > AC4 #291.72891131 planted router_drops_unfocused_release: a router that drops the release leaves fire held after step 400 and fails, naming the action
+AssertionError: fire held while focus moves to the panel p2, planted router_drops_unfocused_release: deep-show run takes the scenario (ok: true), which knows the planted program router_drops_unfocused_release (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ played ac04-focus.test.ts:39:13
+ ❯ ac04-focus.test.ts:77:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:02:44
+   Duration  4.91s (tests 98%, transform 1%, import 1%)
+
+==================== ac05-match.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac05-match.test.ts (2 tests | 2 failed) 5314ms
+   ❯ AC5 #291.aae40f91 a held key in a match (2)
+     × AC5 #291.aae40f91 player 2 holds W for 2 s: player 1's copy takes two entries for the hold and rolls back at most twice for it, and both copies' full-state hashes match at every hash step 3051ms
+     × AC5 #291.aae40f91 planted net_predicts_release: a prediction that takes a missing entry as a release rolls back at each of player 2's messages over the hold and fails, naming the rollback count 171ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac05-match.test.ts > AC5 #291.aae40f91 a held key in a match > AC5 #291.aae40f91 player 2 holds W for 2 s: player 1's copy takes two entries for the hold and rolls back at most twice for it, and both copies' full-state hashes match at every hash step
+AssertionError: player 2's hold in the match:
+  player 1's copy takes 1 entries for player 2's hold (the entry {control: moves, step 122, value {"action":0,"repeat":0}}), want two: walk's press and its release
+  the fixture logic over player 1's record walks the body 23.8 m, want 12 m: W held for 120 steps, a level from its press to its release: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "player 1's copy takes 1 entries for player 2's hold (the entry {control: moves, step 122, value {\"action\":0,\"repeat\":0}}), want two: walk's press and its release",
++   "the fixture logic over player 1's record walks the body 23.8 m, want 12 m: W held for 120 steps, a level from its press to its release",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac05-match.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac05-match.test.ts > AC5 #291.aae40f91 a held key in a match > AC5 #291.aae40f91 planted net_predicts_release: a prediction that takes a missing entry as a release rolls back at each of player 2's messages over the hold and fails, naming the rollback count
+AssertionError: player 2 holds W for 2 s in a two-copy match, planted net_predicts_release: deep-show run takes the scenario (ok: true), which knows the planted program net_predicts_release (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ matched ac05-match.test.ts:34:13
+ ❯ ac05-match.test.ts:85:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:03:01
+   Duration  5.46s (tests 99%, transform 1%)
+
+==================== ac06-replay.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac06-replay.test.ts (3 tests | 3 failed) 7460ms
+   ❯ AC6 #291.56c66954 the replays and the read region (3)
+     × AC6 #291.56c66954 every fixture above replayed at 30, 60 and 120 frames a second gives one input track hash 5041ms
+     × AC6 #291.56c66954 tags 3 and 4 match the read region's layout digest 625ms
+     × AC6 #291.56c66954 planted actions_release_by_frames: a release stamped by frames gives another hash at 30 than at 120 and fails, naming the entry 159ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac06-replay.test.ts > AC6 #291.56c66954 the replays and the read region > AC6 #291.56c66954 every fixture above replayed at 30, 60 and 120 frames a second gives one input track hash
+AssertionError: the fixtures at three frame rates:
+  the walk fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {"action":0,"repeat":0}}
+  the walk fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {"action":0,"repeat":0}}
+  the walk fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {"action":0,"repeat":0}}
+  the contexts fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {"action":0,"repeat":0}}
+  the contexts fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {"action":0,"repeat":0}}
+  the contexts fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {"action":0,"repeat":0}}
+  the lock fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}
+  the lock fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}
+  the lock fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}
+  the focus fixture at 30 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 200.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}; the entry {control: aim, step 400.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 400.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}
+  the focus fixture at 60 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 200.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}; the entry {control: aim, step 400.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 400.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}
+  the focus fixture at 120 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 200.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: moves, step 250.370, value {"action":0,"repeat":0}}; the entry {control: aim, step 400.370, value {"phase":"press","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}; the entry {control: aim, step 400.370, value {"phase":"release","button":"primary","mods":{"shift":false,"ctrl":false,"alt":false,"meta":false},"ray":{"origin":[0,2,6],"dir":[0,-0.16439898730535743,-0.9863939238321437]},"ground":[0,0,-6]}}: expected [ …(12) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the walk fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {\"action\":0,\"repeat\":0}}",
++   "the walk fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {\"action\":0,\"repeat\":0}}",
++   "the walk fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 120.370, value {\"action\":0,\"repeat\":0}}",
++   "the contexts fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {\"action\":0,\"repeat\":0}}",
++   "the contexts fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {\"action\":0,\"repeat\":0}}",
++   "the contexts fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 100.370, value {\"action\":0,\"repeat\":0}}",
++   "the lock fixture at 30 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}",
++   "the lock fixture at 60 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}",
++   "the lock fixture at 120 frames a second holds no release or lock end it should: the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}",
++   "the focus fixture at 30 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 200.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}; the entry {control: aim, step 400.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 400.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}",
++   "the focus fixture at 60 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 200.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}; the entry {control: aim, step 400.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 400.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}",
++   "the focus fixture at 120 frames a second holds no release or lock end it should: the entry {control: aim, step 200.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 200.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: moves, step 250.370, value {\"action\":0,\"repeat\":0}}; the entry {control: aim, step 400.370, value {\"phase\":\"press\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}; the entry {control: aim, step 400.370, value {\"phase\":\"release\",\"button\":\"primary\",\"mods\":{\"shift\":false,\"ctrl\":false,\"alt\":false,\"meta\":false},\"ray\":{\"origin\":[0,2,6],\"dir\":[0,-0.16439898730535743,-0.9863939238321437]},\"ground\":[0,0,-6]}}",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac06-replay.test.ts:81:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac06-replay.test.ts > AC6 #291.56c66954 the replays and the read region > AC6 #291.56c66954 tags 3 and 4 match the read region's layout digest
+AssertionError: tags 3 and 4 in the read region:
+  the lock end, tag 4 with cause 0 for Esc: steps 300 and 301 read [0, 0, 0, 0] and [0, 0, 0, 0], want [4, 0, 0, 0] in the entry's 16 B
+  fire's release, tag 3 with fire's index: steps 330 and 331 read [0, 0, 0, 0] and [0, 0, 0, 0], want [3, 0, 0, 0] in the entry's 16 B
+  the actions value fields, whose layout digest is the read region's, name no word for tag 4's cause: {"tag":"u32","action, stick or trigger":"u32","repeat, x, dx or value":"i32","y or dy":"i32"}: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the lock end, tag 4 with cause 0 for Esc: steps 300 and 301 read [0, 0, 0, 0] and [0, 0, 0, 0], want [4, 0, 0, 0] in the entry's 16 B",
++   "fire's release, tag 3 with fire's index: steps 330 and 331 read [0, 0, 0, 0] and [0, 0, 0, 0], want [3, 0, 0, 0] in the entry's 16 B",
++   "the actions value fields, whose layout digest is the read region's, name no word for tag 4's cause: {\"tag\":\"u32\",\"action, stick or trigger\":\"u32\",\"repeat, x, dx or value\":\"i32\",\"y or dy\":\"i32\"}",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac06-replay.test.ts:113:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac06-replay.test.ts > AC6 #291.56c66954 the replays and the read region > AC6 #291.56c66954 planted actions_release_by_frames: a release stamped by frames gives another hash at 30 than at 120 and fails, naming the entry
+AssertionError: the walk fixture at 30 frames a second, planted actions_release_by_frames: deep-show run takes the scenario (ok: true), which knows the planted program actions_release_by_frames (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow helpers.ts:175:137
+    173|   expect(a.status, `${what}: deep-show run exits 0 (${a.signal ?? 'no …
+    174|   const out = obj(a.line, `${what}: the answer`);
+    175|   expect(out['ok'], `${what}: deep-show run takes the scenario (ok: tr…
+       |                                                                                                                                         ^
+    176|   const list = arr(out['replies'], `${what}: replies`).map((x, i) => o…
+    177|   expect(list.length, `${what}: one reply per call`).toBe(arr(sc['call…
+ ❯ replay ac06-replay.test.ts:46:13
+ ❯ ac06-replay.test.ts:118:40
+ ❯ ac06-replay.test.ts:118:28
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:03:09
+   Duration  7.59s (tests 99%)
+
+==================== ac07-budgets.test.ts ====================
+RUN  v5.0.5 <checkout>/tests/acceptance/291
+
+ ❯ ac07-budgets.test.ts (3 tests | 3 failed) 3485ms
+   ❯ AC7 #291.f8f02fbf the held input's budgets (3)
+     × AC7 #291.f8f02fbf a recorded 180 s play of the walk fixture writes exactly two action entries per hold 146ms
+     × AC7 #291.f8f02fbf planted actions_repeat_for_holds: a key repeat standing in for holds writes one each step and fails, naming the action 12ms
+     × AC7 #291.f8f02fbf the task is in budgets.json against the merge base, and the track's bytes and the step time with releases are recorded as readings that decide nothing 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac07-budgets.test.ts > AC7 #291.f8f02fbf the held input's budgets > AC7 #291.f8f02fbf a recorded 180 s play of the walk fixture writes exactly two action entries per hold
+AssertionError: the entries of 60 holds:
+  the 180 s play: the action walk writes 1 action entries for the hold from 1 s to 2 s (the entry {control: moves, step 60, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 4 s to 5 s (the entry {control: moves, step 240, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 7 s to 8 s (the entry {control: moves, step 420, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 10 s to 11 s (the entry {control: moves, step 600, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 13 s to 14 s (the entry {control: moves, step 780, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 16 s to 17 s (the entry {control: moves, step 960, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 19 s to 20 s (the entry {control: moves, step 1140, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 22 s to 23 s (the entry {control: moves, step 1320, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 25 s to 26 s (the entry {control: moves, step 1500, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 28 s to 29 s (the entry {control: moves, step 1680, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 31 s to 32 s (the entry {control: moves, step 1860, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 34 s to 35 s (the entry {control: moves, step 2040, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 37 s to 38 s (the entry {control: moves, step 2220, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 40 s to 41 s (the entry {control: moves, step 2400, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 43 s to 44 s (the entry {control: moves, step 2580, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 46 s to 47 s (the entry {control: moves, step 2760, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 49 s to 50 s (the entry {control: moves, step 2940, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 52 s to 53 s (the entry {control: moves, step 3120, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 55 s to 56 s (the entry {control: moves, step 3300, value {"action":0,"repeat":0}}), want exactly two: its press and its release
+  the 180 s play: the action walk writes 1 action entries for the hold from 58 s to 59 s (the entry {control: moves, step 3480, value {"action":0,"repeat":0}}), want exactly two: its press and its release: expected [ …(60) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the 180 s play: the action walk writes 1 action entries for the hold from 1 s to 2 s (the entry {control: moves, step 60, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 4 s to 5 s (the entry {control: moves, step 240, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 7 s to 8 s (the entry {control: moves, step 420, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 10 s to 11 s (the entry {control: moves, step 600, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 13 s to 14 s (the entry {control: moves, step 780, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 16 s to 17 s (the entry {control: moves, step 960, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 19 s to 20 s (the entry {control: moves, step 1140, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 22 s to 23 s (the entry {control: moves, step 1320, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 25 s to 26 s (the entry {control: moves, step 1500, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 28 s to 29 s (the entry {control: moves, step 1680, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 31 s to 32 s (the entry {control: moves, step 1860, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 34 s to 35 s (the entry {control: moves, step 2040, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 37 s to 38 s (the entry {control: moves, step 2220, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 40 s to 41 s (the entry {control: moves, step 2400, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 43 s to 44 s (the entry {control: moves, step 2580, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 46 s to 47 s (the entry {control: moves, step 2760, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 49 s to 50 s (the entry {control: moves, step 2940, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 52 s to 53 s (the entry {control: moves, step 3120, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 55 s to 56 s (the entry {control: moves, step 3300, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 58 s to 59 s (the entry {control: moves, step 3480, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 61 s to 62 s (the entry {control: moves, step 3660, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 64 s to 65 s (the entry {control: moves, step 3840, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 67 s to 68 s (the entry {control: moves, step 4020, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 70 s to 71 s (the entry {control: moves, step 4200, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 73 s to 74 s (the entry {control: moves, step 4380, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 76 s to 77 s (the entry {control: moves, step 4560, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 79 s to 80 s (the entry {control: moves, step 4740, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 82 s to 83 s (the entry {control: moves, step 4920, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 85 s to 86 s (the entry {control: moves, step 5100, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 88 s to 89 s (the entry {control: moves, step 5280, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 91 s to 92 s (the entry {control: moves, step 5460, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 94 s to 95 s (the entry {control: moves, step 5640, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 97 s to 98 s (the entry {control: moves, step 5820, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 100 s to 101 s (the entry {control: moves, step 6000, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 103 s to 104 s (the entry {control: moves, step 6180, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 106 s to 107 s (the entry {control: moves, step 6360, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 109 s to 110 s (the entry {control: moves, step 6540, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 112 s to 113 s (the entry {control: moves, step 6720, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 115 s to 116 s (the entry {control: moves, step 6900, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 118 s to 119 s (the entry {control: moves, step 7080, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 121 s to 122 s (the entry {control: moves, step 7260, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 124 s to 125 s (the entry {control: moves, step 7440, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 127 s to 128 s (the entry {control: moves, step 7620, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 130 s to 131 s (the entry {control: moves, step 7800, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 133 s to 134 s (the entry {control: moves, step 7980, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 136 s to 137 s (the entry {control: moves, step 8160, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 139 s to 140 s (the entry {control: moves, step 8340, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 142 s to 143 s (the entry {control: moves, step 8520, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 145 s to 146 s (the entry {control: moves, step 8700, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 148 s to 149 s (the entry {control: moves, step 8880, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 151 s to 152 s (the entry {control: moves, step 9060, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 154 s to 155 s (the entry {control: moves, step 9240, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 157 s to 158 s (the entry {control: moves, step 9420, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 160 s to 161 s (the entry {control: moves, step 9600, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 163 s to 164 s (the entry {control: moves, step 9780, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 166 s to 167 s (the entry {control: moves, step 9960, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 169 s to 170 s (the entry {control: moves, step 10140, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 172 s to 173 s (the entry {control: moves, step 10320, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 175 s to 176 s (the entry {control: moves, step 10500, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++   "the 180 s play: the action walk writes 1 action entries for the hold from 178 s to 179 s (the entry {control: moves, step 10680, value {\"action\":0,\"repeat\":0}}), want exactly two: its press and its release",
++ ]
+
+ ❯ none helpers.ts:77:73
+     75| }
+     76| export function none(failures: readonly string[], what: string): void {
+     77|   expect(failures, `${what}:\n  ${failures.slice(0, 20).join('\n  ')}`…
+       |                                                                         ^
+     78| }
+     79| export function caught(failures: readonly string[], wanted: RegExp, wh…
+ ❯ ac07-budgets.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  ac07-budgets.test.ts > AC7 #291.f8f02fbf the held input's budgets > AC7 #291.f8f02fbf planted actions_repeat_for_holds: a key repeat standing in for holds writes one each step and fails, naming the action
+AssertionError: a recorded 180 s play of the walk fixture, 60 holds of 1 s at 60 frames a second: deep-input plays the session (ok: true), which knows the planted program actions_repeat_for_holds (README: Wrong programs); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ helpers.ts:294:222
+
+ ❯ runInput helpers.ts:290:14
+ ❯ play ac07-budgets.test.ts:48:10
+ ❯ ac07-budgets.test.ts:57:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  ac07-budgets.test.ts > AC7 #291.f8f02fbf the held input's budgets > AC7 #291.f8f02fbf the task is in budgets.json against the merge base, and the track's bytes and the step time with releases are recorded as readings that decide nothing
+AssertionError: benchmarks/budgets.json has the task canvas-held-input (README: What the implementer adds): expected undefined to be defined
+ ❯ ac07-budgets.test.ts:65:105
+     63|     const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', '…
+     64|     const task = arr(current['tasks'], 'budgets.json: tasks').filter(i…
+     65|     expect(task, `benchmarks/budgets.json has the task ${TASK.id} (REA…
+       |                                                                                                         ^
+     66|     expect(task!['targets'], `${TASK.id} holds this criterion's count`…
+     67|     expect(task!['margin'], `${TASK.id} compares with the merge base a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  02:04:07
+   Duration  3.70s (tests 97%, transform 2%, import 1%)

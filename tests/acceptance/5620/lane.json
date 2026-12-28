@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: labels.test.ts builds deep-logic, #416's assembler and deep-show with cargo and runs them from target/, installing packs/circuit-2.1.0 in each deep-show run" }

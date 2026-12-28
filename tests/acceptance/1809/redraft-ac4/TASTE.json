@@ -1,0 +1,21 @@
+{
+  "issue": 1809,
+  "criterion": "AC4",
+  "verdict": "looks_right",
+  "who": "Codex, on the owner's delegation under AGENTS.md, Delivery. The owner can overrule by reopening #5506.",
+  "when": "2026-12-12T07:09:55.588Z",
+  "files": {
+    "menu-bar-item-light.png": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "window-from-item-light.png": "980af58c5c0057ef72aa2d984bb749e79a2b5a188ef0ea3ad3ee59395806b312",
+    "menu-bar-item-dark.png": "5ce8ca870eeda5f28fb81d546f861226321321c4a4496e1e684ba3326184a691",
+    "window-from-item-dark.png": "082f371898dc9d5bf57d4f309f20465d38176e485ae3b8b451a32b100a1b07af",
+    "run.json": "2e91f4139e9b984a190f5ae99671f8020439dcb80abdb23a682563d0c3fb66c7"
+  },
+  "note": "On main at d95008301e, the DeepBuild mark and the numeral 2 are clear and distinct. The menu bar follows macOS, so the two item captures match. In both light and dark, pressing the item reopened the first of the two asks. The selected card shows the missing Claude Code hooks and the full notifications notice fits below the list. The pictures and run.json are listed under docs/evidence/5506.",
+  "maker": {
+    "agent": {
+      "model": "gpt-6",
+      "session": "01a268bf-93fe-70e2-b57c-8b3f5b3e8bc3"
+    }
+  }
+}

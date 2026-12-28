@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/sandbox/graph_layouts.rs": [
+    {
+      "find": [
+        "    out.extend(scale.to_le_bytes());"
+      ],
+      "wrong": [
+        "    out.extend((scale + f64::from(std::process::id()) * 1e-9).to_le_bytes());"
+      ]
+    }
+  ]
+}

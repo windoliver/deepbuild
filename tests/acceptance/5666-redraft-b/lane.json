@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds the debug deep-drive replica with cargo (--features env-plants) in this tree's target, then runs two replicas on #1498's fixture record and reads their window screenshots, rendered offscreen on this Mac's GPU; nothing is timed", "slow": ["arabic-run.test.ts"] }

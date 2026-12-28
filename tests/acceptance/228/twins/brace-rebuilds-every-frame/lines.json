@@ -1,0 +1,26 @@
+{
+  "crates/deep-canvas-marks/src/annotate.rs": [
+    {
+      "find": [
+        "            Some((held, drawn)) if *held == key => Ok(drawn.clone()),"
+      ],
+      "wrong": [
+        "            Some((held, drawn)) if *held == key && !braces(&annotation) => Ok(drawn.clone()),"
+      ]
+    },
+    {
+      "find": [
+        "#[derive(Default)]",
+        "pub struct Lowered {"
+      ],
+      "wrong": [
+        "fn braces(annotation: &Annotation) -> bool {",
+        "    matches!(annotation, Annotation::Around(a) if a.shape == Shape::Brace)",
+        "}",
+        "",
+        "#[derive(Default)]",
+        "pub struct Lowered {"
+      ]
+    }
+  ]
+}

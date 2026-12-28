@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-motion/src/curve.rs": [
+    {
+      "find": ["    ((a * s + b) * s + c) * s"],
+      "wrong": ["    f64::from(((a as f32 * s as f32 + b as f32) * s as f32 + c as f32) * s as f32)"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "timing: ac6-clip-keying-budget.test.ts starts three real hubs through 125's world helper, each installing deepbuild/meshgen with a loopback provider, holds one mesh job 70 s, and times five drawings with motion after a warm-up on each of two hubs, each turning a 145-frame 720 px clip into a flipbook, judged by judgeLimit on each run's idle cores",
+  "timed": ["ac6-clip-keying-budget.test.ts"],
+  "slow": ["ac6-clip-keying-budget.test.ts"]
+}

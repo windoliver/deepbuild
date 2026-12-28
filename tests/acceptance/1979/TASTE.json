@@ -1,0 +1,23 @@
+{
+  "issue": 1979,
+  "criterion": "#1979.80bd6875",
+  "verdict": "looks_right",
+  "who": "The owner, in their words: \"looks good\" in the #1979 session, on the stills and films at the top of PR #5783, after \"1979 looks good\" in the coordinator session (relayed by the coordinator); recorded by the #1979 session as their stated call",
+  "when": "2026-12-15T20:34:06Z",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "cells_01_dungeon.png": "169aee366e86c9cb4de64ddc69ec08c6c7c5a99ea03e8f13c17602c4097dc9f2",
+    "cells_02_garden.png": "acc9fa4a701ee9ba9a24e7db4a3bf920596d887ce8f37e94152477a4b5393291",
+    "cells_03_snake.png": "ceeeb12f31cd873af8a64f09943ff7829c01aff3aa7b6b484e05ce032070ee95",
+    "cells_04_flood.png": "3546832de245fd25b2f4e1e132c177bf2ad23a81cc4d0ba616bebffe94e4e12d"
+  },
+  "recordings": {
+    "cells_01_dungeon.mp4": "a70f36a82a1482399cfe95beacc07652ec94556d5fd5058998328ebf61ffcedc",
+    "cells_02_garden.mp4": "3cf09a4c585bb6d376ef17b16a42482da6abcd48c3f64b2f93d8a020eddfbd01",
+    "cells_03_snake.mp4": "0451317c08107ab0af9437621959cc530cc9237c318e3196242ba0b3c85946c5",
+    "cells_04_flood.mp4": "6747d9bdc269f82cef737036699bbc7263f16da7de801bec2cec8bec3e7d5b00"
+  },
+  "note": "The stills and films of check run mac1979y (refs/evidence/1979 ad08f7d3), shown in PR #5783's body. The time is when the call was relayed to this session on 2026-12-15."
+}

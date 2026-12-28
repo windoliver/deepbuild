@@ -1,0 +1,17 @@
+Base: cf269a7496d640d7814cb6f777533a3b948c25af, on macOS arm64, Node v24.22.0.
+Run: node node_modules/vitest/vitest.mjs run --root tests/acceptance/195-redraft-2387-b pack.test.ts padding.test.ts
+
+× #195.c9dd6e81 the packer's atlas passes atlas.pack.padding, and its index records the image's hash 80ms
+× #195.c9dd6e81 a planted packer that leaves the padding empty fails atlas.pack.padding naming the first tile, door_open 42ms
+× #195.c9dd6e81 packs 40 sprites of 16 px into a 512 px RGBA8 atlas in name order, each edge extruded into its 1 px ring, with a name index recording the atlas image's hash 56ms
+× #195.c9dd6e81 two runs in separate processes under different locales and time zones give the same atlas and index bytes, the atlas being #195's bytes 82ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the index records atlas, the SHA-256 of the image it was packed with: expected undefined to be '5a6d85fd2c78516b4037271b34a78d9011435…' // Object.is equality
+AssertionError: the index records the atlas image's hash: expected undefined to be '5a6d85fd2c78516b4037271b34a78d9011435…' // Object.is equality
+AssertionError: the index records the atlas image's hash: expected undefined to be '5a6d85fd2c78516b4037271b34a78d9011435…' // Object.is equality
+AssertionError: the planted packer's index records the hash of its own image: expected undefined to be 'b58861a6bc70935006e1772f88d20610ae9b9…' // Object.is equality
+Tests  4 failed (4)
+
+Every assertion before the index's atlas field passed at the base: the 40 numbers in name order, each cell with its extruded ring, the same bytes in two processes, the atlas hash 5a6d85fd…a1ab, the padding check passing on the packer and failing on DEEP_195_PLANT=atlas_padding_empty. Each test failed on its own assertion that the index records atlas, the SHA-256 of its image (#2387's amendment); the base index has no atlas field.
+
+Not run here: draw.test.ts (needs a cargo build of deep-canvas-render) and cache.test.ts (needs a hub from packages/cli/dist and deep install of packages/jobs/asset-tools). No cargo, hub, timed or GPU run on this Mac.

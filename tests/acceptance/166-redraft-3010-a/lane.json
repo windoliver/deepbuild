@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: wake.test.ts builds deep-gpu with cargo build --locked --bin deep-gpu, copies it from target/debug and runs it on the Metal device to draw the lake" }

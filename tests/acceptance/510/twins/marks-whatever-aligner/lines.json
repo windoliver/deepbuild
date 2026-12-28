@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/narration.rs": [
+    {
+      "find": [
+        "    line.timed = Some(match marks::first_apart(&words, &line.words) {"
+      ],
+      "wrong": [
+        "    line.timed = Some(match None::<(usize, i64)> {"
+      ]
+    }
+  ]
+}

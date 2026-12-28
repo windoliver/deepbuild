@@ -1,0 +1,4 @@
+GPU: Apple M5 Max, iogpu.wired_limit_mb=40960
+vllm 0.34.0
+vLLM answers at http://127.0.0.1:18947/v1 after 34 s:
+{"object":"list","data":[{"id":"Qwen/Qwen3-0.6B","object":"model","created":1796778834,"owned_by":"vllm","root":"Qwen/Qwen3-0.6B","parent":null,"max_model_len":2048,"permission":[{"id":"modelperm-bf45abbe8bbe7a8a","object":"model_permission","created":1796778834,"allow_create_engine":false,"allow_sa

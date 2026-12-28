@@ -1,0 +1,8 @@
+{
+  "crates/deep-app/src/panel_check.rs": [
+    {
+      "find": ["        let whole = if planted == Some(\"sends_whole_tree\") {"],
+      "wrong": ["        let whole = if planted.is_none() || planted == Some(\"sends_whole_tree\") {"]
+    }
+  ]
+}

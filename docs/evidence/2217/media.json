@@ -1,0 +1,20 @@
+[
+  {
+    "name": "2217-blur-ramp.png",
+    "bytes": 171334,
+    "sha256": "1205936886f610a93243519b9de219d8b9344a8f6eaff7f2c4ab7b052cb54e91",
+    "commit": "fbed77e900933559e47f764634be440b77c22e59"
+  },
+  {
+    "name": "2217-penumbra.png",
+    "bytes": 161292,
+    "sha256": "5a07df54b9290a705f2808657befa38bc12e662be6a7b943592e25965793e445",
+    "commit": "fbed77e900933559e47f764634be440b77c22e59"
+  },
+  {
+    "name": "2217-surface-back.png",
+    "bytes": 137769,
+    "sha256": "0213028667f04c372ddd0743e011833e0367b1510aa86b7b1d1b8d45edaa3c09",
+    "commit": "fbed77e900933559e47f764634be440b77c22e59"
+  }
+]

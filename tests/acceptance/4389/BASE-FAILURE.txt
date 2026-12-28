@@ -1,0 +1,149 @@
+#4389's acceptance tests at the base, f21ed9e08 (origin/main), on this Mac, 2026-12-03 04:18 UTC.
+The four [[test]] entries of README.md (Run them) were added to crates/deep-canvas-scene3d/Cargo.toml for the run;
+built with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 DEEP_LEASE_WAIT=90 through scripts/lease, toolchain
+1.99.1. Every target builds with no warning. Blank lines are left out; long lines are kept whole.
+
+Summary:
+- finite.rs, both tests FAIL: every NaN and +Infinity, in the buffer view and in a sparse override, of POSITION,
+  NORMAL, TEXCOORD_0 and TANGENT loads, the Mesh holding the non-finite numbers (criterion 1: "On the merge base it
+  loads with NaN in Mesh").
+- indices.rs, both tests FAIL: FLOAT (5126) and SHORT (5122) indices load through gltf::mesh and gltf::primitives as
+  [0, 1, 2] (criterion 2: "silently casts r[0] as u32").
+- transforms.rs, both tests FAIL: a node rotation that reaches -Infinity, and with a zero scale NaN, imports and rigs
+  with non-finite matrices (criterion 3).
+- hashes.rs PASSES: Box.glb, BoxTextured.glb and Duck.glb load to the hashes it pins, which were read at this base.
+
+=== cargo test --locked -p deep-canvas-scene3d --no-fail-fast --test acceptance_4389_finite --test acceptance_4389_indices --test acceptance_4389_transforms --test acceptance_4389_hashes
+2026-12-03T04:18:09Z
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo test --locked -p deep-canvas-scene3d --no-fail-fast --test acceptance_4389_finite --test acceptance_4389_indices --test acceptance_4389_transforms --test acceptance_4389_hashes` runs under the throttle's grant with no lease
+   Compiling deep-canvas-scene3d v0.0.0 (~/.local/share/opencode/worktree/05ff91/issue-4389-acceptance/crates/deep-canvas-scene3d)
+    Finished `test` profile [unoptimized] target(s) in 1.53s
+     Running ../../tests/acceptance/4389/finite.rs (target/debug/deps/acceptance_4389_finite-09b9cf5d976415f6)
+running 2 tests
+test nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor ... FAILED
+test nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor ... FAILED
+failures:
+---- nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor stdout ----
+thread 'nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor' (79291830) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/finite.rs:109:5:
+#4389.a184db72 #4389.44878a96:
+  NaN in accessor 0 (POSITION), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in accessor 0 (POSITION), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in accessor 1 (NORMAL), row 2: gltf::mesh loads it, the mesh holding 3 non-finite numbers
+  inf in accessor 1 (NORMAL), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in accessor 2 (TEXCOORD_0), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in accessor 2 (TEXCOORD_0), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in accessor 3 (TANGENT), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in accessor 3 (TANGENT), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+---- nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor stdout ----
+thread 'nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor' (79291829) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/finite.rs:116:5:
+#4389.a184db72 #4389.44878a96:
+  NaN in a sparse override of accessor 0 (POSITION), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in a sparse override of accessor 0 (POSITION), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in a sparse override of accessor 1 (NORMAL), row 2: gltf::mesh loads it, the mesh holding 3 non-finite numbers
+  inf in a sparse override of accessor 1 (NORMAL), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in a sparse override of accessor 2 (TEXCOORD_0), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in a sparse override of accessor 2 (TEXCOORD_0), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  NaN in a sparse override of accessor 3 (TANGENT), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+  inf in a sparse override of accessor 3 (TANGENT), row 2: gltf::mesh loads it, the mesh holding 1 non-finite numbers
+failures:
+    nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor
+    nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_4389_finite`
+     Running ../../tests/acceptance/4389/hashes.rs (target/debug/deps/acceptance_4389_hashes-f24a1ca185399e68)
+running 1 test
+test the_khronos_sample_glbs_load_to_the_merge_bases_mesh_hashes ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running ../../tests/acceptance/4389/indices.rs (target/debug/deps/acceptance_4389_indices-0fcfbf9d9d337a64)
+running 2 tests
+test float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor ... FAILED
+test float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor ... FAILED
+failures:
+---- float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor stdout ----
+thread 'float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor' (79291840) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/indices.rs:77:5:
+#4389.09583b18 #4389.44878a96: gltf::primitives:
+  indices of componentType 5126 (FLOAT) load, as primitives ["[0, 1, 2]"]
+  indices of componentType 5122 (SHORT) load, as primitives ["[0, 1, 2]"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+---- float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor stdout ----
+thread 'float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor' (79291839) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/indices.rs:58:5:
+#4389.09583b18 #4389.44878a96: gltf::mesh:
+  indices of componentType 5126 (FLOAT) load, as triangle indices [0, 1, 2]
+  indices of componentType 5122 (SHORT) load, as triangle indices [0, 1, 2]
+failures:
+    float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor
+    float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_4389_indices`
+     Running ../../tests/acceptance/4389/transforms.rs (target/debug/deps/acceptance_4389_transforms-11136bc700cfd5e4)
+running 2 tests
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node ... FAILED
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node ... FAILED
+failures:
+---- a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node stdout ----
+thread 'a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node' (79291844) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/transforms.rs:84:5:
+#4389.1f56e526: gltf::rig:
+  node 1 at rotation [1e200, 0, 0, 1], whose matrix reaches -Infinity rigs, its local matrix holding 2 non-finite numbers
+  node 1 at rotation [1e200, 0, 0, 1] at scale [1, 0, 1], whose matrix reaches NaN rigs, its local matrix holding 2 non-finite numbers
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+---- a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node stdout ----
+thread 'a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node' (79291843) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/4389/transforms.rs:63:5:
+#4389.1f56e526: gltf::import:
+  node 1 at rotation [1e200, 0, 0, 1], whose matrix reaches -Infinity imports, its world holding 6 non-finite numbers
+  node 1 at rotation [1e200, 0, 0, 1] at scale [1, 0, 1], whose matrix reaches NaN imports, its world holding 6 non-finite numbers
+failures:
+    a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node
+    a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_4389_transforms`
+error: 3 targets failed:
+    `-p deep-canvas-scene3d --test acceptance_4389_finite`
+    `-p deep-canvas-scene3d --test acceptance_4389_indices`
+    `-p deep-canvas-scene3d --test acceptance_4389_transforms`
+exit 101
+2026-12-03T04:18:11Z
+
+=== The twins, each laid over the base with its lines.json (tests/acceptance/4389/twins), the same command, then
+    gltf.rs restored with git checkout. Each built with no warning. Lines kept: test results and the hash test's
+    failure.
+=== twin lets-non-finite-through laid over the base
+test nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor ... FAILED
+test nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test the_khronos_sample_glbs_load_to_the_merge_bases_mesh_hashes ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor ... FAILED
+test float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node ... FAILED
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 101
+=== twin lets-signed-or-float-indices-through laid over the base
+test nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor ... FAILED
+test nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test the_khronos_sample_glbs_load_to_the_merge_bases_mesh_hashes ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor ... FAILED
+test float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node ... FAILED
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 101
+=== twin normals-left-unnormalized laid over the base
+test nan_or_infinity_in_position_normal_texcoord_or_tangent_is_refused_naming_its_accessor ... FAILED
+test nan_or_infinity_in_a_sparse_override_is_refused_naming_its_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test the_khronos_sample_glbs_load_to_the_merge_bases_mesh_hashes ... FAILED
+  Duck.glb node 2: 2399 vertices, 4212 triangles, hash 66e8ba227bead1b353d1f416b6aff81a0b484276efaf0bf7c6577a515506feea, not the merge base's 8f9944affce83619c47a75c7a1b253be8c6039e9559b08f6346c706e02c7b3e0
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test float_or_short_primitive_indices_are_refused_by_primitives_naming_the_accessor ... FAILED
+test float_or_short_primitive_indices_are_refused_by_mesh_naming_the_accessor ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_import_naming_the_node ... FAILED
+test a_node_transform_reaching_nan_or_infinity_is_refused_by_rig_naming_the_node ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 101

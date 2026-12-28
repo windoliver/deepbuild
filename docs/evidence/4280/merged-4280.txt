@@ -1,0 +1,20 @@
+ 8:39  up 4 days,  9:35, 12 users, load averages: 43.27 66.03 60.82
+✔ #4280.4be45c94 for a run whose every log is under the bound, --results and the run's last line read as on the merge base (43469.997667ms)
+✔ #4280.4be45c94 #2627's and #3567's suites pass unchanged, as the lanes run them: each file redrafted in scripts/lanes.mjs by its redraft (114068.79525ms)
+✔ #4280.ebc73751 on the merge base the same test, left to print past 512 MiB, ends the run with ERR_STRING_TOO_LONG and no last line (54501.411333ms)
+✔ #4280.9d378cf1 a job that writes 600 MiB in one burst between two looks, with the bound at its default of 256 MiB, ends as the first criterion says: the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (33127.253208ms)
+✔ #4280.5171b504 a vitest file whose failures each carry a 1 MiB message, with the bound at 8 MiB: the rows inside the bound stand, the row the bound cuts is no result, and the file with no row reads INCONCLUSIVE naming the bound (42102.707375ms)
+✔ #4280.ebc73751 with the bound at 8 MiB, a node test printing 1 MiB lines without end is stopped within 15 s of passing it, the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (42765.502292ms)
+✔ #4280.5a03674d a stopped job's message holds its log's first and last 64 KiB and the count of bytes between them, and no line or --results entry holds more of the log than that (7.60425ms)
+✔ #4280.20eba207 the flooding test's log ends within the bound and the 15 s that may follow it, never at the size it would reach printing until the run's bound (0.389458ms)
+✔ #4280.5a1ba6dc once the flooding job is stopped, the process its test started is gone, and a process outside the job's tree that names the same file is never signalled (30.586792ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 160272.409334
+EXIT 0
+ 8:42  up 4 days,  9:38, 12 users, load averages: 91.86 82.10 68.70

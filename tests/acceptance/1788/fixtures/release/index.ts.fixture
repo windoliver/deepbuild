@@ -1,0 +1,25 @@
+import { existsSync, readFileSync } from 'node:fs';
+
+interface Probe { conformance: string; stop: 'ok' | 'reject' | 'hang'; release: string }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+let reference: Promise<any> | undefined;
+const held = new Set<string>();
+const fill = (): Promise<any> => reference ??= import(probe.conformance).then(({ cleanFills, slotKits }) => cleanFills(slotKits().find((k: any) => k.slot === 'environment@1'))[0]);
+
+export default async function (deep: any): Promise<void> {
+  deep.registerEnvironment('dh-env', {
+    slot: 'environment@1', revision: 1,
+    async up(spec: any, lease: any, checkout: string) {
+      const handle = await (await fill()).up(spec, lease, checkout);
+      if (spec.token === 'dh1788-held') held.add(JSON.stringify(handle));
+      return handle;
+    },
+    async down(handle: any) {
+      await (await fill()).down(handle);
+      if (!held.has(JSON.stringify(handle)) || probe.stop === 'ok') return;
+      if (probe.stop === 'reject') throw Error('dh-env refused to stop');
+      while (!existsSync(probe.release)) await new Promise((done) => setTimeout(done, 20));
+    },
+  });
+  await deep.lease({ kind: 'dh.rig', key: 'rig-1' }, 'shared').catch(() => undefined);
+}

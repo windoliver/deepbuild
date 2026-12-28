@@ -1,0 +1,811 @@
+[
+  {
+    "method": "hub.health",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep hub status"
+  },
+  {
+    "method": "events.read",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the app"
+  },
+  {
+    "method": "stream.subscribe",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the app"
+  },
+  {
+    "method": "ask.answer",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep inbox answer"
+  },
+  {
+    "method": "definition.add",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the return card's Add it"
+  },
+  {
+    "method": "views.installed",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1454",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "command.run",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1454",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "ask.later",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1462",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "session.pause",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1462",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "ask.confirm",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1454",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "inbox.read",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep inbox"
+  },
+  {
+    "method": "sessions.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#329",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "session.page",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#1594",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "a session's page on a phone"
+  },
+  {
+    "method": "changes.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#578",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "evidence.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#395",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "handle.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#395",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep read and deep find in a session whose sandbox closes the evidence store"
+  },
+  {
+    "method": "eval.report",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#2495",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "scripts/config-eval.mjs run"
+  },
+  {
+    "method": "numbers.read",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#330",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "decision.overrule",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#328",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "ask.undo",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep inbox undo"
+  },
+  {
+    "method": "ask.take_over",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#1580",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "device.pair",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#65",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "device.code",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1339",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep pair"
+  },
+  {
+    "method": "device.unpair",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#65",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "channel.link",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#65",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "confirm.enroll",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#880",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "offer.save",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep inbox save"
+  },
+  {
+    "method": "staged.undo",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep undo"
+  },
+  {
+    "method": "gates.off",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep off"
+  },
+  {
+    "method": "gates.on",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep on"
+  },
+  {
+    "method": "you.confirm",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep setup --undo"
+  },
+  {
+    "method": "status.read",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep status"
+  },
+  {
+    "method": "rows.read",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep, deep status, deep inbox"
+  },
+  {
+    "method": "row.read",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the app"
+  },
+  {
+    "method": "row.why",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#2018",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "session.rename",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#2018",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "signin.open",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1349",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "doctor.fix",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1531",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "hub.stop",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep hub stop"
+  },
+  {
+    "method": "run.start",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#322",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "test.load",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#570",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "env.up",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep env up"
+  },
+  {
+    "method": "env.down",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep env down"
+  },
+  {
+    "method": "lease.wait",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep lease"
+  },
+  {
+    "method": "lease.started",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep lease"
+  },
+  {
+    "method": "lease.exited",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep lease"
+  },
+  {
+    "method": "lease.gpu",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep-show"
+  },
+  {
+    "method": "lease.release",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep-show"
+  },
+  {
+    "method": "extension.install",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep install"
+  },
+  {
+    "method": "extension.stage",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.verify",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.activate",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.rollback",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "view.crashed",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4478",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "agents.subscribe",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5014",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "called_by": "the app's Agents page"
+  },
+  {
+    "method": "terminal.subscribe",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#5014",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "called_by": "the app's Terminal tab"
+  },
+  {
+    "method": "pack.rule",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1820",
+    "preview_since": "R6",
+    "decide_by": "R9",
+    "called_by": "deep pack rule"
+  },
+  {
+    "method": "canvas.export",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1820",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "guard.add",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep guard add"
+  },
+  {
+    "method": "record.backup",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep backup"
+  },
+  {
+    "method": "test.verdict",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#570",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "test.run",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#3914",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "mcp.call",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep mcp"
+  },
+  {
+    "method": "mcp.cancel",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#1923",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "evidence.paste",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#38",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "wiki.build",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep setup"
+  },
+  {
+    "method": "setup.report",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep setup"
+  },
+  {
+    "method": "acceptance.start",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1328",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "acceptance.status",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1328",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "acceptance.dispute",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1328",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "acceptance.ended",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1328",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "land.judge",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1331",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "land.round",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1331",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "work.once",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1331",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "work.approve",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "work.pause",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "work.show",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1332",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "job.submit",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "job.status",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "job.list",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "job.output",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#366",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "windows.report",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep-hook statusline"
+  },
+  {
+    "method": "notifications.report",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#994",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "views.shown",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#262",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "views.hidden",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#262",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "session.wait",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "deep waiter"
+  },
+  {
+    "method": "session.note",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#578",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "test.send_back",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#570",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "test.clock",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#965",
+    "preview_since": "R1",
+    "decide_by": "R4"
+  },
+  {
+    "method": "work.fix",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#66",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep fix"
+  },
+  {
+    "method": "workspace.new",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace new"
+  },
+  {
+    "method": "workspace.move",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace move"
+  },
+  {
+    "method": "workspace.revert",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace revert"
+  },
+  {
+    "method": "workspace.diff",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace diff"
+  },
+  {
+    "method": "workspace.drift",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace drift"
+  },
+  {
+    "method": "workspace.task",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#1347",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep workspace task"
+  },
+  {
+    "method": "project.views",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#67",
+    "preview_since": "R2",
+    "decide_by": "R5"
+  },
+  {
+    "method": "agents.propose",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#148",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "the app's Agents page"
+  },
+  {
+    "method": "agents.read",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#148",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "the app's Agents page"
+  },
+  {
+    "method": "agents.restart",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#148",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "the app's Agents page"
+  },
+  {
+    "method": "agents.undo",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#148",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep undo sync:<id>"
+  },
+  {
+    "method": "mcp.exec",
+    "since": "R2",
+    "stability": "preview",
+    "tracking": "#148",
+    "preview_since": "R2",
+    "decide_by": "R5",
+    "called_by": "deep mcp-exec"
+  },
+  {
+    "method": "hub.drain",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1334",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep hub promote"
+  },
+  {
+    "method": "hub.restart",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1865",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep hub promote"
+  },
+  {
+    "method": "hub.check",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1334",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep hub promote"
+  },
+  {
+    "method": "build.rolled_back",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1334",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep hub promote"
+  }
+]

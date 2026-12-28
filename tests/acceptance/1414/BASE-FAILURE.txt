@@ -1,0 +1,216 @@
+Run i1414base, 2026-12-01T07:04Z to 07:14Z, on the Spark: the suite at c146b9215 (these tests only, on origin/main 2ff88ef0f), in a scratch tree.
+Not run at the base: render_thread, frame_loop, render_back, kit and show_run/deep_gpu_run (deep-gpu-layer and deep-show targets: hours of build to reach the same missing deep_gpu::wait import).
+
+== b-drain.txt
+error[E0432]: unresolved import `deep_gpu::wait`
+ --> crates/deep-gpu/../../tests/acceptance/1414/drain.rs:7:15
+  |
+7 | use deep_gpu::wait::{plant_polls_never_finish, take_expired, POLL_LIMIT};
+  |               ^^^^ could not find `wait` in `deep_gpu`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `deep-gpu` (test "acceptance_1414_drain") due to 1 previous error
+
+== b-pool.txt
+error[E0432]: unresolved import `deep_gpu::wait`
+ --> crates/deep-gpu/../../tests/acceptance/1414/pool.rs:7:15
+  |
+7 | use deep_gpu::wait::POOL_LIMIT;
+  |               ^^^^ could not find `wait` in `deep_gpu`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `deep-gpu` (test "acceptance_1414_pool") due to 1 previous error
+
+== b-helper-waits.txt
+error[E0432]: unresolved import `deep_codecs::HELPER_LIMIT`
+ --> crates/deep-codecs/../../tests/acceptance/1414/helper_waits.rs:5:48
+  |
+5 | use deep_codecs::{Caps, Helper, DECODE_WORKER, HELPER_LIMIT};
+  |                                                ^^^^^^^^^^^^ no `HELPER_LIMIT` in the root
+
+error[E0599]: no method named `map_err` found for enum `Value` in the current scope
+  --> crates/deep-codecs/../../tests/acceptance/1414/helper_waits.rs:32:39
+   |
+32 |         move || (helper.ask(&request).map_err(|e| e.to_string()), helper),
+   |                                       ^^^^^^^ method not found in `Value`
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `deep-codecs` (test "acceptance_1414_helper_waits") due to 2 previous errors
+
+== t-helper-reply.txt
+    Finished `test` profile [unoptimized] target(s) in 0.20s
+     Running ../../tests/acceptance/1414/helper_reply.rs (target/debug/deps/acceptance_1414_helper_reply-5faceb514e953b23)
+
+running 2 tests
+test ac10_a_helper_that_exits_after_half_a_reply_line_makes_ask_return_an_error_naming_the_request ... FAILED
+test ac10_an_empty_or_non_json_reply_makes_ask_return_an_error_naming_the_request ... FAILED
+
+failures:
+
+---- ac10_a_helper_that_exits_after_half_a_reply_line_makes_ask_return_an_error_naming_the_request stdout ----
+
+thread 'ac10_a_helper_that_exits_after_half_a_reply_line_makes_ask_return_an_error_naming_the_request' (1880151) panicked at crates/deep-codecs/../../tests/acceptance/1414/helper_reply.rs:46:22:
+#1414.db5ebbac: ask of the request probe to a helper that exited after half a reply line answered null instead of an error naming the request
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ac10_an_empty_or_non_json_reply_makes_ask_return_an_error_naming_the_request stdout ----
+
+thread 'ac10_an_empty_or_non_json_reply_makes_ask_return_an_error_naming_the_request' (1880152) panicked at crates/deep-codecs/../../tests/acceptance/1414/helper_reply.rs:74:5:
+#1414.db5ebbac: a reply that is empty or not JSON is an error naming the request: a helper that answers an empty line: ask of the request probe answered null; a helper that answers a line that isn't JSON: ask of the request probe answered null
+
+
+failures:
+    ac10_a_helper_that_exits_after_half_a_reply_line_makes_ask_return_an_error_naming_the_request
+    ac10_an_empty_or_non_json_reply_makes_ask_return_an_error_naming_the_request
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p deep-codecs --test acceptance_1414_helper_reply`
+
+== t-lint.txt
+✖ #1414.24c23916 the lint lane runs the bounded-wait lint (40.489987ms)
+✖ #1414.24c23916 a planted wait_indefinitely poll outside tests fails the bounded-wait lint, naming the file (25.784641ms)
+✖ #1414.24c23916 the same poll in a crate's tests folder passes the bounded-wait lint (29.650294ms)
+✖ #1414.24c23916 every crate of this checkout passes the bounded-wait lint (30.948455ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 176.935744
+
+✖ failing tests:
+
+test at tests/acceptance/1414/lint.test.mjs:26:1
+✖ #1414.24c23916 the lint lane runs the bounded-wait lint (40.489987ms)
+  AssertionError [ERR_ASSERTION]: #1414.24c23916: the lint lane runs scripts/bounded-wait-lint.mjs; it runs fmt --all -- --check, scripts/repo-rules.mjs, clippy --workspace --all-targets --locked -- -D warnings, scripts/vendor-rebase.mjs check, scripts/canvas-lint.mjs, scripts/size-ratchet.mjs, scripts/wait-ratchet.mjs, scripts/comment-ratchet.mjs, scripts/doc-ceilings.mjs, scripts/reading-rule.mjs, scripts/glossary-lint.mjs, scripts/conformance-lint.mjs, scripts/slots-check.mjs, scripts/canvas-closures.mjs closures, scripts/canvas-closures.mjs drift, scripts/canvas-closures.mjs paths, scripts/record-reader-guard.mjs, scripts/render-lint.mjs, scripts/pass-fixtures.mjs, scripts/unread-exports.mjs, scripts/plant-lint.mjs, scripts/loads-lint.mjs, scripts/budget-table.mjs check, scripts/cache-lint.mjs, scripts/blocking-call-guard.mjs, scripts/ask-sources-guard.mjs, scripts/keymap-guard.mjs, scripts/color-literal-guard.mjs, scripts/guide.mjs --check, scripts/panel-catalog.mjs, scripts/known-failures-check.mjs, scripts/fetch-lock.mjs lint, scripts/exit-lint.mjs, scripts/app-copy-lint.mjs, scripts/plain-states-check.mjs, scripts/alone-lint.mjs, scripts/built-escapes.mjs, scripts/taste.mjs lane, scripts/kit-ledger.mjs, scripts/row-sentence-lint.mjs, scripts/agent-lines-lint.mjs, scripts/command-lint.mjs, scripts/twins-lint.mjs --listed
+      at TestContext.<anonymous> (file://~/runs/i1414/base-tree/tests/acceptance/1414/lint.test.mjs:30:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1414/lint.test.mjs:33:1
+✖ #1414.24c23916 a planted wait_indefinitely poll outside tests fails the bounded-wait lint, naming the file (25.784641ms)
+  AssertionError [ERR_ASSERTION]: #1414.24c23916: a FAIL line names crates/deep-planted-1414/src/settle.rs: exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '~/runs/i1414/base-tree/scripts/bounded-wait-lint.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+      at TestContext.<anonymous> (file://~/runs/i1414/base-tree/tests/acceptance/1414/lint.test.mjs:39:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1414/lint.test.mjs:45:1
+✖ #1414.24c23916 the same poll in a crate's tests folder passes the bounded-wait lint (29.650294ms)
+  AssertionError [ERR_ASSERTION]: #1414.24c23916: a wait_indefinitely poll in crates/deep-planted-1414/tests/settle.rs is a test's and passes: exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '~/runs/i1414/base-tree/scripts/bounded-wait-lint.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/runs/i1414/base-tree/tests/acceptance/1414/lint.test.mjs:49:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1414/lint.test.mjs:55:1
+✖ #1414.24c23916 every crate of this checkout passes the bounded-wait lint (30.948455ms)
+  AssertionError [ERR_ASSERTION]: #1414.24c23916: every wait_indefinitely poll outside tests goes through the one bounded wait: exit 1
+  node:internal/modules/cjs/loader:1568
+    throw err;
+    ^
+  
+  Error: Cannot find module '~/runs/i1414/base-tree/scripts/bounded-wait-lint.mjs'
+      at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+      at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+      at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+      at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+      at Module._load (node:internal/modules/cjs/loader:1341:5)
+      at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+      at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+      at node:internal/main/run_main_module:33:47 {
+    code: 'MODULE_NOT_FOUND',
+    requireStack: []
+  }
+  
+  Node.js v24.22.0
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/runs/i1414/base-tree/tests/acceptance/1414/lint.test.mjs:57:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

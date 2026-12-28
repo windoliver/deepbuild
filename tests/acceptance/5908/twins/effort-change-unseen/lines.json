@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/qualify.ts": [
+    {
+      "find": [
+        "    for (const field of ['model', 'effort'] as const)"
+      ],
+      "wrong": [
+        "    for (const field of ['model'] as const)"
+      ]
+    }
+  ]
+}

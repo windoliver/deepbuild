@@ -1,0 +1,68 @@
+[
+  {
+    "name": "527-curve-mid.png",
+    "bytes": 167440,
+    "sha256": "7fba4c779d6db30a514cca1b71cfe35cafebd9e4842796fcdfec370b47447bbd",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-curve-rest.png",
+    "bytes": 156722,
+    "sha256": "ff076a32d5bd14a9d556defb804c4329b9bc6cf3f63e9ab56fc18aaa98a03eaa",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-curve-sheet.png",
+    "bytes": 200230,
+    "sha256": "93a67a9e9001d17411b1ec1734712bc9d0a98706ba72df5dda10699e0feb1020",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-curve.mp4",
+    "bytes": 153189,
+    "sha256": "d8c2be9ecb0812391b0d499010d1960aaa2a219f3ce2a49d7011cec6312cee10",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-mask-arm-only.png",
+    "bytes": 124305,
+    "sha256": "b77677fd83a4ed7e499fe3fbb4f17de15648bc18af88c7bb43547afd61a018a2",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-mask.mp4",
+    "bytes": 134566,
+    "sha256": "1098044f201633a35c174b809c50d97f7d3207a7016112478bf6ece8d75fbcb5",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-reach-sheet.png",
+    "bytes": 163951,
+    "sha256": "773deece41c9330a4db1a11caff2f2eb2011bc03a9a3777f28fd2d0627d68a5f",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-reach.mp4",
+    "bytes": 148706,
+    "sha256": "bd5a04fe967d65c2f2ac3c089e4f3ed64e3e95408e61ec1eb1f4529e1973b58e",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-skeleton-0.5s.png",
+    "bytes": 22882,
+    "sha256": "26c14d14e8f0a8b866875b57e976080d86500d8aa7b06859c6c0698d6f16f437",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-skeleton-0s.png",
+    "bytes": 20625,
+    "sha256": "426dc8fb044e452227d3581f0efb33811245d4c425a6261dc2bf6a1923c0aaca",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  },
+  {
+    "name": "527-skeleton-1s.png",
+    "bytes": 20640,
+    "sha256": "c59ee6356a0514d1f06200b87c031e3dec0359ac819570284c6601cdbb73ecf9",
+    "commit": "c4e00689d59ac69f36c818fc3d04a43ff701ab2e"
+  }
+]

@@ -1,0 +1,12 @@
+{
+  "packages/cli/src/main.ts": [
+    {
+      "find": [
+        "  ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],"
+      ],
+      "wrong": [
+        "  ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup', 'completions']],"
+      ]
+    }
+  ]
+}

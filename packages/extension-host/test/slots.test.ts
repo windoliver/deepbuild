@@ -3,37 +3,18 @@
 // gates a session no answer is delivered; steer is a route into a running turn only; an answer whose delivery
 // failed stays waiting; a stuck runner can't hang an install; a sandboxed replacement of a shipped kind is BLOCKED
 // at install; and a session whose owner was unloaded has no owner. Each runs a real package through a real host.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import { openAsks, type Asks, type Connection, type Delivery } from '@deepbuild/asks';
+import type { Asks, Delivery } from '@deepbuild/asks';
 import { fixtures } from '@deepbuild/contracts';
-import { openRecord, type RecordStore } from '@deepbuild/record';
-import { openSupervisor } from '@deepbuild/supervisor';
-import { openExtensionHost, openTrust, packageDigest, type ExtensionHost, type ReleaseEntry } from '../src/index.js';
+import type { Connection, RecordStore } from '@deepbuild/record';
+import { openExtensionHost, packageDigest, type ExtensionHost, type ReleaseEntry } from '../src/index.js';
+import { cleanup, closing, openCore, passing, pkgOf, temp } from './package.js';
 
-const dirs: string[] = [];
-const closing: { close(): Promise<void> }[] = [];
-afterAll(async () => {
-  for (const c of closing.reverse()) await c.close();
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
-const temp = (): string => {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'deep-slots-test-')));
-  dirs.push(d);
-  return d;
-};
-function pkgOf(id: string, code: string, fields: Record<string, unknown> = {}): string {
-  const folder = temp();
-  writeFileSync(join(folder, 'index.ts'), code);
-  const manifest = { id, version: '1.0.0', digest: '', ...fields };
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-  manifest.digest = packageDigest(folder);
-  writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
-  return folder;
-}
+afterAll(cleanup);
+
 const release = (...folders: string[]): ReleaseEntry[] => folders.map((folder) => {
   const m = JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as { id: string; version: string };
   return { id: m.id, version: m.version, digest: packageDigest(folder) };
@@ -41,14 +22,8 @@ const release = (...folders: string[]): ReleaseEntry[] => folders.map((folder) =
 /** The asks core and record a test host was opened on, for tests that raise an ask through it. */
 const worldOf = new WeakMap<ExtensionHost, { asks: Asks; record: RecordStore }>();
 async function host(release: ReleaseEntry[], ready = true): Promise<ExtensionHost> {
-  const dir = temp();
-  const record: RecordStore = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
-  const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
-  closing.push(record, supervisor);
-  mkdirSync(join(dir, 'home'));
-  const trust = await openTrust({ record, now: Date.now });
-  const h = await openExtensionHost({ record, asks, supervisor, trust, home: join(dir, 'home'), now: Date.now, release });
+  const { record, asks, supervisor, trust, home } = await openCore();
+  const h = await openExtensionHost({ record, asks, supervisor, trust, home, now: Date.now, release });
   closing.push(h);
   worldOf.set(h, { asks, record });
   if (ready) await h.ready();
@@ -87,7 +62,7 @@ let seq = 0;
 const line = (agent: string, session: string, event: string): HookRequestLine => ({ v: 1, agent, event, seq: String(++seq), id: `01K7${String(seq).padStart(22, '0')}`, pid: 1, ppid: 1, matched: [], payload: { session_id: session, hook_event_name: event, cwd: '/' } });
 const hooks = async (h: ExtensionHost, agent: string, session: string, ...events: string[]): Promise<void> => { for (const e of events) await h.hook(line(agent, session, e)); };
 let asked = 0;
-const answer = (session: string): Delivery => ({ ask: `ask:A${++asked}`, session, option: 'approve', decision: 'allow', words: null, provisional: false, undoes: null });
+const answer = (session: string): Delivery => ({ ask: `ask:A${++asked}`, session, option: 'approve', decision: 'allow', words: null, image: null, provisional: false, undoes: null, because: null, budget: null });
 
 describe('#349 gating comes from the hook deep-hook held', () => {
   it('an adapter that maps SessionStart to a gate kind doesn\'t gate the session; the adapter whose PreToolUse line is mapped does', async () => {
@@ -192,6 +167,32 @@ describe('#349 the kit at install', () => {
     await expect(h.install({ from: folder, builtBy: null })).rejects.toThrow(/BLOCKED.*journey/);
     expect(await h.installed()).toEqual([]);
   }, 60_000);
+
+  // #331 AC4's slot: an environment is kitted at install as a replaced kind is, and only in the hub.
+  const environment = (id: string, name: string, fields: Record<string, unknown> = {}): string =>
+    pkgOf(id, `export default function (deep: any): void {\n  deep.registerEnvironment('${name}', { slot: 'environment@1', revision: 1, up: () => ({ id: 'x', port: 1, pid: 1 }), down: () => undefined });\n}\n`, { environments: [name], ...fields });
+
+  it('an environment a package the sandbox would run declares is BLOCKED at install, naming it: environment@1\'s kit can\'t run there, so it doesn\'t install', async () => {
+    const folder = environment('test/sandboxed-env', 'ext.sandboxed-env.local');
+    const h = await host([]);
+    await expect(h.install({ from: folder, builtBy: null })).rejects.toThrow(/BLOCKED.*environment ext\.sandboxed-env\.local/);
+    expect(await h.installed()).toEqual([]);
+  }, 60_000);
+
+  it('an environment a package declares but registers only after its load returned is BLOCKED at install, naming it: the kit never ran, so it doesn\'t install', async () => {
+    const folder = pkgOf('test/late-env', "export default function (deep: any): void {\n  setTimeout(() => void deep.registerEnvironment('ext.late-env.local', { slot: 'environment@1', revision: 1, up: () => ({ id: 'x', port: 1, pid: 1 }), down: () => undefined }), 200);\n}\n", { environments: ['ext.late-env.local'] });
+    const h = await host(release(folder));
+    await expect(h.install({ from: folder, builtBy: null })).rejects.toThrow(/BLOCKED.*ext\.late-env\.local.*didn't register/);
+    expect(await h.installed()).toEqual([]);
+  }, 60_000);
+
+  it('a package that registers an environment its manifest doesn\'t declare fails conformance, naming the environment', async () => {
+    const folder = environment('test/undeclared-env', 'ext.undeclared-env.local', { environments: [] });
+    const h = await host([]);
+    const c = await h.check(await h.install({ from: folder, builtBy: null }));
+    expect(c.passed).toBe(false);
+    expect(c.reasons.join('\n')).toMatch(/registers the environment ext\.undeclared-env\.local, which its manifest doesn't declare/);
+  }, 60_000);
 });
 
 describe('#349 a session whose owner is gone', () => {
@@ -281,8 +282,7 @@ describe('#349 a resolver registers only from the hub', () => {
     const flag = join(temp(), 'hang');
     const a = adapter('hanger', {}, REAL, '', `if (existsSync(${JSON.stringify(flag)})) await new Promise(() => undefined);`);
     const h = await host(release(a.folder));
-    const p = await h.install({ from: a.folder, builtBy: null });
-    expect((await h.check(p)).passed).toBe(true);
+    const p = await passing(h, { from: a.folder, builtBy: null });
     writeFileSync(flag, '');
     const loading = h.load(p);
     for (let i = 0; i < 500 && !(await h.adapters()).some((x) => x.name === 'hanger'); i++) await new Promise((r) => setTimeout(r, 10));
@@ -312,7 +312,7 @@ export default async function (deep: any): Promise<void> {
     const you: Connection = { writer: 'mcp:S-hang', actor: 'you', scope: 'you', session: 'S-hang' };
     await record.append({ writer: 'hook', actor: 'you', scope: 'you', session: 'S-hang' }, { v: 1, id: '01K7HANG00000000000000000A', kind: 'session.start', ts: Date.now(), data: { agent: 'claude-code', worktree: temp(), branch: 'main', thread: 'T' } });
     const handle = await asks.raise(you, 'deep_ask.taste', {
-      kind: 'taste', question: 'Which colour?', options: [{ id: 'blue', label: 'Blue', decision: 'none' }, { id: 'green', label: 'Green', decision: 'none' }],
+      kind: 'taste', may_answer: 'verified_channel', question: 'Which colour?', options: [{ id: 'blue', label: 'Blue', decision: 'none' }, { id: 'green', label: 'Green', decision: 'none' }],
       recommended: 'blue', deadline: Date.now() + 3_600_000, fallback: 'you', default: 'blue', provisional: false, owner: 'you',
       key: 'a'.repeat(64), pinned_to: { kind: 'evidence', ref: 'b'.repeat(64) },
     });

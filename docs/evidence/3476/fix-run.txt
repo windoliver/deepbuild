@@ -1,0 +1,195 @@
+# #3476 at the fix 4f13fb1de (base 91f756592, suite c86721842), 2026-12-01T01:44Z to 01:51Z, Linux arm64, not a reference Mac,
+# load 14 to 33, the machine shared with other runs (heavy files not alone: their timings are development readings). Lines past 700 characters are cut.
+
+## fix-default (exit 0)
+
+ RUN  v5.0.5 <repo>
+
+ ✓ tests/acceptance/3476/rewrite.test.ts (2 tests) 1439ms
+   ✓ AC4 #3476.bbeb335b a transcript whose first megabyte was rewritten after it was indexed is indexed again from its start (2)
+     ✓ AC4 #3476.bbeb335b every message of the new copy is found by its own word and by nothing else, and no hit names a message the new copy doesn't hold 895ms
+     ✓ AC4 #3476.bbeb335b (planted) a refresh that adds the new copy's tail to the old rows fails, naming the first message that differs 432ms
+ ✓ tests/acceptance/3476/commits.test.ts (3 tests) 1645ms
+   ✓ AC3 #3476.26ce7fad the first index of a session larger than the bound is made in bounded commits, and the log's appends go between them (3)
+     ✓ AC3 #3476.26ce7fad each commit of the first index holds at most the bound of text 654ms
+     ✓ AC3 #3476.26ce7fad an event appended while the first index runs is committed between two of its commits 501ms
+     ✓ AC3 #3476.26ce7fad (planted) a refresh that puts the session in one commit fails, naming the commit's size 380ms
+ ✓ tests/acceptance/3476/gain.test.ts (2 tests) 545ms
+ ✓ tests/acceptance/3476/partway.test.ts (2 tests) 1282ms
+   ✓ AC5 #3476.c9f6a61e a search made while a session is part way indexed finds what the index doesn't hold yet (2)
+     ✓ AC5 #3476.c9f6a61e between two commits of the session's refresh, the record and a read-only reader find a word that is only in its last message 961ms
+ ✓ tests/acceptance/3476/idle.test.ts (1 test) 345ms
+
+ Test Files  5 passed (5)
+      Tests  10 passed (10)
+   Start at  17:44:57
+   Duration  6.94s (tests 82%, transform 10%, import 8%, setup 1%)
+
+    Isolate  5 workers spawned · ~95ms startup each (spawn + environment, per file)
+             at least ~378ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+## fix-unit (exit 0)
+
+ RUN  v5.0.5 <repo>
+
+ ✓ packages/record/test/learned.test.ts (24 tests) 4277ms
+   ✓ the learned layer (22)
+     ✓ refuses a rollback from a hook before appending anything, so it never reports a change rolled back that stays in force 371ms
+     ✓ refuses a start-slice claim citing an outside-only change appended alongside it, whatever the timing 1032ms
+ ✓ packages/hub/test/past-sessions.test.ts (2 tests) 493ms
+ ✓ packages/record/test/archive.test.ts (2 tests) 537ms
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
+   Start at  17:45:05
+   Duration  6.20s (tests 90%, transform 5%, import 4%)
+
+
+## fix-suite (exit 0)
+
+ RUN  v5.0.5 <repo>
+
+ ✓ tests/acceptance/3476/suite.test.ts (3 tests) 37641ms
+   ✓ AC6 #3476.51f6b039 with one session indexed in two steps, each query of #1515's suite finds the messages of both steps 24716ms
+   ✓ AC6 #3476.51f6b039 deleting the index and building it again returns the same hits, in the same order 12690ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  17:45:12
+   Duration  38.17s (tests 99%, transform 1%)
+
+
+## fix-heavy (exit 1)
+
+ RUN  v5.0.5 <repo>
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts
+AC1 #3476.6ce45168 the fixture: a copy of 101.05 MB in 102 parts, 6375 messages indexed; the pass added 1.00 MB in 1 part(s), 72 messages
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-0-warm-up: 121 ms, longest unserved stretch 59.2 ms, peak resident memory 83.39 MB from 74.24 MB (+9.14 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-1: 117 ms, longest unserved stretch 52.6 ms, peak resident memory 83.04 MB from 74.22 MB (+8.81 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-2: 171 ms, longest unserved stretch 74.0 ms, peak resident memory 83.01 MB from 73.35 MB (+9.67 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-3: 265 ms, longest unserved stretch 108.2 ms, peak resident memory 83.40 MB from 74.09 MB (+9.31 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-4: 226 ms, longest unserved stretch 98.1 ms, peak resident memory 83.23 MB from 74.29 MB (+8.95 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold
+refresh-5: 338 ms, longest unserved stretch 125.9 ms, peak resident memory 83.87 MB from 74.53 MB (+9.34 MB), 1004404 bytes read in 1 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB > AC1 #3476.6ce45168 (planted) a refresh that reads the copy whole fails, naming the bytes read
+planted-whole: 1202 ms, longest unserved stretch 116.0 ms, peak resident memory 105.10 MB from 74.10 MB (+31.00 MB), 102053272 bytes read in 3 read(s)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC2 #3476.9936caa6 that refresh ends within 1 s, raises resident memory by under 64 MB and serves a 5 ms timer at least every 50 ms > AC2 #3476.9936caa6 five refreshes after a warm-up, judged by the perf lane's judge: a reading off the reference Macs, never a pass
+AC2 #3476.9936caa6 the refresh ends within 1 s: 117 ms; 171 ms; 265 ms; 226 ms; 338 ms → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; thermal state is null, not "nominal"; the macOS build is missing; load 24.39 at a run's start or end is above the 12 cores)
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC2 #3476.9936caa6 that refresh ends within 1 s, raises resident memory by under 64 MB and serves a 5 ms timer at least every 50 ms > AC2 #3476.9936caa6 five refreshes after a warm-up, judged by the perf lane's judge: a reading off the reference Macs, never a pass
+AC2 #3476.9936caa6 the 5 ms timer is served at least every 50 ms: longest unserved stretch 52.6 ms; longest unserved stretch 74.0 ms; longest unserved stretch 108.2 ms; longest unserved stretch 98.1 ms; longest unserved stretch 125.9 ms → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; therma
+
+stdout | tests/acceptance/3476/heavy/gain.test.ts > AC2 #3476.9936caa6 that refresh ends within 1 s, raises resident memory by under 64 MB and serves a 5 ms timer at least every 50 ms > AC2 #3476.9936caa6 five refreshes after a warm-up, judged by the perf lane's judge: a reading off the reference Macs, never a pass
+AC2 #3476.9936caa6 resident memory rises by under 64 MB: peak resident memory 83.04 MB from 74.22 MB: +8.81 MB; peak resident memory 83.01 MB from 73.35 MB: +9.67 MB; peak resident memory 83.40 MB from 74.09 MB: +9.31 MB; peak resident memory 83.23 MB from 74.29 MB: +8.95 MB; peak resident memory 83.87 MB from 74.53 MB: +9.34 MB → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or M
+
+ ❯ tests/acceptance/3476/heavy/gain.test.ts (3 tests | 1 failed) 34036ms
+   ✓ AC1 #3476.6ce45168 on #2365's first fixture, a 100 MB transcript already archived and indexed that gains 1 MB (2)
+     ✓ AC1 #3476.6ce45168 the refresh after the pass reads only the parts that pass added and puts only the messages they hold 3657ms
+     ✓ AC1 #3476.6ce45168 (planted) a refresh that reads the copy whole fails, naming the bytes read 1606ms
+   ❯ AC2 #3476.9936caa6 that refresh ends within 1 s, raises resident memory by under 64 MB and serves a 5 ms timer at least every 50 ms (1)
+     × AC2 #3476.9936caa6 five refreshes after a warm-up, judged by the perf lane's judge: a reading off the reference Macs, never a pass 183ms
+stdout | tests/acceptance/3476/heavy/first.test.ts
+AC3 #3476.26ce7fad the fixture: 6375 messages, 90.93 MB of text, the longest 2.00 MB
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-0-warm-up: 11623 ms, longest unserved stretch 168.9 ms, peak resident memory 167.26 MB from 73.33 MB (+93.93 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-1: 15720 ms, longest unserved stretch 362.8 ms, peak resident memory 199.71 MB from 72.96 MB (+126.75 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-2: 11708 ms, longest unserved stretch 221.5 ms, peak resident memory 162.16 MB from 73.88 MB (+88.28 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-3: 10479 ms, longest unserved stretch 303.1 ms, peak resident memory 197.27 MB from 73.62 MB (+123.65 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-4: 11396 ms, longest unserved stretch 236.4 ms, peak resident memory 163.86 MB from 74.11 MB (+89.76 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad is made in commits that each hold at most the bound
+first-5: 22398 ms, longest unserved stretch 308.1 ms, peak resident memory 180.38 MB from 72.94 MB (+107.44 MB), 100042569 bytes read in 101 read(s), 371 step(s) of the session's rows
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad raises the process's resident memory by under 64 MB: a reading off the reference Macs, never a pass
+AC3 #3476.26ce7fad resident memory rises by under 64 MB: peak resident memory 199.71 MB from 72.96 MB: +126.75 MB; peak resident memory 162.16 MB from 73.88 MB: +88.28 MB; peak resident memory 197.27 MB from 73.62 MB: +123.65 MB; peak resident memory 163.86 MB from 74.11 MB: +89.76 MB; peak resident memory 180.38 MB from 72.94 MB: +107.44 MB → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max
+
+stdout | tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad (planted) a refresh that puts the session in one commit fails, naming the commit's size
+planted-one-commit: 8082 ms, longest unserved stretch 5661.3 ms, peak resident memory 461.22 MB from 74.38 MB (+386.84 MB), 100042569 bytes read in 1 read(s), 1 step(s) of the session's rows
+
+ ❯ tests/acceptance/3476/heavy/first.test.ts (4 tests | 1 failed) 106894ms
+   ❯ AC3 #3476.26ce7fad the first index of that 100 MB transcript (4)
+     ✓ AC3 #3476.26ce7fad is made in commits that each hold at most the bound 86183ms
+     ✓ AC3 #3476.26ce7fad an event appended while it runs is committed between two of its commits 0ms
+     × AC3 #3476.26ce7fad raises the process's resident memory by under 64 MB: a reading off the reference Macs, never a pass 39ms
+     ✓ AC3 #3476.26ce7fad (planted) a refresh that puts the session in one commit fails, naming the commit's size 8458ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3476/heavy/first.test.ts > AC3 #3476.26ce7fad the first index of that 100 MB transcript > AC3 #3476.26ce7fad raises the process's resident memory by under 64 MB: a reading off the reference Macs, never a pass
+AssertionError: INCONCLUSIVE: AC3 #3476.26ce7fad resident memory rises by under 64 MB: peak resident memory 199.71 MB from 72.96 MB: +126.75 MB; peak resident memory 162.16 MB from 73.88 MB: +88.28 MB; peak resident memory 197.27 MB from 73.62 MB: +123.65 MB; peak resident memory 163.86 MB from 74.11 MB: +89.76 MB; peak resident memory 180.38 MB from 72.94 MB: +107.44 MB → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (
+ ❯ judgeAll tests/acceptance/3476/heavy/run.ts:134:27
+
+ ❯ tests/acceptance/3476/heavy/first.test.ts:70:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3476/heavy/gain.test.ts > AC2 #3476.9936caa6 that refresh ends within 1 s, raises resident memory by under 64 MB and serves a 5 ms timer at least every 50 ms > AC2 #3476.9936caa6 five refreshes after a warm-up, judged by the perf lane's judge: a reading off the reference Macs, never a pass
+AssertionError: INCONCLUSIVE: AC2 #3476.9936caa6 the refresh ends within 1 s: 117 ms; 171 ms; 265 ms; 226 ms; 338 ms → INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): model is null, chip is null, memoryBytes is null: none of Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); power (mains) is null, not "ac"; Low Power Mode is null, not false; thermal state is null, not "nominal"; the macOS build is missing; load 24.39 at a run's start or end is above the 12 cores) | 
+ ❯ judgeAll tests/acceptance/3476/heavy/run.ts:134:27
+
+ ❯ tests/acceptance/3476/heavy/gain.test.ts:95:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 5 passed (7)
+   Start at  17:45:51
+   Duration  141.80s (tests 100%)
+
+
+## fix-1515 (exit 0)
+
+ RUN  v5.0.5 <repo>
+
+ ✓ tests/acceptance/1515/search.test.ts (7 tests) 18182ms
+   ✓ AC1 #1515.50f29297 deep_search from a Codex session of repo A returns the error string's message in a Claude Code session of repo A, with its handle and its agent 7966ms
+   ✓ AC2 #1515.82f04bac the same call from a Codex session of repo B returns no hit from repo A 2072ms
+   ✓ AC3 #1515.c41b7667 deep find --file src/retry.ts lists only the sessions whose tool events touched it 413ms
+   ✓ AC8 #1515.03d88b61 deep find returns today's hits for part of a word, a Greek and a Chinese query 736ms
+   ✓ AC6 #1515.adbdb642 deleting the index and rebuilding it from the evidence returns the same hits, in the same order 6533ms
+ ↓ tests/acceptance/1515/golden.test.ts (1 test | 1 skipped)
+
+ Test Files  1 passed | 1 skipped (2)
+      Tests  7 passed | 1 skipped (8)
+   Start at  17:48:14
+   Duration  18.95s (tests 98%, import 1%, transform 1%)
+
+
+## fix-budgets (exit 0)
+
+ RUN  v5.0.5 <repo>
+
+ ✓ tests/acceptance/3476/heavy/budgets.test.ts (3 tests) 42943ms
+   ✓ AC9 #3476.7234981a budgets, compared with the merge base in the local preflight (2)
+     ✓ AC9 #3476.7234981a the new task and the reading tasks that search each run and exit 0 42791ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  17:48:34
+   Duration  43.42s (tests 99%)
+

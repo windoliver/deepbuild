@@ -1,0 +1,12 @@
+{
+  "crates/deep-fonts/src/lib.rs": [
+    {
+      "find": [
+        "    let found = map(&FOLDER.get_or_init(folder).join(file));"
+      ],
+      "wrong": [
+        "    let found = map(&FOLDER.get_or_init(folder).join(file)).or_else(|| (file == \"NotoSansSC-Regular.otf\").then_some(include_bytes!(\"../../deep-text/fonts/NotoSansSC-Regular.otf\").as_slice()));"
+      ]
+    }
+  ]
+}

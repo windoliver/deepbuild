@@ -1,0 +1,10 @@
+{
+  "scripts/proof-binaries.mjs": [
+    {
+      "find": [
+        "            if (TEST_FILE.test(node.text) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });"
+      ],
+      "wrong": []
+    }
+  ]
+}

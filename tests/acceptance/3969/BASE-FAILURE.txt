@@ -1,0 +1,228 @@
+The #3969 acceptance tests at the base, 86b30fc9cad7315a9a779da81f631b8959d22a83 (origin/main when this job
+started; its last merge is #4091).
+
+The base was built in <checkout> by the caller, under the machine's throttle (cargo build --locked --bin deep-logic
+--bin deep-show, debug, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0; it ended with status 0 at 21:30 on
+November 30, 2026, 63 minutes after this job started). This job started no cargo command and no file built anything:
+every file was run with its binaries supplied, as a proof run supplies them,
+
+  deep-logic   SHA-256 e19cd1dd76c9974ca53a6783edd3c22b40ceb5e8f9c47f09a4bf3a2724f379d1
+  deep-show    SHA-256 c9971b92287998cfd07869a521cc82d084adbe79e87baa4a3655cbd14dd1b892
+
+DEEP_BIN_DIR naming <checkout>/target/debug for the first file and, for the rest, a copy of the same two files
+outside <checkout>, since the machine's hourly cleanup removes a cargo target/ nothing touched for an hour. Node
+v24.22.0, an 18-core Mac shared with a dozen other sessions: its one-minute load stood between 19 and 61 at these
+runs.
+
+Each file was run once through the throttle, alone, as delivered:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=… node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3969/<file>
+
+Results. The wait is the throttle's, for its test class; the time is node --test's own duration.
+
+  ac1-traverse-jitter.test.mjs    1 test,  1 fail    0.2 s   after a wait of 21 min   21:32, load 46
+  ac2-pacing.test.mjs             1 test,  1 fail    0.2 s   after a wait of 12 min   21:54, load 31
+  ac3-refusals.test.mjs           2 tests, 2 fail   10.1 s   after a wait of  2 min   22:05, load 47
+  ac4-planted-streamer.test.mjs   1 test,  1 fail    0.1 s   after a wait of 17 min   22:08, load 44   (before its correction)
+  ac4-planted-streamer.test.mjs   as corrected: NOT RUN at the base (section 4)
+
+Every tagged test fails, each at its own assertion: node:assert's AssertionError [ERR_ASSERTION], thrown from must
+(tests/acceptance/3969/helpers.mjs:17). No helper crashed or hung, no process was left running, and no test was run
+a second time. ac4-planted-streamer.test.mjs was corrected after these runs (section 4): its run below is of the
+file as it was before, and the file as it is now has not been run at the base.
+
+
+1. The five tests
+------------------
+
+Criteria 1 and 2 (#3969.896dc71a, #3969.02678d75). The base's deep-logic refuses a piece that holds an item of a
+kind it doesn't step, before it reads a program (crates/deep-logic/src/piece/checks.rs, declarations), so each test
+fails at its first reading of the bake. That is the reason the criteria name: the base has no world.cells@1, so no
+active set to compare under jitter and none to count unloads in. cell_disk is a field the base doesn't read.
+
+ac1-traverse-jitter.test.mjs
+✖ #3969.896dc71a traversing 12 cell borders across a 16 x 16 cell fixture over 3,600 steps produces byte-identical
+  active cell sets and full-state hashes with and without 20 ms artificial disk jitter (118.941666ms)
+  AssertionError [ERR_ASSERTION]: #3969.896dc71a: the traverse with cell_disk.jitter_ms 0: deep-logic bakes a piece
+    whose cells item is a world.cells@1 (ok: true); it answered
+    {"ok":false,"code":"logic_refused","item":"cells","refusals":[{"rule":"kind","what":"only logic@1 items are
+    stepped here"}]}
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at readBake (tests/acceptance/3969/helpers.mjs:90:3)
+      at tests/acceptance/3969/ac1-traverse-jitter.test.mjs:32:19
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+ac2-pacing.test.mjs
+✖ #3969.02678d75 pacing back and forth 10 times across a cell border within load_radius < d <= unload_radius causes
+  0 cell unloads and 0 reloads after initial settle (100.836834ms)
+  AssertionError [ERR_ASSERTION]: #3969.02678d75: the pacing: deep-logic bakes a piece whose cells item is a
+    world.cells@1 (ok: true); it answered
+    {"ok":false,"code":"logic_refused","item":"cells","refusals":[{"rule":"kind","what":"only logic@1 items are
+    stepped here"}]}
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at readBake (tests/acceptance/3969/helpers.mjs:90:3)
+      at tests/acceptance/3969/ac2-pacing.test.mjs:27:19
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+Criterion 3 (#3969.4fa27d55). The base's document check gives the cells item the notice unknown_kind and skips it,
+so its anchor and its radii are never read and each document is presented. That is the issue's Proof line: "On the
+merge base world.cells@1 is refused as unknown_kind". Each test fails on the document that must be refused; the
+first took 9.5 s, the first run of a 469 MB debug deep-show, and the second 0.4 s.
+
+ac3-refusals.test.mjs
+✖ #3969.4fa27d55 a document wiring anchor to camera position is refused at check with world.cells_camera_anchor
+  (9528.13175ms)
+  AssertionError [ERR_ASSERTION]: #3969.4fa27d55: a document whose world.cells@1 item has anchor "cam.position", its
+    camera@1 item's position, isn't refused at check with world.cells_camera_anchor naming the item cells: the check
+    answered outcome "presented", errors [], notices [{"code":"unknown_kind","ids":["cells"],"what":"kind
+    `world.cells@1` is not registered in this build; the item is skipped"}]
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at mustBeRefusedWith (tests/acceptance/3969/ac3-refusals.test.mjs:12:3)
+      at tests/acceptance/3969/ac3-refusals.test.mjs:24:5
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+✖ #3969.4fa27d55 unload_radius == load_radius is refused with world.cells_hysteresis (420.952375ms)
+  AssertionError [ERR_ASSERTION]: #3969.4fa27d55: a document whose world.cells@1 item has load_radius 2 and
+    unload_radius 2 isn't refused at check with world.cells_hysteresis naming the item cells: the check answered
+    outcome "presented", errors [], notices [{"code":"unknown_kind","ids":["cells"],"what":"kind `world.cells@1` is
+    not registered in this build; the item is skipped"}]
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at mustBeRefusedWith (tests/acceptance/3969/ac3-refusals.test.mjs:12:3)
+      at tests/acceptance/3969/ac3-refusals.test.mjs:33:5
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+Criterion 4 (#3969.6131c09a). The base's planted names (crates/deep-logic/src/planted.rs) hold no
+cells_commit_on_read_completion, so deep-logic answers bad_input and exits 2 before it reads a call. The helper
+reads the program's early end as the exit it is, by its status.
+
+ac4-planted-streamer.test.mjs, as it was before its correction
+✖ #3969.6131c09a planted: a streamer that commits loaded cells on async IO completion fails criterion 1 under disk
+  jitter, at the first step whose active set or hash differs (64.031833ms)
+  AssertionError [ERR_ASSERTION]: #3969.6131c09a: the traverse on deep-logic --planted
+    cells_commit_on_read_completion with cell_disk.jitter_ms 0: deep-logic --planted cells_commit_on_read_completion
+    answers the bake and exits 0; it exited 2 after 1 reply: {"ok":false,"code":"bad_input"}
+      at must (tests/acceptance/3969/helpers.mjs:17:45)
+      at bakeAnswer (tests/acceptance/3969/helpers.mjs:82:3)
+      at planted (tests/acceptance/3969/ac4-planted-streamer.test.mjs:18:23)
+      at tests/acceptance/3969/ac4-planted-streamer.test.mjs:20:19
+      at withTemporaryFolder (tests/acceptance/3969/helpers.mjs:56:18)
+
+
+2. What the base does with the fixtures, read by probes
+--------------------------------------------------------
+
+Probes, not tests: scripts in the job's scratch folder that ran the base's binaries on this suite's fixtures, once
+each, outside the throttle. They show the fixtures are the base's to run, so a failure above is the missing kind and
+nothing else.
+
+  The walker alone, the piece without its cells item, deep-logic bake:
+    the traverse   3,600 steps in 0.7 s, no trap; walk.pos is positionAfterStep's at every step, the first
+                   [37.75, 2, 37.5]; 61 checkpoints, steps 0 to 3,600, each with a deep_hash; meters {}
+    the pacing     1,320 steps in 0.04 s, no trap; walk.pos is positionAfterStep's at every step, the first
+                   [38.75, 2, 38.75]; 23 checkpoints
+  A step's record there: {"step":0,"t":0,"items":{"walk":{"hash":"516f42e34b22483b","fuel":57,"failed":false,
+  "pages":[0],…}},"arrays":{"walk.pos":[[37.75,2,37.5]]}}. A checkpoint's row carries its own time ("ns") beside
+  its step and deep_hash; the comparison of two bakes reads step and deep_hash alone.
+
+  The same pieces with their cells item, bake and check: {"ok":false,"code":"logic_refused","item":"cells",…}, as
+  above. deep-logic --planted cells_commit_on_read_completion: {"ok":false,"code":"bad_input"}, exit 2.
+
+  deep-show run, one scenario of six documents, 5.6 s: the three documents of criterion 3 (the clean one, the
+  camera's position as anchor, radii 2 and 2) are each presented with "issues": [] and one notice, unknown_kind on
+  cells ("kind `world.cells@1` is not registered in this build; the item is skipped"); the same document without
+  its cells item is presented with no issue and no notice, with and without the camera's position field; and a
+  cell's own document, a figure of one rect, is presented with no issue.
+
+
+3. What the tests were also run on
+-----------------------------------
+
+No evidence about the base or about the work: a throwaway guess at the change, written from the README alone in the
+job's scratch folder, outside <checkout>, two short scripts standing in for deep-logic and deep-show and supplied as
+DEEP_BIN_DIR. On the guess as the README describes it all five tests pass. On the guess with one fault each, the
+tests fail at their assertions: one radius for both (ac1 at step 450; ac2 "unloads 57 cells and reloads 57 … Step
+211 is the first: it unloads [4,1], [4,2], [4,3] and reloads [1,1], [1,2], [1,3]"), every cell active, no cell
+active, a set read from the position the same step writes (ac1 at step 149), Manhattan distance (step 0 lacks
+[1,1]), y read as cz (ac1 at step 1050), a document never read (bytes 0), cells.late left at 0, a constant
+full-state hash (steps 149 and 150), a check that admits the camera's position, a check that admits equal radii,
+and a check that raises both codes at once. The guess was deleted when the job ended.
+
+Also run, from <checkout>: the walker in Node's own WebAssembly engine against positionAfterStep (equal at every
+step of both paths); node scripts/comment-ratchet.mjs (PASS); node scripts/wait-ratchet.mjs (PASS); node
+scripts/repo-rules.mjs (PASS secrets); the studied-names findings on every file of both folders (none); and
+scripts/lanes.mjs, which reads this folder's lane.json as alone, reason binary.
+
+Not run: ac4-planted-streamer.test.mjs as corrected, at the base (section 4); any other file a second time, on this
+base or another; the suite on Linux; the lanes themselves.
+
+
+4. The correction of ac4-planted-streamer.test.mjs, and why the corrected file was not run at the base
+------------------------------------------------------------------------------------------------------
+
+What was wrong. The file held that the first cell missing at the step the rule activates it, [0,0] at step 0, is in
+the planted streamer's set at a later step, and that cells are missing at more places with the jitter than without.
+Both depend on how fast the machine steps and on which delays the test disk draws, which the README leaves open: the
+base bakes the walker in microseconds a step (section 2: the pacing's 1,320 steps, start to reply, in 0.04 s), so a
+read of 1 to 20 ms can end after the 750 steps [0,0] stays in the rule's set. A planted streamer exactly as the
+README described it passed or failed by the machine and the draw.
+
+What changed. The README's planted streamer now says what it does on any machine: it looks at its delayed reads
+before it starts a step's own, so under jitter a cell is never in the set at its activation step, and it waits for a
+read the disk doesn't delay, so without jitter its bake is the work's. The file now holds, in this order: without
+jitter every step's set is the rule's; criterion 1's comparison of the two bakes finds a first step, on the active
+set or the cells item's full-state hash; the two bakes differ in nothing but what is the cells item's; under jitter
+the set lacks a cell at the step the rule activates it; and under jitter none of the rule's 28 activations is in the
+set at its own step. The step a cell joins at later, and the count of places cells are missing at, are reported and
+judged by nothing. No other file changed: helpers.mjs, fixtures.mjs, programs.mjs and rule.mjs are byte for byte the
+files the runs above read.
+
+NOT RUN AT THE BASE. The corrected file was to be run once through the throttle with DEEP_BIN_DIR naming
+<checkout>/target/debug. <checkout>/target was there at 22:59 and gone at 23:16, removed by the machine's cleanup of
+a cargo target/ nothing touched for an hour; this job's own copy of the two binaries had been deleted when the first
+runs ended, and the job was told not to rebuild. So nothing below is a run, and nothing below is a pass.
+
+What the corrected file is expected to fail on at the base, and why. Its first statement that starts a program is
+the one the run above reached, unchanged but for its line: planted(0), which starts deep-logic --planted
+cells_commit_on_read_completion. The base's planted names hold no such name (crates/deep-logic/src/planted.rs), so
+it answers {"ok":false,"code":"bad_input"} and exits 2, as it did in the run above. The same assertion of the same
+helper fails, with the same message:
+
+  AssertionError [ERR_ASSERTION]: #3969.6131c09a: the traverse on deep-logic --planted
+    cells_commit_on_read_completion with cell_disk.jitter_ms 0: deep-logic --planted cells_commit_on_read_completion
+    answers the bake and exits 0; it exited 2 after 1 reply: {"ok":false,"code":"bad_input"}
+      at must (tests/acceptance/3969/helpers.mjs:17)
+      at bakeAnswer (tests/acceptance/3969/helpers.mjs:82)
+      at planted (tests/acceptance/3969/ac4-planted-streamer.test.mjs:27)
+      at tests/acceptance/3969/ac4-planted-streamer.test.mjs:29
+
+What the corrected file was run on: a second throwaway guess at the change, written from the corrected README alone
+in the job's scratch folder, outside <checkout>, and supplied as DEEP_BIN_DIR. No evidence about the base or the
+work. Twice, each one command through the throttle (node scripts/throttle.mjs test --wait 60) that ran the file
+on one guess after another, one at a time: the file as first corrected, 14 times, after a wait of 14 minutes (23:02
+to 23:16, load 48); and, after one more edit, which leaves a cells item's own checkpoints out of the comparison of
+what the planted streamer leaves alone, the file as delivered, 16 times, with no wait (23:20, load 61), 0.7 to 1.3 s
+a run. What follows is the second, and the first read the same:
+
+  The planted streamer as the README now describes it passes at every speed and draw the guess was given: a step of
+  0.000001, 0.001, 0.013, 1 and 50 ms against reads of 1 to 20 ms, and delays drawn by a seeded generator, all 1 ms
+  and all 20 ms. Its readings moved with them and no assertion did: at 0.013 ms a step, about what the caller
+  measured of the base, cell [0,0] joins at step 77 when every delay is 1 ms and at no later step when the
+  generator's first draw is long, which is where the file as it was failed; cells are missing at 28 places at 50 ms
+  a step and at 39,305 at 0.000001.
+
+  With one fault each, the file fails at its assertions: a planted streamer that holds its steps ("criterion 1's
+  judge passes the planted streamer"), one that holds every other one ("holds cell [0,1] at step 0, the step the
+  anchor array activates it, as it does for 14 of the traverse's 28 activations"), one that loads nothing ("with
+  cell_disk.jitter_ms 0 no read is delayed, and the planted streamer's active set still isn't the one the anchor
+  array gives: step 0: the active set lacks [0,0], [0,1], [1,0], [1,1]"), one that changes the walker under jitter
+  ("changes more than its cells item: step 2000 is the first whose a logic item's step hash differs"), and the
+  planted streamer as the README described it before, whose reads race the steps without jitter too (the first
+  assertion). A work that also checkpoints its cells item changes neither verdict: the planted streamer passes,
+  and the one that holds its steps fails.
+
+The guess was deleted when the correction ended.
+
+To run the corrected file at the base, with the base's debug deep-logic built in <checkout>/target/debug:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=<checkout>/target/debug \
+    node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3969/ac4-planted-streamer.test.mjs

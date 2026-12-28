@@ -1,0 +1,11 @@
+describe('suite', () => {
+  fit('a', () => {});
+  it('b', () => {});
+});
+fdescribe('focused suite', () => {
+  it('c', () => {});
+  describe('deeper', () => {
+    test('d', () => {});
+  });
+});
+it('e', () => {});

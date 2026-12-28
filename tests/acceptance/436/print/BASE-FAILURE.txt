@@ -1,0 +1,14 @@
+Not run at the base: no test grant.
+
+Command, at 688ae8c4f2 with these files added, after `npm ci` and a leased `cargo build --locked --bin deep-show --no-default-features --features full` (finished, 6m 26s):
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/436/print --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+It waited about 40 minutes for a test grant on a loaded machine, printed nothing, and was stopped by its own task id within the job's time budget. An earlier 20-minute wait for a probe ended "INCONCLUSIVE no grant: no test grant came within 20 min". No test ran, so none passed or failed here.
+
+Expected at the base, read from crates/deep-show/src/export/gltf.rs (the base reads only `file` and `compress` of an output and refuses `compress: draco`):
+- AC17 cube: the outputs are written as .glb bytes, so cube.3mf isn't a zip package and cube.stl isn't 84 + 50 × n bytes.
+- AC17 open part: exported, not refused print.not_watertight.
+- AC17 print_in_metres and AC19 draco_one_step_past: deep-show run refuses a planted name it doesn't hold, or the export answers other than failed.
+- AC18 OBJ: house.obj holds .glb bytes and names no mtllib. AC18 PLY: house.ply isn't a binary little-endian PLY.
+- AC19 draco output: refused bad_gltf ("gltf.outputs.packed.compress draco: none or meshopt"), not exported.

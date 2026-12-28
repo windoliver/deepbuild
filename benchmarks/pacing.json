@@ -1,0 +1,45 @@
+{
+  "measured": {
+    "date": "2026-12-10",
+    "machine": "Mac17,10 (Apple M5 Max, 64 GB), macOS 26B8119",
+    "build": "debug, deep-app features env-plants and frame-log",
+    "runs": 5,
+    "power": "ac",
+    "thermal": "fair",
+    "load_1m": 40.92,
+    "cores": 18,
+    "timed_grant": false,
+    "rule": "each ceiling is the highest of the 5 runs times 1.1, plus 0.25 a second or half a refresh interval"
+  },
+  "reference": {
+    "scroll-list": {
+      "late_per_s": 31.06,
+      "longest_ms": 39.95
+    },
+    "open-session": {
+      "late_per_s": 50.25,
+      "longest_ms": 38.26
+    },
+    "follow-live-turn": {
+      "late_per_s": 6.12,
+      "longest_ms": 53.48
+    },
+    "follow-live-turn-busy": {
+      "late_per_s": 5.01,
+      "longest_ms": 55.36
+    },
+    "needs-you": {
+      "late_per_s": 10.97,
+      "longest_ms": 68.17
+    },
+    "session": {
+      "late_per_s": 53.91,
+      "longest_ms": 36.77
+    },
+    "project": {
+      "late_per_s": 49.51,
+      "longest_ms": 37.32
+    }
+  },
+  "floor": {}
+}

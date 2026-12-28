@@ -1,0 +1,19 @@
+{
+  "issue": 1584,
+  "criterion": "AC5",
+  "verdict": "reads_well",
+  "who": "the owner (GitHub windoliver), by leaving taste calls to the coding agent that built the change (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-02T14:09:47Z",
+  "files": {
+    "card-after.png": "4929365aa74eb8885d69dbb999ab65243276bff49bd7ae209063f4a89fc1d164",
+    "card-before.png": "201d162fbcbcc25b1400e145d62ccb924a537d390b57382ef4a8c23906224ad4",
+    "run.json": "e7d63e7e92d33e8019d39fba311644729ba00a19ea8c9a8ae156685da52c9a42"
+  },
+  "note": "Made by the agent on the owner's delegation, on the pictures shown.test.ts wrote from the real app at f7fdbeede. Before: the approval card with its lines, Allow it / Deny it, its default and the words box, Needs you counting 1. After the asker is killed: the card stays with its question and one line, The agent stopped at 05:40, so no answer can reach it. Resume it from its row; no option, no default line, no words box; Needs you has no count and the ask's row, kept in its slot while the list is attended, reads agent stopped. Earlier pictures read badly (a Say no box under the closed card, the departed row reading answered; 60c935a96), and then said session, which plain surfaces don't (4809a5cb9). Most open to another reading: the row keeps its warning icon until it goes.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
+}

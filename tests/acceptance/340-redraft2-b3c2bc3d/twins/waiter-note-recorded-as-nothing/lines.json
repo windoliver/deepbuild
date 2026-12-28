@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    if (first && this.options.settings.plant === 'app-note-unrecorded') drafts.splice(at, 1);"
+      ],
+      "wrong": [
+        "    if (first) drafts.splice(at, 1);"
+      ]
+    }
+  ]
+}

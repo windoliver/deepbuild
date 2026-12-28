@@ -1,0 +1,29 @@
+{
+  "words": {
+    "issue": "task",
+    "PR": "change to look at",
+    "pull request": "change to look at",
+    "commit": "saved change",
+    "branch": "draft",
+    "worktree": "copy",
+    "repo": "project",
+    "repository": "project",
+    "landed": "added to the project",
+    "merged": "added to the project",
+    "verdict": "result",
+    "session": "agent at work",
+    "claim": "says done",
+    "batched authority": "approval",
+    "stalled claim": "stopped moving",
+    "early question about done": "what done means",
+    "unblock": "your step",
+    "choice": "pick one",
+    "taste": "how it looks",
+    "exception": "problem"
+  },
+  "detail_only": {
+    "attempt": "what happened to the task, such as that it starts again",
+    "milestone": "its own title alone",
+    "epic": "its own title alone"
+  }
+}

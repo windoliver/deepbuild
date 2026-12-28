@@ -1,0 +1,1 @@
+Aborted at 02:58:20: my script ran its setup summary and hub smoke before cloning (block placed too early), against no clone; no build, no reading, nothing changed. Fixed and relaunched.

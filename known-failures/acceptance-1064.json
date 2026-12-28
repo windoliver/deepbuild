@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1064/pick.test.ts › AC3 #1064.81b00290 a sound job with candidates: 4 opens one taste ask, and the pick plays by its hash with no second ask › AC3 #1064.81b00290 candidates: 4 opens one taste ask with c1 to c4; asked again it is held on that ask; the pick c2 is recorded by its hash and answered from the cache with no ask or process; a changed prompt opens a new ask",
+      "note": "",
+      "reason": "retired by #1064's blind redraft: the first draft wants the ask.created event's text to hold job.pick, the hub's ask source, but the asks core checks a source and writes nothing of it into the record: ask.created@6's taste shape has no field that names it and its key must be a SHA-256, so the work could pass only by writing job.pick into the question a person reads. Every other step of the test holds on the work. tests/acceptance/1064/pick-redraft-a/ reads the ask as the ask.created event the held reply names, its kind, options and manifest. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: a redraft that fails the first draft comes to you once, naming the criterion, the test and the redraft's outcome on the work; this entry, pick-redraft-a/DISPUTE.md and the PR's description are that ask, and merging is the answer (#3850)",
+      "redraft": "tests/acceptance/1064/pick-redraft-a/pick.test.ts"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/main.rs": [
+    {
+      "find": ["    let mut planted = Planted::default();"],
+      "wrong": ["    let mut planted = Planted::default().and(\"keyframes_held_in_ring\").expect(\"the planted ring of #547\");"]
+    }
+  ]
+}

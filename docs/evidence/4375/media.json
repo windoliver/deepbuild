@@ -1,0 +1,20 @@
+[
+  {
+    "name": "title-bar-before-after.png",
+    "bytes": 100642,
+    "sha256": "84d2ba50a2cd232497011d75afec5537b9d622984a0f5bfac7072f64310eebef",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "window-after.png",
+    "bytes": 160495,
+    "sha256": "28bdead73cdb36fbc29625cdcd9fb021b3749ca19cabb4cd0f79670d718f995c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "window-before.png",
+    "bytes": 162915,
+    "sha256": "d8d65b20e9db26ffdd973b450229a1470e02988c15487af89bd95d1b2c77d6fe",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,56 @@
+The #228 Oracle lane at base commit 58c845f6b6e8a351b5094779ce45dbf4486e3ddd (no implementation of #228).
+
+What ran, from <checkout>, one file at a time, each once after its last change, on the base's debug deep-canvas-render
+in <checkout>/target/ (not built by this job; each file's own `cargo build --locked --bin deep-canvas-render` found it
+fresh and compiled nothing):
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/228-oracle --no-file-parallelism --testTimeout=3600000 <file>
+
+All 10 tests fail at the base. The eight ports fail at an assertion of their own for the missing feature (`bad_doc` at
+items/<id>/params/d for `around` and `angle`, `unknown_field` at items/<id>/at/fit). The two control-frame tests
+read BLOCKED, as they will after the work until a runner brings the pinned frames (README). No test passes at the
+base. The files took 0.1 to 2.7 s each.
+
+ac1-brace-tip.test.ts: 2 failed of 2, 2.63s
+  AC1 #228.f140ecf5 test_brace_tip and test_brace_tip_under_opengl: under a square and under rectangles 2 and 0.1 units wide, a down brace's tip is its lowest point, at the middle of its bottom
+    AssertionError: brace-tip-0: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+  AC1 #228.f140ecf5 test_brace_sharpness and test_braceTip: at each upstream sharpness and on each of the four sides, the brace spans its line, with its tip at the middle and its label beyond the tip
+    AssertionError: brace-sharpness-0: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [brace] items/brace/params/d"
+
+ac2-surrounding-box.test.ts: 2 failed of 2, 2.12s
+  AC2 #228.e51a1bfb test_a_surrounding_rectangle_is_the_box_grown_by_its_buffer: around one target or two, its corners are the joint box's grown by the buffer, about the same centre
+    AssertionError: surround-0-of-6: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  AC2 #228.e51a1bfb test_SurroundingRectangle_buff: around a square 2 units a side with a buffer of 1 unit, the box's width and height are the square's plus twice the buffer
+    AssertionError: surround-0-of-1: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+
+ac3-angle-marks.test.ts: 2 failed of 2, 1.94s
+  AC3 #228.9e5d0fbf test_Angle and test_three_points_Angle: between a line to the right and a line up, and at the acute, obtuse and four quadrant vertices, the arc turns counterclockwise from the first line to the second
+    AssertionError: angle-case-0: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+  AC3 #228.9e5d0fbf test_RightAngle: between a line to the right and a line up, the elbow's corner is its radius × √2 from where they meet
+    AssertionError: right-angle: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error bad_doc [mark] items/mark/params/d"
+
+ac4-fit.test.ts: 2 failed of 2, 1.92s
+  AC4 #228.132bc7df test_setting_a_size_scales_to_it_about_the_center: fitted about its centre to a width or a height from 0.1 to 10 units, the path has that size and keeps its centre
+    AssertionError: fit-size-0: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [drawn] items/drawn/at/fit"
+  AC4 #228.132bc7df test_replace_fits_one_box_into_the_other: put onto another item and fitted to its width, the path has that item's centre and width
+    AssertionError: fit-replace: the check raises no error: expected [ Array(1) ] to deeply equal []
+      received: "error unknown_field [drawn] items/drawn/at/fit"
+
+control-frames.test.ts: 2 failed of 2, 88ms
+  AC1 #228.f140ecf5 brace_sharpness.npz and braceTip.npz against our braces
+    AssertionError: BLOCKED: a control frame is the upstream renderer's own pixels, 854 by 480, from its camera and its look, and no file of this checkout holds one
+    Unblock: give the oracle lanes a runner (#136) that puts the pinned control frames beside this suite, then hold each frame's inked pixels to our outline of the same case, drawn at 60 u a unit about the frame's centre
+  AC3 #228.9e5d0fbf Angle.npz, three_points_Angle.npz, RightAngle.npz and Elbow.npz against our angle marks
+    AssertionError: BLOCKED: a control frame is the upstream renderer's own pixels, 854 by 480, from its camera and its look, and no file of this checkout holds one
+    Unblock: give the oracle lanes a runner (#136) that puts the pinned control frames beside this suite, then hold each frame's inked pixels to our outline of the same case, drawn at 60 u a unit about the frame's centre
+Before the binary was asked for anything: the type-check (`node node_modules/typescript/bin/tsc -p
+tests/acceptance/228-oracle/tsconfig.json`) exits 0 with no output, and judgesFailTheirPlants passed.

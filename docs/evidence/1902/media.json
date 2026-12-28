@@ -1,0 +1,44 @@
+[
+  {
+    "name": "1902-marks-dark.png",
+    "bytes": 36117,
+    "sha256": "964778a7c6b0f526d8a979a23ad680ae1039cecee00f6334193986345045a705",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-marks-light.png",
+    "bytes": 36107,
+    "sha256": "7e0cc73137a5521654f14439e3f06f51da7c298a4f892a73212ab4df88a2da20",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-marks-video.gif",
+    "bytes": 116598,
+    "sha256": "a1a89b4cc6fd7bd32983f7bc42777bc4788fdf128a9bfcdd2dd7e14054ef78c1",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-marks-video.mp4",
+    "bytes": 51479,
+    "sha256": "9950bb03de6212327ecf7a62b0418ba79ae4fedb01a00b3824516c16b987fdf1",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-marks-zoom2.png",
+    "bytes": 55909,
+    "sha256": "0fc124f38a58224c711e646348c102b664e2a6c763c051ce92a200a616ff4ebb",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-scene3d.png",
+    "bytes": 45859,
+    "sha256": "4ba903f53662a82688f671f3080a8763bb1be7e86244a93e749bd86206eb1826",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  },
+  {
+    "name": "1902-text.png",
+    "bytes": 55834,
+    "sha256": "1d97b30a1dde03df9ab4cdd312e3da4aa47d461121bdd5b8d2f704fab32750e3",
+    "commit": "f67632b87d8450ab3664e88f0ba33c0712691c29"
+  }
+]

@@ -1,0 +1,35 @@
+# The suite on the base, 762da65bf7690ca812552d3afe1219e0762e31c4, with nothing but these files added:
+# NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/515-redraft --no-file-parallelism
+# --testTimeout=600000 --hookTimeout=180000 --reporter=verbose. macOS 27.2, node v24.22.2, 18 cores, load average 37
+# as it began and 45 as it ended. The packages are the base's own build (npm run build --workspaces) and the debug
+# deep-hook the base's own sources'. deep-canvas-render isn't built: its build asked for a grant and none came within
+# 30 minutes (scripts/lease exit 3), so it wasn't run again. No timed grant was held.
+#
+# Six tests fail at their first assertion with BLOCKED: each hub starts, and `deep install packages/jobs/import`
+# refuses the base's own plug-in, as its deepbuild.json digest is stale:
+#
+#   REFUSED: deepbuild/import's envelope digest d1:4b0f54ba1fda3231af5f2db93d4469ad9d24107eb172eb6699307f984b73ec6d
+#   isn't its files' digest d1:22124fae34cecf10de33d9fac2a11df73cd09763979405d26e8722e9cae694d7: it changed since it
+#   was built, so it isn't installed
+#
+# The checkout is clean (git status shows only tests/acceptance/). The digest was set by 9294b293f and the files moved
+# after it in d0f4308cb (one line added to packages/jobs/import/table/probe.d.mts). That is main's to repair; the
+# suite does not work around it.
+#
+# Checked by hand at the base, in a temp home under /tmp/dh515-*: the hub starts (ready), a copy of
+# packages/jobs/import with its digest recomputed by packageDigest installs ("Installed deepbuild/import@1.0.0"), and
+# deep_job's list of the kind `import` holds lottie-import@1.0.0, urdf-import@1.0.0 and table-import@1.0.0 and no tool
+# whose name starts `tilemap`. With main's digest repaired, those six fail at openWorld's "lists 0 tools whose name
+# starts tilemap, not one". That is the work: the base has no tile map import.
+#
+# The seventh fails at its named assertion, with no hub: benchmarks/budgets.json has no task for #515.d4d3609f.
+#
+# Test Files  3 failed (3); Tests  7 failed (7); Duration 6.55 s
+
+BLOCKED AC1 #515.1308d498  ac1-flips.test.ts > imports flips.tmx to one table per layer equal to the fixture's i32 cells with their flip and turn bits, and refuses missing.tmx naming tile 19 with the store unchanged
+BLOCKED AC1 #515.1308d498  ac1-flips.test.ts > planted drops_flip_bits: runs-as-is qualifies and is listed; the importer that drops flip bits fails the kind's qualification naming ground (13, 5) and isn't listed
+BLOCKED AC2 #515.7ada2a84  ac2-fragment.test.ts > the import adds no document event to the record, its fragment by hash passes the document check, and the same fragment naming an atlas no check has passed is refused naming its item
+BLOCKED AC2 #515.7ada2a84  ac2-fragment.test.ts > script.tmx imports with an issue naming onEnter and its text nowhere as code; planted drops_script_issue fails the kind's qualification naming onEnter and isn't listed
+BLOCKED AC3 #515.d4d3609f  ac3-budget.test.ts > flips.tmx, script.tmx and missing.tmx each answer within 5 s of the call, a cache miss, judged once each
+BLOCKED AC3 #515.d4d3609f  ac3-budget.test.ts > planted waits_past_budget: the importer that answers after 6 s qualifies and is listed, and its timed import of flips.tmx reads over 5 s and is never judged PASS
+FAILED  AC3 #515.d4d3609f  ac3-budget.test.ts > the perf lane has a task whose criteria name #515.d4d3609f, measuring a document with no import, and the budgets are valid against the merge base's

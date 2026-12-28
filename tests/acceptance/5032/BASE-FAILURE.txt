@@ -1,0 +1,536 @@
+# Run: node scripts/throttle.mjs test --wait 30 -- node --test 'tests/acceptance/5032/*.test.mjs', from the checkout, once, exit 1
+TAP version 13
+# Subtest: \#5032.8f90829e a call 12:00-12:10 with a ~/work/blue request asked 12:01 and granted 12:07 reads grant 6 and job 4
+not ok 1 - \#5032.8f90829e a call 12:00-12:10 with a ~/work/blue request asked 12:01 and granted 12:07 reads grant 6 and job 4
+  ---
+  duration_ms: 2158.401375
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/grant.test.mjs:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the PR's causes read the six minutes ~/work/blue waited for its grant as grant, the rest of the call as job, and ~/work/green's wait as nothing of this PR's
+    {"issue":9201,"pr":9301,"first_prompt":"2025-04-14T12:00:00.000Z","merged":"2025-04-14T12:10:00.000Z","minutes":10,"causes":{"own":0,"job":10,"person":0,"hook":0,"unplaced":0},"person":{"merge":0,"prompt":0,"conflict":0,"plan":0,"question":0,"permission":0},"prompts":0}
+    `node scripts/issue-time.mjs --since 2025-04-14 --until 2025-04-14 --json` exit 0
+    stdout:
+    {
+      "since": "2025-04-14",
+      "until": "2025-04-14",
+      "issues": [
+        {
+          "issue": 9201,
+          "pr": 9301,
+          "first_prompt": "2025-04-14T12:00:00.000Z",
+          "merged": "2025-04-14T12:10:00.000Z",
+          "minutes": 10,
+          "causes": {
+            "own": 0,
+            "job": 10,
+            "person": 0,
+            "hook": 0,
+            "unplaced": 0
+          },
+          "person": {
+            "merge": 0,
+            "prompt": 0,
+            "conflict": 0,
+            "plan": 0,
+            "question": 0,
+            "permission": 0
+          },
+          "prompts": 0
+        }
+      ],
+      "not_read": [],
+      "total": {
+        "issues": 1,
+        "mean": 10,
+        "median": 10,
+        "over_12h": 0,
+        "causes": {
+          "own": 0,
+          "job": 10,
+          "person": 0,
+          "hook": 0,
+          "unplaced": 0
+        },
+        "person": {
+          "merge": 0,
+          "prompt": 0,
+          "conflict": 0,
+          "plan": 0,
+          "question": 0,
+          "permission": 0
+        },
+        "prompts": 0
+      },
+      "machine": {
+        "build": {
+          "grants": 2,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        },
+        "test": {
+          "grants": 0,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        }
+      },
+      "quality": {
+        "merged": 1,
+        "reverts": 0,
+        "failures": 3,
+        "failures_added": 0,
+        "skips": 64
+      },
+      "days": []
+    }
+    
+    stderr:
+    
+    + actual - expected
+    
+      {
+    +   grant: undefined,
+    +   job: 10
+    -   grant: 6,
+    -   job: 4
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    grant: 6
+    job: 4
+  actual:
+    job: 10
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/grant.test.mjs:12:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: \#5032.c2c97e9b a background job from a turn ending 12:00 to its notice at 12:10 with the same waits reads grant 6 and job 4
+not ok 2 - \#5032.c2c97e9b a background job from a turn ending 12:00 to its notice at 12:10 with the same waits reads grant 6 and job 4
+  ---
+  duration_ms: 2317.612583
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/grant.test.mjs:15:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    a turn's end until a background job's notice is a job span, so the six minutes ~/work/blue waited in it read as grant
+    {"issue":9201,"pr":9301,"first_prompt":"2025-04-14T12:00:00.000Z","merged":"2025-04-14T12:10:00.000Z","minutes":10,"causes":{"own":0,"job":10,"person":0,"hook":0,"unplaced":0},"person":{"merge":0,"prompt":0,"conflict":0,"plan":0,"question":0,"permission":0},"prompts":0}
+    `node scripts/issue-time.mjs --since 2025-04-14 --until 2025-04-14 --json` exit 0
+    stdout:
+    {
+      "since": "2025-04-14",
+      "until": "2025-04-14",
+      "issues": [
+        {
+          "issue": 9201,
+          "pr": 9301,
+          "first_prompt": "2025-04-14T12:00:00.000Z",
+          "merged": "2025-04-14T12:10:00.000Z",
+          "minutes": 10,
+          "causes": {
+            "own": 0,
+            "job": 10,
+            "person": 0,
+            "hook": 0,
+            "unplaced": 0
+          },
+          "person": {
+            "merge": 0,
+            "prompt": 0,
+            "conflict": 0,
+            "plan": 0,
+            "question": 0,
+            "permission": 0
+          },
+          "prompts": 0
+        }
+      ],
+      "not_read": [],
+      "total": {
+        "issues": 1,
+        "mean": 10,
+        "median": 10,
+        "over_12h": 0,
+        "causes": {
+          "own": 0,
+          "job": 10,
+          "person": 0,
+          "hook": 0,
+          "unplaced": 0
+        },
+        "person": {
+          "merge": 0,
+          "prompt": 0,
+          "conflict": 0,
+          "plan": 0,
+          "question": 0,
+          "permission": 0
+        },
+        "prompts": 0
+      },
+      "machine": {
+        "build": {
+          "grants": 2,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        },
+        "test": {
+          "grants": 0,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        }
+      },
+      "quality": {
+        "merged": 1,
+        "reverts": 0,
+        "failures": 3,
+        "failures_added": 0,
+        "skips": 64
+      },
+      "days": []
+    }
+    
+    stderr:
+    
+    + actual - expected
+    
+      {
+    +   grant: undefined,
+    +   job: 10
+    -   grant: 6,
+    -   job: 4
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    grant: 6
+    job: 4
+  actual:
+    job: 10
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/grant.test.mjs:18:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: \#5032.b2c5154c a ~/work/blue turn entry waited 180000 with its turn at 12:05 in place of the grant reads grant 3 and job 7
+not ok 3 - \#5032.b2c5154c a ~/work/blue turn entry waited 180000 with its turn at 12:05 in place of the grant reads grant 3 and job 7
+  ---
+  duration_ms: 2202.323833
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/grant.test.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    a turn entry's wait runs from its ask (at - waited, 12:02) to its turn (12:05), three minutes of grant
+    {"issue":9201,"pr":9301,"first_prompt":"2025-04-14T12:00:00.000Z","merged":"2025-04-14T12:10:00.000Z","minutes":10,"causes":{"own":0,"job":10,"person":0,"hook":0,"unplaced":0},"person":{"merge":0,"prompt":0,"conflict":0,"plan":0,"question":0,"permission":0},"prompts":0}
+    `node scripts/issue-time.mjs --since 2025-04-14 --until 2025-04-14 --json` exit 0
+    stdout:
+    {
+      "since": "2025-04-14",
+      "until": "2025-04-14",
+      "issues": [
+        {
+          "issue": 9201,
+          "pr": 9301,
+          "first_prompt": "2025-04-14T12:00:00.000Z",
+          "merged": "2025-04-14T12:10:00.000Z",
+          "minutes": 10,
+          "causes": {
+            "own": 0,
+            "job": 10,
+            "person": 0,
+            "hook": 0,
+            "unplaced": 0
+          },
+          "person": {
+            "merge": 0,
+            "prompt": 0,
+            "conflict": 0,
+            "plan": 0,
+            "question": 0,
+            "permission": 0
+          },
+          "prompts": 0
+        }
+      ],
+      "not_read": [],
+      "total": {
+        "issues": 1,
+        "mean": 10,
+        "median": 10,
+        "over_12h": 0,
+        "causes": {
+          "own": 0,
+          "job": 10,
+          "person": 0,
+          "hook": 0,
+          "unplaced": 0
+        },
+        "person": {
+          "merge": 0,
+          "prompt": 0,
+          "conflict": 0,
+          "plan": 0,
+          "question": 0,
+          "permission": 0
+        },
+        "prompts": 0
+      },
+      "machine": {
+        "build": {
+          "grants": 1,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        },
+        "test": {
+          "grants": 0,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        }
+      },
+      "quality": {
+        "merged": 1,
+        "reverts": 0,
+        "failures": 3,
+        "failures_added": 0,
+        "skips": 64
+      },
+      "days": []
+    }
+    
+    stderr:
+    
+    + actual - expected
+    
+      {
+    +   grant: undefined,
+    +   job: 10
+    -   grant: 3,
+    -   job: 7
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    grant: 3
+    job: 7
+  actual:
+    job: 10
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/grant.test.mjs:24:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: \#5032.f111958f a log whose entries have no checkout credits the PR no grant minute
+not ok 4 - \#5032.f111958f a log whose entries have no checkout credits the PR no grant minute
+  ---
+  duration_ms: 2257.931875
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/no-checkout.test.mjs:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    an entry with no checkout is credited to no PR: the PR's causes hold grant 0 and the whole call as job
+    {"issue":9201,"pr":9301,"first_prompt":"2025-04-14T12:00:00.000Z","merged":"2025-04-14T12:10:00.000Z","minutes":10,"causes":{"own":0,"job":10,"person":0,"hook":0,"unplaced":0},"person":{"merge":0,"prompt":0,"conflict":0,"plan":0,"question":0,"permission":0},"prompts":0}
+    `node scripts/issue-time.mjs --since 2025-04-14 --until 2025-04-14 --json` exit 0
+    stdout:
+    {
+      "since": "2025-04-14",
+      "until": "2025-04-14",
+      "issues": [
+        {
+          "issue": 9201,
+          "pr": 9301,
+          "first_prompt": "2025-04-14T12:00:00.000Z",
+          "merged": "2025-04-14T12:10:00.000Z",
+          "minutes": 10,
+          "causes": {
+            "own": 0,
+            "job": 10,
+            "person": 0,
+            "hook": 0,
+            "unplaced": 0
+          },
+          "person": {
+            "merge": 0,
+            "prompt": 0,
+            "conflict": 0,
+            "plan": 0,
+            "question": 0,
+            "permission": 0
+          },
+          "prompts": 0
+        }
+      ],
+      "not_read": [],
+      "total": {
+        "issues": 1,
+        "mean": 10,
+        "median": 10,
+        "over_12h": 0,
+        "causes": {
+          "own": 0,
+          "job": 10,
+          "person": 0,
+          "hook": 0,
+          "unplaced": 0
+        },
+        "person": {
+          "merge": 0,
+          "prompt": 0,
+          "conflict": 0,
+          "plan": 0,
+          "question": 0,
+          "permission": 0
+        },
+        "prompts": 0
+      },
+      "machine": {
+        "build": {
+          "grants": 2,
+          "timeouts": 1,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        },
+        "test": {
+          "grants": 0,
+          "timeouts": 0,
+          "held": null,
+          "waiting": null,
+          "wait": null
+        }
+      },
+      "quality": {
+        "merged": 1,
+        "reverts": 0,
+        "failures": 3,
+        "failures_added": 0,
+        "skips": 64
+      },
+      "days": []
+    }
+    
+    stderr:
+    
+    + actual - expected
+    
+      {
+    +   grant: undefined,
+    -   grant: 0,
+        job: 10
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    grant: 0
+    job: 10
+  actual:
+    job: 10
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/no-checkout.test.mjs:12:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: \#5032.f111958f the text report prints grant waits with no checkout: 3 for a log of three entries with no checkout
+not ok 5 - \#5032.f111958f the text report prints grant waits with no checkout: 3 for a log of three entries with no checkout
+  ---
+  duration_ms: 2324.31125
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/no-checkout.test.mjs:15:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the text report names how many entries had no checkout: two granted and one timeout
+    `node scripts/issue-time.mjs --since 2025-04-14 --until 2025-04-14` exit 0
+    stdout:
+    issue time: PRs merged 2025-04-14 to 2025-04-14 (UTC days), 1 read, 0 not read; minutes
+    #9201 PR #9301: 10 from 2025-04-14T12:00:00.000Z to 2025-04-14T12:10:00.000Z; own 0, job 10, person 0, hook 0, unplaced 0; person: merge 0, prompt 0, conflict 0, plan 0, question 0, permission 0; prompts 0
+    total: 1 issues, mean 10, median 10, 0% over 12 h; an issue: own 0, job 10, person 0, hook 0, unplaced 0; person: merge 0, prompt 0, conflict 0, plan 0, question 0, permission 0; prompts 0
+    machine build: 2 grants, 1 timed out, no load sample in the span
+    machine test: 0 grants, 0 timed out, no load sample in the span
+    quality: 1 PRs merged, 0 of them a revert; known failures 3, 0 added in the span, 64 skips
+    
+    stderr:
+    
+    
+    undefined !== '3'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '3'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/no-checkout.test.mjs:19:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: \#5032.e39505a7 throttle.mjs build -- true from a subfolder of ~/work/blue writes a granted entry whose checkout is ~/work/blue
+not ok 6 - \#5032.e39505a7 throttle.mjs build -- true from a subfolder of ~/work/blue writes a granted entry whose checkout is ~/work/blue
+  ---
+  duration_ms: 1410.006291
+  type: 'test'
+  location: '<checkout>/tests/acceptance/5032/throttle.test.mjs:7:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the granted entry names the top folder of the git repository holding the working folder, with the home folder written ~
+    [{"at":"2026-12-08T07:19:44.755Z","event":"granted","class":"build","grant":"top-level","id":"cb60adab9951ae3a","pid":39407,"index":1,"load":30.18701171875,"cores":12,"wait":30,"waited":6,"run":true},{"at":"2026-12-08T07:19:44.757Z","event":"turn","id":"7aea2b48909aa673","run":"cb60adab9951ae3a","pid":39407},{"at":"2026-12-08T07:19:44.804Z","event":"released","class":"turn","id":"7aea2b48909aa673","pid":39407,"run":"cb60adab9951ae3a"},{"at":"2026-12-08T07:19:44.804Z","event":"released","class":"build","id":"cb60adab9951ae3a","pid":39407,"run":true}]
+    + actual - expected
+    
+    + undefined
+    - '~/work/blue'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '~/work/blue'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file://<checkout>/tests/acceptance/5032/throttle.test.mjs:12:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 0
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7042.453291

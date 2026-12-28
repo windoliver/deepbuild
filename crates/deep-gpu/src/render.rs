@@ -4,6 +4,7 @@
 //! pass, which the encode workers record in parallel and submit in the passes' frame order.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use deep_canvas::registry::PLACES;
@@ -11,12 +12,42 @@ use deep_canvas::registry::PLACES;
 use crate::device::Device;
 use crate::encode::Job;
 
+/// Per-pass timestamp writes for a frame's render passes (#3617): each pass claims a `(begin, end)`
+/// query pair from `set`; `View` resolves and reads them after the slot is ready.
+#[derive(Clone)]
+pub struct PassQuery {
+    set: Arc<wgpu::QuerySet>,
+    next: Arc<AtomicU32>,
+    max_passes: u32,
+}
+
+impl PassQuery {
+    pub fn new(set: Arc<wgpu::QuerySet>, max_passes: u32) -> Self {
+        Self {
+            set,
+            next: Arc::new(AtomicU32::new(0)),
+            max_passes,
+        }
+    }
+
+    /// Claims the next pass's `(query_set, begin_index, end_index)`, or `None` past `max_passes`.
+    pub fn next_pass(&self) -> Option<(Arc<wgpu::QuerySet>, u32, u32)> {
+        let i = self.next.fetch_add(1, Ordering::Relaxed);
+        (i < self.max_passes).then(|| (self.set.clone(), 2 * i, 2 * i + 1))
+    }
+
+    pub fn count(&self) -> u32 {
+        self.next.load(Ordering::Relaxed).min(self.max_passes)
+    }
+}
+
 /// What a frame's encodes draw into.
 #[derive(Clone)]
 pub struct Target {
     pub frame: u64,
     pub size: [u32; 2],
     pub view: wgpu::TextureView,
+    pub pass_query: Option<PassQuery>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,16 +66,61 @@ pub enum Determinism {
 
 /// A pass a render module adds to the frame: into one of the frame's places at an order key, with
 /// the targets it reads and writes, its resolution, its cost and its determinism class.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pass {
     pub name: String,
     pub place: &'static str,
     pub order: u32,
     pub reads: Vec<&'static str>,
     pub writes: Vec<&'static str>,
+    pub keeps: Vec<Keep>,
     pub resolution: Resolution,
     pub ns_per_px: f32,
     pub determinism: Determinism,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keep {
+    pub target: &'static str,
+    pub outside: Option<&'static str>,
+}
+
+pub fn store_of(passes: &[Pass], pass: &str, target: &str) -> wgpu::StoreOp {
+    let kept = passes
+        .iter()
+        .filter(|p| p.name == pass)
+        .any(|p| p.keeps.iter().any(|k| k.target == target));
+    if kept {
+        wgpu::StoreOp::Store
+    } else {
+        wgpu::StoreOp::Discard
+    }
+}
+
+pub fn unread_keeps(passes: &[Pass]) -> Vec<String> {
+    let names = plan(passes).unwrap_or_else(|_| passes.iter().map(|p| p.name.clone()).collect());
+    let ordered: Vec<&Pass> = names
+        .iter()
+        .filter_map(|n| passes.iter().find(|p| p.name == *n))
+        .collect();
+    let read_later = |at: usize, target: &str| {
+        ordered[at + 1..]
+            .iter()
+            .find(|q| q.reads.contains(&target) || q.writes.contains(&target))
+            .is_some_and(|q| q.reads.contains(&target))
+    };
+    ordered
+        .iter()
+        .enumerate()
+        .flat_map(|(at, p)| p.keeps.iter().map(move |k| (at, *p, k)))
+        .filter(|(at, _, k)| k.outside.is_none() && !read_later(*at, k.target))
+        .map(|(_, p, k)| {
+            format!(
+                "kept_unread: pass `{}` keeps `{}`, which no later pass of its frame or the next reads",
+                p.name, k.target
+            )
+        })
+        .collect()
 }
 
 /// The passes' names in frame order: by place, then order key, then name. Refuses a pass into a
@@ -104,4 +180,7 @@ pub trait RenderModule: Send {
     }
     /// The frame's encodes, each named by the pass it records.
     fn layers(&mut self, device: &Device, target: &Target) -> Vec<(String, Job)>;
+    fn written(&self, _pass: &str, _target: &str) -> Option<crate::trail::Written> {
+        None
+    }
 }

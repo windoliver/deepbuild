@@ -1,0 +1,43 @@
+[package]
+name = "deep-relay"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Issue #309: relay@1, the relay DeepBuild ships (`deep-relay`), the relay suite it passes
+# (`deep-relay-suite`) and the network seam's macOS backend, which the net module (#179) and
+# game.online (#218) both speak. It carries frames: nothing here reads a piece, a match's state or
+# an engine. Not named deep-canvas*: it holds threads, sockets and clocks.
+
+[[bin]]
+name = "deep-relay"
+path = "src/bin/deep-relay.rs"
+
+[[bin]]
+name = "deep-relay-suite"
+path = "src/bin/deep-relay-suite.rs"
+
+[[bin]]
+name = "deep-relay-load"
+path = "src/bin/deep-relay-load.rs"
+
+[dependencies]
+deep-canvas-seams = { path = "../deep-canvas-seams" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# TLS and the WebSocket relay@1 rides on; all already in the lockfile, ring as the one provider.
+# Issue #549: the web player links relay@1's wire alone, and the page's own WebSocket carries it,
+# so the sockets stay out of a wasm32 build.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+# Issue #549: the platform's own authorities, which a Join's connection trusts; in the lockfile.
+rustls-native-certs = "0.8"
+ring = "0.17"
+quinn-proto = { version = "0.11.19", default-features = false, features = ["rustls-ring"] }
+
+# Issue #2663: the relay shares a frame between its recipients, written blind in tests/acceptance/2663.
+[[test]]
+name = "acceptance_2663_relay_frame"
+path = "../../tests/acceptance/2663/relay_frame.rs"

@@ -1,0 +1,201 @@
+# #4467 acceptance suite on the base commit b9f09a6bf, 2026-12-02, Node v24.22.2, macOS, 1-minute load 4.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4467 --reporter=verbose
+# <toolchain> is a JRE 21 and tla2tools.jar kept outside the checkout.
+# All seven tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4467.a86c0409  formal/tla-perf/ExtensionSecretsAndSends.tla does not exist on the base.
+#   #4467.9651cbf9  two concurrent sends of (world, launch) record 2 notice.sent events, each its own handle.
+#   #4467.9651cbf9  after 10 notices and a restart in the same minute, the 11th is sent: the cap was in RAM only.
+#   #4467.1444b4e6  trust taken back while the relay's send waits on its ask, then yes: 1 POST /send reaches the provider.
+#   #4467.1444b4e6  brief removed (disable) while send_digest waits on its ask, then yes: 1 POST /send reaches the provider.
+#   #4467.2c50dcec  nodeHttp CONNECT to 127.0.0.1 and localhost answers 200, and the loopback listener takes connections.
+#   #4467.2c50dcec  assetOnline reports https://127.0.0.1:<port>/ and https://localhost:<port>/ online.
+# tsc -p tests/acceptance/4467/tsconfig.json exits 0.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4467-blind
+
+ × tests/acceptance/4467/model.test.ts > #4467.a86c0409 TLC checks formal/tla-perf/ExtensionSecretsAndSends.tla with its .cfg and finds 0 violations of NoticeAtMostOnce, NoSendAfterGrantRevoked, NoPrivateIpSSRF 3ms
+   → ~/.local/share/opencode/worktree/05ff91/issue-4467-blind/formal/tla-perf/ExtensionSecretsAndSends.tla exists: expected false to be true // Object.is equality
+ × tests/acceptance/4467/notices.test.ts > #4467.9651cbf9 Two concurrent deep.notices.send calls with identical (subscription, key) emit 1 notice and survive restart without resetting rate caps > #4467.9651cbf9 two concurrent deep.notices.send calls for the same subscription and key record exactly 1 notice.sent and both get its handle 1555ms
+   → notice.sent events for (world, launch): [{"notice":"notice:01M8V34Q80BTDM1EA3TENMVFYM","cites":[]},{"notice":"notice:01M8V34Q8071KW7P6ZF6NH1ST3","cites":[]}]: expected 2 to be 1 // Object.is equality
+ × tests/acceptance/4467/sends.test.ts > #4467.1444b4e6 Revoking an extension's host grant or uninstalling it while a send awaits an ask causes sendNow() to refuse cleanly with 0 outbound HTTP requests even if the ask is subsequently answered yes > #4467.1444b4e6 project trust taken back while the relay's send waits on its ask, then your yes to the ask: 0 requests reach the mail host and the send reads not sent 2532ms
+   → requests to api.mail.example /send after trust was taken back and the ask answered yes: {"key":"brief-run01m8v2vj908kek2sbtn94xgjeq","piece":"test/brief","schedule":"ext.brief.relay","run":"run:01M8V2VJ908KEK2SBTN94XGJEQ","kind":"email","to":["you@example.test"],"plan":"2997a6a7596cc1cf03f326bc7d33f4f1d259796b509c7b8575f2d7111b7788e5","ask":"ask:01M8V2VJ90Q50KNBEC6J2W2M1P","rule":null,"outcome":"unknown"}: expected 1 to be +0 // Object.is equality
+ × tests/acceptance/4467/notices.test.ts > #4467.9651cbf9 Two concurrent deep.notices.send calls with identical (subscription, key) emit 1 notice and survive restart without resetting rate caps > #4467.9651cbf9 after 10 notices in a minute the hub restarts on the same record and an 11th notice in that minute is still refused at the limit 2332ms
+   → the 11th notice in the same minute, after the restart: expected 'sent as notice:01M8V34Q80AM94D5CT7WHS…' to match /limit/
+ × tests/acceptance/4467/sends.test.ts > #4467.1444b4e6 Revoking an extension's host grant or uninstalling it while a send awaits an ask causes sendNow() to refuse cleanly with 0 outbound HTTP requests even if the ask is subsequently answered yes > #4467.1444b4e6 the piece uninstalled while its send_digest send waits on its ask, then your yes to the ask: 0 requests reach the mail host and the send reads not sent 1759ms
+   → requests to api.mail.example /send after the piece was removed and the ask answered yes: {"key":"digest-2026-12-02","piece":"test/brief","schedule":null,"run":null,"kind":"email","to":["you@example.test"],"plan":"378b56ccc91bbd10aae95f2169b24d99edf694a6dc75a64db17ec100bbf2434b","ask":"ask:01M8V34Q807Q3AJCQD1430WVKS","rule":null,"outcome":"unknown"}: expected 1 to be +0 // Object.is equality
+ × tests/acceptance/4467/ssrf.test.ts > #4467.2c50dcec packSource() and nodeHttp (CONNECT & GET) reject 127.0.0.1, ::1, 169.254.169.254, 10.0.0.1, and DNS names resolving to private/loopback IPs > #4467.2c50dcec nodeHttp's CONNECT and GET to 127.0.0.1, ::1, localhost, 169.254.169.254 and 10.0.0.1 each reject and open no connection to the address 3411ms
+   → calls answered: [{"url":"https://127.0.0.1:54035/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://127.0.0.1:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://[::1]:54035/","method":"CONNECT","outcome":"rejected Error: getaddrinfo ENOTFOUND [::1]"},{"url":"https://[::1]:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://localhost:54035/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://localhost:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://169.254.169.254/latest/meta-data/","method":"CONNECT","outcome":"rejected AbortError: The operation was aborted"},{"url":"https://169.254.169.254/latest/meta-data/","method":"GET","outcome":"rejected TimeoutError: The operation was aborted due to timeout"},{"url":"https://10.0.0.1/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://10.0.0.1/","method":"GET","outcome":"rejected TypeError: fetch failed"}]: expected [ { …(3) }, { …(3) }, { …(3) } ] to deeply equal []
+ × tests/acceptance/4467/ssrf.test.ts > #4467.2c50dcec packSource() and nodeHttp (CONNECT & GET) reject 127.0.0.1, ::1, 169.254.169.254, 10.0.0.1, and DNS names resolving to private/loopback IPs > #4467.2c50dcec a pack asset URL on 127.0.0.1, ::1, localhost, 169.254.169.254 or 10.0.0.1 is never probed online or fetched for its terms: no connection to the address 2286ms
+   → asset URLs reported online: [{"url":"https://127.0.0.1:54035/","online":"answered true","terms":"rejected Error: 127.0.0.1:54035 gave no answer: 127.0.0.1:54035 unreachable"},{"url":"https://[::1]:54035/","online":"answered false","terms":"rejected Error: [::1]:54035 gave no answer: [::1]:54035 unreachable"},{"url":"https://localhost:54035/","online":"answered true","terms":"rejected Error: localhost:54035 gave no answer: localhost:54035 unreachable"},{"url":"https://169.254.169.254/latest/meta-data/","online":"answered false","terms":"rejected Error: 169.254.169.254 gave no answer: 169.254.169.254 unreachable"},{"url":"https://10.0.0.1/","online":"answered true","terms":"rejected Error: 10.0.0.1 gave no answer: 10.0.0.1 unreachable"}]: expected [ { …(3) }, { …(3) }, { …(3) } ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4467/model.test.ts > #4467.a86c0409 TLC checks formal/tla-perf/ExtensionSecretsAndSends.tla with its .cfg and finds 0 violations of NoticeAtMostOnce, NoSendAfterGrantRevoked, NoPrivateIpSSRF
+AssertionError: ~/.local/share/opencode/worktree/05ff91/issue-4467-blind/formal/tla-perf/ExtensionSecretsAndSends.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4467/model.test.ts:25:46
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     26|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/4467/notices.test.ts > #4467.9651cbf9 Two concurrent deep.notices.send calls with identical (subscription, key) emit 1 notice and survive restart without resetting rate caps > #4467.9651cbf9 two concurrent deep.notices.send calls for the same subscription and key record exactly 1 notice.sent and both get its handle
+AssertionError: notice.sent events for (world, launch): [{"notice":"notice:01M8V34Q80BTDM1EA3TENMVFYM","cites":[]},{"notice":"notice:01M8V34Q8071KW7P6ZF6NH1ST3","cites":[]}]: expected 2 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ tests/acceptance/4467/notices.test.ts:18:111
+     16|     const sent = await w.events('notice.sent');
+     17|     expect(results.every((r) => r.sent !== undefined), `both calls ans…
+     18|     expect(sent.length, `notice.sent events for (world, launch): ${JSO…
+       |                                                                                                               ^
+     19|     expect(results[0]!.sent, 'both calls name the one notice').toBe(re…
+     20|   }, 120_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/4467/notices.test.ts > #4467.9651cbf9 Two concurrent deep.notices.send calls with identical (subscription, key) emit 1 notice and survive restart without resetting rate caps > #4467.9651cbf9 after 10 notices in a minute the hub restarts on the same record and an 11th notice in that minute is still refused at the limit
+AssertionError: the 11th notice in the same minute, after the restart: expected 'sent as notice:01M8V34Q80AM94D5CT7WHS…' to match /limit/
+
+- Expected:
+/limit/
+
++ Received:
+"sent as notice:01M8V34Q80AM94D5CT7WHS9JDJ"
+
+ ❯ tests/acceptance/4467/notices.test.ts:36:119
+     34|     expect((await again.h.loaded()).map((p) => p.id)).toContain(HERALD…
+     35|     const [eleventh] = await announce(again.h, 'world', ['item-10'], f…
+     36|     expect(eleventh?.refused ?? `sent as ${eleventh?.sent}`, 'the 11th…
+       |                                                                                                                       ^
+     37|     expect((await again.w.events('notice.sent')).length, 'notices reco…
+     38|   }, 180_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/4467/sends.test.ts > #4467.1444b4e6 Revoking an extension's host grant or uninstalling it while a send awaits an ask causes sendNow() to refuse cleanly with 0 outbound HTTP requests even if the ask is subsequently answered yes > #4467.1444b4e6 project trust taken back while the relay's send waits on its ask, then your yes to the ask: 0 requests reach the mail host and the send reads not sent
+AssertionError: requests to api.mail.example /send after trust was taken back and the ask answered yes: {"key":"brief-run01m8v2vj908kek2sbtn94xgjeq","piece":"test/brief","schedule":"ext.brief.relay","run":"run:01M8V2VJ908KEK2SBTN94XGJEQ","kind":"email","to":["you@example.test"],"plan":"2997a6a7596cc1cf03f326bc7d33f4f1d259796b509c7b8575f2d7111b7788e5","ask":"ask:01M8V2VJ90Q50KNBEC6J2W2M1P","rule":null,"outcome":"unknown"}: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/acceptance/4467/sends.test.ts:43:131
+     41|     const row = await s.settled().catch(() => undefined);
+     42|     await sleep(500);
+     43|     expect(s.outbound(), `requests to ${MAIL} /send after trust was ta…
+       |                                                                                                                                   ^
+     44|     expect(row?.outcome, 'the send\'s outcome').toBe('not sent');
+     45|   }, 180_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/4467/sends.test.ts > #4467.1444b4e6 Revoking an extension's host grant or uninstalling it while a send awaits an ask causes sendNow() to refuse cleanly with 0 outbound HTTP requests even if the ask is subsequently answered yes > #4467.1444b4e6 the piece uninstalled while its send_digest send waits on its ask, then your yes to the ask: 0 requests reach the mail host and the send reads not sent
+AssertionError: requests to api.mail.example /send after the piece was removed and the ask answered yes: {"key":"digest-2026-12-02","piece":"test/brief","schedule":null,"run":null,"kind":"email","to":["you@example.test"],"plan":"378b56ccc91bbd10aae95f2169b24d99edf694a6dc75a64db17ec100bbf2434b","ask":"ask:01M8V34Q807Q3AJCQD1430WVKS","rule":null,"outcome":"unknown"}: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/acceptance/4467/sends.test.ts:66:130
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/4467/ssrf.test.ts > #4467.2c50dcec packSource() and nodeHttp (CONNECT & GET) reject 127.0.0.1, ::1, 169.254.169.254, 10.0.0.1, and DNS names resolving to private/loopback IPs > #4467.2c50dcec nodeHttp's CONNECT and GET to 127.0.0.1, ::1, localhost, 169.254.169.254 and 10.0.0.1 each reject and open no connection to the address
+AssertionError: calls answered: [{"url":"https://127.0.0.1:54035/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://127.0.0.1:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://[::1]:54035/","method":"CONNECT","outcome":"rejected Error: getaddrinfo ENOTFOUND [::1]"},{"url":"https://[::1]:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://localhost:54035/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://localhost:54035/","method":"GET","outcome":"rejected TypeError: fetch failed"},{"url":"https://169.254.169.254/latest/meta-data/","method":"CONNECT","outcome":"rejected AbortError: The operation was aborted"},{"url":"https://169.254.169.254/latest/meta-data/","method":"GET","outcome":"rejected TimeoutError: The operation was aborted due to timeout"},{"url":"https://10.0.0.1/","method":"CONNECT","outcome":"answered {\"status\":200,\"headers\":{},\"body\":\"\"}"},{"url":"https://10.0.0.1/","method":"GET","outcome":"rejected TypeError: fetch failed"}]: expected [ { …(3) }, { …(3) }, { …(3) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "method": "CONNECT",
++     "outcome": "answered {\"status\":200,\"headers\":{},\"body\":\"\"}",
++     "url": "https://127.0.0.1:54035/",
++   },
++   {
++     "method": "CONNECT",
++     "outcome": "answered {\"status\":200,\"headers\":{},\"body\":\"\"}",
++     "url": "https://localhost:54035/",
++   },
++   {
++     "method": "CONNECT",
++     "outcome": "answered {\"status\":200,\"headers\":{},\"body\":\"\"}",
++     "url": "https://10.0.0.1/",
++   },
++ ]
+
+ ❯ tests/acceptance/4467/ssrf.test.ts:46:109
+     44|       }
+     45|     }
+     46|     expect(seen.filter((s) => s.outcome.startsWith('answered')), `call…
+       |                                                                                                             ^
+     47|     expect(connections, `connections the loopback listener took: ${JSO…
+     48|     expect(reachedBlocked(), `socket connection attempts to a loopback…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/4467/ssrf.test.ts > #4467.2c50dcec packSource() and nodeHttp (CONNECT & GET) reject 127.0.0.1, ::1, 169.254.169.254, 10.0.0.1, and DNS names resolving to private/loopback IPs > #4467.2c50dcec a pack asset URL on 127.0.0.1, ::1, localhost, 169.254.169.254 or 10.0.0.1 is never probed online or fetched for its terms: no connection to the address
+AssertionError: asset URLs reported online: [{"url":"https://127.0.0.1:54035/","online":"answered true","terms":"rejected Error: 127.0.0.1:54035 gave no answer: 127.0.0.1:54035 unreachable"},{"url":"https://[::1]:54035/","online":"answered false","terms":"rejected Error: [::1]:54035 gave no answer: [::1]:54035 unreachable"},{"url":"https://localhost:54035/","online":"answered true","terms":"rejected Error: localhost:54035 gave no answer: localhost:54035 unreachable"},{"url":"https://169.254.169.254/latest/meta-data/","online":"answered false","terms":"rejected Error: 169.254.169.254 gave no answer: 169.254.169.254 unreachable"},{"url":"https://10.0.0.1/","online":"answered true","terms":"rejected Error: 10.0.0.1 gave no answer: 10.0.0.1 unreachable"}]: expected [ { …(3) }, { …(3) }, { …(3) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "online": "answered true",
++     "terms": "rejected Error: 127.0.0.1:54035 gave no answer: 127.0.0.1:54035 unreachable",
++     "url": "https://127.0.0.1:54035/",
++   },
++   {
++     "online": "answered true",
++     "terms": "rejected Error: localhost:54035 gave no answer: localhost:54035 unreachable",
++     "url": "https://localhost:54035/",
++   },
++   {
++     "online": "answered true",
++     "terms": "rejected Error: 10.0.0.1 gave no answer: 10.0.0.1 unreachable",
++     "url": "https://10.0.0.1/",
++   },
++ ]
+
+ ❯ tests/acceptance/4467/ssrf.test.ts:60:117
+     58|       seen.push({ url, online: await outcomeOf(h.assetOnline('test/pac…
+     59|     }
+     60|     expect(seen.filter((s) => s.online === 'answered true'), `asset UR…
+       |                                                                                                                     ^
+     61|     expect(seen.filter((s) => s.terms.startsWith('answered')), `terms …
+     62|     expect(connections, `connections the loopback listener took: ${JSO…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  7 failed (7)
+   Start at  18:56:48
+   Duration  5.99s (tests 97%, transform 2%, import 1%)
+

@@ -1,0 +1,10 @@
+warning: patch `mitex-spec v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4274-a498db/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4274-a498db/vendor/mitex-spec-gen)` was not used in the crate graph
+   Compiling deep-show v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4274-a498db/crates/deep-show)
+test an_invalid_logic_provenance_row_carries_the_checks_report ... FAILED
+thread 'an_invalid_logic_provenance_row_carries_the_checks_report' (213211566) panicked at crates/deep-show/tests/logic_canvas.rs:562:5:
+assertion `left == right` failed: {"id":"req:r1","kind":"logic.provenance","issues":[{"check":"logic.provenance","code":"carried_receipt","severity":"error","ids":["counter"],"path":"items/counter","actual":{"rule":"carried_receipt","build_key":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","what":"a receipt the claim carries is never evidence: only the runner job writes one"},"what":"carried_receipt: \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"","fix":"Take the receipt out of the claim and run node scripts/rebuild.mjs on the item at the claim's comm
+  left: Null
+ right: "INVALID"
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 4.38s
+error: test failed, to rerun pass `-p deep-show --test logic_canvas`

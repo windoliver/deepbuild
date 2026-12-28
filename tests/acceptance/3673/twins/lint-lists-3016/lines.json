@@ -1,0 +1,13 @@
+{
+  "scripts/known-failures.json": [
+    {
+      "find": [
+        "  \"lint\": {"
+      ],
+      "wrong": [
+        "  \"lint\": {",
+        "    \"clippy: tests/acceptance/3016/metal.rs needless_range_loop\": 1,"
+      ]
+    }
+  ]
+}

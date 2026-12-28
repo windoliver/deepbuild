@@ -1,0 +1,407 @@
+{
+  "name": "angles",
+  "controls": {
+    "choice": {
+      "kind": "choice",
+      "class": "document",
+      "label": "Wheel option",
+      "role": "radiogroup",
+      "options": [
+        "W",
+        "E",
+        "S",
+        "N",
+        "NE",
+        "SE",
+        "SW",
+        "NW"
+      ]
+    },
+    "point": {
+      "kind": "point",
+      "class": "document",
+      "label": "Wheel",
+      "role": "application"
+    }
+  },
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "1c637bd7b120e8219accc291303b06530761929a52982f852be0e415f15ed62a",
+      "step_rate": 60,
+      "reads": [
+        "choice",
+        "point"
+      ],
+      "writes": {
+        "picked": {
+          "type": "i32",
+          "count": 1
+        },
+        "on0": {
+          "type": "f64",
+          "count": 1
+        },
+        "on1": {
+          "type": "f64",
+          "count": 1
+        },
+        "on2": {
+          "type": "f64",
+          "count": 1
+        },
+        "on3": {
+          "type": "f64",
+          "count": 1
+        },
+        "on4": {
+          "type": "f64",
+          "count": 1
+        },
+        "on5": {
+          "type": "f64",
+          "count": 1
+        },
+        "on6": {
+          "type": "f64",
+          "count": 1
+        },
+        "on7": {
+          "type": "f64",
+          "count": 1
+        }
+      }
+    }
+  },
+  "track": [
+    {
+      "t": 5880000,
+      "seq": 0,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          1699504179,
+          103219139
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 5880000,
+      "seq": 1,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          1699504179,
+          103219139
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 29400000,
+      "seq": 2,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          1699504189,
+          103219149
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 29400000,
+      "seq": 3,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          1699504189,
+          103219149
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 52920000,
+      "seq": 4,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          1699504179,
+          105316291
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 52920000,
+      "seq": 5,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          1699504179,
+          105316291
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 76440000,
+      "seq": 6,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          1699504168,
+          102694843
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 76440000,
+      "seq": 7,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          1699504168,
+          102694843
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 99960000,
+      "seq": 8,
+      "control": "point",
+      "value": {
+        "phase": "press",
+        "button": "primary",
+        "cell": [
+          1699504203,
+          103743515
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    },
+    {
+      "t": 99960000,
+      "seq": 9,
+      "control": "point",
+      "value": {
+        "phase": "release",
+        "button": "primary",
+        "cell": [
+          1699504203,
+          103743515
+        ]
+      },
+      "writer": "you",
+      "player": 1
+    }
+  ],
+  "steps": 10,
+  "expect": {
+    "arrays": {
+      "0": {
+        "picked": [
+          -1
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          0
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "1": {
+        "picked": [
+          3
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          1
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "3": {
+        "picked": [
+          1
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          1
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          0
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "5": {
+        "picked": [
+          4
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          0
+        ],
+        "on4": [
+          1
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "7": {
+        "picked": [
+          4
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          0
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          0
+        ],
+        "on4": [
+          1
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      },
+      "9": {
+        "picked": [
+          1
+        ],
+        "on0": [
+          0
+        ],
+        "on1": [
+          1
+        ],
+        "on2": [
+          0
+        ],
+        "on3": [
+          0
+        ],
+        "on4": [
+          0
+        ],
+        "on5": [
+          0
+        ],
+        "on6": [
+          0
+        ],
+        "on7": [
+          0
+        ]
+      }
+    }
+  }
+}

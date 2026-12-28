@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/687/ac16-taste.test.ts › AC16 #687.b78765b2 the one taste call on the lesson's contact sheet › AC16 #687.b78765b2 the call recorded on exactly the contact sheet says it looks right; without it the run is INCONCLUSIVE, never PASS",
+      "note": "",
+      "reason": "Retired by #5758. The first draft reads only contact-sheet.png (f66fa2a3db0d) and its December 5 looks_wrong. Both independent redrafts check the bytes held on refs/evidence/687, where the owner reviewed lesson-reading.png (944b34b0d0f7). The old test, image and decision remain intact.",
+      "approval": "Dogfooding in docs/technical-design.md. Both blind drafts, 687-redraft-5758-a and 687-redraft-5758-b, failed on base 9be34d6237 and passed on c8104e35ac with their negative controls. See docs/evidence/687/lesson-checks.txt. The person merging reviews this proposal under .deepbuild/approvers.",
+      "redraft": "tests/acceptance/687-redraft-5758-a/taste-call.test.ts"
+    }
+  ]
+}

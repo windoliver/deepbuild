@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '@deepbuild/contracts';
-import { openRecord, type Connection, type Event, type RecordStore } from '@deepbuild/record';
+import { openRecord, testStorage, type Connection, type Event, type RecordStore } from '@deepbuild/record';
 import { AskRefused, askSources, draftAskSettings, openAsks, type AskKind, type Asks, type Delivery } from '../src/index.js';
+import { id } from './ids.js';
 
 type Obj = { [key: string]: JsonValue };
 const T0 = Date.UTC(2026, 9, 20, 12, 0, 0);
@@ -27,22 +28,18 @@ const OPTIONS: Record<string, Obj[]> = {
 const RECOMMENDED: Record<string, string> = { taste: 'green', authority: 'push', unblock: 'done' };
 /** An ask with its deadline and, where your settings name it, its default left to your settings. */
 const ask = (kind: AskKind, subject: string, over: Obj = {}): Obj => ({
-  kind, question: `Which way for ${subject}?`, options: structuredClone(OPTIONS[kind]!), recommended: RECOMMENDED[kind]!,
+  kind, may_answer: ['authority', 'exception', 'definition'].includes(kind) ? 'trusted_path' : 'verified_channel', question: `Which way for ${subject}?`, options: structuredClone(OPTIONS[kind]!), recommended: RECOMMENDED[kind]!,
   fallback: 'you', provisional: false, owner: 'you', key: sha(`${kind}:${subject}`), pinned_to: { kind: 'evidence', ref: sha(subject) },
   ...(kind === 'unblock' ? { default: 'wait', steps: ['Run gh auth login'], where: 'your terminal', why: 'the push needs a token', unblocks: ['task:01K74FX2B4D6F8H0K2M4P6R8T0'], proves: 'auth.unit' } : {}),
   ...over,
 });
 const sourceOf = (kind: AskKind): string => askSources().find((r) => r.kind === kind)!.source;
-
-let n = 0;
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const id = (ms: number): string => {
-  let time = '';
-  for (let t = ms, i = 0; i < 10; i++, t = Math.floor(t / 32)) time = CROCKFORD[t % 32] + time;
-  let tail = '';
-  for (let k = ++n, i = 0; i < 16; i++, k = Math.floor(k / 32)) tail = CROCKFORD[k % 32] + tail;
-  return time + tail;
-};
+/** An authority ask shows its plan (#69): every authority raise here carries a one-step plan. */
+const planned = (opened: Asks): Asks => ({
+  ...opened,
+  raise: (connection, source, data, plan) => opened.raise(connection, source, data, plan ?? (askSources().find((r) => r.source === source)?.kind === 'authority'
+    ? { steps: [{ does: `Do what ${source} asks`, changes: ['main'], undo: 'git revert', public: true, cost: 0 }], diff: sha(source) } : undefined)),
+});
 
 let dir: string;
 let home: string;
@@ -52,7 +49,7 @@ let asks: Asks;
 let deliveries: Delivery[];
 const open = async (): Promise<void> => {
   record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
-  asks = await openAsks({ record, now: () => now, deliver: (d) => { deliveries.push(d); }, home });
+  asks = planned(await openAsks({ record, now: () => now, deliver: (d) => { deliveries.push(d); }, home }));
 };
 /** Your settings: drafted at setup, with batches every 8 hours unless a test says otherwise. */
 const settings = (batch: Obj = { every: '8h', cap: 10 }): void => {
@@ -144,6 +141,34 @@ describe('settings files', () => {
 });
 
 describe('the fold', () => {
+  it('an inbox row says whether it is its session\'s "keeps asking" exception, the one that holds folded asks, and no other exception is (#22)', async () => {
+    settings({}); // no batches: every ask shows when it's raised
+    await start('S1');
+    // An exception of another kind waits in the same session before its asks fold: it holds nothing.
+    const fixture = askSources().find((r) => r.source === 'guard.overridden')!.fixture.ask as Obj;
+    const guard = await asks.raise(core('S1'), 'guard.overridden', { ...structuredClone(fixture), deadline: T0 + 2 * DAY });
+    const { folded, exception } = await fold('S1', ask('taste', 'S1 footer'));
+    const rows = await asks.inbox();
+    const holders = rows.filter((r) => r.holder).map((r) => r.ask);
+    expect(holders).toEqual([exception]);
+    for (const r of rows) expect(r.holder, r.ask).toBe(r.ask === exception);
+    expect(rows.find((r) => r.ask === guard)?.kind).toBe('exception');
+    expect(rows.find((r) => r.ask === folded)?.status).toBe('folded');
+  });
+
+  it('an inbox row names the exception holding it, another session\'s on the same thread included, and no other row names one (#22)', async () => {
+    settings({}); // no batches: every ask shows when it's raised
+    await start('S1', 'T');
+    await start('S2', 'T'); // started in S1's place: the same thread, so its asks fold into S1's exception
+    const { folded, exception } = await fold('S1', ask('taste', 'S1 footer'));
+    const later = await asks.raise(core('S2'), sourceOf('taste'), ask('taste', 'S2 header'));
+    const rows = await asks.inbox();
+    expect(rows.find((r) => r.ask === later)).toMatchObject({ session: 'S2', status: 'folded', folded: exception });
+    for (const r of rows) expect(r.folded, r.ask).toBe(r.ask === folded || r.ask === later ? exception : null);
+    // Who raised each: a fold is one person's, so the app folds a live ask only under the same actor and scope.
+    for (const r of rows) expect({ actor: r.actor, scope: r.scope }, r.ask).toEqual({ actor: core('S1').actor, scope: core('S1').scope });
+  });
+
   it('Later on the exception never passes the earliest deadline among the asks it holds', async () => {
     settings({}); // no batches: every ask shows when it's raised
     await start('S1');
@@ -193,15 +218,19 @@ describe('the fold', () => {
     expect((await about(approval, 'ask.defaulted')).map((e) => (e.data as Obj).decision)).toEqual(['deny']);
   });
 
-  it('an ask that joins an exception already shown, from a turn that has not read your message, waits there for the agent\'s next step', async () => {
+  const hook: Connection = { writer: 'hook', ...you, session: 'S1' };
+  async function heldPastTheShownException(over: Obj = {}): Promise<{ exception: string; held: string }> {
     await start('S1');
     for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
     // The 16:00 batch shows the exception.
     await at(T0 + 4 * HOUR);
     const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    const hook = { writer: 'hook', ...you, session: 'S1' };
     await record.append(hook, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer'));
+    return { exception, held: await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', over)) };
+  }
+
+  it('an ask that joins an exception already shown, from a turn that has not read your message, waits there for the agent\'s next step', async () => {
+    const { exception, held } = await heldPastTheShownException();
     expect((await asks.card(exception)).folded).not.toContain(held);
     expect((await events('ask.batched')).flatMap((e) => ((e.data as Obj).asks as Obj[]).map((a) => a.ask))).not.toContain(held);
     await asks.answer(card, exception, { option: 'together' });
@@ -217,24 +246,13 @@ describe('the fold', () => {
     ['with no batches to wait for', {}, {}],
   ])('an ask held for your message that joins an exception already shown still shows there when %s', async (_, batch, over) => {
     settings(batch);
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    await record.append({ writer: 'hook', ...you, session: 'S1' }, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', over));
+    const { exception, held } = await heldPastTheShownException(over);
     expect((await asks.card(exception)).folded).toContain(held);
     expect((await events('ask.batched')).flatMap((e) => ((e.data as Obj).asks as Obj[]).map((a) => a.ask))).toContain(held);
   });
 
   it('an ask held for your message when you leave the exception to its defaults gets its own card, not a default unseen', async () => {
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    const hook = { writer: 'hook', ...you, session: 'S1' };
-    await record.append(hook, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer'));
+    const { exception, held } = await heldPastTheShownException();
     await asks.answer(card, exception, { option: 'defaults' });
     await record.append(hook, { v: 1, id: id(now), kind: 'tool.before', ts: now, data: { kind: 'read', paths: ['src/a.ts'], command: null } });
     await asks.tick();
@@ -244,12 +262,7 @@ describe('the fold', () => {
   });
 
   it('a provisional ask held for your message that joins an exception shows there at once when its session is held on it', async () => {
-    await start('S1');
-    for (const k of [1, 2, 3, 4, 5, 6]) await asks.raise(core('S1'), sourceOf('taste'), ask('taste', `screen ${k}`));
-    await at(T0 + 4 * HOUR);
-    const exception = (await asks.needsYou()).find((c) => c.folded.length > 0)!.ask;
-    await record.append({ writer: 'hook', ...you, session: 'S1' }, { v: 1, id: id(now), kind: 'user.ask', ts: now, data: { msg: 1, text: 'use the brand blue', tasks: [], from: 'person' } });
-    const held = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'footer', { provisional: true }));
+    const { exception, held } = await heldPastTheShownException({ provisional: true });
     expect((await asks.card(exception)).folded).not.toContain(held);
     expect(await asks.holds('S1', { leaves_machine: true })).toEqual([held]);
     expect((await asks.card(exception)).folded).toContain(held);
@@ -270,20 +283,23 @@ describe('the fold', () => {
 });
 
 describe('the hub stopped and started', () => {
-  it('an ask whose deadline passed unseen while the hub was down shows at the start and defaults only on a later call', async () => {
+  it('an ask whose deadline passed unseen while the hub was down shows at the start and defaults no sooner than its minimum notice after (#908)', async () => {
     await start('S1');
     // Filed while the hub is down: nothing has shown it.
     const raised = id(now);
-    await record.append(core('S1'), { v: 1, id: raised, kind: 'ask.created', ts: now, data: ask('taste', 'header', { deadline: T0 + 6 * HOUR, default: 'green' }) });
+    await record.append(core('S1'), { v: 6, id: raised, kind: 'ask.created', ts: now, data: ask('taste', 'header', { deadline: T0 + 6 * HOUR, default: 'green' }) });
     const h = `ask:${raised}`;
     await record.close();
     // The hub starts a day later on a clock that moves between reads.
     now = T0 + DAY;
     const clock = { t: now };
     record = await openRecord({ path: join(dir, 'record.db'), now: () => clock.t++ });
-    asks = await openAsks({ record, now: () => clock.t++, deliver: (d) => { deliveries.push(d); }, home });
+    asks = planned(await openAsks({ record, now: () => clock.t++, deliver: (d) => { deliveries.push(d); }, home }));
     expect(await about(h, 'ask.defaulted')).toEqual([]);
     expect(await shown()).toContain(h);
+    await asks.tick();
+    expect(await about(h, 'ask.defaulted')).toEqual([]);
+    clock.t = T0 + DAY + 2 * HOUR;
     await asks.tick();
     expect(await about(h, 'ask.defaulted')).toHaveLength(1);
   });
@@ -303,7 +319,7 @@ describe('an ask past its deadline', () => {
     expect(await about(h, 'ask.defaulted')).toHaveLength(1);
   });
 
-  it('that joined an exception hidden by Later, when the hub was down, shows with it and defaults only on a later call', async () => {
+  it('that joined an exception hidden by Later, when the hub was down, shows with it and defaults no sooner than its minimum notice after (#908)', async () => {
     settings({});
     await start('S1');
     const { exception } = await fold('S1', ask('taste', 'S1 footer'));
@@ -313,6 +329,9 @@ describe('an ask past its deadline', () => {
     await asks.tick();
     expect(await about(joined, 'ask.defaulted')).toEqual([]);
     expect((await asks.card(exception)).folded).toContain(joined);
+    await asks.tick();
+    expect(await about(joined, 'ask.defaulted')).toEqual([]);
+    now = T0 + 4 * DAY + HOUR;
     await asks.tick();
     expect(await about(joined, 'ask.defaulted')).toHaveLength(1);
   });
@@ -331,14 +350,17 @@ describe('an ask past its deadline', () => {
     expect(await about(folded, 'ask.defaulted')).toHaveLength(1);
   });
 
-  it('first shown by one call defaults on the next, even on a clock that has not moved', async () => {
+  it('first shown by one call defaults no sooner than its minimum notice after, not on the next call (#908)', async () => {
     await start('S1');
     const raised = id(now);
-    await record.append(core('S1'), { v: 1, id: raised, kind: 'ask.created', ts: now, data: ask('taste', 'header', { deadline: T0 + HOUR, default: 'green' }) });
+    await record.append(core('S1'), { v: 6, id: raised, kind: 'ask.created', ts: now, data: ask('taste', 'header', { deadline: T0 + HOUR, default: 'green' }) });
     const h = `ask:${raised}`;
     now = T0 + 2 * HOUR;
     await asks.tick();
     expect(await about(h, 'ask.defaulted')).toEqual([]);
+    await asks.tick();
+    expect(await about(h, 'ask.defaulted')).toEqual([]);
+    now = T0 + 3 * HOUR;
     await asks.tick();
     expect(await about(h, 'ask.defaulted')).toHaveLength(1);
   });
@@ -613,5 +635,28 @@ describe('showings', () => {
     await record.append({ writer: 'core', ...team }, { v: 1, id: id(now), kind: 'ask.later', ts: now, subject: mine, data: { until: T0 + HOUR } });
     expect((await asks.inbox()).find((r) => r.ask === mine)?.status).toBe('shown');
     expect((await record.table('asks')).rows.find((r) => `ask:${String(r.id)}` === mine)?.status).toBe('open');
+  });
+});
+
+describe('a batch the record refused (#22)', () => {
+  it('is still due at the next beat, and shows then: a refused showing does not count as the batch shown', async () => {
+    await record.close();
+    const storage = testStorage();
+    record = await openRecord({ path: join(dir, 'refused.db'), now: () => now, storage });
+    asks = planned(await openAsks({ record, now: () => now, deliver: (d) => { deliveries.push(d); }, home }));
+    settings({ every: '1h', cap: 10 });
+    await start('S1');
+    now = T0 + 10 * 60_000;
+    const handle = await asks.raise(core('S1'), sourceOf('taste'), ask('taste', 'header'));
+    expect(await shown(), 'the ask waits for the 13:00 batch').toEqual([]);
+    now = T0 + HOUR + 1000;
+    expect(await asks.batchDue(), 'at 13:00 the batch is due').toBe(true);
+    storage.refuseWrites = true;
+    await expect(asks.tick(), 'the record refuses the batch').rejects.toThrow(/refuses writes/);
+    storage.refuseWrites = false;
+    now += 1000;
+    expect(await asks.batchDue(), 'the refused batch is still due at the next beat').toBe(true);
+    await asks.tick();
+    expect(await shown(), 'and the next tick shows it').toEqual([handle]);
   });
 });

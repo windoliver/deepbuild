@@ -1,0 +1,25 @@
+# The planted twin the criterion names, at base 33ab8f9383 plus this folder, Dec 8, 2026: deep-show built with test-asset-import-in-canvas runs asset.import in a canvas module with the plug-in off, and the check-input test fails naming asset.import.
+
+## PLANT_1916C=asset-import-in-canvas NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1916-redraft-c --no-file-parallelism --testTimeout=3600000 --reporter=verbose ac2-check-input-blocked
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/1916-redraft-c
+ × ac2-check-input-blocked.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in off, a check input naming asset.import is BLOCKED naming the plug-in > AC2 #1916.6c477da2 a claim's check input naming asset.import, in a canvas build without the asset-tools plug-in, is BLOCKED with module_missing naming asset.import and deepbuild/asset-tools, never PASS 54163ms
+   → the requirement whose check input names asset.import ran with the plug-in off and is PASS, not BLOCKED: {"id":"req:01JB74Q0000000000000000001","kind":"asset.import","issues":[],"machines":"any","determinism":"exact","result":"PASS"}: expected 'PASS' to be 'BLOCKED' // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac2-check-input-blocked.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in off, a check input naming asset.import is BLOCKED naming the plug-in > AC2 #1916.6c477da2 a claim's check input naming asset.import, in a canvas build without the asset-tools plug-in, is BLOCKED with module_missing naming asset.import and deepbuild/asset-tools, never PASS
+AssertionError: the requirement whose check input names asset.import ran with the plug-in off and is PASS, not BLOCKED: {"id":"req:01JB74Q0000000000000000001","kind":"asset.import","issues":[],"machines":"any","determinism":"exact","result":"PASS"}: expected 'PASS' to be 'BLOCKED' // Object.is equality
+Expected: "BLOCKED"
+Received: "PASS"
+ ❯ ac2-check-input-blocked.test.ts:36:155
+     34|     const row = (verdict.requirements as Line[] | undefined)?.find((r)…
+     35|     expect(row, `the verdict has a row for the asset.import requiremen…
+     36|     expect(row!.result, `the requirement whose check input names asset…
+       |                                                                                                                                                           ^
+     37|     const named = (row!.blocked as Line[] | undefined ?? []).filter((b…
+     38|     expect(named.map((b) => b.plugin), `the BLOCKED names module_missi…
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  01:42:25
+   Duration  54.41s (tests 100%)
+exit 1

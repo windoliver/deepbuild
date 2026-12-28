@@ -1,0 +1,13 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "    \"readBy\": \"a hold waits no longer than the agent lets a hook run\",",
+        "    \"conformance\": \"codex/hookTimeouts/hold-within-timeout\","
+      ],
+      "wrong": [
+        "    \"conformance\": \"codex/hookTimeouts/hold-within-timeout\","
+      ]
+    }
+  ]
+}

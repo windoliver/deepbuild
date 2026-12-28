@@ -1,0 +1,29 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-5195-plan.json'), 'utf8'));
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), input: readFileSync(0), env: process.env, maxBuffer: 1 << 30 });
+process.stderr.write(ran.stderr ?? '');
+if (ran.status !== 0) { process.stdout.write(ran.stdout ?? ''); process.exit(ran.status ?? 1); }
+const answer = JSON.parse(String(ran.stdout));
+if (plan.plant === 'drops-uv1' && answer.outputs?.mesh) answer.outputs.mesh = withoutUv1(Buffer.from(answer.outputs.mesh, 'base64')).toString('base64');
+process.stdout.write(`${JSON.stringify(answer)}\n`);
+
+function withoutUv1(glb) {
+  const length = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.subarray(20, 20 + length).toString('utf8'));
+  for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives) delete primitive.attributes.TEXCOORD_1;
+  let text = Buffer.from(JSON.stringify(json));
+  if (text.length % 4) text = Buffer.concat([text, Buffer.alloc(4 - (text.length % 4), 0x20)]);
+  const rest = glb.subarray(20 + length);
+  const head = Buffer.alloc(20);
+  head.write('glTF', 0, 'latin1');
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + text.length + rest.length, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.write('JSON', 16, 'latin1');
+  return Buffer.concat([head, text, rest]);
+}

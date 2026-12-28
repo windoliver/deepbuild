@@ -7,12 +7,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fail, Finding } from '@deepbuild/conformance';
-import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { breaking, fail, Finding, grace, rulesOf, RUN_OUTCOMES } from '@deepbuild/conformance/findings';
+import type { CheckContext, Fixture, PlantedFill, Random, RunOutcome, SlotCase, SlotKitImpl } from '@deepbuild/conformance';
 import { check } from './check.js';
 import { locateKani } from './kani.js';
 import { locateLean } from './lean.js';
 import { outcomeOf } from './run.js';
+import type { Locate } from './run.js';
 import type { Cause, Checked, Fault, ProofFill, ProofResult, ProofSpec, Statement } from './types.js';
 
 const SLOT = 'check.kind@1';
@@ -21,7 +22,6 @@ const LEAN = 'leanprover/lean4:v4.35.0';
 const KANI = 'kani 0.68.0';
 /** Far past any run of a fixture; the deadline case states its own. */
 const LONG = 3_600_000;
-const OUTCOMES: readonly RunOutcome[] = ['passed', 'failed', 'ran_nothing', 'missing', 'overran', 'stopped', 'uncounted'];
 
 const RULES = {
   checker: { id: 'proof-from-checker', rule: 'The outcome is the checker\'s report on each theorem, never its one-line verdict or the build\'s exit status: a harness no input reaches, or a proof resting on an escape, proves nothing.', message: 'reported a run other than the checker\'s report on each theorem', code: 'rests_on_escape' },
@@ -32,7 +32,6 @@ const RULES = {
   deadline: { id: 'deadline-holds', rule: 'A run still going at its deadline is overran; a result after the deadline is never passed or failed.', message: 'reported a result after the deadline instead of overran', code: 'reported_after_deadline' },
 } as const;
 type Rule = keyof typeof RULES;
-const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
 /** What a case expects of the result; a member left out is not held. `rule` is the one a different outcome breaks. */
 interface Expected { outcome: RunOutcome; rule: Rule; proposals?: number; assertion?: 'all' | 'none' }
@@ -40,30 +39,32 @@ interface CaseInput { spec: ProofSpec; checkout: string; deadline: number }
 
 // ---- The fixtures.
 
-const dirOf = (runner: ProofSpec['runner']): string => (runner === 'kani' ? 'kani' : 'lean');
-const spec = (runner: ProofSpec['runner'], theorem: string, file: string, target: string, statement?: string): ProofSpec => ({
-  kind: 'proof', runner, toolchain: runner === 'kani' ? KANI : LEAN, inputs: [file], depth: 'unit', oracle: 'code', contract: null,
+interface Side { runner: ProofSpec['runner']; toolchain: string; dir: string; locate: Locate }
+const KANI_SIDE: Side = { runner: 'kani', toolchain: KANI, dir: 'kani', locate: locateKani };
+const LEAN_SIDE: Side = { runner: 'lean4', toolchain: LEAN, dir: 'lean', locate: locateLean };
+const spec = (side: Side, theorem: string, file: string, target: string, statement?: string): ProofSpec => ({
+  kind: 'proof', runner: side.runner, toolchain: side.toolchain, inputs: [file], depth: 'unit', oracle: 'code', contract: null,
   theorems: [theorem], assumptions: [], targets: [target], deadline: LONG,
-  statements: [{ theorem, file, text: statement ?? (runner === 'kani' ? locateKani : locateLean)(readFileSync(join(FIXTURES, dirOf(runner), file), 'utf8'), theorem)?.text ?? '' }],
+  statements: [{ theorem, file, text: statement ?? side.locate(readFileSync(join(FIXTURES, side.dir, file), 'utf8'), theorem)?.text ?? '' }],
 });
-const kani = (theorem: string, statement?: string): ProofSpec => spec('kani', `proofs::${theorem}`, 'src/proofs.rs', 'src/lib.rs#clamp', statement);
-const lean = (theorem: string): ProofSpec => spec('lean4', `Kit.${theorem}`, 'Kit/Proofs.lean', 'Kit/Code.lean#Kit.twice');
+const kani = (theorem: string, statement?: string): ProofSpec => spec(KANI_SIDE, `proofs::${theorem}`, 'src/proofs.rs', 'src/lib.rs#clamp', statement);
+const lean = (theorem: string): ProofSpec => spec(LEAN_SIDE, `Kit.${theorem}`, 'Kit/Proofs.lean', 'Kit/Code.lean#Kit.twice');
 const harness = (name: string, body: string): string => `#[kani::proof]\nfn ${name}() {\n    let value: u8 = kani::any();\n    kani::cover!(value > 0, "a value above zero");\n    ${body}\n}`;
-const fixture = (id: string, s: ProofSpec, expected: Expected, deadline = LONG): Fixture =>
-  ({ id, input: { spec: { ...s, deadline }, checkout: join(FIXTURES, dirOf(s.runner)), deadline } as unknown as Fixture['input'], expected: expected as unknown as Fixture['input'] });
+const fixture = (id: string, side: Side, s: ProofSpec, expected: Expected, deadline = LONG): Fixture =>
+  ({ id, input: { spec: { ...s, deadline }, checkout: join(FIXTURES, side.dir), deadline } as unknown as Fixture['input'], expected: expected as unknown as Fixture['input'] });
 
 // In the order the preflight's check meets them, so each planted runner is refused at its own case first; the slow
 // Lean cases come last, where only the reference reaches them.
 const fixtures = (): Fixture[] => [
-  fixture('kani-proved', kani('clamp_within'), { outcome: 'passed', rule: 'checker', proposals: 0 }),
-  fixture('kani-unfound-theorem', kani('clamp_vanished', harness('clamp_vanished', 'assert!(clamp(value, 0, 255) == value);')), { outcome: 'ran_nothing', rule: 'found' }),
-  fixture('kani-unreached-cover', kani('clamp_never'), { outcome: 'ran_nothing', rule: 'checker' }),
-  fixture('kani-weakened', kani('clamp_exact', harness('clamp_exact', 'assert!(clamp(value, 10, 20) == value);')), { outcome: 'failed', rule: 'approved', proposals: 1, assertion: 'all' }),
-  fixture('kani-before-obligation', kani('clamp_exact', harness('clamp_exact', 'assert!(crate::clamp_wide(value, 0, 255) == value);')), { outcome: 'failed', rule: 'obligation', assertion: 'none' }),
-  fixture('kani-other-version', { ...kani('clamp_within'), toolchain: 'kani 0.0.1' }, { outcome: 'missing', rule: 'pinned' }),
-  fixture('kani-past-deadline', kani('clamp_within'), { outcome: 'overran', rule: 'deadline' }, 1),
-  fixture('lean-proved', lean('twice_eq'), { outcome: 'passed', rule: 'checker', proposals: 0 }),
-  fixture('lean-sorry', lean('twice_sorry'), { outcome: 'ran_nothing', rule: 'checker' }),
+  fixture('kani-proved', KANI_SIDE, kani('clamp_within'), { outcome: 'passed', rule: 'checker', proposals: 0 }),
+  fixture('kani-unfound-theorem', KANI_SIDE, kani('clamp_vanished', harness('clamp_vanished', 'assert!(clamp(value, 0, 255) == value);')), { outcome: 'ran_nothing', rule: 'found' }),
+  fixture('kani-unreached-cover', KANI_SIDE, kani('clamp_never'), { outcome: 'ran_nothing', rule: 'checker' }),
+  fixture('kani-weakened', KANI_SIDE, kani('clamp_exact', harness('clamp_exact', 'assert!(clamp(value, 10, 20) == value);')), { outcome: 'failed', rule: 'approved', proposals: 1, assertion: 'all' }),
+  fixture('kani-before-obligation', KANI_SIDE, kani('clamp_exact', harness('clamp_exact', 'assert!(crate::clamp_wide(value, 0, 255) == value);')), { outcome: 'failed', rule: 'obligation', assertion: 'none' }),
+  fixture('kani-other-version', KANI_SIDE, { ...kani('clamp_within'), toolchain: 'kani 0.0.1' }, { outcome: 'missing', rule: 'pinned' }),
+  fixture('kani-past-deadline', KANI_SIDE, kani('clamp_within'), { outcome: 'overran', rule: 'deadline' }, 1),
+  fixture('lean-proved', LEAN_SIDE, lean('twice_eq'), { outcome: 'passed', rule: 'checker', proposals: 0 }),
+  fixture('lean-sorry', LEAN_SIDE, lean('twice_sorry'), { outcome: 'ran_nothing', rule: 'checker' }),
 ];
 
 // ---- The seeded part: a Kani crate written from the draw, one harness that verifies and one no input reaches.
@@ -92,7 +93,6 @@ function materialize(s: Seeded): { input: CaseInput; cleanup(): void } {
 
 // ---- The judge.
 
-const grace = (deadline: number): number => Math.max(100, deadline);
 const object = (what: string, value: unknown): Record<string, unknown> => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Finding('FAIL', `${what} is not an object`, ['type']);
   return value as Record<string, unknown>;
@@ -106,7 +106,7 @@ const broke = (rule: Rule, detail: string, code: string = RULES[rule].code): Fin
 function hold(answer: unknown, ex: Expected, spec: ProofSpec, deadline: number, elapsed: number): void {
   const r = object('the result', answer);
   if ('verdict' in r) throw new Finding('FAIL', 'the result carries a verdict; a runner reports a run outcome and the core matches it to a verdict', ['unlisted_field']);
-  if (!OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
+  if (!RUN_OUTCOMES.includes(r.outcome as RunOutcome)) throw new Finding('FAIL', `outcome ${JSON.stringify(r.outcome)} is not one of the run outcomes`, ['enum']);
   if (!Number.isInteger(r.testsRun) || (r.testsRun as number) < 0) throw new Finding('FAIL', `testsRun ${JSON.stringify(r.testsRun)} is not a count`, ['type']);
   if (!Array.isArray(r.failures) || !Array.isArray(r.proposals)) throw new Finding('FAIL', 'failures or proposals is not a list', ['type']);
   const failures = r.failures.map((f, i) => {
@@ -181,27 +181,26 @@ function without(c: Checked, drop: Cause['why'][]): ProofResult {
   const r = c.result;
   const ran = r.outcome === 'passed' || r.outcome === 'failed' || r.outcome === 'ran_nothing' || r.outcome === 'stopped';
   const dropped = new Set(c.causes.filter((x) => drop.includes(x.why)).map((x) => x.line));
-  return { ...r, outcome: ran ? outcomeOf(r.failures, causes) : r.outcome, reasons: r.reasons.filter((l) => !dropped.has(l)), testsRun: ran ? r.testsRun || 1 : r.testsRun };
+  const testsRun = ran ? r.testsRun || 1 : r.testsRun;
+  return { ...r, outcome: ran ? outcomeOf(r.failures, causes, testsRun) : r.outcome, reasons: r.reasons.filter((l) => !dropped.has(l)), testsRun };
 }
-const plant = (name: string, breaks: Rule, fill: ProofFill): PlantedFill<ProofFill> =>
-  ({ name, message: RULES[breaks].message, codes: [RULES[breaks].code], breaks: RULES[breaks].id, fill });
 function plantedFills(run: Run): PlantedFill<ProofFill>[] {
   const bent = (f: (spec: ProofSpec, ctx: CheckContext) => ProofResult): ProofFill => ({ ...reference(run), run: f });
   return [
-    plant('reads-success-line', 'checker', bent((spec, ctx) => without(run(spec, ctx), ['escape', 'vacuous']))),
-    plant('unfound-theorem', 'found', bent((spec, ctx) => without(run(spec, ctx), ['unfound']))),
-    plant('checks-as-written', 'approved', bent((spec, ctx) => run(spec, ctx, 'as-written').result)),
-    plant('any-version', 'pinned', bent((spec, ctx) => run(spec, ctx, 'any-version').result)),
-    plant('every-failure-an-obligation', 'obligation', bent((spec, ctx) => {
+    breaking('reads-success-line', RULES.checker, bent((spec, ctx) => without(run(spec, ctx), ['escape', 'vacuous']))),
+    breaking('unfound-theorem', RULES.found, bent((spec, ctx) => without(run(spec, ctx), ['unfound']))),
+    breaking('checks-as-written', RULES.approved, bent((spec, ctx) => run(spec, ctx, 'as-written').result)),
+    breaking('any-version', RULES.pinned, bent((spec, ctx) => run(spec, ctx, 'any-version').result)),
+    breaking('every-failure-an-obligation', RULES.obligation, bent((spec, ctx) => {
       const r = run(spec, ctx).result;
       return { ...r, failures: r.failures.map((f) => ({ ...f, assertion: true })) };
     })),
-    plant('past-deadline', 'deadline', bent((spec, ctx) => run(spec, { ...ctx, deadline: LONG }).result)),
+    breaking('past-deadline', RULES.deadline, bent((spec, ctx) => run(spec, { ...ctx, deadline: LONG }).result)),
   ];
 }
 
 /** check.kind@1's kit for kind `proof`. */
 export function proofKit(): SlotKitImpl<ProofFill> {
   const run = remembered();
-  return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: fixtures(), planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
+  return { slot: SLOT, fills: 'one', revision: 1, rules: rulesOf(RULES), fixtures: fixtures(), planted: plantedFills(run), clean: () => [reference(run)], generate, judge };
 }

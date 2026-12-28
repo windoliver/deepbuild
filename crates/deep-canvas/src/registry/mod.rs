@@ -6,14 +6,37 @@
 //! then checks the whole set: dependency ranges (the readers of a missing optional dependency
 //! left out), one owner per array, every read resolved, no read of a later phase, no cycle,
 //! legal places, check machine classes and tool entries, one implementation per interface; it
-//! computes each module's digest and the module-set digest. Any failure is a [`SealError`] with
-//! its reason, naming the modules and arrays involved: there is no warning level and no accept
-//! list. A [`Sealed`] registry never changes, and nothing here runs per frame.
+//! computes each module's digest, the module-set digest and the runtime digest. Any failure is a
+//! [`SealError`] with its reason, naming the modules and arrays involved: there is no warning
+//! level and no accept list. A [`Sealed`] registry never changes, and nothing here runs per frame.
 //!
 //! Everything is ordinary data over `BTreeMap`s and sorted `Vec`s: no static, no hash-map order,
 //! nothing read from the machine, as the canvas lint requires.
 
+mod bare;
+mod check_kinds;
+mod closed_lists;
+pub mod core_lists;
+mod cycles;
+pub mod fields;
+mod implementation;
+mod kind_shape;
+mod known;
+pub mod lists;
+pub(crate) mod operators;
+mod pass_terms;
+pub mod paths;
+mod priced;
+mod report;
+mod rules;
 mod semver;
+mod shapes;
+mod tool_entry;
+
+mod access;
+use access::{may_depend, may_read};
+mod frames;
+pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,11 +44,29 @@ use crate::canon::{self, CanonError, NoShape};
 use crate::kinds::Entry;
 use serde_json::{json, Value};
 
+use bare::BARE_MODULE_KINDS;
+use check_kinds::MODULE_CHECK_KINDS;
+pub use closed_lists::closed_lists;
+use cycles::cycle_among;
+pub use implementation::{Equivalence, Implementation, Pin, StateClass};
+use kind_shape::kind_shape_fault;
+use known::KNOWN_MODULES;
+pub use pass_terms::{PassOn, Spread};
+pub use report::{Report, ReportRun};
+pub use rules::{FurtherView, HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
+use shapes::module_shapes;
+pub use tool_entry::ToolEntry;
 
 /// The core's version, as `core@<version>` names it in every reply; it is the `deep-canvas`
 /// crate's version, written here since the lint keeps `env!` out of a scope crate.
 pub const CORE_VERSION: &str = "0.0.0";
+
+/// The build's core as a version: what a document's and a pack's `requires.core` are compared
+/// with (#2058), and a canvas module's core range at the seal.
+pub(crate) fn core_semver() -> Semver {
+    Semver::parse(CORE_VERSION).expect("CORE_VERSION is major.minor.patch")
+}
 
 /// `core@<version>`.
 pub fn core_name() -> String {
@@ -58,6 +99,7 @@ pub const PLACES: &[&str] = &[
     "tone_mapping",
     "finish",
     "status_guard",
+    "upscale",
     "status_colors",
     "overlays",
 ];
@@ -69,7 +111,7 @@ const MACHINES: &[&str] = &["any", "same"];
 const TOOLS: &[&str] = &["deep_show", "deep_query", "deep_kinds", "deep_patch"];
 
 /// The core kinds the core draws a module's kind as, until modules draw their own.
-const DRAWS_AS: &[&str] = &["rect@1"];
+const DRAWS_AS: &[&str] = &["rect@1", "path@1"];
 
 /// An array's domain (Array and table).
 const DOMAINS: &[&str] = &["item", "row", "element", "document"];
@@ -138,36 +180,6 @@ impl BuildSet {
 /// map (Registry and seal: `build_set`), so a build that leaves one out is refused at startup.
 pub const CORE_MODULES: [&str; 2] = ["look", "text"];
 
-/// The canvas modules the design names, with the build set each first appears in, so a kind
-/// family of a module this build lacks is refused with `module_missing` and never `unknown_kind`
-/// (technical design: Canvas modules, the module table).
-const KNOWN_MODULES: &[(&str, BuildSet)] = &[
-    ("text", BuildSet::Core),
-    ("look", BuildSet::Core),
-    ("marks2d", BuildSet::R1),
-    ("data", BuildSet::R1),
-    ("graph", BuildSet::R1),
-    ("record", BuildSet::R1),
-    ("sheet", BuildSet::R1),
-    ("motion", BuildSet::R1),
-    ("vector", BuildSet::R2),
-    ("cells", BuildSet::R2),
-    ("scene3d", BuildSet::R2),
-    ("effects", BuildSet::R2),
-    ("input", BuildSet::Full),
-    ("raytrace", BuildSet::Full),
-    ("building", BuildSet::Full),
-    ("voxels", BuildSet::Full),
-    ("skin", BuildSet::Full),
-    ("physics", BuildSet::Full),
-    ("sandbox", BuildSet::Full),
-    ("logic", BuildSet::Full),
-    ("net", BuildSet::Full),
-    ("media", BuildSet::Full),
-    ("export", BuildSet::Full),
-    ("loop", BuildSet::Full),
-];
-
 /// One dependency of a manifest.
 #[derive(Clone, Debug)]
 pub struct Dependency {
@@ -192,6 +204,78 @@ pub struct Manifest {
     pub license: String,
     /// `interface@major`; a build seals one implementation of each.
     pub implements: String,
+    /// The crate behind the interface (Canvas module: interface and implementation).
+    pub implementation: Implementation,
+}
+
+/// A canvas interface: what documents, checks and other canvas modules see of an implementation.
+/// Its digest is its reference implementation's, so the seal registers the reference's shapes
+/// beside any other implementation's and names the first that differs. The interface, never the
+/// implementation, holds its kit and its behavior part.
+#[derive(Clone, Debug)]
+pub struct Interface {
+    /// `name@major`.
+    pub name: String,
+    pub reference: Module,
+    /// The kit parts every implementation passes.
+    pub kit: Vec<String>,
+    /// For an interface whose implementations may differ in results: the fixtures with analytic
+    /// answers and tolerances a `measured` implementation lands within.
+    pub behavior: Option<Behavior>,
+}
+
+/// An interface's behavior part (canvas primitives: Physics: behavior kit).
+#[derive(Clone, Debug)]
+pub struct Behavior {
+    /// The kit part it is.
+    pub name: String,
+    pub fixtures: Vec<BehaviorFixture>,
+}
+
+/// A document and the answers an implementation's evaluation of it must land on.
+#[derive(Clone, Debug)]
+pub struct BehaviorFixture {
+    pub name: String,
+    pub document: Value,
+    pub answers: Vec<Answer>,
+}
+
+/// One analytic answer: the value `array` holds for `item` at time 0, within `tolerance`, a
+/// fraction of the answer (0.01 is 1%).
+#[derive(Clone, Debug)]
+pub struct Answer {
+    pub item: String,
+    pub array: String,
+    pub value: f64,
+    pub tolerance: f64,
+}
+
+/// One interface in the sealed set, with the implementation the build chose.
+#[derive(Clone, Debug)]
+pub struct SealedInterface {
+    /// `name@major`.
+    pub name: String,
+    pub digest: String,
+    /// The reference implementation's name.
+    pub reference: String,
+    /// The kit parts its implementations pass; `None` when the interface wasn't declared, which
+    /// leaves the whole canvas kit.
+    pub kit: Option<Vec<String>>,
+    pub behavior: Option<Behavior>,
+    /// The canvas module the build chose, and its implementation.
+    pub module: String,
+    pub implementation: Implementation,
+}
+
+impl SealedInterface {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "digest": self.digest, "reference": self.reference,
+            "kit": self.kit.clone().unwrap_or_default(),
+            "behavior": self.behavior.as_ref().map_or("none", |b| b.name.as_str()), "module": self.module,
+            "implementation": self.implementation.to_json(),
+        })
+    }
 }
 
 /// A kind the module registers: its kind-registry entry (versions, params and migrations), with
@@ -215,6 +299,43 @@ pub struct Kind {
     /// operator evaluates is refused on its own (`Param.operator`).
     pub needs: Vec<String>,
     pub draws_as: String,
+    /// `(deprecated_since, replaced_by)` once the kind is replaced: it still loads, with a
+    /// `deprecated` notice (Item and kind).
+    pub deprecated: Option<(String, String)>,
+    /// A preview kind's history: its stability is `preview` until it is promoted or removed
+    /// (#412, #1802).
+    pub preview: Option<Preview>,
+    /// Its one-line description, as the sheet `deep_kinds` serves prints it (#412).
+    pub description: Option<String>,
+    /// The param naming an asset whose probe the check reads (#499): the core has the decode
+    /// worker probe it, so a module reads an asset without the media module.
+    pub probes: Option<String>,
+    /// The params that name an item, a table row or an asset, each with its kind of reference
+    /// (#1801): what `refs_to` reads, and what the kit holds the module's fixtures to.
+    pub refs: Vec<crate::refs::Decl>,
+    /// The closures it declares for its own fields' lists of words, by path from the kind
+    /// (`field[.<object field or tag>…]`), for every major (#2777); a list it declares none for
+    /// takes the core's fill.
+    pub closes: Vec<(String, fields::Closure)>,
+    /// Whether it draws in 3D, so it says what each path does with it (#2776: `paths`).
+    pub in_3d: bool,
+}
+
+/// A preview kind's history (#412, #1802): the issue that tracks it, the release it became a
+/// preview in, and the release by which it is promoted, removed or extended.
+#[derive(Clone, Debug)]
+pub struct Preview {
+    pub tracking: String,
+    pub since: String,
+    pub decide_by: String,
+}
+
+/// A preview kind the module removed (#1802): `family.name@major`, with the kind an item of it
+/// opens as and that kind's params from the item's, or none for a removal with no migration.
+#[derive(Clone, Debug)]
+pub struct Removed {
+    pub kind: String,
+    pub migration: Option<(String, DrawFn)>,
 }
 
 /// An array, with one writer: its owner (canvas primitives: Array and table).
@@ -259,6 +380,14 @@ pub type Run = fn(&mut crate::schedule::View<'_>) -> Result<(), crate::schedule:
 /// Which items an operator per item has a node on: `(document, item ID, item)`; per document,
 /// whether the document has its node (`(document, "", null)`).
 pub type Applies = fn(&Value, &str, &Value) -> bool;
+/// A stepping operator's step length in flicks as the document sets it, or `None` (#497).
+pub type StepRate = fn(&Value) -> Option<i64>;
+
+/// What a per-item node's key holds of its item and document in place of the whole item and
+/// document (Content key: "each declared read"): `(document, item ID, item, planted)` to the
+/// canonical value of exactly what it reads, such as a kind's paths of one dirty class and the
+/// items it references (#420).
+pub type Keyed = fn(&Value, &str, &Value, Option<&str>) -> Value;
 
 /// What an operator runs per (Operator and read set: `per`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +409,11 @@ pub struct Fixture {
     pub category: String,
     /// Data only: existing check kinds, named oracles, coverage, codes and the twin.
     pub sidecar: Value,
+    /// The assets its items name by hash (#453), which a kit hands a check that reports.
+    pub assets: Vec<Vec<u8>>,
+    /// A planted document: one the check must refuse with the codes its sidecar names. The kit
+    /// runs it; the `fixtures` call, every document of which presents, leaves it out (#2085).
+    pub planted: bool,
 }
 
 /// A kind's drawing as `rect@1` params, from the item's params.
@@ -295,6 +429,20 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
+}
+
+impl Raised {
+    pub fn error(code: &'static str, path: impl Into<String>, what: impl Into<String>) -> Raised {
+        Raised {
+            code,
+            severity: "error",
+            path: path.into(),
+            what: what.into(),
+            fix_ops: None,
+            actual: None,
+        }
+    }
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -303,6 +451,19 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
+
+/// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
+/// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
+pub type Vertices = fn(&Value, &str, &Value) -> Option<f64>;
+
+/// The elements of a built item's named part in one domain, in index order, each an object of
+/// `i`, `center`, `normal`, `area`, `size` and the part's attributes, for a recipe's repeat over
+/// elements (Recipe: repeat over elements; #2015): `(document, item ID, item, part, domain,
+/// planted wrong program)`, or why there are none to count.
+pub type Elements =
+    fn(&Value, &str, &Value, &str, &str, Option<&str>) -> Result<Vec<Value>, String>;
 
 /// One code a canvas module's check can emit, in the check catalog: what it means, its fix, and
 /// whether that fix is given as patch ops.
@@ -352,40 +513,32 @@ pub struct Operator {
     /// Its own arrays.
     pub writes: Vec<String>,
     pub per: Per,
-    /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
+    pub applies_ids: Option<operators::AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
     pub run: Option<Run>,
     /// A stepping operator's step length in flicks: it steps in simulate at every multiple of it.
     pub step: Option<i64>,
+    /// Where the document sets the step instead (issue #497: a module's `step_rate`), the step
+    /// length it reads from the document; `step` holds where it reads none.
+    pub rate: Option<StepRate>,
+    /// It isn't thread-safe: its nodes run only on the scheduler's own thread (#857).
+    pub serial: bool,
+    pub blocks: Option<usize>,
+    /// Its determinism class (Determinism class): `exact` for CPU work and GPU work of integer
+    /// steps only, `same_machine` for any GPU float work, as its steps compute it (#411).
+    pub determinism: &'static str,
+    /// What its per-item nodes key on of `self` and `refs`, when narrower than the whole item
+    /// and document (#420).
+    pub keyed: Option<Keyed>,
+    /// Its CPU time on one item, in ms, from what the item gives it to work on, charged on top of
+    /// its coefficients' terms: an operator whose work grows with its item's params (#1417).
+    pub cost: Option<Cost>,
+    pub by_place: bool,
 }
 
-impl Operator {
-    /// Runs once per document.
-    pub fn document(&mut self) -> &mut Self {
-        self.per = Per::Document;
-        self
-    }
-
-    /// Has a node only where `applies` says.
-    pub fn applies(&mut self, applies: Applies) -> &mut Self {
-        self.applies = Some(applies);
-        self
-    }
-
-    /// Its body.
-    pub fn run(&mut self, run: Run) -> &mut Self {
-        self.run = Some(run);
-        self
-    }
-
-    /// Steps in simulate every `flicks`, once per document.
-    pub fn steps(&mut self, flicks: i64) -> &mut Self {
-        self.step = Some(flicks);
-        self.per = Per::Document;
-        self
-    }
-}
+/// The determinism classes, from the one that holds on every machine to the live view's own.
+pub const CLASSES: [&str; 3] = ["exact", "same_machine", "live_only"];
 
 /// Carried state: a bake, tail or checkpoint, with a key and a byte budget.
 #[derive(Clone, Debug)]
@@ -405,22 +558,59 @@ pub struct Pass {
     /// returns the item's color: only a GPU can make its pixels.
     pub kind: String,
     pub shader: &'static str,
+    /// The `gpu.step@1` steps it compiles from, each resolved at the seal (#200).
+    pub steps: Vec<String>,
+    pub declared: Option<crate::cost::Terms>,
+    pub on: Option<PassOn>,
+    pub spread: Option<Spread>,
 }
 
-/// A check kind the module registers.
+/// A document check kind a canvas module registers, which joins the core's in the document
+/// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
+/// it can emit, each in the module's catalog.
 #[derive(Clone, Debug)]
 pub struct Check {
     pub kind: String,
     /// `any | same`.
     pub machines: String,
+    pub codes: Vec<&'static str>,
+    pub run: CheckRun,
+    /// The evaluated arrays it reads beside the lowered document (#411), which its input gets
+    /// under `read`; its result's determinism class is the least exact of their writers'.
+    pub reads: Vec<String>,
+    /// Its run with what it measured and what it couldn't read (#453), in place of `run` where a
+    /// verdict judges it; its input then gets the assets the document's items name by hash under
+    /// `assets`, each hash's bytes in base64.
+    pub report: Option<ReportRun>,
+    /// A check that reads pixels (#1938): how many draws a checked time takes (the time, then
+    /// each next frame), and its run on the frames the host drew, in place of `report`. Its
+    /// result holds on the machine that drew them.
+    pub frames: Option<(u8, FramesRun)>,
 }
 
-/// An entry in an existing agent tool.
-#[derive(Clone, Debug)]
-pub struct ToolEntry {
-    pub tool: String,
-    pub entry: String,
-}
+/// A pixel check's run: the lowered document, the check input and the frames drawn for it.
+pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
+
+/// A registered check kind's run over a document, given the check input that named it: each
+/// raised issue with the item it names.
+pub type CheckRun = fn(&Value, &Value) -> Vec<(String, Raised)>;
+
+pub const CORE_CHECK_KINDS: [&str; 14] = [
+    "document.validate",
+    "document.budget",
+    "document.frame_time",
+    "document.layout",
+    "document.determinism",
+    "document.changes",
+    "geometry.audit",
+    "geometry.shape",
+    "geometry.attributes",
+    "film.audit",
+    "film.flicker",
+    "film.layout",
+    "honest_numbers",
+    "kind_rules",
+];
 
 /// What one module registers, in the order its register call gave them; the seal sorts.
 #[derive(Clone, Debug, Default)]
@@ -436,12 +626,45 @@ pub struct Registrar {
     pub fixtures: Vec<Fixture>,
     /// The codes its check can emit, in the check catalog.
     pub catalog: Vec<CatalogEntry>,
-    /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
+    pub planted_rules: Vec<(String, PlantedRule)>,
+    pub host_rules: Vec<(String, HostRule)>,
+    pub issue_rules: Vec<(String, rules::IssueRule)>,
+    pub document_rules: Vec<rules::DocumentRule>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
+    /// The vertices its kinds' items build, by kind (`family.name`; #1801).
+    pub vertices: Vec<(String, Vertices)>,
+    pub mark_vertices: Vec<(String, f64)>,
+    /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
+    pub elements: Vec<(String, Elements)>,
+    /// Its kinds expanded at check, by kind (`family.name`; #222).
+    pub expands: Vec<(String, crate::document::expands::Expand)>,
+    /// Its readings for a pack kind's rules: a cue list's times (#142), a param at a time (#2221).
+    pub rule_reads: crate::document::expands::RuleReads,
     /// Its carried state with checkpoints.
     pub steppers: Vec<Stepper>,
+    /// The registries it declares (#200).
+    pub registries: Vec<lists::RegistryDef>,
+    /// The entries it fills at the seal, into its own registries or the core's (#200).
+    pub entries: Vec<lists::EntryDef>,
+    /// Its Rust for the entries it fills in the core's `outline.source@1`, by entry name (#443).
+    pub outline_fills: Vec<(String, crate::outline::Fill)>,
+    /// Its Rust for the deforms and kinds scene3d runs and draws for it (#226).
+    pub fills: Vec<(String, crate::contributed::Fill)>,
+    /// The pack fields it reads, each with its check at the pack check (#1720).
+    pub pack_fields: Vec<(String, crate::document::packs::module_fields::PackField)>,
+    /// The preview kinds it removed (#1802).
+    pub removed: Vec<Removed>,
+    /// The lists of words a document sets outside its kinds' params that it reads (#2777).
+    pub word_lists: Vec<fields::Declared>,
+    pub budget_caps: Vec<String>,
+    pub further_views: Option<fn(&Value) -> Vec<FurtherView>>,
+    /// The paths data it gives by kind, and the answers the seal admitted from it, by kind
+    /// (`family.name@major`), for every kind it draws in 3D (#2776).
+    pub paths_data: Vec<(String, Result<paths::KindPaths, String>)>,
+    pub paths: BTreeMap<String, paths::KindPaths>,
 }
 
 impl Registrar {
@@ -452,7 +675,79 @@ impl Registrar {
             draws: Vec::new(),
             needs: needs.iter().map(|s| s.to_string()).collect(),
             draws_as: draws_as.into(),
+            deprecated: None,
+            preview: None,
+            description: None,
+            probes: None,
+            refs: Vec::new(),
+            closes: Vec::new(),
+            in_3d: false,
         });
+        self
+    }
+
+    /// The last kind registered closes its field's list of words at `path` (#2777).
+    pub fn closes(&mut self, path: &str, closure: fields::Closure) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.closes.push((path.into(), closure));
+        }
+        self
+    }
+
+    /// The last kind registered names something in these params (#1801), each with what it
+    /// holds and its kind of reference.
+    pub fn refs(&mut self, decls: &[crate::refs::Decl]) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.refs.extend_from_slice(decls);
+        }
+        self
+    }
+
+    /// The last kind registered reads the probe of the asset its param `param` names (#499).
+    pub fn probes(&mut self, param: &str) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.probes = Some(param.into());
+        }
+        self
+    }
+
+    /// The last kind registered is a preview, tracked by the issue `tracking` (#412), since the
+    /// release `since` and decided by the release `decide_by` (#1802).
+    pub fn preview(&mut self, tracking: &str, since: &str, decide_by: &str) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.preview = Some(Preview {
+                tracking: tracking.into(),
+                since: since.into(),
+                decide_by: decide_by.into(),
+            });
+        }
+        self
+    }
+
+    /// The module removed the preview kind `kind` (`family.name@major`); an item of it opens as
+    /// the kind `migration` names, with the params its function gives (#1802).
+    pub fn removed(&mut self, kind: &str, migration: Option<(&str, DrawFn)>) -> &mut Self {
+        self.removed.push(Removed {
+            kind: kind.into(),
+            migration: migration.map(|(to, params)| (to.into(), params)),
+        });
+        self
+    }
+
+    /// The last kind registered's one-line description (#412).
+    pub fn described(&mut self, text: &str) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.description = Some(text.into());
+        }
+        self
+    }
+
+    /// The last kind registered is deprecated since the release `since`, replaced by
+    /// `replaced_by` (`family.name@major`).
+    pub fn deprecated(&mut self, since: &str, replaced_by: &str) -> &mut Self {
+        if let Some(k) = self.kinds.last_mut() {
+            k.deprecated = Some((since.into(), replaced_by.into()));
+        }
         self
     }
 
@@ -499,6 +794,23 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
+        self
+    }
+
+    /// The vertices an item of the kind `family.name` builds, as the estimate charges them (#1801).
+    pub fn vertices(&mut self, kind: &str, vertices: Vertices) -> &mut Self {
+        self.vertices.push((kind.into(), vertices));
+        self
+    }
+
+    /// The elements of an item of the builder kind `family.name`, by part and domain (#2015).
+    pub fn elements(&mut self, kind: &str, elements: Elements) -> &mut Self {
+        self.elements.push((kind.into(), elements));
         self
     }
 
@@ -579,26 +891,6 @@ impl Registrar {
         self
     }
 
-    pub fn operator(
-        &mut self,
-        name: &str,
-        phase: &str,
-        reads: &[&str],
-        writes: &[&str],
-    ) -> &mut Operator {
-        self.operators.push(Operator {
-            name: name.into(),
-            phase: phase.into(),
-            reads: reads.iter().map(|s| s.to_string()).collect(),
-            writes: writes.iter().map(|s| s.to_string()).collect(),
-            per: Per::Item,
-            applies: None,
-            run: None,
-            step: None,
-        });
-        self.operators.last_mut().expect("just pushed")
-    }
-
     /// A fixture document, with the record's readings its bound values read.
     pub fn fixture(&mut self, name: &str, document: Value, record: Option<Value>) -> &mut Self {
         self.fixtures.push(Fixture {
@@ -607,7 +899,17 @@ impl Registrar {
             record,
             category: String::new(),
             sidecar: Value::Null,
+            assets: Vec::new(),
+            planted: false,
         });
+        self
+    }
+
+    /// The last fixture as a planted document, which the check must refuse (#2085).
+    pub fn planted(&mut self) -> &mut Self {
+        if let Some(last) = self.fixtures.last_mut() {
+            last.planted = true;
+        }
         self
     }
 
@@ -635,6 +937,14 @@ impl Registrar {
         self
     }
 
+    /// The last fixture's assets, by their bytes (#453).
+    pub fn fixture_assets(&mut self, assets: Vec<Vec<u8>>) -> &mut Self {
+        if let Some(last) = self.fixtures.last_mut() {
+            last.assets = assets;
+        }
+        self
+    }
+
     pub fn carried(&mut self, kind: &str, key: &str, bytes: u64) -> &mut Self {
         self.carried.push(Carried {
             kind: kind.into(),
@@ -650,7 +960,34 @@ impl Registrar {
             place: place.into(),
             kind: String::new(),
             shader: "",
+            steps: Vec::new(),
+            declared: None,
+            on: None,
+            spread: None,
         });
+        self
+    }
+
+    /// The `gpu.step@1` steps the last pass registered compiles from; the seal refuses a step
+    /// no entry in the build fills (#200).
+    pub fn pass_steps(&mut self, steps: &[&str]) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.steps = steps.iter().map(|s| s.to_string()).collect();
+        }
+        self
+    }
+
+    /// Declares a registry this module owns, which it, packs or plug-ins fill (#200).
+    pub fn registry(&mut self, def: lists::RegistryDef) -> &mut Self {
+        self.registries.push(def);
+        self
+    }
+
+    /// Fills an entry into a registry at the seal: one this module declares, or one the core
+    /// declares (#200).
+    pub fn entry(&mut self, registry: &str, name: &str, value: Value, since: &str) -> &mut Self {
+        self.entries
+            .push(lists::EntryDef::new(registry, name, value, since));
         self
     }
 
@@ -670,11 +1007,49 @@ impl Registrar {
         self
     }
 
-    pub fn check(&mut self, kind: &str, machines: &str) -> &mut Self {
+    /// A document check kind, run on request, which can emit `codes` (each also given to
+    /// [`Registrar::code`]).
+    pub fn check(
+        &mut self,
+        kind: &str,
+        machines: &str,
+        codes: &[&'static str],
+        run: CheckRun,
+    ) -> &mut Self {
         self.checks.push(Check {
             kind: kind.into(),
             machines: machines.into(),
+            codes: codes.to_vec(),
+            run,
+            reads: Vec::new(),
+            report: None,
+            frames: None,
         });
+        self
+    }
+
+    /// The last check registered reads pixels (#1938): `draws` frames a checked time, which the
+    /// host draws and hands to `run`.
+    pub fn check_frames(&mut self, draws: u8, run: FramesRun) -> &mut Self {
+        if let Some(last) = self.checks.last_mut() {
+            last.frames = Some((draws, run));
+        }
+        self
+    }
+
+    /// The last check registered reports, reading the assets its items name by hash (#453).
+    pub fn check_report(&mut self, report: ReportRun) -> &mut Self {
+        if let Some(last) = self.checks.last_mut() {
+            last.report = Some(report);
+        }
+        self
+    }
+
+    /// The evaluated arrays the last check registered reads (#411).
+    pub fn check_reads(&mut self, arrays: &[&str]) -> &mut Self {
+        if let Some(last) = self.checks.last_mut() {
+            last.reads = arrays.iter().map(|a| a.to_string()).collect();
+        }
         self
     }
 
@@ -688,6 +1063,7 @@ impl Registrar {
 }
 
 /// A canvas module as a build holds it: its manifest and its one register call.
+#[derive(Clone, Debug)]
 pub struct Module {
     pub manifest: Manifest,
     pub register: fn(&mut Registrar),
@@ -698,31 +1074,152 @@ pub struct Module {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     EveryDependencyRequired,
+    /// Lets a frame-phase operator that writes JSON in (#855).
+    AdmitsFrameJson,
+    /// Hashes private arrays into an interface's digest (#185).
+    DigestHashesPrivate,
+    /// Hashes every entry of a core registry into each filler's digest (#200).
+    HashesEveryEntry,
+    /// Takes a module's entry in another module's registry into the declaring module's digest
+    /// instead of refusing it (#200).
+    TakesForeignEntry,
+    /// Leaves the op table's base steps to a canvas module to fill (#200).
+    BaseStepsElsewhere,
+    /// The document check names no close name on `unknown_kind` or `unknown_field` (#412).
+    NoCloseNames,
+    /// The document check ranks close names by spelling alone, reading no rename record (#412).
+    CloseBySpelling,
+    /// The document check accepts a field an installed pack's census maps, as its target (#1493).
+    CensusAccepted,
+    /// The document check reads no installed pack's census for an unknown name (#1493).
+    CensusSkipped,
+    /// The document check names a pack whose census maps a field before a kind that defines it
+    /// (#1493).
+    CensusPackFirst,
+    /// A word a closed field list lacks is refused naming only the bad value (#2777).
+    RefusalBadValueOnly,
+    /// Hashes each implementation's pins into its interface's digest, so another patch of a
+    /// pinned crate changes it (#238).
+    DigestCoversPins,
+    /// Hashes each implementation's version into its interface's digest, so a patch release of
+    /// a bit, canonical implementation changes it (#533).
+    DigestCoversVersion,
+    /// Opens `ease@1` with its entries renumbered, so a key's content key changes (#490).
+    EaseRenumbered,
+    /// Declares `ease@1` in the motion module instead of the core (#490): the core declares
+    /// none, so a build without motion has no eases.
+    EaseInMotion,
+    /// Registers `camera@1` in the scene3d module instead of the core (#493), so a build
+    /// without scene3d has no camera.
+    CameraInScene3d,
+    AssetImportInCanvas,
+    /// Declares `export.target@1` in the media module instead of the core (#501): the core
+    /// declares none, so a build without media refuses every other module's target.
+    ExportTargetInMedia,
+    /// Declares `gpu.output@1` in the effects module instead of the core, which fills today's
+    /// outputs there too (#485): a build without effects leaves scene3d's outputs with no
+    /// registry.
+    GpuOutputInEffects,
+    /// Leaves the physics implementation out of the runtime digest (#1920).
+    RuntimeOmitsPhysics,
+    /// Hashes each interface's registered shapes into the runtime digest in place of its
+    /// implementation's version and pins (#1920).
+    RuntimeOnlyShapes,
 }
 
+/// The module that declares `ease@1` in the planted layout that moves it out of the core, which
+/// a build that lacks it names as missing (#490).
+pub const EASES_OUTSIDE_CORE: &str = "motion";
+
+/// The module that declares `export.target@1` in the planted layout that moves it out of the
+/// core, which the seal of a build that lacks it names (#501).
+pub const EXPORT_TARGETS_OUTSIDE_CORE: &str = "media";
+
+/// The type an array declares when it holds JSON, which only a check phase writes (#855).
+pub const JSON: &str = "json";
+
 /// Why the seal refused the set. `modules` and `arrays` name what is involved, sorted.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct SealError {
     pub code: &'static str,
     pub modules: Vec<String>,
     pub arrays: Vec<String>,
+    /// The operators involved, as `module.operator`, sorted; empty where none is.
+    pub operators: Vec<String>,
+    /// The canvas interface involved, as `name@major`.
+    pub interface: Option<String>,
+    /// The implementations involved, by name, sorted; empty where none is.
+    pub implementations: Vec<String>,
+    /// The registry, entries, kit rules and passes involved (#200).
+    pub registry: Option<Box<RegistryRefusal>>,
+    /// The bytes the build's sheet runs past its cap (#412).
+    pub overrun_bytes: Option<usize>,
     pub what: String,
 }
 
+/// What a refusal of the seal's registry checks names (#200).
+#[derive(Debug, Default)]
+pub struct RegistryRefusal {
+    /// `name@major`.
+    pub name: String,
+    /// Each an entry's name, or a planted entry as `{name, value}`.
+    pub entries: Vec<Value>,
+    pub rules: Vec<String>,
+    pub passes: Vec<String>,
+    /// What each failing kit rule read on the entry (#213: a service's fixture names its request).
+    pub report: serde_json::Map<String, Value>,
+}
+
+// Each refusal is boxed as it is made: a `SealError` is large, and a `Result` carries only its pointer.
 impl SealError {
-    fn new(code: &'static str, modules: &[&str], arrays: &[&str], what: String) -> SealError {
+    /// A refusal naming one module and no array.
+    fn of(code: &'static str, module: &str, what: String) -> Box<SealError> {
+        SealError::new(code, &[module], &[], what)
+    }
+
+    fn new(code: &'static str, modules: &[&str], arrays: &[&str], what: String) -> Box<SealError> {
         let mut modules: Vec<String> = modules.iter().map(|s| s.to_string()).collect();
         modules.sort();
         modules.dedup();
         let mut arrays: Vec<String> = arrays.iter().map(|s| s.to_string()).collect();
         arrays.sort();
         arrays.dedup();
-        SealError {
+        Box::new(SealError {
             code,
             modules,
             arrays,
+            operators: Vec::new(),
+            interface: None,
+            implementations: Vec::new(),
             what,
-        }
+            ..SealError::default()
+        })
+    }
+
+    /// The same refusal, naming the registry, its entries and the kit rules involved.
+    fn at(
+        mut self: Box<Self>,
+        registry: &str,
+        entries: Vec<Value>,
+        rules: &[&str],
+    ) -> Box<SealError> {
+        self.registry = Some(Box::new(RegistryRefusal {
+            name: registry.to_string(),
+            entries,
+            rules: rules.iter().map(|r| r.to_string()).collect(),
+            passes: Vec::new(),
+            report: Default::default(),
+        }));
+        self
+    }
+
+    /// The same refusal, naming the interface and the implementations involved.
+    fn on(mut self: Box<Self>, interface: &str, implementations: &[&str]) -> Box<SealError> {
+        self.interface = Some(interface.to_string());
+        self.implementations = implementations.iter().map(|s| s.to_string()).collect();
+        self.implementations.sort();
+        self.implementations.dedup();
+        self
     }
 }
 
@@ -787,8 +1284,46 @@ pub struct Sealed {
     left_out: BTreeMap<String, String>,
     /// `family.name` → the missing optional module whose array the kind needs.
     left_out_kinds: BTreeMap<String, String>,
+    /// The core's kinds plus every kind the sealed modules register, built once at the seal.
+    kinds: crate::kinds::Registry,
     /// A d1 digest over the sorted modules' names, versions and digests.
     pub set_digest: String,
+    /// A d1 digest over each measured or backend_bytes implementation, with its pins (#1920).
+    pub runtime_digest: String,
+    /// Each canvas interface, by name, with its digest and the implementation the build chose.
+    pub interfaces: Vec<SealedInterface>,
+    /// The time the seal's interface checks took, in nanoseconds of the registry's clock; 0
+    /// without one.
+    pub interface_ns: u64,
+    /// The cost model's coefficients every check in this process estimates with: the build's
+    /// own, unless the process read another file (#855).
+    pub costs: crate::cost::Coefficients,
+    /// Every registry the core and the canvas modules declare, by name, with its entries (#200).
+    pub registries: Vec<lists::SealedRegistry>,
+    /// The time the seal's registry checks took, in nanoseconds of the registry's clock.
+    pub registry_ns: u64,
+    /// How the document check names close names: `NoCloseNames` and `CloseBySpelling` are the
+    /// planted checks (#412); `None` is the right one.
+    pub close_fault: Option<Fault>,
+    /// The planted layout that registers `camera@1` in scene3d (#493).
+    pub camera_in_scene3d: bool,
+    /// Each entry of `outline.source@1` the build's modules fill, with the module and its Rust
+    /// (#443), sorted by module then entry.
+    pub outlines: Vec<SealedOutline>,
+    /// Each deform and kind a module fills for scene3d (#226), sorted by module then kind.
+    pub fills: Vec<crate::contributed::Sealed>,
+    /// Every list of words a sealed kind's field offers, by name, with its closure (#2777).
+    pub lists: Vec<fields::FieldList>,
+    pub services: Services,
+}
+
+/// One outline source the seal admitted: its entry, module, form and Rust (#443).
+#[derive(Clone, Debug)]
+pub struct SealedOutline {
+    pub entry: String,
+    pub module: String,
+    pub form: String,
+    pub fill: crate::outline::Fill,
 }
 
 impl Sealed {
@@ -829,13 +1364,30 @@ impl Sealed {
             "core": core_name(),
             "build_set": self.build_set.name(),
             "set_digest": self.set_digest,
+            "runtime_digest": self.runtime_digest,
+            "interfaces": self.interfaces.iter().map(|i| (i.name.clone(), i.to_json())).collect::<serde_json::Map<_, _>>(),
             "phases": phases,
             "contributions": self.contributions,
         })
     }
 
+    /// Where the sealed registries are published: `deep://registries/<core version>` (#200).
+    pub fn registries_uri(&self) -> String {
+        format!("deep://registries/{}", core_name())
+    }
+
+    /// The registry `name@major`, if the build declares it.
+    pub fn registry(&self, name: &str) -> Option<&lists::SealedRegistry> {
+        self.registries.iter().find(|r| r.def.name == name)
+    }
+
+    /// The interface the module `name` implements in this build.
+    pub fn interface_of(&self, name: &str) -> Option<&SealedInterface> {
+        self.interfaces.iter().find(|i| i.module == name)
+    }
+
     /// The module named `name`, if this build holds it.
-    pub(crate) fn module(&self, name: &str) -> Option<&SealedModule> {
+    pub fn module(&self, name: &str) -> Option<&SealedModule> {
         self.modules.iter().find(|m| m.name == name)
     }
 
@@ -859,14 +1411,7 @@ impl Sealed {
                 k.entry.versions.len() > 1
                     && k.entry.steps_from(k.entry.versions[0].major).is_some()
             });
-        migrating
-            && (1..m.version.major).any(|major| {
-                range.matches(Semver {
-                    major,
-                    minor: 0,
-                    patch: 0,
-                })
-            })
+        migrating && (1..m.version.major).any(|major| range.admits_major(major))
     }
 
     /// The missing module that keeps `module`'s `operator` out of the plan: the module itself
@@ -875,30 +1420,43 @@ impl Sealed {
         if !self.has(module) {
             return Some(module.to_string());
         }
-        self.left_out.get(&format!("{module}.{operator}")).cloned()
+        // Read per param of every item, so it finds `module.operator` without building the text.
+        self.left_out
+            .iter()
+            .find(|(k, _)| {
+                k.strip_prefix(module).and_then(|r| r.strip_prefix('.')) == Some(operator)
+            })
+            .map(|(_, cause)| cause.clone())
+    }
+
+    fn kind_at(&self, kind_text: &str) -> Option<&Kind> {
+        let (full, major) = crate::kinds::parse_kind(kind_text)?;
+        self.modules
+            .iter()
+            .flat_map(|m| &m.shapes.kinds)
+            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
     }
 
     /// The core kind the core draws `kind_text`'s items as, when a sealed module registered it
     /// with one (`rect@1`), else `None`.
     pub fn draws_as(&self, kind_text: &str) -> Option<&str> {
-        let (full, major) = crate::kinds::parse_kind(kind_text)?;
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| {
-                k.entry.is(&full) && k.entry.version(major).is_some() && !k.draws_as.is_empty()
-            })
-            .map(|k| k.draws_as.as_str())
+        let core = self.kind_at(kind_text)?.draws_as.as_str();
+        (!core.is_empty()).then_some(core)
+    }
+
+    /// The params of `kind_text` that name something, as its module declared them (#1801).
+    pub fn refs_of(&self, kind_text: &str) -> &[crate::refs::Decl] {
+        self.kind_at(kind_text).map_or(&[], |k| k.refs.as_slice())
+    }
+
+    /// The param of `kind_text` naming an asset the decode worker probes at check (#499).
+    pub fn probed_param(&self, kind_text: &str) -> Option<&str> {
+        self.kind_at(kind_text)?.probes.as_deref()
     }
 
     /// The `rect@1` params a sealed module's kind draws as, when it registered a drawing.
     pub fn draw_of(&self, kind_text: &str) -> Option<DrawFn> {
-        let (full, major) = crate::kinds::parse_kind(kind_text)?;
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.kinds.iter())
-            .find(|k| k.entry.is(&full) && k.entry.version(major).is_some())
-            .and_then(|k| k.draw)
+        self.kind_at(kind_text)?.draw
     }
 
     /// A canvas module's item saved at an earlier major of its kind, migrated to the build's
@@ -924,26 +1482,32 @@ impl Sealed {
         Some(out)
     }
 
-    /// Every module's check over items of the kind `family.name`, with its module.
-    pub fn rules_for<'s>(&'s self, full: &str) -> Vec<(&'s SealedModule, Rule)> {
-        let mut out = Vec::new();
-        for m in &self.modules {
-            for (k, rule) in &m.shapes.rules {
-                if k == full {
-                    out.push((m, *rule));
-                }
-            }
-        }
-        out
+    /// An item of a preview kind its module removed, as the kind its migration gives (#1802);
+    /// `None` for any other item, and where the removal carries no migration.
+    pub fn unremoved(&self, item: &Value) -> Option<Value> {
+        let text = item.get("kind")?.as_str()?;
+        let removed = self
+            .modules
+            .iter()
+            .flat_map(|m| &m.shapes.removed)
+            .find(|r| r.kind == text)?;
+        let (to, params) = removed.migration.as_ref()?;
+        let mut out = item.clone();
+        out["params"] = params(item.get("params").unwrap_or(&Value::Null));
+        out["kind"] = json!(to);
+        Some(out)
+    }
+
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        (self.modules.iter())
+            .flat_map(|m| rules::of_kind(&m.shapes.bytes, full))
+            .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
     pub fn costs_for(&self, full: &str) -> Vec<Cost> {
-        self.modules
-            .iter()
-            .flat_map(|m| m.shapes.costs.iter())
-            .filter(|(k, _)| k == full)
-            .map(|(_, c)| *c)
+        (self.modules.iter())
+            .flat_map(|m| rules::of_kind(&m.shapes.costs, full))
             .collect()
     }
 
@@ -954,13 +1518,21 @@ impl Sealed {
 
     /// The core's kinds plus every kind the sealed modules register.
     pub fn kinds(&self) -> crate::kinds::Registry {
-        let mut out = crate::kinds::registry();
-        out.extend(
-            self.modules
-                .iter()
-                .flat_map(|m| m.shapes.kinds.iter().map(|k| k.entry.clone())),
-        );
-        out
+        self.kinds.clone()
+    }
+
+    /// [`Sealed::kinds`], lent: what each check and each patch's recheck reads.
+    pub fn kinds_ref(&self) -> &crate::kinds::Registry {
+        &self.kinds
+    }
+
+    /// `(deprecated_since, replaced_by)` of the kind `family.name`, once a module deprecated it.
+    pub fn deprecation_of(&self, full_name: &str) -> Option<&(String, String)> {
+        self.modules
+            .iter()
+            .flat_map(|m| &m.shapes.kinds)
+            .find(|k| k.entry.is(full_name))
+            .and_then(|k| k.deprecated.as_ref())
     }
 
     /// The sealed module that registered the kind `family.name`, if one did.
@@ -971,17 +1543,91 @@ impl Sealed {
             .map(|m| m.name.as_str())
     }
 
+    /// Whether this build's set names the design module `module` and this build left it out
+    /// (#308: a control kind in a full build without the input module).
+    pub(crate) fn lacks(&self, module: &str) -> bool {
+        KNOWN_MODULES
+            .iter()
+            .any(|(name, set)| *name == module && *set <= self.build_set)
+            && !self.has(module)
+    }
+
     /// The canvas module a kind's family belongs to when this build lacks it: a registered
     /// kind's module, or a design-named module whose kind family this is.
     pub(crate) fn missing_for_kind(&self, kind_name: &str) -> Option<String> {
         let full = kind_name.split('@').next().unwrap_or(kind_name);
+        if self.camera_in_scene3d && full == "camera" && !self.has("scene3d") {
+            return Some("scene3d".into());
+        }
         for m in &self.modules {
             if m.shapes.kinds.iter().any(|k| k.entry.is(full)) {
                 return self.left_out_kinds.get(full).cloned();
             }
         }
-        // A core kind (`text@1`, `rect@1`) has no family to name a module by.
-        let (family, _) = full.split_once('.')?;
+        // A core kind (`text@1`, `rect@1`) has no family to name a module by; a bare name
+        // the design gives a module's kind (`BARE_MODULE_KINDS`, such as `cells@1`) is that
+        // module's.
+        let family = match full.split_once('.') {
+            Some((f, _)) => f,
+            None => match BARE_MODULE_KINDS.iter().find(|(k, _)| *k == full) {
+                Some((_, module)) => module,
+                None => return None,
+            },
+        };
+        KNOWN_MODULES
+            .iter()
+            .find(|(name, _)| *name == family && !self.has(name))
+            .map(|(name, _)| name.to_string())
+    }
+
+    /// The document check registry's kinds: the core's own, then each module's, in module order.
+    pub fn check_kinds(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = CORE_CHECK_KINDS.to_vec();
+        out.extend(
+            self.modules
+                .iter()
+                .flat_map(|m| &m.shapes.checks)
+                .map(|c| c.kind.as_str()),
+        );
+        out
+    }
+
+    /// The determinism class of what a check reads: the least exact of its reads' writers', and
+    /// `exact` for one that reads only the lowered document (#411).
+    pub fn check_determinism(&self, check: &Check) -> &'static str {
+        // #1938: pixels a GPU rasterized are same machine.
+        if check.frames.is_some() {
+            return "same_machine";
+        }
+        let rank = |c: &str| CLASSES.iter().position(|x| *x == c).unwrap_or(0);
+        check
+            .reads
+            .iter()
+            .filter_map(|a| self.ops.iter().find(|o| o.op.writes.contains(a)))
+            .map(|o| o.op.determinism)
+            .max_by_key(|c| rank(c))
+            .unwrap_or("exact")
+    }
+
+    /// The module check kind `kind` and the module that registered it, if one in the build did.
+    pub fn check_kind(&self, kind: &str) -> Option<(&SealedModule, &Check)> {
+        self.modules.iter().find_map(|m| {
+            m.shapes
+                .checks
+                .iter()
+                .find(|c| c.kind == kind)
+                .map(|c| (m, c))
+        })
+    }
+
+    /// The canvas module a check kind no module in this build registers belongs to: the one the
+    /// design names it for, else a design-named module this build lacks whose family it is;
+    /// `None` when nothing says (the check is still `module_missing`, never skipped).
+    pub fn module_of_check(&self, kind: &str) -> Option<String> {
+        if let Some((_, module)) = MODULE_CHECK_KINDS.iter().find(|(k, _)| *k == kind) {
+            return Some(module.to_string());
+        }
+        let family = kind.split_once('.').map_or(kind, |(f, _)| f);
         KNOWN_MODULES
             .iter()
             .find(|(name, _)| *name == family && !self.has(name))
@@ -993,7 +1639,26 @@ impl Sealed {
 pub struct Registry {
     build_set: BuildSet,
     modules: Vec<Module>,
+    /// The interfaces the build declares, by name; one a module implements undeclared is its own
+    /// reference's.
+    interfaces: BTreeMap<String, Interface>,
+    /// Each seam's backend: an implementation of its seam's interface, sealed beside the canvas
+    /// modules and not one of the build set's.
+    backends: Vec<Module>,
+    /// A monotonic clock in nanoseconds that times the interface checks; a canvas crate reads none
+    /// itself.
+    clock: Option<fn() -> u64>,
     fault: Option<Fault>,
+    costs: Option<crate::cost::Coefficients>,
+    /// Registries the core declares beside its own: a test build's (#200).
+    declared: Vec<lists::RegistryDef>,
+    /// The registry whose kit the planted wrong kit replaces with one admitting every entry.
+    admits_all: Option<String>,
+    /// `(module, kind)`: a bare kind name a test build lets that module keep (#412's fixture
+    /// `ring`), beside the one the design names.
+    bare: Vec<(String, String)>,
+    /// The lists of words the host's listing holds as a kind's fields past its params (#2777).
+    word_lists: Vec<fields::Declared>,
 }
 
 impl Registry {
@@ -1001,13 +1666,70 @@ impl Registry {
         Registry {
             build_set,
             modules: Vec::new(),
+            interfaces: BTreeMap::new(),
+            backends: Vec::new(),
+            clock: None,
             fault: None,
+            costs: None,
+            declared: Vec::new(),
+            admits_all: None,
+            bare: Vec::new(),
+            word_lists: Vec::new(),
         }
+    }
+
+    /// The lists of words the host lists as a kind's fields past its params, of the kinds its
+    /// build lists, sealed beside the kinds' own (#2777).
+    pub fn word_lists(mut self, lists: Vec<fields::Declared>) -> Registry {
+        self.word_lists = lists;
+        self
+    }
+
+    /// Lets `module` keep the bare kind name `kind`: a test build's fixture only (#412).
+    pub fn allows_bare(mut self, module: &str, kind: &str) -> Registry {
+        self.bare.push((module.into(), kind.into()));
+        self
+    }
+
+    /// A registry the core declares in this build beside its own (#200).
+    pub fn declares(mut self, def: lists::RegistryDef) -> Registry {
+        self.declared.push(def);
+        self
+    }
+
+    /// Plants the kit that admits every entry in the registry `name`; test builds only.
+    pub fn plant_admits_all(mut self, name: &str) -> Registry {
+        self.admits_all = Some(name.to_string());
+        self
+    }
+
+    /// The coefficients the sealed set's checks estimate with, in place of the build's own.
+    pub fn with_costs(mut self, costs: crate::cost::Coefficients) -> Registry {
+        self.costs = Some(costs);
+        self
     }
 
     /// Plants a wrong seal; test builds only.
     pub fn plant(mut self, fault: Fault) -> Registry {
         self.fault = Some(fault);
+        self
+    }
+
+    /// Times the seal's interface checks with `clock`.
+    pub fn timed(mut self, clock: fn() -> u64) -> Registry {
+        self.clock = Some(clock);
+        self
+    }
+
+    /// Declares an interface, whose reference's shapes every implementation must match.
+    pub fn declare(mut self, interface: Interface) -> Registry {
+        self.interfaces.insert(interface.name.clone(), interface);
+        self
+    }
+
+    /// Adds a seam's backend, which the seal holds to one implementation of its seam's interface.
+    pub fn backend(mut self, backend: Module) -> Registry {
+        self.backends.push(backend);
         self
     }
 
@@ -1018,47 +1740,73 @@ impl Registry {
     }
 
     /// Registers every module in sorted name order, then checks the whole set.
-    pub fn seal(mut self) -> Result<Sealed, SealError> {
+    pub fn seal(mut self) -> Result<Sealed, Box<SealError>> {
         self.modules
             .sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
-        let core = Semver::parse(CORE_VERSION).expect("CORE_VERSION is major.minor.patch");
+        let core = core_semver();
 
-        // Manifests: names, core ranges, dependency ranges, one implementation per interface.
-        let mut implementations: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        // One implementation per interface, before names: two implementations of one interface
+        // may register under its one module name.
+        let mut implementations: BTreeMap<&str, Vec<&Module>> = BTreeMap::new();
+        for module in self
+            .modules
+            .iter()
+            .chain(&self.backends)
+            .filter(|m| !m.manifest.implements.is_empty())
+        {
+            implementations
+                .entry(module.manifest.implements.as_str())
+                .or_default()
+                .push(module);
+        }
+        if let Some((interface, list)) = implementations.iter().find(|(_, l)| l.len() > 1) {
+            let modules: Vec<&str> = list.iter().map(|m| m.manifest.name.as_str()).collect();
+            let names: Vec<&str> = list
+                .iter()
+                .map(|m| m.manifest.implementation.name.as_str())
+                .collect();
+            return Err(SealError::new(
+                "two_implementations",
+                &modules,
+                &[],
+                format!(
+                    "`{interface}` has two implementations in this build: {}",
+                    names.join(", ")
+                ),
+            )
+            .on(interface, &names));
+        }
+        // Manifests: names, core ranges, dependency ranges.
         let mut missing_optional: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         for (i, module) in self.modules.iter().enumerate() {
             let m = &module.manifest;
             let name = m.name.as_str();
             if !well_named(name) {
-                return Err(SealError::new(
+                return Err(SealError::of(
                     "bad_module_name",
-                    &[name],
-                    &[],
+                    name,
                     format!("`{name}` is not [a-z0-9]+ segments joined by `.`"),
                 ));
             }
             if name == CORE || self.modules[..i].iter().any(|o| o.manifest.name == m.name) {
-                return Err(SealError::new(
+                return Err(SealError::of(
                     "duplicate_module",
-                    &[name],
-                    &[],
+                    name,
                     format!("`{name}` registers twice"),
                 ));
             }
             if !m.core.matches(core) {
-                return Err(SealError::new(
+                return Err(SealError::of(
                     "core_range",
-                    &[name],
-                    &[],
+                    name,
                     format!("`{name}` needs core {} and this is core@{core}", m.core),
                 ));
             }
             for (dep, d) in &m.depends_on {
                 if dep == name {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "cycle",
-                        &[name],
-                        &[],
+                        name,
                         format!("`{name}` depends on itself"),
                     ));
                 }
@@ -1092,37 +1840,23 @@ impl Registry {
                     Some(_) => {}
                 }
             }
-            if !m.implements.is_empty() {
-                implementations
-                    .entry(m.implements.as_str())
-                    .or_default()
-                    .push(name);
-            }
-        }
-        for (interface, names) in &implementations {
-            if names.len() > 1 {
-                let list: Vec<&str> = names.clone();
-                return Err(SealError::new(
-                    "two_implementations",
-                    &list,
-                    &[],
-                    format!(
-                        "`{interface}` has two implementations in this build: {}",
-                        list.join(", ")
-                    ),
-                ));
-            }
         }
         // Register: the core's own shapes first, under the name `core`, then each module's.
         let mut shapes: Vec<(String, Registrar)> = Vec::new();
         let mut core_registrar = Registrar::default();
         crate::schedule::core_ops::register(&mut core_registrar);
         shapes.push((CORE.to_string(), core_registrar));
+        let mut asset_import = self.fault == Some(Fault::AssetImportInCanvas);
         for module in &self.modules {
             let mut registrar = Registrar::default();
             (module.register)(&mut registrar);
+            if std::mem::take(&mut asset_import) {
+                registrar.check("asset.import", "any", &[], |_, _| Vec::new());
+            }
             shapes.push((module.manifest.name.clone(), registrar));
         }
+        // #2776: every kind a module draws in 3D answers each path.
+        paths::check(&mut shapes)?;
 
         // Arrays: `module.x` named for its owner, one owner each, in a phase of the lists.
         let mut arrays: BTreeMap<String, SealedArray> = BTreeMap::new();
@@ -1303,7 +2037,7 @@ impl Registry {
                 .chain(r.tables.iter().map(|t| &t.name))
                 .find(|n| {
                     !n.starts_with(&own)
-                        || !well_named(n)
+                        || !id_named(n)
                         || known
                             .iter()
                             .any(|k| k.len() > name.len() && n.starts_with(&format!("{k}.")))
@@ -1313,7 +2047,7 @@ impl Registry {
                     "not_own_name",
                     &[name],
                     &[misnamed],
-                    format!("`{name}` registers `{misnamed}`; an array or table of `{name}` is named `{name}.<x>` in [a-z0-9]+ segments, with no other module's name between"),
+                    format!("`{name}` registers `{misnamed}`; an array or table of `{name}` is named `{name}.<x>` in ID segments ([a-z0-9][a-z0-9_-]*), with no other module's name between"),
                 ));
             }
         }
@@ -1321,16 +2055,16 @@ impl Registry {
             let missing = missing_optional.get(name.as_str());
             for t in &r.tables {
                 if !TABLE_BUILDS.contains(&t.build.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "illegal_table_build",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "table `{}` of `{name}` is built at `{}`; a table is built at seal or check",
                             t.name, t.build
                         ),
                     ));
                 }
+                let who = format!("table `{}` of `{name}` reads", t.name);
                 for read in &t.reads {
                     let bare = read.strip_prefix("table:").unwrap_or(read);
                     // Arrays are written in the phases after the seal, so a table built at
@@ -1352,42 +2086,18 @@ impl Registry {
                         ));
                     }
                     if let Some(array) = arrays.get(read) {
-                        if array.private && array.owner != *name {
-                            return Err(SealError::new(
-                                "private_read",
-                                &[name, &array.owner],
-                                &[read],
-                                format!(
-                                    "table `{}` of `{name}` reads `{read}`, a private array of `{}`",
-                                    t.name, array.owner
-                                ),
-                            ));
-                        }
-                        if array.owner != *name && !declares(&self.modules, name, &array.owner) {
-                            return Err(SealError::new(
-                                "undeclared_dependency",
-                                &[name, &array.owner],
-                                &[read],
-                                format!(
-                                    "table `{}` of `{name}` reads `{read}` of `{}`, which `{name}` does not depend on",
-                                    t.name, array.owner
-                                ),
-                            ));
-                        }
+                        may_read(&self.modules, name, &who, read, &array.owner, array.private)?;
                         continue;
                     }
                     if let Some((owner, build)) = tables.get(bare).filter(|_| bare != read) {
-                        if *owner != name && !declares(&self.modules, name, owner) {
-                            return Err(SealError::new(
-                                "undeclared_dependency",
-                                &[name, owner],
-                                &[read],
-                                format!(
-                                    "table `{}` of `{name}` reads table `{bare}` of `{owner}`, which `{name}` does not depend on",
-                                    t.name
-                                ),
-                            ));
-                        }
+                        may_depend(
+                            &self.modules,
+                            name,
+                            &who,
+                            &format!("table `{bare}`"),
+                            read,
+                            owner,
+                        )?;
                         // A table built at the seal has only the seal's tables to read.
                         if t.build == "seal" && *build == "check" {
                             return Err(SealError::new(
@@ -1420,10 +2130,9 @@ impl Registry {
             }
             for c in &r.carried {
                 if !CARRIED_KINDS.contains(&c.kind.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "illegal_carried",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "carried `{}` of `{name}` is a `{}`; carried state is a bake, a tail or a checkpoint",
                             c.key, c.kind
@@ -1448,30 +2157,35 @@ impl Registry {
                 // ascending, so `current()` and `lookup` hold for a module's kind too.
                 let majors: Vec<u32> = k.entry.versions.iter().map(|v| v.major).collect();
                 if majors.is_empty() || majors.windows(2).any(|w| w[0] >= w[1]) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "bad_shape",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "kind `{full}` of `{name}` has majors {majors:?}; a kind has at least one version, one per major, ascending"
                         ),
                     ));
                 }
                 if let Some(what) = kind_shape_fault(&k.entry, &k.draws_as) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "bad_shape",
-                        &[name],
-                        &[],
+                        name,
                         format!("kind `{full}` of `{name}` {what}"),
                     ));
                 }
                 // A bare name is the core's (a core kind has no family); a module's kind
                 // carries its family, so no module takes `rect` or `text` from the compositor.
-                if k.entry.family.is_empty() {
-                    return Err(SealError::new(
+                // The module kinds the design names bare (`BARE_MODULE_KINDS`) are their modules'.
+                let bare = BARE_MODULE_KINDS
+                    .iter()
+                    .any(|(kind, module)| *kind == k.entry.name && *module == name)
+                    || self
+                        .bare
+                        .iter()
+                        .any(|(m, kind)| m == name && kind == k.entry.name);
+                if k.entry.family.is_empty() && !bare {
+                    return Err(SealError::of(
                         "bad_shape",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "kind `{full}` of `{name}` has no family; a bare name is the core's"
                         ),
@@ -1485,10 +2199,9 @@ impl Registry {
                         continue;
                     }
                     if [p.min, p.max].iter().flatten().any(|b| !b.is_finite()) {
-                        return Err(SealError::new(
+                        return Err(SealError::of(
                             "bad_shape",
-                            &[name],
-                            &[],
+                            name,
                             format!(
                                 "param `{}` of kind `{full}` has a bound that is not finite: min {:?}, max {:?}",
                                 p.name, p.min, p.max
@@ -1496,10 +2209,9 @@ impl Registry {
                         ));
                     }
                     if p.min.zip(p.max).is_some_and(|(min, max)| min > max) {
-                        return Err(SealError::new(
+                        return Err(SealError::of(
                             "bad_shape",
-                            &[name],
-                            &[],
+                            name,
                             format!(
                                 "param `{}` of kind `{full}` has min {:?} above max {:?}",
                                 p.name, p.min, p.max
@@ -1515,10 +2227,9 @@ impl Registry {
                             && p.max.is_none_or(|max| d <= max)
                     });
                     if !fits {
-                        return Err(SealError::new(
+                        return Err(SealError::of(
                             "bad_shape",
-                            &[name],
-                            &[],
+                            name,
                             format!(
                                 "param `{}` of kind `{full}` defaults to {}, outside its f32 width or range",
                                 p.name, p.default
@@ -1527,10 +2238,9 @@ impl Registry {
                     }
                 }
                 if core_kinds.entry(&full).is_some() {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "two_kinds",
-                        &[name],
-                        &[],
+                        name,
                         format!("`{name}` registers kind `{full}`, which the core registers"),
                     ));
                 }
@@ -1544,25 +2254,9 @@ impl Registry {
                 }
                 let mut kind_causes: Vec<String> = Vec::new();
                 for need in &k.needs {
-                    if let Some((owner, private)) =
-                        arrays.get(need).map(|a| (a.owner.as_str(), a.private))
-                    {
-                        if private && owner != name {
-                            return Err(SealError::new(
-                                "private_read",
-                                &[name, owner],
-                                &[need],
-                                format!("kind `{full}` of `{name}` needs `{need}`, a private array of `{owner}`"),
-                            ));
-                        }
-                        if owner != name && !declares(&self.modules, name, owner) {
-                            return Err(SealError::new(
-                                "undeclared_dependency",
-                                &[name, owner],
-                                &[need],
-                                format!("kind `{full}` of `{name}` needs `{need}` of `{owner}`, which `{name}` does not depend on"),
-                            ));
-                        }
+                    if let Some(a) = arrays.get(need) {
+                        let who = format!("kind `{full}` of `{name}` needs");
+                        may_read(&self.modules, name, &who, need, &a.owner, a.private)?;
                         continue;
                     }
                     if let Some(owner) = missing_owner(missing, &known, need) {
@@ -1617,10 +2311,9 @@ impl Registry {
                     left_out_kinds.insert(full.clone(), cause);
                 }
                 if !k.draws_as.is_empty() && !DRAWS_AS.contains(&k.draws_as.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "unknown_draws_as",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "kind `{full}` of `{name}` draws as `{}`; the core draws {}",
                             k.draws_as,
@@ -1635,10 +2328,9 @@ impl Registry {
         for (name, r) in &shapes {
             for p in &r.passes {
                 if !PLACES.contains(&p.place.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "illegal_place",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "pass `{}` of `{name}` goes into `{}`, which is not a place",
                             p.name, p.place
@@ -1647,21 +2339,44 @@ impl Registry {
                 }
             }
             for c in &r.checks {
+                // One registry: a check kind is the core's or one module's, registered once.
+                let registered = shapes.iter().flat_map(|(_, o)| &o.checks);
+                let taken = CORE_CHECK_KINDS.contains(&c.kind.as_str())
+                    || registered.filter(|x| x.kind == c.kind).count() > 1;
+                if taken {
+                    return Err(SealError::of(
+                        "duplicate_check_kind",
+                        name,
+                        format!(
+                            "check `{}` of `{name}` is already in the document check registry",
+                            c.kind
+                        ),
+                    ));
+                }
+                if let Some(code) = c
+                    .codes
+                    .iter()
+                    .find(|k| !r.catalog.iter().any(|e| e.code == **k))
+                {
+                    return Err(SealError::of(
+                        "uncatalogued",
+                        name,
+                        format!("check `{}` of `{name}` can emit `{code}`, which its catalog doesn't list", c.kind),
+                    ));
+                }
                 if !MACHINES.contains(&c.machines.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "illegal_machines",
-                        &[name],
-                        &[],
+                        name,
                         format!("check `{}` of `{name}` names machines `{}`; the classes are any and same", c.kind, c.machines),
                     ));
                 }
             }
             for t in &r.tool_entries {
                 if !TOOLS.contains(&t.tool.as_str()) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "new_tool",
-                        &[name],
-                        &[],
+                        name,
                         format!("`{name}` adds entry `{}` to `{}`, which is not a tool; a module never adds one", t.entry, t.tool),
                     ));
                 }
@@ -1673,10 +2388,9 @@ impl Registry {
                         .chars()
                         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
                 {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "bad_operator_name",
-                        &[name],
-                        &[],
+                        name,
                         format!(
                             "operator `{}` of `{name}` is not [a-z0-9_]+, so `{name}.{}` would not name it alone",
                             op.name, op.name
@@ -1684,18 +2398,16 @@ impl Registry {
                     ));
                 }
                 if r.operators[..i].iter().any(|o| o.name == op.name) {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "duplicate_operator",
-                        &[name],
-                        &[],
+                        name,
                         format!("`{name}` registers operator `{}` twice", op.name),
                     ));
                 }
                 if phase_index(&op.phase).is_none() {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "unknown_phase",
-                        &[name],
-                        &[],
+                        name,
                         format!("operator `{}` of `{name}` is in phase `{}`, which is not one of the closed lists", op.name, op.phase),
                     ));
                 }
@@ -1706,10 +2418,9 @@ impl Registry {
                     || (op.step.is_some() && op.phase != "simulate")
                     || (earlier && op.step.is_none())
                 {
-                    return Err(SealError::new(
+                    return Err(SealError::of(
                         "illegal_step",
-                        &[name],
-                        &[],
+                        name,
                         format!("operator `{}` of `{name}` steps outside simulate, at a step that isn't positive, or reads `earlier(…)` without stepping", op.name),
                     ));
                 }
@@ -1766,6 +2477,39 @@ impl Registry {
             }
         }
 
+        // A frame phase passes typed values only: an operator outside the check phases that
+        // writes an array declared JSON is refused, every such operator named (#855).
+        let mut json_in_frame: Vec<(&str, &str, String)> = Vec::new();
+        for (name, r) in &shapes {
+            for op in &r.operators {
+                for w in &op.writes {
+                    if arrays.get(w).is_some_and(|a| a.ty == JSON)
+                        && !crate::schedule::is_check_phase(&op.phase)
+                    {
+                        json_in_frame.push((name, w, format!("{name}.{}", op.name)));
+                    }
+                }
+            }
+        }
+        if !json_in_frame.is_empty() && self.fault != Some(Fault::AdmitsFrameJson) {
+            let modules: Vec<&str> = json_in_frame.iter().map(|j| j.0).collect();
+            let written: Vec<&str> = json_in_frame.iter().map(|j| j.1).collect();
+            let mut operators: Vec<String> = json_in_frame.iter().map(|j| j.2.clone()).collect();
+            operators.sort();
+            operators.dedup();
+            let mut err = SealError::new(
+                "json_in_frame",
+                &modules,
+                &written,
+                format!(
+                    "{} in a frame phase writes JSON; a frame phase passes typed values only, and JSON stays at the check phases",
+                    operators.join(", ")
+                ),
+            );
+            err.operators = operators;
+            return Err(err);
+        }
+
         // Reads: resolved, of this or an earlier phase, private only by the owner; a read of a
         // missing optional dependency's array leaves the operator out, and so, in turn, are the
         // readers of what it alone would have written.
@@ -1793,6 +2537,7 @@ impl Registry {
             let missing = missing_optional.get(name.as_str());
             for op in &r.operators {
                 let op_phase = phase_index(&op.phase).expect("operator phases were checked");
+                let who = format!("operator `{}` of `{name}` reads", op.name);
                 let mut causes: Vec<String> = Vec::new();
                 for read in &op.reads {
                     if READ_TERMS.contains(&read.as_str()) {
@@ -1821,17 +2566,8 @@ impl Registry {
                     }
                     if let Some(table) = read.strip_prefix("table:") {
                         if let Some((owner, _)) = tables.get(table) {
-                            if *owner != name && !declares(&self.modules, name, owner) {
-                                return Err(SealError::new(
-                                    "undeclared_dependency",
-                                    &[name, owner],
-                                    &[read],
-                                    format!(
-                                        "operator `{}` of `{name}` reads table `{table}` of `{owner}`, which `{name}` does not depend on",
-                                        op.name
-                                    ),
-                                ));
-                            }
+                            let what = format!("table `{table}`");
+                            may_depend(&self.modules, name, &who, &what, read, owner)?;
                             if let Some(cause) = table_cause.get(table) {
                                 causes.push(cause.clone());
                             }
@@ -1841,10 +2577,9 @@ impl Registry {
                             causes.push(owner.to_string());
                             continue;
                         }
-                        return Err(SealError::new(
+                        return Err(SealError::of(
                             "unresolved_read",
-                            &[name],
-                            &[],
+                            name,
                             format!("operator `{}` of `{name}` reads table `{table}`, which no module builds", op.name),
                         ));
                     }
@@ -1860,28 +2595,7 @@ impl Registry {
                             format!("operator `{}` of `{name}` reads `{read}`, which no module registers", op.name),
                         ));
                     };
-                    if array.private && array.owner != *name {
-                        return Err(SealError::new(
-                            "private_read",
-                            &[name, &array.owner],
-                            &[read],
-                            format!(
-                                "operator `{}` of `{name}` reads `{read}`, a private array of `{}`",
-                                op.name, array.owner
-                            ),
-                        ));
-                    }
-                    if array.owner != *name && !declares(&self.modules, name, &array.owner) {
-                        return Err(SealError::new(
-                            "undeclared_dependency",
-                            &[name, &array.owner],
-                            &[read],
-                            format!(
-                                "operator `{}` of `{name}` reads `{read}` of `{}`, which `{name}` does not depend on",
-                                op.name, array.owner
-                            ),
-                        ));
-                    }
+                    may_read(&self.modules, name, &who, read, &array.owner, array.private)?;
                     let read_phase = phase_index(&array.phase).expect("array phases were checked");
                     if read_phase > op_phase {
                         return Err(SealError::new(
@@ -1937,21 +2651,22 @@ impl Registry {
                         .map(|c| (array.clone(), c.clone()))
                 })
                 .collect();
+            let cause_of = |reads: &[String], table_cause: &BTreeMap<String, String>| {
+                reads
+                    .iter()
+                    .filter_map(|read| match read.strip_prefix("table:") {
+                        Some(other) => table_cause.get(other),
+                        None => unwritten.get(read.as_str()),
+                    })
+                    .min()
+                    .cloned()
+            };
             for (_, r) in &shapes {
                 for t in &r.tables {
                     if table_cause.contains_key(&t.name) {
                         continue;
                     }
-                    let cause = t
-                        .reads
-                        .iter()
-                        .filter_map(|read| match read.strip_prefix("table:") {
-                            Some(other) => table_cause.get(other),
-                            None => unwritten.get(read.as_str()),
-                        })
-                        .min()
-                        .cloned();
-                    if let Some(cause) = cause {
+                    if let Some(cause) = cause_of(&t.reads, &table_cause) {
                         table_cause.insert(t.name.clone(), cause);
                         grew = true;
                     }
@@ -1963,16 +2678,8 @@ impl Registry {
                     if left_out.contains_key(&key) {
                         continue;
                     }
-                    if let Some(cause) = op
-                        .reads
-                        .iter()
-                        .filter_map(|read| match read.strip_prefix("table:") {
-                            Some(other) => table_cause.get(other),
-                            None => unwritten.get(read.as_str()),
-                        })
-                        .min()
-                    {
-                        left_out.insert(key, cause.clone());
+                    if let Some(cause) = cause_of(&op.reads, &table_cause) {
+                        left_out.insert(key, cause);
                         grew = true;
                     }
                 }
@@ -2147,14 +2854,130 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(r.fixtures.iter().map(|f| (name.clone(), f.clone())));
+            fixtures.extend(known::fixtures_kept(name, &r.fixtures, &missing_optional));
         }
 
-        // Digests: each module's own; the core's shapes are no module's.
+        // #411: a check whose result holds on any machine reads GPU work only from an exact
+        // operator (Determinism class), or it is refused `not_exact`, naming the check and array.
+        let class_of: BTreeMap<&str, &str> = shapes
+            .iter()
+            .flat_map(|(_, r)| &r.operators)
+            .flat_map(|o| o.writes.iter().map(move |w| (w.as_str(), o.determinism)))
+            .collect();
+        for (name, r) in &shapes {
+            for c in &r.checks {
+                // #1938: pixels a GPU rasterized never hold on any machine.
+                if c.frames.is_some() && c.machines == "any" {
+                    return Err(SealError::new(
+                        "not_exact",
+                        &[name],
+                        &[],
+                        format!("check `{}` of `{name}` says machines any but reads pixels, which are same machine", c.kind),
+                    ));
+                }
+                for read in &c.reads {
+                    let Some(class) = class_of.get(read.as_str()) else {
+                        return Err(SealError::new(
+                            "unresolved_read",
+                            &[name],
+                            &[read],
+                            format!(
+                                "check `{}` of `{name}` reads `{read}`, which no operator writes",
+                                c.kind
+                            ),
+                        ));
+                    };
+                    if c.machines == "any" && *class != "exact" {
+                        return Err(SealError::new(
+                            "not_exact",
+                            &[name],
+                            &[read],
+                            format!("check `{}` of `{name}` says machines any but reads `{read}`, which is {class}", c.kind),
+                        ));
+                    }
+                }
+            }
+        }
+
+        // Registries (#200): every one the core and the modules declare, every entry a module
+        // or the core fills, and every step a pass compiles from.
+        let started = self.clock.map(|c| c());
+        let eases = self.fault != Some(Fault::EaseInMotion);
+        let mut core_registries = core_lists::registries_with(eases);
+        if self.fault == Some(Fault::ExportTargetInMedia) {
+            core_registries.retain(|d| d.name != "export.target@1");
+        }
+        let outputs_elsewhere = self.fault == Some(Fault::GpuOutputInEffects);
+        if outputs_elsewhere {
+            core_registries.retain(|d| d.name != "gpu.output@1");
+        }
+        core_registries.extend(self.declared.iter().cloned());
+        let mut core_entries: Vec<lists::EntryDef> =
+            core_lists::entries(self.fault == Some(Fault::BaseStepsElsewhere))
+                .into_iter()
+                .filter(|e| e.registry != "ease@1")
+                .collect();
+        if eases {
+            core_entries.extend(core_lists::ease_entries(
+                self.fault == Some(Fault::EaseRenumbered),
+            ));
+        }
+        if outputs_elsewhere {
+            core_entries.retain(|e| e.registry != "gpu.output@1");
+        }
+        let (registries, parts) = lists::seal(
+            core_registries,
+            core_entries,
+            &shapes,
+            self.admits_all.as_deref(),
+            self.fault,
+        )?;
+        let registry_ns = match (self.clock, started) {
+            (Some(clock), Some(t0)) => clock().saturating_sub(t0),
+            _ => 0,
+        };
+
+        // Outline sources (#443): each module's Rust beside the entry it filled, which the
+        // registries' seal has held to the kit.
+        let mut outlines: Vec<SealedOutline> = shapes
+            .iter()
+            .skip(1)
+            .flat_map(|(name, r)| {
+                r.outline_fills.iter().filter_map(move |(entry, fill)| {
+                    let value = &r
+                        .entries
+                        .iter()
+                        .find(|e| e.registry == crate::outline::REGISTRY && e.name == *entry)?
+                        .value;
+                    Some(SealedOutline {
+                        entry: entry.clone(),
+                        module: name.clone(),
+                        form: value.get("form")?.as_str()?.to_string(),
+                        fill: *fill,
+                    })
+                })
+            })
+            .collect();
+        outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
+        let fills = crate::contributed::sealed(&shapes[1..]);
+        let costs = priced::every_pass(&shapes[1..], self.costs.take())?;
+        // Digests: each module's own; the core's shapes are no module's. Each module's shapes
+        // hash to its interface's digest: its reference's, registered beside it when the module
+        // isn't that reference (Canvas module: interface and implementation).
+        let private = self.fault == Some(Fault::DigestHashesPrivate);
         let mut modules = Vec::new();
+        let mut interfaces = Vec::new();
+        let mut interface_ns = 0;
         for ((name, shapes), module) in shapes.into_iter().skip(1).zip(&self.modules) {
-            let digest = module_digest(&shapes)
-                .map_err(|e| SealError::new("bad_shape", &[&name], &[], e.to_string()))?;
+            let (digest, interface) = self.implementation_of(
+                &name,
+                &module.manifest,
+                &shapes,
+                parts.get(&name),
+                private,
+                &mut interface_ns,
+            )?;
+            interfaces.extend(interface);
             modules.push(SealedModule {
                 name,
                 version: module.manifest.version,
@@ -2162,6 +2985,18 @@ impl Registry {
                 shapes,
             });
         }
+        // Each seam's backend, an implementation of its seam's interface beside the canvas
+        // modules, registering no shape a document reads; every reply names it already, as the
+        // platform's, so the published plan leaves it out (Seam and backend).
+        for backend in &self.backends {
+            let mut shapes = Registrar::default();
+            (backend.register)(&mut shapes);
+            let m = &backend.manifest;
+            self.implementation_of(&m.name, m, &shapes, None, private, &mut interface_ns)?;
+        }
+        interfaces.sort_by(|a, b| a.name.cmp(&b.name));
+        let runtime_digest = implementation::runtime_digest(&interfaces, self.fault)
+            .map_err(|e| SealError::new("bad_shape", &[], &[], e.to_string()))?;
         let set_digest = d1(&Value::Array(
             modules
                 .iter()
@@ -2169,6 +3004,13 @@ impl Registry {
                 .collect(),
         ))
         .map_err(|e| SealError::new("bad_shape", &[], &[], e.to_string()))?;
+        let mut kinds = crate::kinds::registry();
+        kinds.extend(
+            modules
+                .iter()
+                .flat_map(|m| m.shapes.kinds.iter().map(|k| k.entry.clone())),
+        );
+        let lists = fields::sealed(&kinds, &modules, &registries, &self.word_lists)?;
         Ok(Sealed {
             build_set: self.build_set,
             modules,
@@ -2180,8 +3022,125 @@ impl Registry {
             fixtures,
             left_out,
             left_out_kinds,
+            kinds,
             set_digest,
+            runtime_digest,
+            interfaces,
+            interface_ns,
+            registries,
+            registry_ns,
+            close_fault: self.fault.filter(|f| {
+                matches!(
+                    f,
+                    Fault::NoCloseNames
+                        | Fault::CloseBySpelling
+                        | Fault::CensusAccepted
+                        | Fault::CensusSkipped
+                        | Fault::CensusPackFirst
+                        | Fault::RefusalBadValueOnly
+                )
+            }),
+            camera_in_scene3d: self.fault == Some(Fault::CameraInScene3d),
+            outlines,
+            fills,
+            lists,
+            services: Services::default(),
+            costs,
         })
+    }
+}
+
+impl Registry {
+    /// `name`'s digest, and its interface with the implementation it is, when it names one: its
+    /// shapes hash to its interface's digest, its reference's, registered beside it when it isn't
+    /// that reference (Canvas module: interface and implementation). Adds the time it took to
+    /// `ns` by the registry's clock.
+    fn implementation_of(
+        &self,
+        name: &str,
+        m: &Manifest,
+        shapes: &Registrar,
+        lists: Option<&Value>,
+        private: bool,
+        ns: &mut u64,
+    ) -> Result<(String, Option<SealedInterface>), Box<SealError>> {
+        let bad = |e: CanonError| SealError::new("bad_shape", &[name], &[], e.to_string());
+        // The planted digests that also cover the implementation's pins (#238) or its version
+        // (#533): the field each covers.
+        let covered = match self.fault {
+            Some(Fault::DigestCoversPins) => Some("pins"),
+            Some(Fault::DigestCoversVersion) => Some("version"),
+            _ => None,
+        };
+        let pinned = |digest: String, m: &Manifest| -> Result<String, CanonError> {
+            let Some(field) = covered else {
+                return Ok(digest);
+            };
+            d1(&json!({"shapes": digest, field: m.implementation.to_json()[field]}))
+        };
+        let (digest, mut listed) = module_shapes(shapes, lists, private).map_err(bad)?;
+        let digest = pinned(digest, m).map_err(bad)?;
+        if let Some(field) = covered {
+            listed.insert(
+                field.into(),
+                d1(&m.implementation.to_json()[field]).map_err(bad)?,
+            );
+        }
+        let started = self.clock.map(|c| c());
+        let declared = self.interfaces.get(&m.implements);
+        let reference = declared.map_or(&m.implementation.name, |i| {
+            &i.reference.manifest.implementation.name
+        });
+        // Another implementation, or another release of the reference, hashes to its digest.
+        let other = |i: &&Interface| {
+            let r = &i.reference.manifest.implementation;
+            (&r.name, r.version) != (&m.implementation.name, m.implementation.version)
+        };
+        if let Some(i) = declared.filter(other) {
+            let mut r = Registrar::default();
+            (i.reference.register)(&mut r);
+            let own = own_lists(&r);
+            let (want, mut want_listed) = module_shapes(&r, own.as_ref(), private).map_err(bad)?;
+            let want = pinned(want, &i.reference.manifest).map_err(bad)?;
+            if let Some(field) = covered {
+                let theirs =
+                    d1(&i.reference.manifest.implementation.to_json()[field]).map_err(bad)?;
+                want_listed.insert(field.into(), theirs);
+            }
+            if want != digest {
+                let differs = want_listed
+                    .iter()
+                    .find(|(k, v)| listed.get(*k) != Some(v))
+                    .or_else(|| listed.iter().find(|(k, _)| !want_listed.contains_key(*k)))
+                    .map(|(k, _)| k.clone())
+                    .unwrap_or_default();
+                let array = differs.strip_prefix("array ").unwrap_or_default();
+                let arrays: &[&str] = if array.is_empty() { &[] } else { &[array] };
+                return Err(SealError::new(
+                    "interface_digest",
+                    &[name],
+                    arrays,
+                    format!(
+                        "`{}`'s shapes don't hash to `{}`'s digest: {differs} differs from the reference `{reference}`",
+                        m.implementation.name, m.implements
+                    ),
+                )
+                .on(&m.implements, &[&m.implementation.name]));
+            }
+        }
+        let interface = (!m.implements.is_empty()).then(|| SealedInterface {
+            name: m.implements.clone(),
+            digest: digest.clone(),
+            reference: reference.clone(),
+            kit: declared.map(|i| i.kit.clone()),
+            behavior: declared.and_then(|i| i.behavior.clone()),
+            module: name.to_string(),
+            implementation: m.implementation.clone(),
+        });
+        if let (Some(clock), Some(t0)) = (self.clock, started) {
+            *ns += clock().saturating_sub(t0);
+        }
+        Ok((digest, interface))
     }
 }
 
@@ -2202,78 +3161,25 @@ pub(crate) fn well_named(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.')
 }
 
+/// An array's or table's name: segments joined by `.`, each as the ID grammar's
+/// (`[a-z0-9][a-z0-9_-]{0,47}`; canvas primitives: Value types, `ID`).
+pub(crate) fn id_named(name: &str) -> bool {
+    name.split('.').all(|seg| {
+        let b = seg.as_bytes();
+        !b.is_empty()
+            && b.len() <= 48
+            && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+            && b.iter()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
+    })
+}
+
 /// True when `name`'s manifest names `dep` in `depends_on`; every module reads the core's own.
 fn declares(modules: &[Module], name: &str, dep: &str) -> bool {
     dep == CORE
         || modules
             .iter()
             .any(|m| m.manifest.name == name && m.manifest.depends_on.contains_key(dep))
-}
-
-/// What a module's kind entry breaks of the kind registry's contract beyond its majors, if
-/// anything: a param named twice in one version; a migration that is not one major up between
-/// two of its versions, is listed twice, or renames a param its source lacks or to one its
-/// target lacks; a first major the steps do not reach the build's major from; or a kind drawn
-/// as a rect without the `box` the core draws it from.
-fn kind_shape_fault(entry: &Entry, draws_as: &str) -> Option<String> {
-    for v in &entry.versions {
-        let mut seen = BTreeSet::new();
-        if let Some(p) = v.params.iter().find(|p| !seen.insert(p.name)) {
-            return Some(format!(
-                "names param `{}` twice at major {}",
-                p.name, v.major
-            ));
-        }
-    }
-    let mut steps = BTreeSet::new();
-    for m in &entry.migrations {
-        let (Some(from), Some(to)) = (entry.version(m.from), entry.version(m.to)) else {
-            return Some(format!(
-                "migrates {}→{}, majors it does not have",
-                m.from, m.to
-            ));
-        };
-        if m.to != m.from + 1 {
-            return Some(format!(
-                "migrates {}→{}; a migration is one major up",
-                m.from, m.to
-            ));
-        }
-        if !steps.insert((m.from, m.to)) {
-            return Some(format!("migrates {}→{} twice", m.from, m.to));
-        }
-        if let Some(r) = m.renames.iter().find(|r| from.param(r.from).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming `{}`, which major {} lacks",
-                m.from, m.to, r.from, m.from
-            ));
-        }
-        if let Some(r) = m.renames.iter().find(|r| to.param(r.to).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming to `{}`, which major {} lacks",
-                m.from, m.to, r.to, m.to
-            ));
-        }
-    }
-    let first = entry.versions[0].major;
-    if entry.steps_from(first).is_none() {
-        return Some(format!(
-            "has no migration path from major {first} to {}",
-            entry.current().major
-        ));
-    }
-    if draws_as == "rect@1" {
-        if let Some(v) = entry.versions.iter().find(|v| {
-            v.param("box")
-                .is_none_or(|p| p.ty != crate::kinds::ParamType::Json)
-        }) {
-            return Some(format!(
-                "draws as `rect@1` and has no `box` param of type Json at major {}",
-                v.major
-            ));
-        }
-    }
-    None
 }
 
 /// The missing optional dependency that owns `name` (an array or table named `<module>.<x>`),
@@ -2296,41 +3202,6 @@ fn missing_owner<'a>(
     (!longer_known).then_some(owner)
 }
 
-/// The nodes on one cycle among `stuck` (nodes Kahn's order left behind, which includes
-/// those merely downstream of a cycle), walking `edges` from the smallest name.
-fn cycle_among<'a>(stuck: &[&'a str], edges: &BTreeMap<&str, Vec<&'a str>>) -> Vec<&'a str> {
-    fn walk<'a>(
-        at: &'a str,
-        stuck: &[&'a str],
-        edges: &BTreeMap<&str, Vec<&'a str>>,
-        stack: &mut Vec<&'a str>,
-        done: &mut BTreeSet<&'a str>,
-    ) -> Option<Vec<&'a str>> {
-        if let Some(start) = stack.iter().position(|s| *s == at) {
-            return Some(stack[start..].to_vec());
-        }
-        if done.contains(at) {
-            return None;
-        }
-        stack.push(at);
-        for to in edges.get(at).into_iter().flatten() {
-            if stuck.contains(to) {
-                if let Some(found) = walk(to, stuck, edges, stack, done) {
-                    return Some(found);
-                }
-            }
-        }
-        stack.pop();
-        done.insert(at);
-        None
-    }
-    let mut done = BTreeSet::new();
-    stuck
-        .iter()
-        .find_map(|start| walk(start, stuck, edges, &mut Vec::new(), &mut done))
-        .expect("a node Kahn's order left behind lies on or behind a cycle")
-}
-
 /// The position of a phase across the closed lists, check phases first.
 fn phase_index(phase: &str) -> Option<usize> {
     CHECK_PHASES
@@ -2340,96 +3211,22 @@ fn phase_index(phase: &str) -> Option<usize> {
         .position(|p| *p == phase)
 }
 
-/// A module's digest: `d1` over the kinds, public arrays, tables, carried state, check kinds
-/// and tool entries it registers (Canvas module: interface and implementation: digest scope),
-/// each list sorted.
-fn module_digest(r: &Registrar) -> Result<String, CanonError> {
-    // A private array is the implementation's own, so neither its entry nor its name in a
-    // kind's needs or a table's reads enters the interface's digest.
-    let private: BTreeSet<&str> = r
-        .arrays
+/// What a module's own registrar puts in its digest of registries: the registries it declares
+/// and the entries it fills, as the seal's own computes them for an interface's reference.
+fn own_lists(r: &Registrar) -> Option<Value> {
+    let regs: Vec<&lists::RegistryDef> = r.registries.iter().collect();
+    let entries: Vec<(&str, &str, String)> = r
+        .entries
         .iter()
-        .filter(|a| a.private)
-        .map(|a| a.name.as_str())
-        .collect();
-    let public = |names: &[String]| -> Vec<String> {
-        sorted(
-            &names
-                .iter()
-                .filter(|n| !private.contains(n.as_str()))
-                .cloned()
-                .collect::<Vec<_>>(),
-        )
-    };
-    let mut kinds: Vec<Value> = r
-        .kinds
-        .iter()
-        .map(|k| {
-            json!({
-                "draws_as": k.draws_as,
-                "migrations": k.entry.migrations.iter().map(|m| json!({
-                    "from": m.from,
-                    "renames": m.renames.iter().map(|r| json!({"from": r.from, "to": r.to})).collect::<Vec<_>>(),
-                    "to": m.to,
-                })).collect::<Vec<_>>(),
-                "name": k.entry.full_name(),
-                "needs": public(&k.needs),
-                "versions": k.entry.versions.iter().map(|v| {
-                    json!({
-                        "major": v.major,
-                        "minor": v.minor,
-                        "params": v.params.iter().map(|p| json!({
-                            "default": p.default,
-                            "max": p.max.map(|x| x.to_string()),
-                            "min": p.min.map(|x| x.to_string()),
-                            "minor": p.minor, "module": p.module, "name": p.name,
-                            "type": format!("{:?}", p.ty), "unit": p.unit,
-                        })).collect::<Vec<_>>(),
-                    })
-                }).collect::<Vec<_>>(),
-            })
+        .map(|e| {
+            (
+                e.registry.as_str(),
+                e.name.as_str(),
+                lists::entry_digest(&e.registry, &e.name, &e.value, &e.since),
+            )
         })
         .collect();
-    sort_values(&mut kinds)?;
-    let mut arrays: Vec<Value> = r
-        .arrays
-        .iter()
-        .filter(|a| !a.private)
-        .map(|a| json!({"class": a.class, "contributes_to": a.contributes_to, "domain": a.domain, "name": a.name, "phase": a.phase, "type": a.ty}))
-        .collect();
-    sort_values(&mut arrays)?;
-    let mut tables: Vec<Value> = r
-        .tables
-        .iter()
-        .map(|t| json!({"build": t.build, "name": t.name, "reads": public(&t.reads)}))
-        .collect();
-    sort_values(&mut tables)?;
-    let mut carried: Vec<Value> = r
-        .carried
-        .iter()
-        .map(|c| json!({"bytes": c.bytes, "key": c.key, "kind": c.kind}))
-        .collect();
-    sort_values(&mut carried)?;
-    let mut checks: Vec<Value> = r
-        .checks
-        .iter()
-        .map(|c| json!({"kind": c.kind, "machines": c.machines}))
-        .collect();
-    sort_values(&mut checks)?;
-    let mut tools: Vec<Value> = r
-        .tool_entries
-        .iter()
-        .map(|t| json!({"entry": t.entry, "tool": t.tool}))
-        .collect();
-    sort_values(&mut tools)?;
-    d1(&json!({
-        "arrays": arrays,
-        "carried": carried,
-        "checks": checks,
-        "kinds": kinds,
-        "tables": tables,
-        "tool_entries": tools,
-    }))
+    lists::digest_part(&regs, &entries)
 }
 
 fn sorted(list: &[String]) -> Vec<String> {
@@ -2459,1613 +3256,4 @@ fn d1(value: &Value) -> Result<String, CanonError> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A phase's plan without the core's own operators, which every set holds.
-    fn modules_only(plan: &[String]) -> Vec<&str> {
-        plan.iter()
-            .map(String::as_str)
-            .filter(|k| !k.starts_with("core."))
-            .collect()
-    }
-
-    fn manifest(name: &str, deps: &[(&str, bool)]) -> Manifest {
-        Manifest {
-            name: name.into(),
-            version: Semver::parse("1.0.0").unwrap(),
-            core: Range::parse("*").unwrap(),
-            depends_on: deps
-                .iter()
-                .map(|(d, optional)| {
-                    (
-                        d.to_string(),
-                        Dependency {
-                            range: Range::parse("*").unwrap(),
-                            optional: *optional,
-                        },
-                    )
-                })
-                .collect(),
-            feature: name.into(),
-            license: "Apache-2.0".into(),
-            implements: format!("{name}@1"),
-        }
-    }
-
-    fn register_a(r: &mut Registrar) {
-        r.array("a.x", "f64", "item", "layout", "items");
-        r.operator("write_x", "items", &["self"], &["a.x"]);
-    }
-
-    fn thing() -> Entry {
-        Entry {
-            family: "b",
-            name: "thing",
-            versions: vec![crate::kinds::Version {
-                major: 1,
-                minor: 0,
-                params: vec![crate::kinds::Param {
-                    name: "box",
-                    ty: crate::kinds::ParamType::Json,
-                    unit: "",
-                    default: Value::Null,
-                    min: None,
-                    max: None,
-                    minor: 0,
-                    module: "",
-                    operator: "",
-                }],
-            }],
-            migrations: vec![],
-        }
-    }
-
-    fn register_b(r: &mut Registrar) {
-        r.array("b.y", "f64", "item", "layout", "items");
-        r.kind(thing(), &["b.y"], "rect@1");
-        r.operator("read_a", "items", &["a.x"], &["b.y"]);
-        r.operator("own", "items", &["self"], &[]);
-    }
-
-    fn a() -> Module {
-        Module {
-            manifest: manifest("a", &[]),
-            register: register_a,
-        }
-    }
-
-    fn b(optional: bool) -> Module {
-        Module {
-            manifest: manifest("b", &[("a", optional)]),
-            register: register_b,
-        }
-    }
-
-    #[test]
-    fn the_shipped_pair_seals_in_name_order_with_a_plan() {
-        let sealed = Registry::new(BuildSet::Full)
-            .with(b(false))
-            .with(a())
-            .seal()
-            .unwrap();
-        let names: Vec<&str> = sealed.modules.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["a", "b"]);
-        assert_eq!(
-            modules_only(&sealed.plan["items"]),
-            ["a.write_x", "b.own", "b.read_a"]
-        );
-        assert!(sealed.left_out.is_empty());
-        assert_eq!(sealed.set_digest.len(), 64);
-    }
-
-    #[test]
-    fn a_missing_optional_dependency_leaves_its_readers_out() {
-        let sealed = Registry::new(BuildSet::Core).with(b(true)).seal().unwrap();
-        assert_eq!(
-            sealed.left_out.get("b.read_a").map(String::as_str),
-            Some("a")
-        );
-        assert_eq!(modules_only(&sealed.plan["items"]), ["b.own"]);
-        assert_eq!(sealed.missing_for("b", "read_a").as_deref(), Some("a"));
-        assert_eq!(sealed.missing_for("b", "own"), None);
-        assert_eq!(sealed.missing_for("a", "write_x").as_deref(), Some("a"));
-    }
-
-    #[test]
-    fn one_module_writing_an_array_twice_refuses() {
-        fn write_twice(r: &mut Registrar) {
-            r.array("a.x", "f64", "item", "layout", "items");
-            r.array("a.x", "f64", "item", "layout", "items");
-        }
-        let err = Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("a", &[]),
-                register: write_twice,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_writers");
-        assert_eq!(err.arrays, ["a.x"]);
-        assert_eq!(err.modules, ["a"]);
-    }
-
-    #[test]
-    fn a_cycle_refuses_naming_both_modules() {
-        fn c(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.operator("p", "items", &["d.q"], &["c.p"]);
-        }
-        fn d(r: &mut Registrar) {
-            r.array("d.q", "f64", "item", "layout", "items");
-            r.operator("q", "items", &["c.p"], &["d.q"]);
-        }
-        // A module downstream of the cycle is stuck behind it, not in it.
-        fn e(r: &mut Registrar) {
-            r.array("e.r", "f64", "item", "layout", "items");
-            r.operator("r", "items", &["c.p"], &["e.r"]);
-        }
-        let err = Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("c", &[("d", false)]),
-                register: c,
-            })
-            .with(Module {
-                manifest: manifest("d", &[("c", false)]),
-                register: d,
-            })
-            .with(Module {
-                manifest: manifest("e", &[("c", false)]),
-                register: e,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "cycle");
-        assert_eq!(err.modules, ["c", "d"]);
-        assert_eq!(err.arrays, ["c.p", "d.q"]);
-        // Two manifests that depend on each other are no cycle by themselves: each may read
-        // the other's array of an earlier phase.
-        fn c_later(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.operator("p", "items", &["self"], &["c.p"]);
-            r.operator("late", "render", &["d.q"], &[]);
-        }
-        fn d_later(r: &mut Registrar) {
-            r.array("d.q", "f64", "item", "layout", "items");
-            r.operator("q", "items", &["c.p"], &["d.q"]);
-        }
-        assert!(Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("c", &[("d", false)]),
-                register: c_later,
-            })
-            .with(Module {
-                manifest: manifest("d", &[("c", false)]),
-                register: d_later,
-            })
-            .seal()
-            .is_ok());
-    }
-
-    #[test]
-    fn places_machines_tools_and_interfaces_are_closed() {
-        let err = Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: |r| {
-                    r.pass("glow", "somewhere");
-                },
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "illegal_place");
-        let err = Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: |r| {
-                    r.check("c.audit", "fast");
-                },
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "illegal_machines");
-        let err = Registry::new(BuildSet::Full)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: |r| {
-                    r.tool_entry("deep_new", "x");
-                },
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "new_tool");
-        let mut twin = manifest("c", &[]);
-        twin.implements = "a@1".into();
-        let err = Registry::new(BuildSet::Full)
-            .with(a())
-            .with(Module {
-                manifest: twin,
-                register: |_| {},
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_implementations");
-        assert_eq!(err.modules, ["a", "c"]);
-    }
-
-    #[test]
-    fn digests_follow_the_shapes_and_the_set() {
-        let empty = Registry::new(BuildSet::Core).seal().unwrap();
-        let with_a = Registry::new(BuildSet::Core).with(a()).seal().unwrap();
-        let again = Registry::new(BuildSet::Core).with(a()).seal().unwrap();
-        assert_ne!(empty.set_digest, with_a.set_digest);
-        assert_eq!(with_a.set_digest, again.set_digest);
-        // A private array stays out of the digest; a public one enters it.
-        fn pub_arr(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-        }
-        fn priv_arr(r: &mut Registrar) {
-            r.private_array("c.p", "f64", "item", "layout", "items");
-        }
-        let p = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: pub_arr,
-            })
-            .seal()
-            .unwrap();
-        let q = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: priv_arr,
-            })
-            .seal()
-            .unwrap();
-        let none = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap();
-        assert_ne!(p.modules[0].digest, q.modules[0].digest);
-        assert_eq!(q.modules[0].digest, none.modules[0].digest);
-    }
-
-    #[test]
-    fn a_kinds_shape_moves_the_digest() {
-        fn one(r: &mut Registrar) {
-            r.kind(thing(), &[], "rect@1");
-        }
-        fn with_param(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "u",
-                default: json!(1),
-                min: Some(0.0),
-                max: Some(10.0),
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        fn other_type(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::Json,
-                unit: "u",
-                default: json!(1),
-                min: Some(0.0),
-                max: Some(10.0),
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        fn other_max(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "u",
-                default: json!(1),
-                min: Some(0.0),
-                max: Some(11.0),
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        let seal = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("b", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap()
-                .set_digest
-        };
-        let digests = [
-            seal(one),
-            seal(with_param),
-            seal(other_type),
-            seal(other_max),
-        ];
-        for (i, a) in digests.iter().enumerate() {
-            for b in &digests[i + 1..] {
-                assert_ne!(a, b);
-            }
-        }
-    }
-
-    #[test]
-    fn kinds_are_one_per_name_with_their_needs_and_draws_as_resolved() {
-        fn shadows_core(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.family = "test";
-            entry.name = "rect";
-            r.kind(entry, &[], "");
-        }
-        fn registers_thing(r: &mut Registrar) {
-            r.kind(thing(), &[], "rect@1");
-        }
-        fn needs_nothing_known(r: &mut Registrar) {
-            r.kind(thing(), &["b.nothing"], "rect@1");
-        }
-        fn draws_as_unknown(r: &mut Registrar) {
-            r.kind(thing(), &[], "nope@1");
-        }
-        let one = |name: &str, register: fn(&mut Registrar)| Module {
-            manifest: manifest(name, &[]),
-            register,
-        };
-        let err = Registry::new(BuildSet::Core)
-            .with(one("b", shadows_core))
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_kinds");
-        let err = Registry::new(BuildSet::Core)
-            .with(one("b", registers_thing))
-            .with(one("c", registers_thing))
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_kinds");
-        assert_eq!(err.modules, ["b", "c"]);
-        let err = Registry::new(BuildSet::Core)
-            .with(one("b", needs_nothing_known))
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "unresolved_read");
-        assert_eq!(err.arrays, ["b.nothing"]);
-        let err = Registry::new(BuildSet::Core)
-            .with(one("b", draws_as_unknown))
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "unknown_draws_as");
-        // A kind's need of a missing optional dependency's array is fine: the build leaves the
-        // kind to the check.
-        assert!(Registry::new(BuildSet::Core).with(b(true)).seal().is_ok());
-    }
-
-    #[test]
-    fn a_read_needs_a_declared_dependency_and_a_write_its_arrays_phase() {
-        fn reads_a_undeclared(r: &mut Registrar) {
-            r.operator("peek", "items", &["a.x"], &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(a())
-            .with(Module {
-                manifest: manifest("b", &[]),
-                register: reads_a_undeclared,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "undeclared_dependency");
-        assert_eq!(err.modules, ["a", "b"]);
-        assert_eq!(err.arrays, ["a.x"]);
-        fn writes_in_another_phase(r: &mut Registrar) {
-            r.array("c.late", "f64", "item", "layout", "render");
-            r.operator("early", "items", &["self"], &["c.late"]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: writes_in_another_phase,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "write_phase");
-        assert_eq!(err.arrays, ["c.late"]);
-        fn kind_needs_a_undeclared(r: &mut Registrar) {
-            r.kind(thing(), &["a.x"], "rect@1");
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(a())
-            .with(Module {
-                manifest: manifest("b", &[]),
-                register: kind_needs_a_undeclared,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "undeclared_dependency");
-        assert_eq!(err.arrays, ["a.x"]);
-    }
-
-    #[test]
-    fn plan_ties_break_by_module_name_then_operator_name() {
-        fn x(r: &mut Registrar) {
-            r.operator("z", "items", &["self"], &[]);
-        }
-        fn x_a(r: &mut Registrar) {
-            r.operator("b", "items", &["self"], &[]);
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("x.a", &[]),
-                register: x_a,
-            })
-            .with(Module {
-                manifest: manifest("x", &[]),
-                register: x,
-            })
-            .seal()
-            .unwrap();
-        assert_eq!(modules_only(&sealed.plan["items"]), ["x.z", "x.a.b"]);
-    }
-
-    #[test]
-    fn a_reader_runs_after_its_writer_whatever_their_names_and_readers_share() {
-        // Bevy's schedule `ambiguity` and `read_only` cases: a read and a write of one value
-        // are ordered by the read, never by name, and two reads of it seal clean.
-        fn a(r: &mut Registrar) {
-            r.operator("read", "items", &["z.x"], &[]);
-            r.operator("also", "items", &["z.x"], &[]);
-        }
-        fn z(r: &mut Registrar) {
-            r.array("z.x", "f64", "item", "layout", "items");
-            r.operator("write", "items", &["self"], &["z.x"]);
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("a", &[("z", false)]),
-                register: a,
-            })
-            .with(Module {
-                manifest: manifest("z", &[]),
-                register: z,
-            })
-            .seal()
-            .unwrap();
-        assert_eq!(
-            modules_only(&sealed.plan["items"]),
-            ["z.write", "a.also", "a.read"]
-        );
-    }
-
-    #[test]
-    fn a_build_holds_only_the_modules_it_registers() {
-        // R1's canvas is canvas modules (#388): nothing is held without registering.
-        let caret = Range::parse("^1").unwrap();
-        let sealed = core();
-        assert!(!sealed.satisfies("text", &caret));
-        assert!(!sealed.satisfies("marks2d", &caret));
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("text", &[]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap();
-        assert!(sealed.satisfies("text", &caret));
-        assert!(!sealed.satisfies("logic", &caret));
-    }
-
-    #[test]
-    fn d1_hashes_one_canonical_form() {
-        let a = json!({"b": [1, {"z": "é", "a": true}], "a": null, "f": 40.0});
-        let b = json!({"a": null, "b": [1, {"a": true, "z": "é"}], "f": 40});
-        assert_eq!(d1(&a).unwrap(), d1(&b).unwrap());
-        assert_ne!(d1(&a).unwrap(), d1(&json!({"a": null})).unwrap());
-        assert_eq!(d1(&a).unwrap().len(), 64);
-    }
-
-    #[test]
-    fn operator_names_are_one_word_and_arrays_carry_their_owner() {
-        fn dotted(r: &mut Registrar) {
-            r.operator("a.b", "items", &["self"], &[]);
-        }
-        fn others_array(r: &mut Registrar) {
-            r.array("other.x", "f64", "item", "layout", "items");
-        }
-        fn others_table(r: &mut Registrar) {
-            r.table("other.t", "seal", &[]);
-        }
-        let one = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("c", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap_err()
-        };
-        assert_eq!(one(dotted).code, "bad_operator_name");
-        let err = one(others_array);
-        assert_eq!(err.code, "not_own_name");
-        assert_eq!(err.arrays, ["other.x"]);
-        assert_eq!(one(others_table).code, "not_own_name");
-    }
-
-    #[test]
-    fn a_params_evaluator_is_a_registered_operator_of_a_declared_module() {
-        fn with_param(module: &'static str, operator: &'static str) -> Entry {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::Json,
-                unit: "",
-                default: json!(null),
-                min: None,
-                max: None,
-                minor: 0,
-                module,
-                operator,
-            });
-            entry
-        }
-        fn own_typo(r: &mut Registrar) {
-            r.kind(with_param("b", "ownn"), &[], "rect@1");
-            r.operator("own", "items", &["self"], &[]);
-        }
-        fn undeclared(r: &mut Registrar) {
-            r.kind(with_param("a", "write_x"), &[], "rect@1");
-        }
-        fn declared_fine(r: &mut Registrar) {
-            r.kind(with_param("a", "write_x"), &[], "rect@1");
-        }
-        fn nobody(r: &mut Registrar) {
-            r.kind(with_param("zz", "op"), &[], "rect@1");
-        }
-        let seal = |deps: &[(&str, bool)], register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(a())
-                .with(Module {
-                    manifest: manifest("b", deps),
-                    register,
-                })
-                .seal()
-        };
-        assert_eq!(seal(&[], own_typo).unwrap_err().code, "unresolved_read");
-        assert_eq!(
-            seal(&[], undeclared).unwrap_err().code,
-            "undeclared_dependency"
-        );
-        assert!(seal(&[("a", false)], declared_fine).is_ok());
-        assert_eq!(seal(&[], nobody).unwrap_err().code, "undeclared_dependency");
-        // A missing optional dependency's evaluator is the check's `module_missing`.
-        assert!(Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[("a", true)]),
-                register: declared_fine,
-            })
-            .seal()
-            .is_ok());
-    }
-
-    #[test]
-    fn one_operator_writes_an_array_and_a_left_out_operator_blames_the_smallest_module() {
-        fn two_ops(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.operator("one", "items", &["self"], &["c.p"]);
-            r.operator("two", "items", &["self"], &["c.p"]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: two_ops,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_writers");
-        assert_eq!(err.modules, ["c"]);
-        assert_eq!(err.arrays, ["c.p"]);
-        fn reads_y_then_x(r: &mut Registrar) {
-            r.operator("both", "items", &["y.q", "x.p"], &[]);
-        }
-        fn reads_x_then_y(r: &mut Registrar) {
-            r.operator("both", "items", &["x.p", "y.q"], &[]);
-        }
-        for register in [reads_y_then_x, reads_x_then_y] {
-            let sealed = Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("b", &[("x", true), ("y", true)]),
-                    register,
-                })
-                .seal()
-                .unwrap();
-            assert_eq!(sealed.missing_for("b", "both").as_deref(), Some("x"));
-        }
-    }
-
-    #[test]
-    fn a_kind_or_table_over_a_missing_optional_dependency_is_left_out() {
-        fn kind_needs_a(r: &mut Registrar) {
-            r.kind(thing(), &["a.x"], "rect@1");
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[("a", true)]),
-                register: kind_needs_a,
-            })
-            .seal()
-            .unwrap();
-        assert_eq!(sealed.missing_for_kind("b.thing@1").as_deref(), Some("a"));
-        let doc = json!({
-            "format": 1, "id": "doc-1", "profile": "figure", "title": "T", "description": "D",
-            "size": [10, 10], "requires": {"modules": {"b": "^1"}},
-            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {"x": {"id": "x", "kind": "b.thing@1", "layer": "main", "name": "X",
-                            "order": "a0", "params": {}}}
-        });
-        let result = crate::document::check_in(&doc, &sealed);
-        assert!(result.issues.iter().any(|i| i.code == "module_missing"
-            && i.path == "items/x/kind"
-            && i.what.contains("the a module")));
-        let with_a = Registry::new(BuildSet::Core)
-            .with(a())
-            .with(Module {
-                manifest: manifest("b", &[("a", true)]),
-                register: kind_needs_a,
-            })
-            .seal()
-            .unwrap();
-        assert_eq!(with_a.missing_for_kind("b.thing@1"), None);
-        fn table_over_a(r: &mut Registrar) {
-            r.table("b.t", "check", &["a.x"]);
-            r.operator("use", "items", &["table:b.t"], &[]);
-            r.array("b.y", "f64", "item", "layout", "items");
-            r.operator("fill", "items", &["a.x"], &["b.y"]);
-            r.table("b.u", "check", &["b.y"]);
-            r.operator("use_u", "items", &["table:b.u"], &[]);
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[("a", true)]),
-                register: table_over_a,
-            })
-            .seal()
-            .unwrap();
-        assert_eq!(sealed.missing_for("b", "use").as_deref(), Some("a"));
-        assert_eq!(sealed.missing_for("b", "use_u").as_deref(), Some("a"));
-        assert!(sealed
-            .plan
-            .get("items")
-            .is_none_or(|p| modules_only(p).is_empty()));
-    }
-
-    #[test]
-    fn a_private_array_is_read_by_its_owner_alone_and_stays_out_of_the_digest() {
-        fn a_private(r: &mut Registrar) {
-            r.private_array("a.secret", "f64", "item", "layout", "items");
-            r.operator("fill", "items", &["self"], &["a.secret"]);
-        }
-        let a_priv = || Module {
-            manifest: manifest("a", &[]),
-            register: a_private,
-        };
-        fn table_over_secret(r: &mut Registrar) {
-            r.table("c.t", "check", &["a.secret"]);
-        }
-        fn kind_needs_secret(r: &mut Registrar) {
-            r.kind(thing(), &["a.secret"], "rect@1");
-        }
-        for register in [table_over_secret, kind_needs_secret] {
-            let err = Registry::new(BuildSet::Core)
-                .with(a_priv())
-                .with(Module {
-                    manifest: manifest("c", &[("a", false)]),
-                    register,
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "private_read");
-            assert_eq!(err.modules, ["a", "c"]);
-            assert_eq!(err.arrays, ["a.secret"]);
-        }
-        fn own_p(r: &mut Registrar) {
-            r.private_array("c.p", "f64", "item", "layout", "items");
-            r.kind(thing(), &["c.p"], "rect@1");
-            r.table("c.t", "check", &["c.p"]);
-        }
-        fn own_q(r: &mut Registrar) {
-            r.private_array("c.q", "f64", "item", "layout", "items");
-            r.kind(thing(), &["c.q"], "rect@1");
-            r.table("c.t", "check", &["c.q"]);
-        }
-        let digest = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("c", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap()
-                .set_digest
-        };
-        assert_eq!(digest(own_p), digest(own_q));
-        // The operator that evaluates a param is the implementation's own name too.
-        fn evaluated_by(operator: &'static str) -> Entry {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::Json,
-                unit: "",
-                default: json!(null),
-                min: None,
-                max: None,
-                minor: 0,
-                module: "c",
-                operator,
-            });
-            entry
-        }
-        fn op_x(r: &mut Registrar) {
-            r.kind(evaluated_by("x"), &[], "rect@1");
-            r.operator("x", "items", &["self"], &[]);
-        }
-        fn op_y(r: &mut Registrar) {
-            r.kind(evaluated_by("y"), &[], "rect@1");
-            r.operator("y", "items", &["self"], &[]);
-        }
-        assert_eq!(digest(op_x), digest(op_y));
-    }
-
-    #[test]
-    fn a_table_is_read_through_a_declared_dependency_like_an_array() {
-        fn table_over_a(r: &mut Registrar) {
-            r.table("b.t", "check", &["a.x"]);
-        }
-        fn table_over_as_table(r: &mut Registrar) {
-            r.table("b.t", "check", &["table:a.t"]);
-        }
-        fn operator_over_as_table(r: &mut Registrar) {
-            r.operator("use", "items", &["table:a.t"], &[]);
-        }
-        fn a_with_table(r: &mut Registrar) {
-            r.array("a.x", "f32", "item", "params", "items");
-            r.table("a.t", "check", &["a.x"]);
-        }
-        let a_t = || Module {
-            manifest: manifest("a", &[]),
-            register: a_with_table,
-        };
-        for register in [table_over_a, table_over_as_table, operator_over_as_table] {
-            let err = Registry::new(BuildSet::Core)
-                .with(a_t())
-                .with(Module {
-                    manifest: manifest("b", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "undeclared_dependency");
-            assert_eq!(err.modules, ["a", "b"]);
-            assert!(Registry::new(BuildSet::Core)
-                .with(a_t())
-                .with(Module {
-                    manifest: manifest("b", &[("a", false)]),
-                    register,
-                })
-                .seal()
-                .is_ok());
-        }
-    }
-
-    #[test]
-    fn a_module_name_has_no_empty_segment_and_no_module_depends_on_itself() {
-        for name in [".", "a..b", "test.", ".a"] {
-            let err = Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest(name, &[]),
-                    register: |_| {},
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "bad_module_name", "{name}");
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("a", &[("a", true)]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "cycle");
-        assert_eq!(err.modules, ["a"]);
-    }
-
-    #[test]
-    fn one_module_builds_a_table_and_tables_have_a_build_order() {
-        fn builds_t(r: &mut Registrar) {
-            r.table("a.b.t", "seal", &[]);
-        }
-        fn builds_t_too(r: &mut Registrar) {
-            r.table("a.b.t", "check", &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("a", &[("a.b", false)]),
-                register: builds_t,
-            })
-            .with(Module {
-                manifest: manifest("a.b", &[]),
-                register: builds_t_too,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_writers");
-        assert_eq!(err.modules, ["a", "a.b"]);
-        assert_eq!(err.arrays, ["a.b.t"]);
-        fn twice(r: &mut Registrar) {
-            r.table("c.t", "seal", &[]);
-            r.table("c.t", "check", &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: twice,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "two_writers");
-        fn reads_itself(r: &mut Registrar) {
-            r.table("c.t", "seal", &["table:c.t"]);
-        }
-        fn operator_reads_its_own_write(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.operator("p", "items", &["c.p"], &["c.p"]);
-        }
-        // Left out or not: the same refusal in the build that lacks its optional dependency.
-        fn left_out_reads_its_own_write(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.operator("p", "items", &["a.x", "c.p"], &["c.p"]);
-        }
-        for (register, deps) in [
-            (operator_reads_its_own_write as fn(&mut Registrar), vec![]),
-            (left_out_reads_its_own_write, vec![("a", true)]),
-        ] {
-            let err = Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("c", &deps),
-                    register,
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "cycle");
-            assert_eq!(err.modules, ["c"]);
-            assert_eq!(err.arrays, ["c.p"]);
-        }
-        fn read_each_other(r: &mut Registrar) {
-            r.table("c.t1", "seal", &["table:c.t2"]);
-            r.table("c.t2", "seal", &["table:c.t1"]);
-            r.table("c.t3", "seal", &["table:c.t1"]);
-        }
-        for (register, cycle) in [
-            (reads_itself as fn(&mut Registrar), vec!["c.t"]),
-            (read_each_other, vec!["c.t1", "c.t2"]),
-        ] {
-            let err = Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("c", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "cycle");
-            assert_eq!(err.modules, ["c"]);
-            assert_eq!(err.arrays, cycle);
-        }
-        fn in_order(r: &mut Registrar) {
-            r.table("c.t2", "seal", &["table:c.t1"]);
-            r.table("c.t1", "seal", &[]);
-        }
-        assert!(Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: in_order,
-            })
-            .seal()
-            .is_ok());
-    }
-
-    #[test]
-    fn a_target_on_a_left_out_param_is_module_missing() {
-        fn evaluates_w(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default: json!(null),
-                min: None,
-                max: None,
-                minor: 0,
-                module: "b",
-                operator: "x",
-            });
-            r.kind(entry, &[], "rect@1");
-            r.operator("x", "items", &["a.x"], &[]);
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[("a", true)]),
-                register: evaluates_w,
-            })
-            .seal()
-            .unwrap();
-        let doc = json!({
-            "format": 1, "id": "doc-1", "profile": "figure", "title": "T", "description": "D",
-            "size": [10, 10], "requires": {"modules": {"b": "^1"}},
-            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {"x": {"id": "x", "kind": "b.thing@1", "layer": "main", "name": "X",
-                            "order": "a0", "params": {}}},
-            "channels": {"c1": {"target": "items/x/params/w"}}
-        });
-        let result = crate::document::check_in(&doc, &sealed);
-        assert!(
-            result.issues.iter().any(|i| i.code == "module_missing"
-                && i.path == "channels/c1/target"
-                && i.what.contains("the a module")),
-            "{:?}",
-            result
-                .issues
-                .iter()
-                .map(|i| (&i.code, &i.path))
-                .collect::<Vec<_>>()
-        );
-        let mut without = doc.clone();
-        without["channels"] = json!({});
-        assert!(!crate::document::check_in(&without, &sealed)
-            .issues
-            .iter()
-            .any(|i| i.code == "module_missing"));
-    }
-
-    #[test]
-    fn a_module_kind_keeps_the_kind_registrys_version_contract() {
-        fn with_majors(r: &mut Registrar, majors: &[u32]) {
-            let mut entry = thing();
-            let one = entry.versions.remove(0);
-            entry.versions = majors
-                .iter()
-                .map(|&major| crate::kinds::Version {
-                    major,
-                    ..one.clone()
-                })
-                .collect();
-            // One step per consecutive pair, so only the majors are under test.
-            entry.migrations = majors
-                .windows(2)
-                .filter(|w| w[1] == w[0] + 1)
-                .map(|w| crate::kinds::Migration {
-                    from: w[0],
-                    to: w[1],
-                    renames: vec![],
-                    map: None,
-                })
-                .collect();
-            r.kind(entry, &[], "rect@1");
-        }
-        fn none(r: &mut Registrar) {
-            with_majors(r, &[]);
-        }
-        fn descending(r: &mut Registrar) {
-            with_majors(r, &[2, 1]);
-        }
-        fn twice(r: &mut Registrar) {
-            with_majors(r, &[1, 1]);
-        }
-        fn ascending(r: &mut Registrar) {
-            with_majors(r, &[1, 2]);
-        }
-        let seal = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("b", &[]),
-                    register,
-                })
-                .seal()
-        };
-        fn bare_name(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.family = "";
-            entry.name = "rect";
-            r.kind(entry, &[], "rect@1");
-        }
-        fn f32_param(r: &mut Registrar, default: Value, min: Option<f64>) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default,
-                min,
-                max: None,
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        fn default_past_f32(r: &mut Registrar) {
-            f32_param(r, json!(1e40), None);
-        }
-        fn default_below_min(r: &mut Registrar) {
-            f32_param(r, json!(-1), Some(0.0));
-        }
-        fn default_in_range(r: &mut Registrar) {
-            f32_param(r, json!(0.5), Some(0.0));
-        }
-        for register in [
-            none,
-            descending,
-            twice,
-            bare_name,
-            default_past_f32,
-            default_below_min,
-        ] {
-            let err = seal(register).unwrap_err();
-            assert_eq!(err.code, "bad_shape");
-            assert_eq!(err.modules, ["b"]);
-        }
-        for register in [ascending, default_in_range] {
-            assert!(seal(register).is_ok());
-        }
-    }
-
-    #[test]
-    fn a_module_kinds_migrations_params_and_box_keep_the_registrys_contract() {
-        fn two_majors(migrations: Vec<crate::kinds::Migration>) -> Entry {
-            let mut entry = thing();
-            let mut two = entry.versions[0].clone();
-            two.major = 2;
-            two.params.push(crate::kinds::Param {
-                name: "width",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default: json!(1),
-                min: None,
-                max: None,
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ..two.params[1].clone()
-            });
-            entry.versions.push(two);
-            entry.migrations = migrations;
-            entry
-        }
-        fn step(
-            from: u32,
-            to: u32,
-            renames: &[(&'static str, &'static str)],
-        ) -> crate::kinds::Migration {
-            crate::kinds::Migration {
-                from,
-                to,
-                renames: renames
-                    .iter()
-                    .map(|(from, to)| crate::kinds::Rename { from, to })
-                    .collect(),
-                map: None,
-            }
-        }
-        fn no_path(r: &mut Registrar) {
-            r.kind(two_majors(vec![]), &[], "rect@1");
-        }
-        fn rename_to_nothing(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[("w", "nope")])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn rename_from_nothing(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[("nope", "width")])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn twice(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[]), step(1, 2, &[])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn backwards(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[]), step(2, 1, &[])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn unknown_major(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[]), step(2, 3, &[])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn param_twice(r: &mut Registrar) {
-            let mut entry = thing();
-            let again = entry.versions[0].params[0].clone();
-            entry.versions[0].params.push(again);
-            r.kind(entry, &[], "rect@1");
-        }
-        fn rect_without_box(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.clear();
-            r.kind(entry, &[], "rect@1");
-        }
-        fn fine(r: &mut Registrar) {
-            r.kind(
-                two_majors(vec![step(1, 2, &[("w", "width")])]),
-                &[],
-                "rect@1",
-            );
-        }
-        fn draws_nothing_without_box(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.clear();
-            r.kind(entry, &[], "");
-        }
-        let seal = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("b", &[]),
-                    register,
-                })
-                .seal()
-        };
-        for register in [
-            no_path,
-            rename_to_nothing,
-            rename_from_nothing,
-            twice,
-            backwards,
-            unknown_major,
-            param_twice,
-            rect_without_box,
-        ] {
-            let err = seal(register).unwrap_err();
-            assert_eq!(err.code, "bad_shape");
-            assert_eq!(err.modules, ["b"]);
-        }
-        for register in [fine, draws_nothing_without_box] {
-            assert!(seal(register).is_ok());
-        }
-    }
-
-    #[test]
-    fn a_typo_in_a_present_modules_array_is_unresolved_not_left_out() {
-        fn registers_x(r: &mut Registrar) {
-            r.array("a.b.x", "f32", "item", "params", "items");
-        }
-        fn reads_typo(r: &mut Registrar) {
-            r.operator("peek", "items", &["a.b.nothing"], &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("a.b", &[]),
-                register: registers_x,
-            })
-            .with(Module {
-                manifest: manifest("c", &[("a", true), ("a.b", false)]),
-                register: reads_typo,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "unresolved_read");
-        assert_eq!(err.arrays, ["a.b.nothing"]);
-    }
-
-    #[test]
-    fn an_array_name_keeps_the_grammar_and_a_declared_longer_name_owns_its_reads() {
-        for bad in ["a..x", "a.X", "a.b.", "a.x y"] {
-            let err = Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("a", &[]),
-                    register: match bad {
-                        "a..x" => |r: &mut Registrar| {
-                            r.array("a..x", "f32", "item", "params", "items");
-                        },
-                        "a.X" => |r: &mut Registrar| {
-                            r.array("a.X", "f32", "item", "params", "items");
-                        },
-                        "a.b." => |r: &mut Registrar| {
-                            r.array("a.b.", "f32", "item", "params", "items");
-                        },
-                        _ => |r: &mut Registrar| {
-                            r.array("a.x y", "f32", "item", "params", "items");
-                        },
-                    },
-                })
-                .seal()
-                .unwrap_err();
-            assert_eq!(err.code, "not_own_name", "{bad}");
-            assert_eq!(err.arrays, [bad]);
-        }
-        // `a.b` is known through `n`'s manifest, so `a.b.x` is never `a`'s to be missing.
-        fn reads_a_b_x(r: &mut Registrar) {
-            r.operator("peek", "items", &["a.b.x"], &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("m", &[("a", true)]),
-                register: reads_a_b_x,
-            })
-            .with(Module {
-                manifest: manifest("n", &[("a.b", true)]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "unresolved_read");
-        assert_eq!(err.arrays, ["a.b.x"]);
-    }
-
-    #[test]
-    fn a_name_between_two_modules_is_the_longer_ones() {
-        fn registers_into_sibling(r: &mut Registrar) {
-            r.array("a.b.x", "f32", "item", "params", "items");
-        }
-        for deps in [vec![], vec![("a.b", true)]] {
-            let mut registry = Registry::new(BuildSet::Core).with(Module {
-                manifest: manifest("a", &deps),
-                register: registers_into_sibling,
-            });
-            if deps.is_empty() {
-                registry = registry.with(Module {
-                    manifest: manifest("a.b", &[]),
-                    register: |_| {},
-                });
-            }
-            let err = registry.seal().unwrap_err();
-            assert_eq!(err.code, "not_own_name");
-            assert_eq!(err.modules, ["a"]);
-            assert_eq!(err.arrays, ["a.b.x"]);
-        }
-    }
-
-    #[test]
-    fn a_seal_built_table_reads_no_array_and_f32_bounds_are_finite_and_ordered() {
-        fn seal_over_array(r: &mut Registrar) {
-            r.array("c.p", "f64", "item", "layout", "items");
-            r.table("c.t", "seal", &["c.p"]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: seal_over_array,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "later_phase");
-        assert_eq!(err.arrays, ["c.p"]);
-        // A name nothing owns stays `unresolved_read`, whatever the build.
-        fn seal_over_nothing(r: &mut Registrar) {
-            r.table("c.t", "seal", &["c.nowhere"]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: seal_over_nothing,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "unresolved_read");
-        // The same in the build that lacks the array's optional owner: left out is no verdict.
-        fn seal_over_missing(r: &mut Registrar) {
-            r.table("c.t", "seal", &["a.x"]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[("a", true)]),
-                register: seal_over_missing,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "later_phase");
-        assert_eq!(err.arrays, ["a.x"]);
-        fn nan_bound(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default: Value::Null,
-                min: Some(f64::NAN),
-                max: Some(1.0),
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[]),
-                register: nan_bound,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "bad_shape");
-        fn min_above_max(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default: Value::Null,
-                min: Some(1.0),
-                max: Some(0.0),
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[]),
-                register: min_above_max,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "bad_shape");
-    }
-
-    #[test]
-    fn a_seal_built_table_reads_no_check_built_table() {
-        fn seal_over_check(r: &mut Registrar) {
-            r.table("c.t1", "seal", &["table:c.t2"]);
-            r.table("c.t2", "check", &[]);
-        }
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: seal_over_check,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "later_phase");
-        assert_eq!(err.arrays, ["table:c.t2"]);
-        fn check_over_seal(r: &mut Registrar) {
-            r.table("c.t1", "check", &["table:c.t2"]);
-            r.table("c.t2", "seal", &[]);
-        }
-        assert!(Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: check_over_seal,
-            })
-            .seal()
-            .is_ok());
-    }
-
-    #[test]
-    fn a_manifest_depends_on_r1_modules_only_where_the_build_registers_them() {
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[("text", false), ("marks2d", false)]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "missing_dependency");
-        fn measure(r: &mut Registrar) {
-            r.array("text.w", "f64", "item", "geometry", "items");
-            r.operator("measure", "items", &["self"], &["text.w"]);
-        }
-        let text = || Module {
-            manifest: manifest("text", &[]),
-            register: measure,
-        };
-        // A param the text module evaluates resolves when the manifest declares it.
-        fn text_evaluates(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::Json,
-                unit: "",
-                default: json!(null),
-                min: None,
-                max: None,
-                minor: 0,
-                module: "text",
-                operator: "measure",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        assert!(Registry::new(BuildSet::Core)
-            .with(text())
-            .with(Module {
-                manifest: manifest("c", &[("text", false)]),
-                register: text_evaluates,
-            })
-            .seal()
-            .is_ok());
-        let err = Registry::new(BuildSet::Core)
-            .with(text())
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: text_evaluates,
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "undeclared_dependency");
-        assert_eq!(err.modules, ["c", "text"]);
-        let err = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[("vector", false)]),
-                register: |_| {},
-            })
-            .seal()
-            .unwrap_err();
-        assert_eq!(err.code, "missing_dependency");
-    }
-
-    #[test]
-    fn a_sealed_sets_canonical_form_counts_its_module_kinds_defaults() {
-        fn with_default(r: &mut Registrar) {
-            let mut entry = thing();
-            entry.versions[0].params.push(crate::kinds::Param {
-                name: "w",
-                ty: crate::kinds::ParamType::F32,
-                unit: "",
-                default: json!(2),
-                min: None,
-                max: None,
-                minor: 0,
-                module: "",
-                operator: "",
-            });
-            r.kind(entry, &[], "rect@1");
-        }
-        let sealed = Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("b", &[]),
-                register: with_default,
-            })
-            .seal()
-            .unwrap();
-        let doc = json!({
-            "format": 1, "id": "doc-1", "profile": "figure", "title": "T", "description": "D",
-            "size": [10, 10], "requires": {"modules": {"b": "^1"}},
-            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {"x": {"id": "x", "kind": "b.thing@1", "layer": "main", "name": "X",
-                            "order": "a0", "params": {"w": 2}}}
-        });
-        let by_set = crate::document::canonical_in(&doc, &sealed.kinds()).unwrap();
-        let by_core = crate::document::canonical(&doc).unwrap();
-        assert!(!by_set.bytes.contains("\"w\""), "{}", by_set.bytes);
-        assert!(by_core.bytes.contains("\"w\""), "{}", by_core.bytes);
-        assert_ne!(by_set.sha256, by_core.sha256);
-    }
-
-    #[test]
-    fn a_module_the_build_lacks_is_the_param_s_missing_one() {
-        let sealed = core();
-        assert_eq!(
-            sealed.missing_for("motion", "ease").as_deref(),
-            Some("motion")
-        );
-        assert_eq!(sealed.missing_for("logic", "run").as_deref(), Some("logic"));
-    }
-
-    #[test]
-    fn a_kind_family_of_an_absent_known_module_is_missing() {
-        let sealed = Registry::new(BuildSet::Core).seal().unwrap();
-        assert_eq!(
-            sealed.missing_for_kind("logic.program@1").as_deref(),
-            Some("logic")
-        );
-        assert_eq!(sealed.missing_for_kind("test.slab@3"), None);
-        let with_b = Registry::new(BuildSet::Core).with(b(true)).seal().unwrap();
-        assert_eq!(with_b.missing_for_kind("b.thing@1"), None);
-    }
-
-    #[test]
-    fn a_kind_draws_as_its_core_kind_at_a_major_the_module_carries() {
-        let with_b = Registry::new(BuildSet::Core).with(b(true)).seal().unwrap();
-        assert_eq!(with_b.draws_as("b.thing@1"), Some("rect@1"));
-        assert_eq!(with_b.draws_as("b.thing@0"), None);
-        assert_eq!(with_b.draws_as("b.thing@2"), None);
-        assert_eq!(with_b.draws_as("b.thing"), None);
-        assert_eq!(with_b.module_of_kind("b.thing"), Some("b"));
-        assert_eq!(with_b.module_of_kind("rect"), None);
-    }
-
-    #[test]
-    fn domains_table_builds_carried_kinds_and_table_reads_are_checked() {
-        let one = |register: fn(&mut Registrar)| {
-            Registry::new(BuildSet::Core)
-                .with(Module {
-                    manifest: manifest("c", &[]),
-                    register,
-                })
-                .seal()
-                .unwrap_err()
-        };
-        fn bad_domain(r: &mut Registrar) {
-            r.array("c.p", "f64", "nowhere", "layout", "items");
-        }
-        fn bad_build(r: &mut Registrar) {
-            r.table("c.t", "never", &[]);
-        }
-        fn bad_carried(r: &mut Registrar) {
-            r.carried("blob", "c.k", 1);
-        }
-        fn bad_table_read(r: &mut Registrar) {
-            r.table("c.t", "check", &["c.nowhere"]);
-        }
-        assert_eq!(one(bad_domain).code, "illegal_domain");
-        assert_eq!(one(bad_build).code, "illegal_table_build");
-        assert_eq!(one(bad_carried).code, "illegal_carried");
-        let err = one(bad_table_read);
-        assert_eq!(err.code, "unresolved_read");
-        assert_eq!(err.arrays, ["c.nowhere"]);
-        fn fine(r: &mut Registrar) {
-            r.array("c.p", "f64", "row", "layout", "items");
-            r.table("c.t", "check", &["c.p", "self"]);
-            r.carried("tail", "c.k", 1);
-        }
-        assert!(Registry::new(BuildSet::Core)
-            .with(Module {
-                manifest: manifest("c", &[]),
-                register: fine,
-            })
-            .seal()
-            .is_ok());
-    }
-
-    #[test]
-    fn a_document_names_the_module_of_every_module_kind_it_uses() {
-        let with_b = Registry::new(BuildSet::Core).with(b(true)).seal().unwrap();
-        let mut doc = json!({
-            "format": 1, "id": "doc-1", "profile": "figure", "title": "T", "description": "D",
-            "size": [10, 10],
-            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "items": {"x": {"id": "x", "kind": "b.thing@1", "layer": "main", "name": "X",
-                            "order": "a0", "params": {}}}
-        });
-        let result = crate::document::check_in(&doc, &with_b);
-        assert!(!result.ok);
-        assert!(result.issues.iter().any(|i| i.code == "out_of_range"
-            && i.path == "items/x/kind"
-            && i.what.contains("`b`")));
-        doc["requires"] = json!({"modules": {"b": "^1"}});
-        let result = crate::document::check_in(&doc, &with_b);
-        assert!(result.ok, "{:?}", result.issues);
-        // Malformed kind text is out of range, never a missing module.
-        doc["items"]["x"]["kind"] = json!("logic");
-        let result = crate::document::check_in(&doc, &with_b);
-        assert!(result
-            .issues
-            .iter()
-            .any(|i| i.code == "out_of_range" && i.path == "items/x/kind"));
-        assert!(!result.issues.iter().any(|i| i.code == "module_missing"));
-    }
-}
+mod tests;

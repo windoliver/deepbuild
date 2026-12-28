@@ -2,34 +2,47 @@
 //! the app's live window of sessions on a virtual clock. Each session is one writer's document,
 //! checked before it shows and drawn by the canvas core into a GPU-layer view; the meter times
 //! every pass, charges each writer for its own, and the degrade ladder steps only the costly
-//! writer's layer. Results equal by content key are made once and counted in full against every
-//! writer whose revisions read them. Canonical renders run on their own state, at the class's
-//! base rung, never the live meter's.
+//! writer's layer. The app's windows, each on its display, draw under one GPU budget (#777): their
+//! frames' charges summed step down only the writer that cost the most, in whichever window it
+//! draws, and every writer is told why its rung changed. Results equal by content key are made
+//! once and counted in full against every writer whose revisions read them. Canonical renders
+//! run on their own state, at the class's base rung, never the live meter's.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
-use deep_canvas::document::check_in;
-use deep_canvas::registry::{BuildSet, Registry, Sealed};
-use deep_canvas::show::{stamp, Writer, WriterKind};
-use deep_canvas_scene3d::frames::Frames;
+use deep_canvas::show::{stamp, Writer};
+use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
-use deep_gpu::cache::{self, Cache, Reader};
-use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
-use deep_gpu::device::{Backend, Device};
-use deep_gpu::memory;
-use deep_gpu::meter::{self, Estimate, Ladder, Reason, Ring, Rung, Shape, Step, MAX_PASSES};
-use deep_gpu::surface::Path;
-use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
+use deep_effects_render::docops::{self, item_of_mark, DocOps, Drew};
+use deep_gpu::cache::{self, Cache, Reader, Retired};
 
-use crate::liveview::{compile_upscale, Drawing, Kit, Timer, Upscale, View, SLOTS};
-use crate::{refused, App, Planted};
+/// A shared result: `test.gpu`'s texture or mesh in the test build, nothing otherwise.
+#[cfg(feature = "test-meter")]
+type Made = crate::testgpu::Made;
+#[cfg(not(feature = "test-meter"))]
+type Made = ();
+use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
+use deep_gpu::device::{Backend, Device, Failure, Gpu};
+use deep_gpu::failed::{self, FailedBuffer, PlantedBuffer, Status};
+use deep_gpu::frame_budget::Verdict;
+use deep_gpu::memory;
+use deep_gpu::meter::{
+    self, AppMeter, Estimate, Ladder, Reason, Ring, Rung, Shape, Step, MAX_PASSES,
+};
+use deep_gpu::surface::Path;
+use deep_gpu::view::REPEATED_FAILURES;
+use serde_json::{json, Map, Value};
+
+use crate::frames::hex;
+use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View};
+use crate::{planted_doc, refused, App, Planted};
+use deep_scene3d_render::surface::Surface;
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
 /// The thread every live frame is drawn on, and the name of the one that never draws.
@@ -41,11 +54,33 @@ const UI_THREAD: &str = "main";
 pub struct Plants {
     ladder: meter::Planted,
     steps_every_writer: bool,
+    tells_first_step_only: bool,
     sums_pass_intervals: bool,
     allocates_per_frame: bool,
     compiles_at_swap: bool,
     cache: cache::Planted,
     shares_meter_with_worker: bool,
+    exports_live_surface: bool,
+    upscale: deep_scene3d_render::surface::Planted,
+    /// #420 AC7's wrong cache: a result's memory goes back when a revision drops its last
+    /// reader, while a frame that binds it is still in flight.
+    releases_at_revision: bool,
+    /// #425: canonical renders draw at the live view's rung once it has climbed.
+    canonical_climbs: bool,
+    /// #429's: the emitter's and the check's planted programs; a render-back that draws
+    /// live-only operators; a core that calls a frame drawn with a fallback settled.
+    pub(crate) ops: (
+        deep_canvas_effects::emit::Options,
+        deep_canvas_effects::check::CheckOptions,
+    ),
+    render_back_live_only: bool,
+    settles_with_fallback: bool,
+    /// #431's: a core that builds the velocity and emission targets for every frame.
+    pub(crate) builds_unread_targets: bool,
+    /// #1173's: scene3d's sample count (session3::msaa_planted) and the claimed one.
+    planted: Option<Planted>,
+    /// #173's: frames a planted window keeps past its own.
+    history_past: u32,
 }
 
 impl Plants {
@@ -54,37 +89,33 @@ impl Plants {
             ladder: meter::Planted {
                 steps_on_first_slow_frame: p == Some(Planted::StepsOnFirstSlowFrame),
                 skips_a_rung: p == Some(Planted::SkipsARung),
+                budgets_each_window: p == Some(Planted::BudgetsEachWindow),
+                steps_main_window: p == Some(Planted::StepsMainWindow),
+                climb_never_steps_down: p == Some(Planted::ClimbNeverStepsDown),
+                reclimbs_without_view_change: p == Some(Planted::ReclimbsWithoutViewChange),
             },
+            canonical_climbs: p == Some(Planted::CanonicalClimbs),
+            tells_first_step_only: p == Some(Planted::TellsFirstStepOnly),
             steps_every_writer: p == Some(Planted::StepsEveryWriter),
             sums_pass_intervals: p == Some(Planted::SumsPassIntervals),
             allocates_per_frame: p == Some(Planted::AllocatesPerFrame),
             compiles_at_swap: p == Some(Planted::CompilesAtSwap),
+            releases_at_revision: p == Some(Planted::ReleasesAtRevision),
             cache: cache::Planted {
                 charges_first_holder: p == Some(Planted::ChargesFirstHolder),
                 keeps_unread: p == Some(Planted::KeepsUnreadResults),
             },
             shares_meter_with_worker: p == Some(Planted::SharesMeterWithWorker),
+            exports_live_surface: p == Some(Planted::ExportsLiveSurface),
+            upscale: crate::session3::upscale_planted(p),
+            ops: crate::effects::operator_plants(p),
+            render_back_live_only: p == Some(Planted::RenderBackDrawsLiveOnly),
+            settles_with_fallback: p == Some(Planted::SettlesWithFallback),
+            builds_unread_targets: p == Some(Planted::BuildsUnreadTargets),
+            planted: p,
+            history_past: u32::from(p == Some(Planted::KeepsFramePastWindow)),
         }
     }
-}
-
-/// The build's sealed set: the shipped canvas modules (R2's, scene3d among them) and, in a
-/// `test-meter` build, `test.gpu`.
-pub fn sealed() -> &'static Sealed {
-    static SEALED: OnceLock<Sealed> = OnceLock::new();
-    SEALED.get_or_init(|| {
-        let registry = Registry::new(BuildSet::Full)
-            .with(deep_canvas_marks::modules::text())
-            .with(deep_canvas_marks::modules::look())
-            .with(deep_canvas_marks::modules::marks2d())
-            .with(deep_canvas_motion::module::module())
-            .with(deep_canvas_scene3d::module::module());
-        #[cfg(feature = "test-meter")]
-        let registry = registry.with(deep_canvas_test_modules::test_gpu());
-        registry
-            .seal()
-            .expect("the live build's canvas modules seal")
-    })
 }
 
 // ------------------------------------------------------------------------------------------
@@ -95,6 +126,10 @@ struct Open {
     writer: String,
     doc: PathBuf,
     size: Option<[u32; 2]>,
+    /// The window its view draws in, an index into the call's windows.
+    window: usize,
+    /// Its GPU surface's internal scale, upscale and sharpen (#386).
+    surface: Surface,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +137,8 @@ enum Purpose {
     RenderBack,
     Export,
     FrameBudget,
+    /// A check that needs the frame (#429).
+    PixelCheck,
 }
 
 impl Purpose {
@@ -110,6 +147,7 @@ impl Purpose {
             "render_back" => Purpose::RenderBack,
             "export" => Purpose::Export,
             "frame_budget" => Purpose::FrameBudget,
+            "pixel_check" => Purpose::PixelCheck,
             _ => return None,
         })
     }
@@ -119,6 +157,7 @@ impl Purpose {
             Purpose::RenderBack => "render_back",
             Purpose::Export => "export",
             Purpose::FrameBudget => "frame_budget",
+            Purpose::PixelCheck => "pixel_check",
         }
     }
 }
@@ -127,9 +166,22 @@ enum Event {
     Open(Open),
     Close(String),
     Revise(String, PathBuf),
-    Camera(String, f64),
+    /// An entry on a session's input track for a control, with its value (#432).
+    Input(String, String, Value),
+    /// #420's fault fixture: the session's frame is encoded as usual and handed to the queue
+    /// only once frame `until` is presented, so it is in flight across the frames between.
+    Hold(String, u64),
+    Camera(String, Moved),
     Rung(String, Rung),
     Canonical(String, Purpose, u64, [u32; 2]),
+    /// A window shown or hidden, focused or not, from this frame on: the headless window has no
+    /// occlusion or activation of its own, so the call says what the app's window would.
+    Window(usize, Option<bool>, Option<bool>),
+    /// #1413 (test-faults): the device lost now, or just as the build of the resource it names
+    /// starts; and the platform's GPU-change notification.
+    LoseDevice(Option<String>),
+    GpuChange,
+    FailBuffers,
 }
 
 struct Charge {
@@ -161,10 +213,20 @@ struct Reports {
     memory: bool,
     allocs: bool,
     meter: bool,
+    /// #420: the fence record, each view's bound results, and the device's errors.
+    fences: bool,
+    binds: bool,
+    errors: bool,
 }
 
 struct Args {
-    look: Look3,
+    /// The app's windows by ID, the main one first, each on a display; `named` when the call
+    /// listed them, which alone reports the app's meter row.
+    windows: Vec<String>,
+    named: bool,
+    look: crate::flat::CallLook,
+    /// #462: the looks the documents' shots and regions name.
+    looks: BTreeMap<String, crate::regions::Named>,
     /// The look's frame-history window, 0 without history.
     history: u32,
     frames: u64,
@@ -174,214 +236,22 @@ struct Args {
     stub: Option<Stub>,
     battery: Vec<(u64, f64, bool)>,
     assets: BTreeMap<String, PathBuf>,
+    /// The frames whose views are written as PNGs, as presented (#425's taste call).
+    capture: BTreeSet<u64>,
+    /// Where the captured PNGs go.
+    out: String,
+    /// #429's test hook: the operator items whose pipelines the device rejects.
+    fail_pipelines: Vec<String>,
+    /// A calibration run: every operator in its own pass, nothing fused (#432).
+    calibration: bool,
 }
 
-fn pair(v: &Value) -> Option<[u32; 2]> {
+pub(crate) fn pair(v: &Value) -> Option<[u32; 2]> {
     let a = v.as_array().filter(|a| a.len() == 2)?;
     Some([
         u32::try_from(a[0].as_u64()?).ok().filter(|n| *n > 0)?,
         u32::try_from(a[1].as_u64()?).ok().filter(|n| *n > 0)?,
     ])
-}
-
-fn open_of(v: &Value) -> Option<Open> {
-    Some(Open {
-        session: v["session"].as_str()?.to_string(),
-        writer: v["writer"].as_str()?.to_string(),
-        doc: PathBuf::from(v["doc"].as_str()?),
-        size: match v.get("size") {
-            None | Some(Value::Null) => None,
-            Some(s) => Some(pair(s)?),
-        },
-    })
-}
-
-/// The look's `history` window: 0 for none.
-fn history_of(look: &Value) -> Result<u32, String> {
-    match look.get("history") {
-        None | Some(Value::Null) => Ok(0),
-        Some(h) => match h["mode"].as_str().unwrap_or("antialias") {
-            "none" => Ok(0),
-            "antialias" | "upscale" => {
-                let w = h["window"].as_u64().unwrap_or(8);
-                if (2..=16).contains(&w) {
-                    Ok(w as u32)
-                } else {
-                    Err("look: history.window is 2 to 16".into())
-                }
-            }
-            other => Err(format!(
-                "look: history.mode {other} is none, antialias or upscale"
-            )),
-        },
-    }
-}
-
-fn parse(call: &Value) -> Result<Args, Value> {
-    let bad = |what: &str| refused("bad_input", what);
-    let test_build = cfg!(feature = "test-meter");
-    let frames = call["frames"]
-        .as_u64()
-        .filter(|f| *f >= 1)
-        .ok_or_else(|| bad("frames is a count of at least 1"))?;
-    let fps = call
-        .get("fps")
-        .map_or(Some(60), Value::as_u64)
-        .filter(|f| *f >= 1)
-        .ok_or_else(|| bad("fps"))?;
-    let look = Look3::read(&call["look"]).map_err(|e| bad(&format!("look: {e}")))?;
-    let history = history_of(&call["look"]).map_err(|e| bad(&e))?;
-    let mut events = Vec::new();
-    for s in call["sessions"]
-        .as_array()
-        .ok_or_else(|| bad("sessions is a list"))?
-    {
-        events.push((
-            1,
-            Event::Open(
-                open_of(s).ok_or_else(|| bad("a session is {session, writer, doc, size?}"))?,
-            ),
-        ));
-    }
-    for e in call["events"].as_array().into_iter().flatten() {
-        let frame = e["frame"]
-            .as_u64()
-            .ok_or_else(|| bad("an event names its frame"))?;
-        let ev = if let Some(o) = e.get("open") {
-            Event::Open(open_of(o).ok_or_else(|| bad("open"))?)
-        } else if let Some(s) = e.get("close") {
-            Event::Close(
-                s.as_str()
-                    .ok_or_else(|| bad("close names a session"))?
-                    .to_string(),
-            )
-        } else if let Some(r) = e.get("revise") {
-            let (Some(s), Some(d)) = (r["session"].as_str(), r["doc"].as_str()) else {
-                return Err(bad("revise is {session, doc}"));
-            };
-            Event::Revise(s.to_string(), PathBuf::from(d))
-        } else if let Some(c) = e.get("camera") {
-            let (Some(s), Some(a)) = (c["session"].as_str(), c["azimuth"].as_f64()) else {
-                return Err(bad("camera is {session, azimuth}"));
-            };
-            Event::Camera(s.to_string(), a)
-        } else if let Some(r) = e.get("rung") {
-            let (Some(s), Some(to)) = (
-                r["session"].as_str(),
-                r["to"].as_str().and_then(Rung::parse),
-            ) else {
-                return Err(bad("rung is {session, to}"));
-            };
-            Event::Rung(s.to_string(), to)
-        } else if let Some(c) = e.get("canonical") {
-            let (Some(s), Some(p), Some(f), Some(size)) = (
-                c["session"].as_str(),
-                c["purpose"].as_str().and_then(Purpose::parse),
-                c["frame"].as_u64(),
-                pair(&c["size"]),
-            ) else {
-                return Err(bad("canonical is {session, purpose, frame, size}"));
-            };
-            Event::Canonical(s.to_string(), p, f, size)
-        } else {
-            return Err(bad(
-                "an event is open, close, revise, camera, rung or canonical",
-            ));
-        };
-        events.push((frame, ev));
-    }
-    // Stable: events at one frame keep the order they were listed in.
-    events.sort_by_key(|(f, _)| *f);
-    let mut reports = Reports::default();
-    for r in call["report"].as_array().into_iter().flatten() {
-        match r.as_str() {
-            Some("passes") => reports.passes = true,
-            Some("hashes") => reports.hashes = true,
-            Some("memory") => reports.memory = true,
-            Some("meter") => reports.meter = true,
-            Some("allocs") if test_build => reports.allocs = true,
-            _ => return Err(bad("report holds passes, hashes, memory, allocs or meter")),
-        }
-    }
-    let stub = match call.get("stub_meter") {
-        None => None,
-        Some(_) if !test_build => return Err(bad("stub_meter is a test build's")),
-        Some(s) => Some(stub_of(s).ok_or_else(|| bad("stub_meter"))?),
-    };
-    let mut battery = Vec::new();
-    match call.get("stub_battery") {
-        None => {}
-        Some(_) if !test_build => return Err(bad("stub_battery is a test build's")),
-        Some(b) => {
-            for r in b.as_array().ok_or_else(|| bad("stub_battery is a list"))? {
-                let (Some(f), Some(p), Some(state)) = (
-                    r["frame"].as_u64(),
-                    r["percent"].as_f64(),
-                    r["state"].as_str(),
-                ) else {
-                    return Err(bad("a battery reading is {frame, percent, state}"));
-                };
-                battery.push((f, p, state == "discharging"));
-            }
-        }
-    }
-    let mut assets = BTreeMap::new();
-    for (sha, path) in call["assets"].as_object().into_iter().flatten() {
-        assets.insert(
-            sha.clone(),
-            PathBuf::from(path.as_str().ok_or_else(|| bad("an asset is a path"))?),
-        );
-    }
-    Ok(Args {
-        look,
-        history,
-        frames,
-        fps,
-        events,
-        reports,
-        stub,
-        battery,
-        assets,
-    })
-}
-
-fn stub_of(s: &Value) -> Option<Stub> {
-    let mut stub = Stub::default();
-    for (writer, list) in s["writers"].as_object().into_iter().flatten() {
-        let mut charges = Vec::new();
-        for c in list.as_array()? {
-            charges.push(Charge {
-                from: c["from"].as_u64()?,
-                to: c["to"].as_u64().unwrap_or(u64::MAX),
-                gpu_ms: c["gpu_ms"].as_f64()?,
-                cpu_ms: c["cpu_ms"].as_f64().unwrap_or(0.0),
-            });
-        }
-        stub.writers.insert(writer.clone(), charges);
-    }
-    for p in s["passes"].as_array().into_iter().flatten() {
-        let mut intervals = Vec::new();
-        for i in p["intervals"].as_array()? {
-            intervals.push(Interval {
-                name: i["name"].as_str()?.to_string(),
-                session: i["session"].as_str()?.to_string(),
-                start_ms: i["start_ms"].as_f64()?,
-                end_ms: i["end_ms"].as_f64()?,
-                shares: i["shares"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|x| Some((x["writer"].as_str()?.to_string(), x["share"].as_f64()?)))
-                    .collect::<Option<_>>()?,
-            });
-        }
-        stub.passes
-            .push((p["from"].as_u64()?, p["to"].as_u64()?, intervals));
-    }
-    for (op, f) in s["operators"].as_object().into_iter().flatten() {
-        stub.operators.insert(op.clone(), f.as_f64()?);
-    }
-    Some(stub)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -399,15 +269,21 @@ struct Rev {
     id: u64,
     number: u64,
     doc: Value,
+    /// A control's switch on the input track, not a writer's revision: nothing it compiles is
+    /// the warm-up's (#432).
+    input: bool,
+    /// What the warm-up compiles at check: each scene and each state's document it can reach.
+    warm: Warm,
     /// Its compiled frames, until it latches and its view takes them.
-    frames: Option<Frames>,
+    frames: Option<Content>,
     class: Option<Class>,
     limits: Limits,
     fit: Estimate,
+    skips: Vec<Rung>,
     #[cfg(feature = "test-meter")]
     placed: Vec<crate::testgpu::Placed>,
     #[cfg(feature = "test-meter")]
-    loops: Option<u32>,
+    burns: crate::testgpu::Burns,
 }
 
 struct Pending {
@@ -417,11 +293,24 @@ struct Pending {
     decided: u64,
 }
 
+/// What a revision's warm-up compiles at check (#432): the scenes it can reach over its span and
+/// its controls, each state's document, and the operators that run apart.
+#[derive(Default)]
+pub(crate) struct Warm {
+    pub(crate) scenes: Vec<deep_canvas_scene3d::scene::Scene>,
+    docs: Vec<Value>,
+    apart: BTreeSet<String>,
+}
+
 struct Session {
     id: String,
     writer: String,
+    /// The writer's last payload and each control's value on the input track (#432).
+    payload: Value,
+    choices: crate::warm::Choices,
     doc_id: String,
     size: Option<[u32; 2]>,
+    window: usize,
     state: State,
     issues: Vec<Value>,
     revisions: Vec<(u64, &'static str, Vec<Value>)>,
@@ -437,10 +326,17 @@ struct Session {
     ring: Ring,
     change: Option<Pending>,
     drawn: Rung,
-    offsets: Offsets,
+    camera: Camera,
     view_changed: bool,
     over_ops: u32,
     ops_resolution: f64,
+    /// Each composed operator's resolution (1, 0.5, 0.25 or 0) and its frames over twice its
+    /// declared cost in a row (#429).
+    op_resolution: BTreeMap<String, f64>,
+    op_over: BTreeMap<String, u32>,
+    surface: Surface,
+    /// Each revision's check time, ms, from receipt to its verdict (#386).
+    checks: BTreeMap<u64, f64>,
 }
 
 impl Session {
@@ -455,53 +351,116 @@ impl Session {
     }
 }
 
-fn writer_of(text: &str) -> Option<Writer> {
-    let (kind, id) = text.split_once(':')?;
-    let kind = match kind {
-        "you" => WriterKind::You,
-        "shell" => WriterKind::Shell,
-        "record" => WriterKind::Record,
-        "agent" => WriterKind::Agent,
-        "plugin" => WriterKind::Plugin,
-        _ => return None,
-    };
-    Some(Writer {
-        kind,
-        id: id.to_string(),
-    })
-}
-
 fn issue(code: &str, path: &str, actual: Value, what: &str) -> Value {
     json!({"code": code, "severity": "error", "ids": [], "path": path, "actual": actual, "what": what})
 }
 
 /// A revision that passed admission.
-struct Admitted {
-    doc: Value,
-    frames: Frames,
-    class: Option<Class>,
-    limits: Limits,
-    fit: Estimate,
-    size: [u32; 2],
+pub(crate) struct Admitted {
+    pub(crate) doc: Value,
+    pub(crate) frames: Content,
+    pub(crate) class: Option<Class>,
+    pub(crate) limits: Limits,
+    pub(crate) fit: Estimate,
+    pub(crate) size: [u32; 2],
+    /// The climb rungs that don't fit its memory cap (#425).
+    skips: Vec<Rung>,
+    pub(crate) warm: Warm,
 }
 
-/// A writer's payload checked as its session's next revision, before it shows: stamped by the
-/// core, checked in the build's sealed set, compiled for its frames and fitted to the window's
-/// GPU memory.
-fn admit(
-    path: &PathBuf,
+impl Admitted {
+    /// The revision's frames, for a view that already shows the document.
+    pub(crate) fn into_frames(self) -> Content {
+        self.frames
+    }
+}
+
+/// The warm-up a writer's revision runs at check (#432): every state its controls reach, each
+/// evaluated at t = 0, at each channel key and at its span's end; refused past the look's 32
+/// reachable feature sets. Under the planted warms_in_use_at_t0 it holds nothing past what the
+/// view's first scene compiles.
+#[allow(clippy::too_many_arguments)]
+fn warm_up(
+    raw: &Value,
+    w: &Writer,
+    writer: &str,
+    doc_id: &str,
+    size: [u32; 2],
+    look: &Look3,
+    labels: &mut Labels,
+    plants: &Plants,
+    assets: Option<frames::Reader>,
+) -> Result<Warm, Vec<Value>> {
+    let mut all = BTreeMap::new();
+    let mut first = BTreeMap::new();
+    let mut warm = Warm::default();
+    for (k, choices) in crate::warm::reachable(raw).iter().enumerate() {
+        let Ok(mut doc) = stamp(crate::warm::applied(raw, choices), doc_id, w, writer) else {
+            continue;
+        };
+        if let Some(d) = doc.as_object_mut() {
+            deep_canvas_scene3d::views::hosted(d, json!(size));
+        }
+        if crate::flat::is_flat(&doc) {
+            continue;
+        }
+        let Ok(mut frames) = Frames::compile(&doc)
+            .and_then(|p| Frames::with_program(&doc, p, look, labels, assets.clone()))
+        else {
+            continue;
+        };
+        for (j, t) in crate::warm::times(&doc).into_iter().enumerate() {
+            let Ok(scene) = frames.at(t, size, &Offsets::default(), labels) else {
+                continue;
+            };
+            crate::warm::feature_sets(scene, &mut all);
+            if k == 0 && j == 0 {
+                crate::warm::feature_sets(scene, &mut first);
+            }
+            if plants.planted != Some(Planted::WarmsInUseAtT0) {
+                warm.scenes.push(scene.clone());
+            }
+        }
+        warm.docs.push(doc);
+    }
+    if let Some(i) = crate::warm::cap_issue(&all, &first) {
+        return Err(vec![i]);
+    }
+    warm.apart = crate::warm::apart(&warm.docs);
+    match plants.planted {
+        Some(Planted::WarmsInUseAtT0) => warm.docs.clear(),
+        Some(Planted::FusesDefaultOptions) => warm.docs.truncate(1),
+        _ => {}
+    }
+    Ok(warm)
+}
+
+/// Whether a check issue is #486's refusal of a lobe output its material lacks.
+fn missing_lobe(code: &str, path: &str) -> bool {
+    let output = path.split_once("/params/outputs/").map(|(_, o)| o);
+    code == "operator_kind_rule"
+        && output.is_some_and(|o| {
+            deep_canvas_scene3d::gpu::OUTPUTS
+                .iter()
+                .any(|(n, _, lobe)| *n == o && lobe.is_some())
+        })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn admit(
+    payload: Value,
     writer: &str,
     doc_id: &str,
     size: Option<[u32; 2]>,
-    look: &Look3,
+    look: &crate::flat::CallLook,
     history: u32,
+    path: Path,
     labels: &mut Labels,
+    warm: Option<(&Value, &Plants)>,
+    planted: Option<Planted>,
+    assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| vec![issue("out_of_range", "doc", json!(path), &e.to_string())])?;
-    let payload: Value = serde_json::from_str(&text)
-        .map_err(|e| vec![issue("out_of_range", "doc", Value::Null, &e.to_string())])?;
-    let w = writer_of(writer).ok_or_else(|| {
+    let w = deep_canvas::show::Writer::parse(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -509,17 +468,29 @@ fn admit(
             "a writer is kind:id",
         )]
     })?;
-    let mut doc = stamp(&payload, doc_id, &w, writer)
+    let mut doc = stamp(planted_doc::plant(payload, planted), doc_id, &w, writer)
         .map_err(|issues| issues.iter().map(|i| i.to_json()).collect::<Vec<_>>())?;
-    let errors: Vec<Value> = check_in(&doc, sealed())
-        .issues
-        .iter()
-        .filter(|i| i.severity == "error")
-        .map(|i| i.to_json())
-        .collect();
+    // The motion program reads what the check reads and never the size set below, so it
+    // compiles beside the check, and is dropped with the document if the check refuses it.
+    let (checked, program, simplified) = std::thread::scope(|s| {
+        let program = s.spawn(|| Frames::compile(&doc));
+        let simplified = s.spawn(|| crate::flat::simplified(&doc));
+        (sized::check(&doc, look), program.join(), simplified.join())
+    });
+    // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
+    let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
+    // #161: a group's passes past the class's operator GPU time, named before any other refusal.
+    let over = deep_canvas_effects::module::passes_over_budget(&doc).into_iter();
+    let held = (checked.issues.iter()).filter(|i| i.severity == "error");
+    let held = held.filter(|i| !(turned_on && missing_lobe(i.code, &i.path)));
+    let errors: Vec<Value> = over.chain(held.map(|i| i.to_json())).collect();
+    // The check's lowered copy of the document is freed off the admission path: a 10,000-item
+    // document's takes milliseconds of the 50 its check before it shows has (#386).
+    std::thread::spawn(move || drop(checked));
     if !errors.is_empty() {
         return Err(errors);
     }
+    let program = program.unwrap_or_else(|e| std::panic::resume_unwind(e));
     let (class, limits) = match budget::of(&doc) {
         Some((c, l)) => (Some(c), l),
         None => (None, Class::Figure.limits()),
@@ -533,26 +504,31 @@ fn admit(
         )]
     })?;
     if let Some(d) = doc.as_object_mut() {
-        d.insert("size".into(), json!(size));
+        deep_canvas_scene3d::views::hosted(d, json!(size));
     }
-    let frames = Frames::new(&doc, look, labels).map_err(|r| {
-        vec![issue(
-            r.code,
-            &r.path,
-            Value::Null,
-            "the document can't be evaluated",
-        )]
-    })?;
+    let unevaluated = |(code, path): (&str, String)| {
+        let what = "the document can't be evaluated";
+        vec![issue(code, &path, Value::Null, what)]
+    };
+    let mut frames =
+        Content::of(&doc, program, look, labels, assets.clone(), planted).map_err(unevaluated)?;
+    if let Content::Flat(flat) = &mut frames {
+        flat.simplified_before(simplified.unwrap_or_default());
+    }
     let moving = camera_moves(&doc);
-    let base_scale = if moving { limits.scale_moving } else { 1.0 };
+    // Frame history's upscale renders at the look's scale (#173).
+    let base_scale = match look.history.mode {
+        _ if !moving => 1.0,
+        deep_canvas_scene3d::history::Mode::Upscale => look.history.scale,
+        _ => limits.scale_moving,
+    };
     let effects = doc["items"]
         .as_object()
         .is_some_and(|items| items.values().any(|i| i["kind"] == "test.burn@1"));
     let shape = Shape {
-        size,
-        slots: SLOTS,
-        hdr: false,
         effects,
+        read_back: path == Path::Copy,
+        ..sized::shape(&frames, look, base_scale, size)
     };
     let fit = meter::fit(&shape, base_scale, history, limits.gpu_bytes).map_err(|floor| {
         vec![json!({
@@ -564,6 +540,18 @@ fn admit(
             ),
         })]
     })?;
+    // The cascades' four layers at twice their size add three times their bytes.
+    let side = u64::from(deep_scene3d_render::shadow::SIZE);
+    let texel = deep_scene3d_render::shadow::FORMAT
+        .block_copy_size(None)
+        .map_or(4, u64::from);
+    let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * texel * 4);
+    let warm = match warm {
+        Some((raw, plants)) => {
+            warm_up(raw, &w, writer, doc_id, size, look, labels, plants, assets)?
+        }
+        None => Warm::default(),
+    };
     Ok(Admitted {
         doc,
         frames,
@@ -571,48 +559,56 @@ fn admit(
         limits,
         fit,
         size,
+        skips,
+        warm,
     })
 }
 
-/// Whether a channel moves the document's camera: its view then moves, and renders at the
-/// class's scale while moving.
-fn camera_moves(doc: &Value) -> bool {
-    let Some(cam) = doc["camera"].as_str() else {
-        return false;
-    };
-    let prefix = format!("items/{cam}/");
-    doc["channels"].as_object().is_some_and(|c| {
-        c.values().any(|ch| {
-            ch["target"]
-                .as_str()
-                .is_some_and(|t| t.starts_with(&prefix))
-        })
-    })
+/// #1729: the call's assets, files by hash, as a document's frames read them.
+pub(crate) fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
+    let files = files.clone();
+    Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
 
 // ------------------------------------------------------------------------------------------
 // What a frame reports, kept in buffers reserved before the first frame.
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct ViewRow {
     session: usize,
+    /// The results its draws bound (#420).
+    binds: Vec<String>,
     rung: Option<Rung>,
     drawn: bool,
+    /// Its window hidden, or unfocused under a class that pauses then: nothing drawn or metered.
+    paused: bool,
     gpu: f64,
     cpu: f64,
     scale: f64,
+    upscale: &'static str,
     history: u32,
+    /// Whether the frame is settled: never while an operator draws its fallback.
+    settled: bool,
+    /// Each composed operator: its item, resolution and what it drew.
+    ops: Vec<(String, f64, &'static str)>,
+    /// Each pipeline made while drawing it, and the operator pipelines its session holds (#432).
+    created: Vec<deep_scene3d_render::created::Created>,
+    operator_pipelines: usize,
+    /// #1561: a 2D document's drawn frame: whether it reused the last frame's marks.
+    reused: Option<bool>,
+    flat: Option<([f64; 3], crate::flat::Counts)>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct PassRow {
-    name: &'static str,
+    name: Arc<str>,
     session: Option<usize>,
     start_ns: f64,
     end_ns: f64,
     charged_ms: f64,
     /// Index of the stub interval whose shares split it.
     stub: Option<(usize, usize)>,
+    missing: bool,
 }
 
 #[derive(Default)]
@@ -623,6 +619,8 @@ struct FrameRow {
     views: (usize, usize),
     passes: (usize, usize),
     allocs: Option<u64>,
+    /// When its views presented, in ms from the first frame's due time; `None` when none drew.
+    presented_ms: Option<f64>,
     /// Its pixel hashes and memory, when the call reports them.
     extra: Map<String, Value>,
 }
@@ -631,6 +629,8 @@ struct ChangeRow {
     frame: u64,
     session: usize,
     step: Step,
+    /// The meter scope whose budget moved it: none for the initial rung, you or the battery.
+    scope: Option<&'static str>,
     pipelines: Vec<&'static str>,
     compiled_by: Option<u64>,
     thread: Option<&'static str>,
@@ -638,25 +638,50 @@ struct ChangeRow {
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    let _ = out;
-    let args = match parse(call) {
+    let args = match parse(call, out) {
         Ok(a) => a,
         Err(e) => return e,
     };
-    let plants = Plants::of(app.planted);
+    let plants = (Plants::of(app.planted), app.memo.clone());
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
-    app.worker.call(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
+    app.worker.run(move |state| {
+        let (args, device) = match state.gpu.recover() {
+            Ok(d) => (args.on(&d), d),
             Err(e) => return refused("no_device", e),
         };
-        Live::new(device, args, plants, path, noop).run()
+        Live::new(state.gpu.clone(), device, args, plants, path, noop).run()
     })
 }
 
+/// A lost device's reopens (#1413): attempts this long after the loss, then the placeholder.
+const REOPEN_AFTER_S: [f64; 3] = [1.0, 2.0, 4.0];
+const REOPEN_WINDOW: Duration = Duration::from_secs(10);
+
+/// The device lost and not yet back: when, the reopens tried, and whether they gave up.
+struct Loss {
+    at: Instant,
+    attempts: usize,
+    gave_up: bool,
+}
+
 struct Live {
+    /// The app's GPU, which reopens a lost device.
+    gpu: Arc<Gpu>,
     device: Arc<Device>,
+    /// The frame being presented.
+    frame: u64,
+    loss: Option<Loss>,
+    reopened: Option<(Instant, usize)>,
+    fail_buffers: bool,
+    failed_in_a_row: u32,
+    device_losses: u64,
+    /// Each reopen: its frame, ms from the loss, whether it opened a device, its thread.
+    reopens: Vec<Value>,
+    /// Each failed build a writer is told: frame, session and the device's record of it.
+    writer_errors: Vec<(u64, usize, Arc<Mutex<Failure>>)>,
+    /// The planted loss armed for a resource's build (test-faults).
+    lose_during: Option<String>,
     args: Args,
     plants: Plants,
     path: Path,
@@ -667,22 +692,45 @@ struct Live {
     /// window opens, before any change needs them.
     warming: Option<Compiling<Arc<Upscale>>>,
     labels: Labels,
-    #[cfg(feature = "test-meter")]
-    results: Cache<crate::testgpu::Made>,
-    #[cfg(not(feature = "test-meter"))]
-    results: Cache<()>,
+    results: Cache<Made>,
+    /// Results out of the cache whose memory waits on a submitted frame that binds them: each
+    /// with its writer and the last frame that bound it (#420).
+    retired: Vec<(Retired<Made>, String, u64)>,
+    /// The last frame that bound each result.
+    last_bound: BTreeMap<String, u64>,
+    /// Frames submitted, or held, whose `gpu_done` hasn't signalled.
+    in_flight: std::collections::BTreeSet<u64>,
+    /// The held frames: session, frame, until, and the frame's encoded work.
+    holds: Vec<(usize, u64, u64)>,
+    held: Vec<(usize, u64, u64, wgpu::CommandBuffer)>,
+    fences: Vec<Value>,
+    errors: Vec<Value>,
     sessions: Vec<Session>,
     next_rev: u64,
     frames: Vec<FrameRow>,
     views: Vec<ViewRow>,
     passes: Vec<PassRow>,
+    /// Each operator pass's pipeline key and members with their shares, by its row (#432).
+    pass_ops: BTreeMap<usize, (u128, Vec<(String, f64)>)>,
     changes: Vec<ChangeRow>,
+    app: AppMeter,
     canonicals: Vec<Value>,
+    /// Each operator step-down, told to its writer (#429).
+    op_told: Vec<Value>,
     planted_log: Vec<Vec<f64>>,
+    /// Each window's (visible, focused), by index in `args.windows`.
+    shown: Vec<(bool, bool)>,
 }
 
 impl Live {
-    fn new(device: Arc<Device>, args: Args, plants: Plants, path: Path, noop: bool) -> Live {
+    fn new(
+        gpu: Arc<Gpu>,
+        device: Arc<Device>,
+        args: Args,
+        (plants, memo): (Plants, Arc<deep_canvas_scene3d::memo::Memo>),
+        path: Path,
+        noop: bool,
+    ) -> Live {
         let most = 1 + args
             .events
             .iter()
@@ -691,27 +739,51 @@ impl Live {
             .min(64);
         let frames = args.frames as usize;
         let kit = Kit::new(&device);
+        // The build's canvas modules seal once, as the window opens, not in the first revision's
+        // check.
+        sealed_with(plants.planted);
         let compile = CompileThread::new();
         // The planted swap compiles nothing ahead.
         let warming = (!plants.compiles_at_swap).then(|| {
-            let (device, layout) = (device.clone(), kit.source.clone());
-            compile.compile(move || Arc::new(compile_upscale(&device, &layout)))
+            let device = device.clone();
+            compile.compile(move || Arc::new(compile_upscale(&device)))
         });
         Live {
             kit,
             compile,
             warming,
-            labels: Labels::new(),
+            labels: Labels::sharing(memo),
             results: Cache::new(plants.cache),
+            retired: Vec::new(),
+            last_bound: BTreeMap::new(),
+            in_flight: Default::default(),
+            holds: Vec::new(),
+            held: Vec::new(),
+            fences: Vec::new(),
+            errors: Vec::new(),
             sessions: Vec::new(),
             next_rev: 1,
             frames: Vec::with_capacity(frames),
             views: Vec::with_capacity(frames * most),
             passes: Vec::with_capacity(frames * most * 10),
+            pass_ops: BTreeMap::new(),
             changes: Vec::new(),
+            app: AppMeter::new(plants.ladder),
             canonicals: Vec::new(),
+            op_told: Vec::new(),
             planted_log: Vec::new(),
+            shown: vec![(true, true); args.windows.len()],
+            gpu,
             device,
+            frame: 0,
+            loss: None,
+            reopened: None,
+            fail_buffers: false,
+            failed_in_a_row: 0,
+            device_losses: 0,
+            reopens: Vec::new(),
+            writer_errors: Vec::new(),
+            lose_during: None,
             args,
             plants,
             path,
@@ -729,11 +801,18 @@ impl Live {
         (frame as i64 - 1) * FLICKS_PER_SECOND / self.args.fps as i64
     }
 
-    fn record_change(&mut self, frame: u64, session: usize, step: Step) -> usize {
+    fn record_change(
+        &mut self,
+        frame: u64,
+        session: usize,
+        step: Step,
+        scope: Option<&'static str>,
+    ) -> usize {
         self.changes.push(ChangeRow {
             frame,
             session,
             step,
+            scope,
             pipelines: Vec::new(),
             compiled_by: None,
             thread: None,
@@ -744,18 +823,20 @@ impl Live {
 
     /// A step decided at the end of `frame`: its new rung's pipelines compile off-screen, and it
     /// takes effect on the first frame after they're ready.
-    fn decide(&mut self, frame: u64, session: usize, step: Step) {
-        let change = self.record_change(frame, session, step);
-        let needs = step.to.scale(1.0) < 1.0 && self.kit.upscale.is_none();
+    fn decide(&mut self, frame: u64, session: usize, step: Step, scope: Option<&'static str>) {
+        let change = self.record_change(frame, session, step, scope);
+        // A rung off scale 1 draws through the upscale's pipelines: below it to upscale, at the
+        // 4-samples rung to filter four samples into each pixel (#425).
+        let needs = step.to.scale(1.0) != 1.0 && self.kit.upscale.is_none();
         let compiling = (needs && !self.plants.compiles_at_swap).then(|| {
             self.changes[change].pipelines =
                 vec![crate::liveview::UPSCALE, crate::liveview::SHARPEN];
             self.changes[change].thread = Some(COMPILE_THREAD);
             // The compile the window started as it opened, or a new one.
             self.warming.take().unwrap_or_else(|| {
-                let (device, layout) = (self.device.clone(), self.kit.source.clone());
+                let device = self.device.clone();
                 self.compile
-                    .compile(move || Arc::new(compile_upscale(&device, &layout)))
+                    .compile(move || Arc::new(compile_upscale(&device)))
             })
         });
         if needs && self.plants.compiles_at_swap {
@@ -793,7 +874,7 @@ impl Live {
                 self.changes[change].compiled_by = Some(frame - 1);
             } else if !self.changes[change].pipelines.is_empty() && self.kit.upscale.is_none() {
                 // The planted swap: compiled here, in the frame it takes effect.
-                self.kit.upscale = Some(Arc::new(compile_upscale(&self.device, &self.kit.source)));
+                self.kit.upscale = Some(Arc::new(compile_upscale(&self.device)));
                 self.changes[change].compiled_by = Some(frame);
             }
             let to = p.to;
@@ -806,11 +887,15 @@ impl Live {
     fn open(&mut self, frame: u64, o: &Open) {
         let n = self.sessions.len();
         let (ladder, first) = Ladder::new(self.plants.ladder);
+        self.app.open();
         self.sessions.push(Session {
             id: o.session.clone(),
             writer: o.writer.clone(),
+            payload: Value::Null,
+            choices: crate::warm::Choices::new(),
             doc_id: format!("01jb379000000000000{n:07}"),
             size: o.size,
+            window: o.window,
             state: State::Live,
             issues: Vec::new(),
             revisions: Vec::new(),
@@ -823,41 +908,92 @@ impl Live {
             ring: Ring::default(),
             change: None,
             drawn: Rung::Base,
-            offsets: Offsets::default(),
+            camera: Camera::default(),
             view_changed: false,
             over_ops: 0,
             ops_resolution: 1.0,
+            op_resolution: BTreeMap::new(),
+            op_over: BTreeMap::new(),
+            surface: o.surface,
+            checks: BTreeMap::new(),
         });
+        // A view that draws below scale 1 from its first frame has the upscale's pipelines
+        // before that frame.
+        if o.surface.scale < 1.0 && self.kit.upscale.is_none() {
+            self.kit.upscale = Some(Arc::new(compile_upscale(&self.device)));
+        }
         self.revise(n, &o.doc);
         // The first revision latches as the session opens.
         self.latch(n);
+        // A view whose class draws below scale 1 while moving has the upscale's pipelines before
+        // its first frame too (#425: a showpiece's live view starts at its base, 0.5).
+        let below = self.sessions[n]
+            .view
+            .as_ref()
+            .is_some_and(|v| v.scale < 1.0);
+        if below && self.kit.upscale.is_none() {
+            self.kit.upscale = Some(Arc::new(compile_upscale(&self.device)));
+        }
         let s = &mut self.sessions[n];
         if s.current.is_none() {
             s.state = State::Refused;
             s.issues = s.revisions.last().map(|r| r.2.clone()).unwrap_or_default();
             return;
         }
-        let c = self.record_change(frame, n, first);
+        let c = self.record_change(frame, n, first, None);
         self.changes[c].effective = Some(frame);
     }
 
-    /// A revision arrives: checked before it shows; it supersedes any revision still pending.
+    /// A writer's revision arrives: checked before it shows, with the warm-up of every state its
+    /// controls reach; it supersedes any revision still pending.
     fn revise(&mut self, s: usize, doc: &PathBuf) {
+        match read_payload(doc) {
+            Ok(payload) => {
+                self.sessions[s].payload = payload;
+                self.revise_value(s, false);
+            }
+            Err(issues) => {
+                let ses = &mut self.sessions[s];
+                let number = ses.revisions.len() as u64 + 1;
+                ses.revisions.push((number, "refused", issues));
+            }
+        }
+    }
+
+    /// An entry on a session's input track (#432): the control's value, and the state it gives
+    /// drawn from this frame on.
+    fn input(&mut self, s: usize, control: &str, value: Value) {
+        self.sessions[s].choices.insert(control.to_string(), value);
+        self.revise_value(s, true);
+    }
+
+    /// The session's payload under its controls' values, admitted as its next revision; a
+    /// writer's (`input` false) runs the warm-up.
+    fn revise_value(&mut self, s: usize, input: bool) {
         let number = self.sessions[s].revisions.len() as u64 + 1;
         let (writer, doc_id, size) = {
             let ses = &self.sessions[s];
             (ses.writer.clone(), ses.doc_id.clone(), ses.size)
         };
+        let received = Instant::now();
+        let raw = self.sessions[s].payload.clone();
+        let payload = crate::warm::applied(&raw, &self.sessions[s].choices);
         let admitted = admit(
-            doc,
+            payload,
             &writer,
             &doc_id,
             size,
             &self.args.look,
             self.args.history,
+            self.path,
             &mut self.labels,
+            (!input).then_some((&raw, &self.plants)),
+            self.plants.planted,
+            Some(reader(&self.args.assets)),
         );
         let ses = &mut self.sessions[s];
+        ses.checks
+            .insert(number, received.elapsed().as_secs_f64() * 1e3);
         match admitted {
             Err(issues) => ses.revisions.push((number, "refused", issues)),
             Ok(Admitted {
@@ -867,9 +1003,11 @@ impl Live {
                 limits,
                 fit,
                 size,
+                skips,
+                warm,
             }) => {
                 #[cfg(feature = "test-meter")]
-                let (placed, loops) = match crate::testgpu::items(&doc) {
+                let (placed, burns) = match crate::testgpu::items(&doc) {
                     Ok(x) => x,
                     Err(path) => {
                         ses.revisions.push((
@@ -896,15 +1034,18 @@ impl Live {
                     id: self.next_rev,
                     number,
                     doc,
+                    input,
+                    warm,
                     frames: Some(frames),
                     class,
                     limits,
                     fit,
+                    skips,
 
                     #[cfg(feature = "test-meter")]
                     placed,
                     #[cfg(feature = "test-meter")]
-                    loops,
+                    burns,
                 });
                 self.next_rev += 1;
             }
@@ -927,7 +1068,9 @@ impl Live {
         let failed = rev.placed.iter().find_map(|p| {
             let (device, pipes, assets) = (&self.device, &self.kit.test, &self.args.assets);
             self.results
-                .read(&p.key, &reader, || pipes.make(device, &p.need, assets))
+                .read(&p.key, &reader, || {
+                    pipes.make(device, &p.need, assets, &p.key)
+                })
                 .err()
         });
         #[cfg(not(feature = "test-meter"))]
@@ -947,7 +1090,36 @@ impl Live {
             self.results.release(rev.id);
             return;
         }
+        // #1413: the revision's resources build here, each in an out-of-memory scope, never
+        // inside a frame; a failure is its writer's error, and leaves the check result alone.
+        #[cfg(feature = "test-faults")]
+        let out_of_memory = {
+            let mut oom = false;
+            for b in crate::faults::builds(&rev.doc) {
+                if let Some(f) = crate::faults::build(&self.device, &b, &mut self.lose_during) {
+                    oom |= f.lock().unwrap_or_else(|e| e.into_inner()).code == "out_of_memory";
+                    self.writer_errors.push((self.frame, s, f));
+                }
+            }
+            oom
+        };
+        #[cfg(not(feature = "test-faults"))]
+        let out_of_memory = false;
+        let ses = &mut self.sessions[s];
+        let row = ses
+            .revisions
+            .iter_mut()
+            .find(|r| r.0 == rev.number)
+            .expect("its row");
         row.1 = "current";
+        if self.device.is_lost() {
+            // Its view builds on the reopened device, from this revision.
+            ses.view = None;
+            if let Some(old) = ses.current.replace(rev) {
+                self.results.release(old.id);
+            }
+            return;
+        }
         let before = ses.view.as_ref().map_or(0, View::pipelines);
         ses.settling = Some((rev.number, latched, before));
         let size = ses.size.expect("an admitted revision has its size");
@@ -955,21 +1127,31 @@ impl Live {
             .frames
             .take()
             .expect("a pending revision holds its frames");
+        let scope =
+            deep_gpu::device::push_scope(&self.device.device, wgpu::ErrorFilter::OutOfMemory);
         match ses.view.as_mut() {
             None => {
                 match View::new(
                     &self.device,
                     self.path,
                     size,
-                    SLOTS,
+                    rev.fit.slot_count,
                     frames,
                     rev.fit.scale,
                     rev.fit.history,
                     &self.args.look,
                     &mut self.labels,
+                    crate::session3::msaa_planted(self.plants.planted),
+                    self.plants.planted != Some(Planted::WarmsViewOnly),
                 ) {
-                    Ok(v) => ses.view = Some(v),
+                    Ok(mut v) => {
+                        v.plant(self.plants.upscale);
+                        v.surface = ses.surface;
+                        v.scale = v.scale.min(ses.surface.scale);
+                        ses.view = Some(v)
+                    }
                     Err(e) => {
+                        let _ = crate::effects::pollster_block(scope.pop());
                         row.1 = "failed";
                         row.2 = vec![issue("no_view", "size", Value::Null, &e)];
                         self.results.release(rev.id);
@@ -978,10 +1160,38 @@ impl Live {
                 }
             }
             Some(v) => {
-                v.frames = frames;
-                v.scale = rev.fit.scale;
+                v.set_frames(frames);
+                v.scale = rev.fit.scale.min(ses.surface.scale);
                 v.window = rev.fit.history;
             }
+        }
+        // #462: the looks the revision's shots and regions name, checked before it shows.
+        if let Some(v) = ses.view.as_mut() {
+            let independent = self.plants.planted == Some(Planted::RegionSidesClipIndependently);
+            if let Err(e) = v.set_regions(
+                &self.device,
+                &rev.doc,
+                &self.args.look,
+                &self.args.looks,
+                &mut self.labels,
+                crate::session3::msaa_planted(self.plants.planted),
+                independent,
+            ) {
+                let _ = crate::effects::pollster_block(scope.pop());
+                row.1 = "failed";
+                row.2 = match e["issues"].as_array() {
+                    Some(issues) => issues.clone(),
+                    None => vec![e],
+                };
+                ses.view = None;
+                self.results.release(rev.id);
+                return;
+            }
+        }
+        if let Some(v) = ses.view.as_mut() {
+            let past = self.plants.history_past;
+            let window = deep_canvas_scene3d::mapped_lens::history(&rev.doc, rev.fit.history);
+            let _ = v.hold_history(&self.args.look, window, self.args.fps as u32, past);
         }
         #[cfg(feature = "test-meter")]
         if let Some(v) = ses.view.as_mut() {
@@ -989,17 +1199,247 @@ impl Live {
                 &self.device,
                 &self.kit,
                 &rev.placed,
-                rev.loops,
+                &rev.burns,
                 &self.results,
             );
         }
+        ses.ladder.skip(&rev.skips);
+        // The revision's composed operators (#429): built here, off the frame, each pipeline
+        // checked on the device; one the device rejects raises operator_compile to its writer.
+        if let Some(v) = ses.view.as_mut() {
+            let (options, planted) = self.plants.ops;
+            // A writer's revision is checked with its warm-up (#432): every scene its controls
+            // and its span reach, and every state's operators, fused as they will run.
+            let checking = !rev.input;
+            if checking {
+                v.warm(&self.device, &self.args.look, &rev.warm.scenes);
+                v.fusing = docops::Fusing {
+                    off: self.args.calibration,
+                    apart: std::mem::take(&mut rev.warm.apart),
+                };
+                v.pool.log.warming = true;
+                for doc in &rev.warm.docs {
+                    let _ = DocOps::pooled(
+                        &self.device,
+                        doc,
+                        options,
+                        planted,
+                        &self.args.fail_pipelines,
+                        docops::Hooks::default(),
+                        BTreeMap::new(),
+                        &mut v.pool,
+                        &v.fusing,
+                    );
+                }
+            }
+            v.ops = DocOps::pooled(
+                &self.device,
+                &rev.doc,
+                options,
+                planted,
+                &self.args.fail_pipelines,
+                docops::Hooks::default(),
+                BTreeMap::new(),
+                &mut v.pool,
+                &v.fusing,
+            );
+            let images = crate::effects::held_images(&rev.doc, &self.args.assets);
+            v.ops.hold_images(&self.device, &images);
+            v.pool.log.warming = false;
+            rev.warm = Warm::default();
+            v.canonical_draws_live_only = self.plants.render_back_live_only;
+            v.want_targets(&rev.doc, self.plants.builds_unread_targets);
+            for i in v.ops.issues() {
+                if !ses.issues.contains(&i) {
+                    ses.issues.push(i);
+                }
+            }
+        }
         let old = ses.current.replace(rev);
+        let view_oom = crate::effects::pollster_block(scope.pop()).map(|e| e.to_string());
         if let Some(old) = old {
-            self.results.release(old.id);
+            let writer = self.sessions[s].writer.clone();
+            for r in self.results.retire(old.id) {
+                self.retire(r, &writer);
+            }
+        }
+        if let Some(e) = &view_oom {
+            // wgpu names the resource as `label = '…'`; its size isn't in the error.
+            let label = e
+                .split("label = '")
+                .nth(1)
+                .and_then(|l| l.split('\'').next());
+            let f = self.device.failed("out_of_memory", label, None);
+            self.writer_errors.push((self.frame, s, f));
+        }
+        if out_of_memory || view_oom.is_some() {
+            // The view draws the placeholder from this frame: never a resource that doesn't exist.
+            self.fail(s, Rung::Placeholder, Reason::OutOfMemory);
+        }
+    }
+
+    /// A failure sets the session's rung at once, with no pipelines to compile (#1413).
+    fn fail(&mut self, s: usize, to: Rung, reason: Reason) {
+        if let Some(step) = self.sessions[s].ladder.fail(to, reason) {
+            let c = self.record_change(self.frame, s, step, None);
+            self.changes[c].effective = Some(self.frame);
+            self.sessions[s].drawn = to;
+            self.sessions[s].change = None;
+        }
+    }
+
+    fn give_up_after_last_attempt(&mut self) {
+        let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
+        let Some(loss) = self.loss.as_mut() else {
+            return;
+        };
+        if loss.attempts >= REOPEN_AFTER_S.len() && !loss.gave_up && !tight {
+            loss.gave_up = true;
+            for s in 0..self.sessions.len() {
+                if self.sessions[s].state == State::Live {
+                    self.fail(s, Rung::Placeholder, Reason::DeviceLost);
+                }
+            }
+        }
+    }
+
+    /// One reopen of the lost device, off the UI thread: on success every live view rebuilds
+    /// from its documents; after the last scheduled attempt fails, every view takes the
+    /// placeholder rung, told as `device_lost`, until a GPU change tries again.
+    fn reopen(&mut self) {
+        let Some(loss) = self.loss.as_ref() else {
+            return;
+        };
+        let ms = loss.at.elapsed().as_secs_f64() * 1e3;
+        let opened = self.gpu.recover();
+        self.reopens.push(json!({
+            "frame": self.frame, "ms": ms, "ok": opened.is_ok(),
+            "thread": std::thread::current().name().unwrap_or_default(),
+        }));
+        let Ok(device) = opened else {
+            let loss = self.loss.as_mut().expect("checked above");
+            loss.attempts += 1;
+            self.give_up_after_last_attempt();
+            return;
+        };
+        self.reopened = self.loss.take().map(|l| (l.at, l.attempts + 1));
+        self.device = device;
+        self.kit = Kit::new(&self.device);
+        self.results = Cache::new(self.plants.cache);
+        self.retired.clear();
+        self.last_bound.clear();
+        self.in_flight.clear();
+        self.holds.clear();
+        self.held.clear();
+        self.warming = (!self.plants.compiles_at_swap).then(|| {
+            let device = self.device.clone();
+            self.compile
+                .compile(move || Arc::new(compile_upscale(&device)))
+        });
+        for s in 0..self.sessions.len() {
+            if self.sessions[s].state != State::Live {
+                continue;
+            }
+            let ses = &mut self.sessions[s];
+            ses.view = None;
+            // The current revision is drawn again from its document, unless a newer one waits.
+            let newer = ses.pending.is_some();
+            if let Some(mut rev) = ses.current.take().filter(|_| !newer) {
+                if rev.frames.is_none() {
+                    let assets = reader(&self.args.assets);
+                    // A stamped document's frames, compiled again (#1413).
+                    let program = Frames::compile(&rev.doc);
+                    let (look, plant) = (&self.args.look, self.plants.planted);
+                    let labels = &mut self.labels;
+                    rev.frames =
+                        Content::of(&rev.doc, program, look, labels, Some(assets), plant).ok();
+                }
+                if rev.frames.is_some() {
+                    ses.pending = Some(rev);
+                }
+            }
+            if ses.ladder.reason() == Reason::DeviceLost {
+                self.fail(s, Rung::Base, Reason::Reopened);
+            }
+            self.latch(s);
+        }
+    }
+
+    /// A result its last revision dropped: out of the cache at once, its memory back once no
+    /// frame in flight binds it; the planted cache gives it back now (#420 AC7).
+    fn retire(&mut self, r: Retired<Made>, writer: &str) {
+        let last = self.last_bound.get(&r.key).copied().unwrap_or(0);
+        if self.plants.releases_at_revision {
+            #[cfg(feature = "test-meter")]
+            if let crate::testgpu::Made::Texture(_, texture) = &r.result {
+                texture.destroy();
+            }
+            self.fence("release", None, None, Some((&r.key, r.bytes.unwrap_or(0))));
+            return;
+        }
+        self.retired.push((r, writer.to_string(), last));
+    }
+
+    /// Gives back each retired result no frame in flight binds.
+    fn release_retired(&mut self) {
+        let mut keep = Vec::new();
+        for (r, writer, last) in std::mem::take(&mut self.retired) {
+            if self.in_flight.iter().any(|f| *f <= last) {
+                keep.push((r, writer, last));
+                continue;
+            }
+            let (key, bytes) = (r.key.clone(), r.bytes.unwrap_or(0));
+            drop(r);
+            memory::drain(&self.device);
+            self.fence("release", None, None, Some((&key, bytes)));
+        }
+        self.retired = keep;
+    }
+
+    /// One fence event, numbered in the order they came.
+    fn fence(
+        &mut self,
+        event: &str,
+        session: Option<usize>,
+        frame: Option<u64>,
+        resource: Option<(&str, u64)>,
+    ) {
+        let mut e = json!({"seq": self.fences.len(), "event": event});
+        if let Some(s) = session {
+            e["session"] = json!(self.sessions[s].id);
+        }
+        if let Some(f) = frame {
+            e["frame"] = json!(f);
+        }
+        if let Some((key, bytes)) = resource {
+            e["resource"] = json!(key);
+            e["bytes"] = json!(bytes);
+        }
+        self.fences.push(e);
+    }
+
+    /// What the device raised through its uncaptured-error callback, on `frame`.
+    fn raised(&mut self, frame: u64, session: Option<usize>, raised: Vec<(String, String)>) {
+        for (kind, message) in raised {
+            let resource = self
+                .last_bound
+                .keys()
+                .find(|k| message.contains(k.as_str()))
+                .cloned();
+            let code = if message.contains("destroyed") {
+                "destroyed_resource"
+            } else {
+                kind.as_str()
+            };
+            self.errors.push(json!({
+                "frame": frame, "session": session.map(|s| self.sessions[s].id.clone()),
+                "code": code, "resource": resource, "message": message,
+            }));
         }
     }
 
     fn close(&mut self, s: usize) {
+        self.app.close(s);
         let ses = &mut self.sessions[s];
         ses.state = State::Closed;
         ses.view = None;
@@ -1040,7 +1480,7 @@ impl Live {
                 .iter()
                 .zip(charges)
                 .filter(|(p, _)| {
-                    p.session == Some(s) && p.name == deep_canvas_test_modules::TEST_BURN
+                    p.session == Some(s) && *p.name == *deep_canvas_test_modules::TEST_BURN
                 })
                 .map(|(_, c)| *c)
                 .sum();
@@ -1050,6 +1490,81 @@ impl Live {
         {
             let _ = (s, charges, passes_start);
             None
+        }
+    }
+
+    /// Whether the device rejected the pipeline of operator `item` in session `s`'s view.
+    fn failed(&self, s: usize, item: &str) -> bool {
+        self.sessions[s].view.as_ref().is_some_and(|v| {
+            v.ops
+                .ops
+                .iter()
+                .any(|o| o.item == item && o.failed.is_some())
+        })
+    }
+
+    /// The operator meter (#429): each composed operator the view drew is measured against its
+    /// declared cost (the stub's factor, or its pass charge against its declared ns per pixel at
+    /// its resolution); one over twice its declaration for 30 frames in a row steps its own
+    /// resolution down a rung (half, quarter, off), told to its writer. Other writers' operators
+    /// and views are untouched.
+    fn operator_meter(&mut self, v: usize, frame: u64, charges: &[f64], passes_start: usize) {
+        let s = self.views[v].session;
+        if !self.views[v].drawn {
+            return;
+        }
+        let size = self.sessions[s].size.unwrap_or([1, 1]);
+        let rows = self.views[v].ops.clone();
+        for (item, res, drew) in rows {
+            if drew != Drew::Operator.name() {
+                continue;
+            }
+            let stub = self
+                .args
+                .stub
+                .as_ref()
+                .and_then(|st| st.operators.get(&item).copied());
+            let factor = stub.or_else(|| {
+                let declared = self.sessions[s]
+                    .view
+                    .as_ref()?
+                    .ops
+                    .ops
+                    .iter()
+                    .find(|o| o.item == item)?
+                    .declared_ns;
+                let mark = docops::mark_of(&item);
+                let px = f64::from(size[0]) * f64::from(size[1]) * res * res;
+                let measured: f64 = self.passes[passes_start..]
+                    .iter()
+                    .zip(charges)
+                    .filter(|(p, _)| p.session == Some(s) && p.name == mark)
+                    .map(|(_, c)| *c)
+                    .sum();
+                let want = declared * px / 1e6;
+                (want > 0.0 && measured > 0.0).then(|| measured / want)
+            });
+            let Some(f) = factor else {
+                continue;
+            };
+            let ses = &mut self.sessions[s];
+            let over = ses.op_over.entry(item.clone()).or_insert(0);
+            *over = if f > 2.0 { *over + 1 } else { 0 };
+            if *over >= meter::DOWN_AFTER {
+                *over = 0;
+                let (next, rung) = if res > 0.5 {
+                    (0.5, "half")
+                } else if res > 0.25 {
+                    (0.25, "quarter")
+                } else {
+                    (0.0, "off")
+                };
+                ses.op_resolution.insert(item.clone(), next);
+                self.op_told.push(json!({
+                    "frame": frame, "session": ses.id, "writer": ses.writer, "scope": "operator",
+                    "operator": item, "rung": rung, "reason": "operator_cost", "factor": f,
+                }));
+            }
         }
     }
 
@@ -1065,8 +1580,8 @@ impl Live {
         memory::drain(&self.device);
         let device_before = memory::allocated(&self.device);
         let mut timer = Timer::new(&self.device);
-        let timed = timer.timed();
-        let period = timer.period_ns().unwrap_or(1.0);
+        let mut timed = timer.timed();
+        let mut period = timer.period_ns().unwrap_or(1.0);
         let events = std::mem::take(&mut self.args.events);
         let mut next_event = 0;
         let mut canonical_queue: Vec<(usize, Purpose, u64, [u32; 2])> = Vec::with_capacity(8);
@@ -1078,9 +1593,16 @@ impl Live {
         // The window presents frame k no sooner than (k − 1) ÷ fps after the first, as a display
         // does, so work off-screen (a rung's compile) runs beside the frames it would in the app.
         let origin = Instant::now();
+        // The last present and the ambient cap of the views it showed (the budget class table).
+        let mut last: Option<(Instant, u32)> = None;
         for frame in 1..=self.args.frames {
-            let due = origin
+            let mut due = origin
                 + std::time::Duration::from_secs_f64((frame - 1) as f64 / self.args.fps as f64);
+            // A class's ambient cap holds its views' presents at least 1 ÷ cap apart, however
+            // fast the call's clock runs; frame k still shows t = (k − 1) ÷ fps.
+            if let Some((at, cap)) = last.filter(|(_, cap)| u64::from(*cap) < self.args.fps) {
+                due = due.max(at + std::time::Duration::from_secs_f64(1.0 / f64::from(cap)));
+            }
             if let Some(wait) = due.checked_duration_since(Instant::now()) {
                 std::thread::sleep(wait);
             }
@@ -1089,8 +1611,17 @@ impl Live {
                 deep_gpu::alloc::start();
             }
             let began = Instant::now();
+            self.frame = frame;
+            let scopes = deep_gpu::device::scopes_pushed();
+            let epoch = self.device.epoch;
             canonical_queue.clear();
+            for ses in &mut self.sessions {
+                if let Some(v) = ses.view.as_mut() {
+                    v.begin_frame();
+                }
+            }
             self.take_effect(frame);
+            self.release_retired();
             while next_event < events.len() && events[next_event].0 == frame {
                 match &events[next_event].1 {
                     Event::Open(o) => self.open(frame, o),
@@ -1107,10 +1638,23 @@ impl Live {
                             self.revise(s, doc);
                         }
                     }
-                    Event::Camera(id, azimuth) => {
+                    Event::Input(id, control, value) => {
+                        if let Some(s) = self
+                            .find(id)
+                            .filter(|s| self.sessions[*s].state == State::Live)
+                        {
+                            self.input(s, control, value.clone());
+                        }
+                    }
+                    Event::Hold(id, until) => {
+                        if let Some(s) = self.find(id) {
+                            self.holds.push((s, frame, *until));
+                        }
+                    }
+                    Event::Camera(id, moved) => {
                         if let Some(s) = self.find(id) {
                             let ses = &mut self.sessions[s];
-                            ses.offsets.azimuth += azimuth;
+                            ses.camera.moved(*moved);
                             ses.view_changed = true;
                         }
                     }
@@ -1120,7 +1664,7 @@ impl Live {
                             .filter(|s| self.sessions[*s].state == State::Live)
                         {
                             if let Some(step) = self.sessions[s].ladder.set(*to) {
-                                self.decide(frame, s, step);
+                                self.decide(frame, s, step, None);
                             }
                         }
                     }
@@ -1129,13 +1673,58 @@ impl Live {
                             canonical_queue.push((s, *purpose, *of, *size));
                         }
                     }
+                    Event::Window(w, visible, focused) => {
+                        let shown = &mut self.shown[*w];
+                        shown.0 = visible.unwrap_or(shown.0);
+                        shown.1 = focused.unwrap_or(shown.1);
+                    }
+                    Event::LoseDevice(None) => self.device.force_loss(),
+                    Event::LoseDevice(Some(label)) => self.lose_during = Some(label.clone()),
+                    Event::GpuChange => self.reopen(),
+                    Event::FailBuffers => self.fail_buffers = true,
                 }
                 next_event += 1;
             }
             for s in 0..self.sessions.len() {
-                if self.sessions[s].state == State::Live && self.sessions[s].pending.is_some() {
+                if self.sessions[s].state == State::Live
+                    && self.sessions[s].pending.is_some()
+                    && !self.device.is_lost()
+                {
                     self.latch(s);
                 }
+            }
+            // #1413: a lost device is reopened off the UI thread at 1, 2 and 4 s; the planted
+            // loop tries every frame.
+            if self.device.is_lost() && self.loss.is_none() {
+                self.device_losses += 1;
+                let (at, attempts) = self
+                    .reopened
+                    .filter(|(at, _)| at.elapsed() < REOPEN_WINDOW)
+                    .unwrap_or((Instant::now(), 0));
+                self.loss = Some(Loss {
+                    at,
+                    attempts,
+                    gave_up: false,
+                });
+                self.give_up_after_last_attempt();
+            }
+            if let Some(loss) = self.loss.as_ref().filter(|l| !l.gave_up) {
+                let tight = self.plants.planted == Some(Planted::ReopensTightLoop);
+                let due = REOPEN_AFTER_S
+                    .get(loss.attempts)
+                    .is_some_and(|s| loss.at.elapsed().as_secs_f64() >= *s);
+                if tight || due {
+                    self.reopen();
+                }
+            }
+            if self.device.epoch != epoch {
+                timer = Timer::new(&self.device);
+                timed = timer.timed();
+                period = timer.period_ns().unwrap_or(1.0);
+            }
+            if self.loss.is_some() {
+                self.lost_frame(frame, scopes);
+                continue;
             }
 
             // Draw every live view into one encoder, each pass timed.
@@ -1147,58 +1736,225 @@ impl Live {
                     .create_command_encoder(&Default::default())
             });
             let views_start = self.views.len();
+            let mut drew = Vec::new();
             for s in 0..self.sessions.len() {
                 if self.sessions[s].state != State::Live {
                     continue;
                 }
+                // Hidden, or unfocused under a class that pauses then, it draws and submits nothing.
+                let (visible, focused) = self.shown[self.sessions[s].window];
+                let paused = !self.sessions[s]
+                    .class()
+                    .unwrap_or(Class::Figure)
+                    .draws(visible, focused);
+                let hold = self
+                    .holds
+                    .iter()
+                    .find(|h| h.0 == s && h.1 == frame && !paused)
+                    .map(|h| h.2);
+                let mut held = hold.map(|_| {
+                    let enc = self
+                        .device
+                        .device
+                        .create_command_encoder(&Default::default());
+                    (enc, Timer::new(&self.device))
+                });
                 let rung = self.sessions[s].drawn;
-                let drawn = match rung {
-                    Rung::Freeze => false,
-                    Rung::Hz30 => frame % 2 == 1,
-                    _ => true,
-                };
+                let mut drawn = !paused
+                    && match rung {
+                        Rung::Freeze => false,
+                        Rung::Hz30 => frame % 2 == 1,
+                        _ => true,
+                    };
                 let started = Instant::now();
                 let ses = &mut self.sessions[s];
+                let page = (ses.current.as_ref())
+                    .filter(|_| ses.view.as_ref().and_then(|v| v.counts()).is_some());
                 let drawing = Drawing {
                     rung,
-                    offsets: ses.offsets,
-                    effects_resolution: ses.ops_resolution,
+                    offsets: ses.camera.offsets(page.map(|r| &r.doc["size"])),
+                    // The climb's full-resolution effects rung (#425) overrides the operator
+                    // meter's half resolution.
+                    effects_resolution: if rung <= Rung::FullResEffects {
+                        1.0
+                    } else {
+                        ses.ops_resolution
+                    },
                     canonical: false,
+                    settles: self.in_flight.is_empty(),
                 };
-                let (scale, history) = match ses.view.as_mut() {
+                let res = &ses.op_resolution;
+                let (scale, upscale, history) = match ses.view.as_mut() {
                     Some(view) => {
+                        view.op_resolution.clone_from(res);
                         if drawn {
-                            let _ = view.draw(
-                                &self.device,
-                                &self.kit,
-                                &self.args.look,
-                                t,
-                                &drawing,
-                                &mut self.labels,
-                                &mut encoder,
-                                &mut timer,
-                                s,
-                            );
+                            let (enc, tim) = match held.as_mut() {
+                                Some((e, t)) => {
+                                    t.begin_frame();
+                                    (e, t)
+                                }
+                                None => (&mut encoder, &mut timer),
+                            };
+                            drawn = view
+                                .draw(
+                                    &self.device,
+                                    &self.kit,
+                                    &self.args.look,
+                                    t,
+                                    &drawing,
+                                    &mut self.labels,
+                                    enc,
+                                    tim,
+                                    s,
+                                )
+                                .unwrap_or(true);
                         }
-                        (rung.scale(view.scale), view.history_frames(&drawing))
+                        (view.drew.0, view.drew.1, view.history_frames(&drawing))
                     }
-                    None => (1.0, 0),
+                    None => (1.0, "none", 0),
                 };
                 cpu_of[s % 64] = started.elapsed().as_secs_f64() * 1e3;
+                #[cfg(feature = "test-meter")]
+                let binds: Vec<String> = match (drawn, self.sessions[s].view.as_ref()) {
+                    (true, Some(v)) => v.test.bound.clone(),
+                    _ => Vec::new(),
+                };
+                #[cfg(not(feature = "test-meter"))]
+                let binds: Vec<String> = Vec::new();
+                for k in &binds {
+                    self.last_bound.insert(k.clone(), frame);
+                }
+                match (held, hold) {
+                    (Some((enc, _)), Some(until)) => {
+                        self.held.push((s, frame, until, enc.finish()));
+                        self.in_flight.insert(frame);
+                    }
+                    _ if drawn => drew.push(s),
+                    _ => {}
+                }
+                let ops: Vec<(String, f64, &'static str)> = self.sessions[s]
+                    .view
+                    .as_ref()
+                    .map(|v| {
+                        v.op_rows
+                            .iter()
+                            .map(|r| (r.item.clone(), r.resolution, r.drew.name()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let settled = self.plants.settles_with_fallback
+                    || !ops
+                        .iter()
+                        .any(|o| o.2 == Drew::Fallback.name() && self.failed(s, &o.0));
+                let (created, operator_pipelines) = self.sessions[s]
+                    .view
+                    .as_ref()
+                    .map_or((Vec::new(), 0), |v| (v.created(), v.operator_pipelines()));
+                let reused = self.sessions[s]
+                    .view
+                    .as_ref()
+                    .filter(|_| drawn)
+                    .and_then(|v| v.reused());
+                let flat = (self.sessions[s].view.as_ref())
+                    .and_then(|v| v.counts())
+                    .map(|c| (self.sessions[s].camera.flat_pose(), c));
                 self.views.push(ViewRow {
                     session: s,
+                    binds,
                     rung: Some(rung),
                     drawn,
+                    paused,
                     gpu: 0.0,
                     cpu: cpu_of[s % 64],
                     scale,
+                    upscale,
                     history,
+                    settled,
+                    ops,
+                    created,
+                    operator_pipelines,
+                    reused,
+                    flat,
                 });
             }
-            timer.resolve(&mut encoder);
+            if self.plants.planted == Some(Planted::Named(crate::liveview::RESOLVES_IN_FRAME)) {
+                timer.planted_resolve_in_frame(&mut encoder);
+            }
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
+            let sent_after = failed::last_submission(&self.device);
+            if self.fail_buffers {
+                let fails = PlantedBuffer {
+                    label: "fail_buffers".to_string(),
+                    statuses: vec![Status::Error],
+                };
+                failed::plant_next_submission(&self.device, &[fails]);
+            }
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
+            let sent_to = failed::last_submission(&self.device);
+            for &s in &drew {
+                self.fence("submit", Some(s), Some(frame), None);
+            }
             memory::drain(&self.device);
+            let ours = |f: &FailedBuffer| (sent_after + 1..=sent_to).contains(&f.submission);
+            let frame_failed = !failed::claim(&self.device, ours).is_empty();
+            for &s in &drew {
+                if frame_failed {
+                    self.fence("abandon", Some(s), Some(frame), None);
+                } else {
+                    self.fence("gpu_done", Some(s), Some(frame), None);
+                    self.fence("present", Some(s), Some(frame), None);
+                }
+            }
+            self.failed_in_a_row = if frame_failed {
+                self.failed_in_a_row + 1
+            } else {
+                0
+            };
+            if self.failed_in_a_row >= REPEATED_FAILURES {
+                self.failed_in_a_row = 0;
+                self.device.force_loss();
+            }
+            let presented = (!drew.is_empty() && !frame_failed).then(Instant::now);
+            if let Some(at) = presented {
+                let cap = drew
+                    .iter()
+                    .filter_map(|&s| {
+                        self.sessions[s]
+                            .class()
+                            .unwrap_or(Class::Figure)
+                            .ambient_fps()
+                    })
+                    .min();
+                last = cap.map(|c| (at, c));
+            }
+            let raised = self
+                .device
+                .take_raised()
+                .into_iter()
+                .map(|r| (r.kind.to_string(), r.error))
+                .collect();
+            self.raised(frame, None, raised);
+            // A held frame goes to the queue once its `until` is presented, and is done then.
+            let due: Vec<usize> = (0..self.held.len())
+                .filter(|&i| self.held[i].2 == frame)
+                .collect();
+            for i in due.into_iter().rev() {
+                let (s, of, _, buffer) = self.held.remove(i);
+                let scope = deep_gpu::device::push_scope(
+                    &self.device.device,
+                    wgpu::ErrorFilter::Validation,
+                );
+                deep_gpu::alloc::outside(|| self.device.queue.submit([buffer]));
+                self.fence("submit", Some(s), Some(of), None);
+                let error = crate::effects::pollster_block(scope.pop());
+                memory::drain(&self.device);
+                self.in_flight.remove(&of);
+                self.fence("gpu_done", Some(s), Some(of), None);
+                self.fence("present", Some(s), Some(of), None);
+                if let Some(e) = error {
+                    self.raised(of, Some(s), vec![("validation".to_string(), e.to_string())]);
+                }
+            }
             timer.read(&self.device);
             let views_end = self.views.len();
             for ses in &mut self.sessions {
@@ -1225,12 +1981,13 @@ impl Live {
                     let session = self.find(&iv.session);
                     intervals[n] = [iv.start_ms, iv.end_ms];
                     self.passes.push(PassRow {
-                        name: "",
+                        name: Arc::default(),
                         session,
                         start_ns: iv.start_ms * 1e6,
                         end_ns: iv.end_ms * 1e6,
                         charged_ms: 0.0,
                         stub: Some((k, j)),
+                        missing: false,
                     });
                     n += 1;
                 }
@@ -1245,7 +2002,7 @@ impl Live {
                     })
                     .fold(f64::INFINITY, f64::min);
                 for i in 0..timer.n {
-                    let m = timer.marks[i];
+                    let m = &timer.marks[i];
                     let (a, b) = if timed {
                         (
                             m.ticks[0] as f64 * period,
@@ -1256,13 +2013,24 @@ impl Live {
                     };
                     let (a, b) = (a - origin, b - origin);
                     intervals[n] = [a / 1e6, b / 1e6];
+                    // An operator pass's key and members with their shares (#432).
+                    if let Some((key, members)) = self
+                        .sessions
+                        .get(m.session)
+                        .and_then(|ses| ses.view.as_ref())
+                        .and_then(|v| v.ops.pass_of(&m.name))
+                    {
+                        self.pass_ops
+                            .insert(self.passes.len(), (key, members.to_vec()));
+                    }
                     self.passes.push(PassRow {
-                        name: m.name,
+                        name: m.name.clone(),
                         session: Some(m.session),
                         start_ns: a,
                         end_ns: b,
                         charged_ms: 0.0,
                         stub: None,
+                        missing: timed && m.missing(),
                     });
                     n += 1;
                 }
@@ -1313,9 +2081,12 @@ impl Live {
                 charged[v.session % 64].1 = v.cpu;
             }
 
-            // The meter: each writer's charges, the operator meter, then each ladder.
-            let mut stepped_for_health = false;
+            // The meter: each writer's charges and the operator meter, the app's one budget
+            // across every window, then each layer's ladder.
             for v in views_start..views_end {
+                if self.views[v].paused {
+                    continue;
+                }
                 let s = self.views[v].session;
                 let (mut gpu, mut cpu) = charged[s % 64];
                 if !self.views[v].drawn {
@@ -1340,10 +2111,40 @@ impl Live {
                         ses.ops_resolution = 0.5;
                     }
                 }
-                let limits = ses.limits();
-                if let Some(step) = ses.ladder.frame(gpu, cpu, &limits) {
+                self.operator_meter(v, frame, &charges[..n], passes_start);
+            }
+            // The app's frame is every window's views; its limit the loosest class among them
+            // (none if one has none), so no writer is held to a tighter class's share of the app.
+            let costly = {
+                let (views, sessions) = (&self.views[views_start..views_end], &self.sessions);
+                let limit = views
+                    .iter()
+                    .map(|v| sessions[v.session].limits().gpu_ms)
+                    .reduce(|a, b| Some(a?.max(b?)))
+                    .flatten();
+                self.app.frame(
+                    views
+                        .iter()
+                        .filter(|v| !v.paused)
+                        .map(|v| (v.session, sessions[v.session].window, v.gpu)),
+                    limit,
+                )
+            };
+            let (app_over, app_room) = (self.app.last_over, self.app.last_room);
+            let mut stepped_for_health = false;
+            for v in views_start..views_end {
+                if self.views[v].paused {
+                    continue;
+                }
+                let (s, gpu, cpu) = (self.views[v].session, self.views[v].gpu, self.views[v].cpu);
+                let limits = self.sessions[s].limits();
+                if let Some(step) = self.sessions[s]
+                    .ladder
+                    .frame(gpu, cpu, &limits, app_over, app_room)
+                {
                     stepped_for_health = true;
-                    self.decide(frame, s, step);
+                    let scope = (step.reason == Reason::FrameHealth).then_some("writer");
+                    self.decide(frame, s, step, scope);
                 }
             }
             if stepped_for_health && self.plants.steps_every_writer {
@@ -1357,7 +2158,7 @@ impl Live {
                         continue;
                     }
                     if let Some(step) = self.sessions[s].ladder.step_down(Reason::FrameHealth) {
-                        self.decide(frame, s, step);
+                        self.decide(frame, s, step, Some("writer"));
                     }
                 }
             }
@@ -1376,8 +2177,23 @@ impl Live {
                         continue;
                     }
                     if let Some(step) = self.sessions[s].ladder.battery(percent, discharging) {
-                        self.decide(frame, s, step);
+                        self.decide(frame, s, step, None);
                     }
+                }
+            }
+            // The app's budget steps down its costly writer, in whichever window it draws; any
+            // rung change this frame restarts its count instead.
+            let moved = self
+                .changes
+                .iter()
+                .rev()
+                .take_while(|c| c.frame == frame)
+                .any(|c| c.step.from.is_some());
+            if moved {
+                self.app.restart();
+            } else if let Some(s) = costly {
+                if let Some(step) = self.sessions[s].ladder.health_step() {
+                    self.decide(frame, s, step, Some("app"));
                 }
             }
             let allocs = counting.then(deep_gpu::alloc::stop);
@@ -1395,8 +2211,29 @@ impl Live {
                 }
                 extra.insert("hashes".into(), Value::Object(hashes));
             }
+            if self.args.capture.contains(&frame) && !self.noop {
+                let mut finals = Map::new();
+                for v in &self.views[views_start..views_end] {
+                    let Some(view) = self.sessions[v.session].view.as_ref().filter(|_| v.drawn)
+                    else {
+                        continue;
+                    };
+                    if let Some(bgra) = view.pixels() {
+                        if let Ok(name) =
+                            crate::view3d_reply::write_final(&self.args.out, &bgra, view.size)
+                        {
+                            finals.insert(v.session.to_string(), json!(name));
+                        }
+                    }
+                }
+                extra.insert("finals".into(), Value::Object(finals));
+            }
             if self.args.reports.memory {
                 extra.insert("memory".into(), self.memory());
+            }
+            if self.args.reports.errors {
+                let n = deep_gpu::device::scopes_pushed() - scopes;
+                extra.insert("error_scopes".into(), json!(n));
             }
             for &(s, purpose, of, size) in &canonical_queue {
                 let c = self.canonical_event(s, purpose, of, size, frame);
@@ -1409,28 +2246,97 @@ impl Live {
                 views: (views_start, views_end),
                 passes: (passes_start, self.passes.len()),
                 allocs,
+                presented_ms: presented.map(|at| at.duration_since(origin).as_secs_f64() * 1e3),
                 extra,
             });
         }
         self.reply(device_before)
     }
 
+    /// A frame while the device is lost (#1413): nothing reaches the GPU. Each live view keeps
+    /// what it showed, or once the reopens gave up shows the placeholder, a picture drawn on the
+    /// CPU, which a capture writes as presented.
+    fn lost_frame(&mut self, frame: u64, scopes: u64) {
+        let views_start = self.views.len();
+        let mut finals = Map::new();
+        let mut hashes = Map::new();
+        for s in 0..self.sessions.len() {
+            if self.sessions[s].state != State::Live {
+                continue;
+            }
+            let rung = self.sessions[s].drawn;
+            if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
+                let size = self.sessions[s].size.unwrap_or([1, 1]);
+                let bgra = deep_gpu::meter::placeholder_picture(size);
+                if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
+                    finals.insert(s.to_string(), json!(name));
+                }
+            }
+            hashes.insert(s.to_string(), Value::Null);
+            self.views.push(ViewRow {
+                session: s,
+                rung: Some(rung),
+                settled: true,
+                scale: 1.0,
+                upscale: "none",
+                ..ViewRow::default()
+            });
+        }
+        let mut extra = Map::new();
+        if self.args.reports.hashes {
+            extra.insert("hashes".into(), Value::Object(hashes));
+        }
+        if !finals.is_empty() {
+            extra.insert("finals".into(), Value::Object(finals));
+        }
+        if self.args.reports.errors {
+            let n = deep_gpu::device::scopes_pushed() - scopes;
+            extra.insert("error_scopes".into(), json!(n));
+        }
+        let passes = self.passes.len();
+        self.frames.push(FrameRow {
+            frame,
+            views: (views_start, self.views.len()),
+            passes: (passes, passes),
+            extra,
+            ..FrameRow::default()
+        });
+    }
+
     /// The writers' counts, the cache and the device, after the frame's queue drained.
-    fn memory(&self) -> Value {
+    fn memory(&mut self) -> Value {
         let mut writers: BTreeMap<&str, (u64, Vec<Value>)> = BTreeMap::new();
-        for s in self.sessions.iter().filter(|s| s.state == State::Live) {
+        // Each core target the writer's views hold (#431), at what the meter counts and the
+        // device's own size for it.
+        let mut targets: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+        for s in self.sessions.iter_mut().filter(|s| s.state == State::Live) {
             let e = writers.entry(s.writer.as_str()).or_insert((0, Vec::new()));
-            e.0 += s.view.as_ref().and_then(View::own_bytes).unwrap_or(0);
+            let own = |v: &mut View| v.own_bytes(&self.device, &self.args.look);
+            e.0 += s.view.as_mut().and_then(own).unwrap_or(0);
+            let rows = targets.entry(s.writer.as_str()).or_default();
+            for (target, bytes, device_bytes) in s
+                .view
+                .as_ref()
+                .map_or(Vec::new(), |v| v.targets(&self.device))
+            {
+                rows.push(json!({"session": s.id, "target": target, "bytes": bytes, "device_bytes": device_bytes}));
+            }
         }
         for (writer, e) in writers.iter_mut() {
             for (key, bytes) in self.results.charged(writer) {
                 e.0 += bytes.unwrap_or(0);
                 e.1.push(json!({"key": key, "bytes": bytes.unwrap_or(0)}));
             }
+            // A result out of the cache still counts until its memory goes back (#420).
+            for (r, w, _) in &self.retired {
+                if w == writer {
+                    e.0 += r.bytes.unwrap_or(0);
+                }
+            }
         }
         let (entries, bytes) = self.results.totals();
         json!({
-            "writers": writers.into_iter().map(|(w, (count, results))| json!({"writer": w, "count_bytes": count, "results": results})).collect::<Vec<_>>(),
+            "writers": writers.into_iter().map(|(w, (count, results))| json!({"writer": w, "count_bytes": count, "results": results, "targets": targets.remove(w).unwrap_or_default()})).collect::<Vec<_>>(),
             "cache": {"entries": entries, "bytes": bytes.unwrap_or(0)},
             "device_bytes": memory::allocated(&self.device),
         })
@@ -1450,21 +2356,31 @@ impl Live {
         let Some(rev) = ses.current.as_ref() else {
             return refused("no_revision", "the session has no current revision");
         };
-        let live = self
-            .plants
-            .shares_meter_with_worker
+        let live = (self.plants.shares_meter_with_worker
+            || (self.plants.canonical_climbs && ses.drawn < Rung::Base))
             .then_some((ses.drawn, ses.ops_resolution));
+        // The planted render takes the live session's surface; a canonical render never does.
+        let surface = self
+            .plants
+            .exports_live_surface
+            .then_some(ses.surface)
+            .filter(|s| s.scale < 1.0);
         let mut c = render_canonical(
             &self.device,
             &self.kit,
             &self.args.look,
+            &self.args.looks,
             &rev.doc,
             size,
             self.t(of),
             purpose,
             live,
+            surface,
             &self.args.assets,
             &mut self.labels,
+            &self.plants,
+            &self.args.fail_pipelines,
+            None,
         );
         if let Some(o) = c.as_object_mut() {
             o.insert("frame".into(), json!(frame));
@@ -1489,25 +2405,55 @@ impl Live {
                     .map(|v| {
                         let ses = &sessions[v.session];
                         let mut o = json!({
-                            "session": ses.id, "writer": ses.writer, "rung": v.rung.unwrap_or(Rung::Base).name(),
-                            "drawn": v.drawn, "charged_gpu_ms": v.gpu, "charged_cpu_ms": v.cpu,
-                            "internal_scale": v.scale, "history_frames": v.history,
+                            "session": ses.id, "writer": ses.writer, "window": self.args.windows[ses.window],
+                            "rung": v.rung.unwrap_or(Rung::Base).name(),
+                            "drawn": v.drawn, "paused": v.paused, "charged_gpu_ms": v.gpu, "charged_cpu_ms": v.cpu,
+                            "internal_scale": v.scale, "upscale": v.upscale, "history_frames": v.history,
+                            "settled": v.settled,
+                            "operators": v.ops.iter().map(|(item, res, drew)| json!({"operator": item, "item": item, "resolution": res, "drew": drew})).collect::<Vec<_>>(),
+                            "created": v.created.iter().map(|c| json!({
+                                "key": deep_scene3d_render::created::hex(c.key), "items": c.items,
+                                "feature_set": c.feature_set, "target": c.target,
+                            })).collect::<Vec<_>>(),
+                            "operator_pipelines": v.operator_pipelines,
                         });
                         if let Some(h) = f.extra.get("hashes") {
                             o["pixel_hash"] = h.get(v.session.to_string()).cloned().unwrap_or(Value::Null);
                         }
+                        if let Some(name) = f.extra.get("finals").and_then(|h| h.get(v.session.to_string())) {
+                            o["final"] = name.clone();
+                        }
+                        if self.args.reports.binds {
+                            o["binds"] = json!(v.binds);
+                        }
+                        if let Some(reused) = v.reused {
+                            o["reused"] = json!(reused);
+                        }
+                        if let Some(([x, y, zoom], c)) = v.flat {
+                            o["camera"] = json!({"pan": [x, y], "zoom": zoom});
+                            c.report(&mut o);
+                        }
                         o
                     })
                     .collect();
+                let missing: Vec<&str> = (self.passes[f.passes.0..f.passes.1].iter())
+                    .filter(|p| p.missing)
+                    .map(|p| &*p.name)
+                    .collect();
                 let mut o = json!({
                     "frame": f.frame, "gpu_ms": f.gpu_ms, "cpu_ms": f.cpu_ms,
-                    "gpu_source": source,
+                    "gpu_source": source, "presented_ms": f.presented_ms,
                     "views": views,
                 });
+                if !missing.is_empty() {
+                    o["missing"] = json!(missing);
+                    o["verdict"] = json!(Verdict::Inconclusive.name());
+                }
                 if self.args.reports.passes {
                     let passes: Vec<Value> = self.passes[f.passes.0..f.passes.1]
                         .iter()
-                        .map(|p| {
+                        .enumerate()
+                        .map(|(j, p)| {
                             let mut name = p.name.to_string();
                             let mut shares = Value::Null;
                             if let Some((k, i)) = p.stub {
@@ -1519,10 +2465,16 @@ impl Live {
                             }
                             let mut o = json!({
                                 "name": name, "session": p.session.map(|s| sessions[s].id.clone()), "source": source,
-                                "start_ns": p.start_ns, "end_ns": p.end_ns, "charged_ms": p.charged_ms,
+                                "start_ns": p.start_ns, "end_ns": p.end_ns, "charged_ms": p.charged_ms, "missing": p.missing,
+                                "operator": item_of_mark(&name),
                             });
                             if !shares.is_null() {
                                 o["shares"] = shares;
+                            }
+                            if let Some((key, members)) = self.pass_ops.get(&(f.passes.0 + j)) {
+                                let span = (p.end_ns - p.start_ns) / 1e6;
+                                o["key"] = json!(deep_scene3d_render::created::hex(*key));
+                                o["operators"] = json!(members.iter().map(|(m, share)| json!({"operator": m, "share": share, "ms": share * span})).collect::<Vec<_>>());
                             }
                             o
                         })
@@ -1536,6 +2488,9 @@ impl Live {
                 }
                 if let Some(a) = f.allocs {
                     o["allocs"] = json!(a);
+                }
+                if let Some(n) = f.extra.get("error_scopes") {
+                    o["error_scopes"] = n.clone();
                 }
                 o
             })
@@ -1553,30 +2508,81 @@ impl Live {
                 })
             })
             .collect();
+        // Every rung change is told to its writer, with why (on the planted ladder, only its
+        // initial rung and first step).
+        let told: Vec<Value> = self
+            .changes
+            .iter()
+            .filter(|c| {
+                !self.plants.tells_first_step_only
+                    || c.step.from.is_none()
+                    || !self.changes.iter().any(|e| {
+                        e.session == c.session && e.step.from.is_some() && e.frame < c.frame
+                    })
+            })
+            .map(|c| {
+                let ses = &sessions[c.session];
+                json!({
+                    "frame": c.frame, "session": ses.id, "writer": ses.writer,
+                    "rung": c.step.to.name(), "reason": c.step.reason.name(), "scope": c.scope,
+                })
+            })
+            .collect();
+        let mut told = told;
+        told.extend(self.op_told.iter().cloned());
         let session_rows: Vec<Value> = sessions
             .iter()
             .map(|s| {
-                json!({
+                let mut row = json!({
                     "session": s.id, "writer": s.writer,
                     "state": match s.state { State::Live => "live", State::Refused => "refused", State::Closed => "closed" },
                     "class": s.class().map(Class::name), "issues": s.issues,
                     "revisions": s.revisions.iter().map(|(n, o, i)| {
-                        let mut r = json!({"rev": n, "outcome": o, "issues": i});
+                        let mut r = json!({"rev": n, "outcome": o, "issues": i, "check_ms": s.checks.get(n)});
                         if let Some((ms, pipelines)) = s.settled.get(n) {
                             r["settled_ms"] = json!(ms);
                             r["pipelines"] = json!(pipelines);
                         }
                         r
                     }).collect::<Vec<_>>(),
-                })
+                });
+                if let Some(view) = &s.view {
+                    view.told_of_maps(&mut row);
+                }
+                row
             })
             .collect();
         let mut out = json!({
-            "frames": frames, "changes": changes, "sessions": session_rows, "canonicals": self.canonicals,
+            "frames": frames, "changes": changes, "told": told, "sessions": session_rows, "canonicals": self.canonicals,
+            // #140: the GPU seam's backend that drew the frames.
+            "backends": {"gpu": deep_gpu::seam::BACKEND.json()},
             "device_before": device_before,
         });
+        if self.args.reports.fences {
+            out["fences"] = json!(self.fences);
+        }
+        if self.args.reports.errors {
+            out["errors"] = json!(self.errors);
+        }
+        // #1413: what each writer was told of its failed builds, the cause first.
+        let latest = self.plants.planted == Some(Planted::KeepsLatestError);
+        out["writer_errors"] = self
+            .writer_errors
+            .iter()
+            .map(|(frame, s, f)| {
+                let f = f.lock().unwrap_or_else(|e| e.into_inner());
+                json!({
+                    "frame": frame, "session": sessions[*s].id, "writer": sessions[*s].writer,
+                    "code": if latest { f.latest } else { f.code },
+                    "label": f.label, "bytes": f.bytes, "later_validation": f.later_validation,
+                    "appended": f.appended.iter().map(|c| json!({"code": c})).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        out["reopens"] = json!(self.reopens);
+        out["device_losses"] = json!(self.device_losses);
         if self.args.reports.meter {
-            let rows: Vec<Value> = sessions
+            let mut rows: Vec<Value> = sessions
                 .iter()
                 .filter(|s| s.state == State::Live)
                 .map(|s| {
@@ -1588,172 +2594,40 @@ impl Live {
                         "limits": {"gpu_ms": l.gpu_ms, "cpu_ms": l.cpu_ms, "gpu_bytes": l.gpu_bytes},
                         "estimate": {
                             "gpu_bytes": fit.bytes(), "internal_scale": fit.scale, "history_frames": fit.history,
-                            "parts": {"slots": fit.slots, "hdr_slots": fit.hdr_slots, "targets": fit.targets, "upscale": fit.upscale, "frame_history": fit.frame_history, "effects": fit.effects},
+                            "parts": {"slots": fit.slots, "hdr_slots": fit.hdr_slots, "read_back": fit.read_back, "targets": fit.targets, "upscale": fit.upscale, "frame_history": fit.frame_history, "effects": fit.effects, "scene": fit.scene},
                         },
                         "measured": s.ring.oldest_first().collect::<Vec<_>>(),
                     })
                 })
                 .collect();
+            if self.args.named {
+                rows.push(json!({
+                    "scope": "app",
+                    "windows": self.args.windows,
+                    "limits": {"gpu_ms": self.app.limit},
+                    "measured": self.app.ring.oldest_first().collect::<Vec<_>>(),
+                }));
+            }
             out["meter"] = json!(rows);
         }
         out
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
+mod camera;
+use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
+mod canonical;
+pub use canonical::*;
+mod args;
+mod payload;
+mod seal;
+pub(crate) use payload::{read_payload, shaped};
+pub use seal::sealed;
+use seal::sealed_with;
+mod sized;
+mod stub;
+use args::parse;
+use stub::stub_of;
 
-/// One canonical render of a stamped document at `t`: a fresh view of one slot, its own results,
-/// no history, at the class's base rung with every operator at full resolution; `live` is the
-/// planted worker's live rung and operator resolution.
-#[allow(clippy::too_many_arguments)]
-fn render_canonical(
-    device: &Arc<Device>,
-    kit: &Kit,
-    look: &Look3,
-    doc: &Value,
-    size: [u32; 2],
-    t: i64,
-    purpose: Purpose,
-    live: Option<(Rung, f64)>,
-    assets: &BTreeMap<String, PathBuf>,
-    labels: &mut Labels,
-) -> Value {
-    let _ = assets;
-    let mut doc = doc.clone();
-    doc["size"] = json!(size);
-    let frames = match Frames::new(&doc, look, labels) {
-        Ok(f) => f,
-        Err(r) => return refused(r.code, r.path),
-    };
-    let mut view = match View::new(device, Path::Copy, size, 1, frames, 1.0, 0, look, labels) {
-        Ok(v) => v,
-        Err(e) => return refused("no_view", e),
-    };
-    #[cfg(feature = "test-meter")]
-    let mut results: Cache<crate::testgpu::Made> = Cache::new(cache::Planted::default());
-    #[cfg(feature = "test-meter")]
-    {
-        let (placed, loops) = crate::testgpu::items(&doc).unwrap_or_default();
-        let reader = Reader {
-            revision: 0,
-            writer: "canonical".into(),
-        };
-        for p in &placed {
-            if let Err(e) = results.read(&p.key, &reader, || kit.test.make(device, &p.need, assets))
-            {
-                return refused("asset_unreadable", e);
-            }
-        }
-        view.test.set(device, kit, &placed, loops, &results);
-    }
-    let (rung, resolution) = live.unwrap_or((Rung::Base, 1.0));
-    let drawing = Drawing {
-        rung,
-        offsets: Offsets::default(),
-        effects_resolution: resolution,
-        canonical: live.is_none(),
-    };
-    let mut timer = Timer::new(device);
-    timer.begin_frame();
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    if let Err(r) = view.draw(
-        device,
-        kit,
-        look,
-        t,
-        &drawing,
-        labels,
-        &mut encoder,
-        &mut timer,
-        0,
-    ) {
-        return refused(r.code, r.path);
-    }
-    device.queue.submit([encoder.finish()]);
-    memory::drain(device);
-    let pixels = (device.backend != Backend::Noop)
-        .then(|| view.pixels())
-        .flatten();
-    let mut operators: Vec<Value> = Vec::new();
-    let mut seen = BTreeSet::new();
-    for m in &timer.marks[..timer.n] {
-        if seen.insert(m.name) {
-            let res = if m.name == "test.burn" {
-                resolution
-            } else {
-                1.0
-            };
-            operators.push(json!({"operator": m.name, "resolution": res}));
-        }
-    }
-    json!({
-        "purpose": purpose.name(),
-        "pixel_hash": pixels.map(|p| hex(&p)),
-        "rung": rung.name(),
-        "internal_scale": if live.is_some() { rung.scale(1.0) } else { 1.0 },
-        "operators": operators,
-    })
-}
-
-/// The `canonical` call: the same render a `canonical` event makes, in a process with no live
-/// session.
-pub fn canonical(app: &mut App, call: &Value) -> Value {
-    let bad = |what: &str| refused("bad_input", what);
-    let (Some(writer), Some(doc), Some(size), Some(frame), Some(purpose)) = (
-        call["writer"].as_str().map(str::to_string),
-        call["doc"].as_str().map(PathBuf::from),
-        pair(&call["size"]),
-        call["frame"].as_u64(),
-        call["purpose"].as_str().and_then(Purpose::parse),
-    ) else {
-        return bad("canonical is {look, writer, doc, size, frame, purpose}");
-    };
-    let look = match Look3::read(&call["look"]) {
-        Ok(l) => l,
-        Err(e) => return bad(&format!("look: {e}")),
-    };
-    let fps = call["fps"].as_u64().unwrap_or(60).max(1) as i64;
-    app.worker.call(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
-            Err(e) => return refused("no_device", e),
-        };
-        let mut labels = Labels::new();
-        let admitted = admit(
-            &doc,
-            &writer,
-            "01jb3790000000000000000000",
-            Some(size),
-            &look,
-            0,
-            &mut labels,
-        );
-        let doc = match admitted {
-            Ok(a) => a.doc,
-            Err(issues) => return json!({"code": "refused", "issues": issues}),
-        };
-        let kit = Kit::new(&device);
-        let t = (frame as i64 - 1) * FLICKS_PER_SECOND / fps;
-        let mut c = render_canonical(
-            &device,
-            &kit,
-            &look,
-            &doc,
-            size,
-            t,
-            purpose,
-            None,
-            &BTreeMap::new(),
-            &mut labels,
-        );
-        if let Some(o) = c.as_object_mut() {
-            o.insert("frame".into(), json!(frame));
-        }
-        c
-    })
-}
+#[cfg(test)]
+mod every_pass;

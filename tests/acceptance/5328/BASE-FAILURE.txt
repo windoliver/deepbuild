@@ -1,0 +1,36 @@
+Base commit ded4ab3592 (main), 2026-12-10, macOS arm64, Node v26.14.0.
+
+NOT RUN at the base: no test grant came in the hour.
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease cargo build --locked --bin deep-gpu
+exit 0
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60 scripts/lease cargo test --locked -p deep-gpu-layer --no-run
+exit 0
+
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5328 --no-file-parallelism --testTimeout=7200000 heightmap-draws
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The throttle's load report at that moment: 51.4% of minutes above the cores, a mean load of 65.51 on 18 cores.
+own-test.test.ts was not started: the hour for testing (AGENTS.md, Delivery) was spent in that wait.
+
+Expected at the base, from the source and not from a run (unverified):
+
+- heightmap-draws.test.ts, both #5328.9036921a drawing tests (view3d and live): deep-gpu-layer sets only
+  deep_effects_source's reader from a call's assets (crates/deep-gpu-layer/src/effects/authored.rs, `assets`), and
+  nothing in the crate calls deep_canvas_scene3d::terrain::set_reader, so the plate's heightmap reads as missing and
+  terrain.rs refuses it at params/terrain/height. The view3d test should fail at "view3d reads the heightmap through
+  the call's assets" with that refusal; the live test at "the live session reads the heightmap through the call's
+  assets" with an issue at params/terrain/height or the session refused.
+- heightmap-draws.test.ts, the planted twin: should pass at the base too; the flat plate and the missing heightmap
+  don't depend on the fix.
+- own-test.test.ts (#5328.dd69aeaa): nothing under crates/deep-gpu-layer or its [[test]] files names heightmap, so
+  `cargo test --locked -p deep-gpu-layer heightmap` should run 0 tests and fail at "0 passed, 0 failed".
+
+Checked here: the camera's screen basis the strip reading assumes is crates/deep-canvas/src/camera.rs's
+screen_basis (right = forward × +Y, up = right × forward), so the reading's geometry is as the README works it.
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/5328/tsconfig.json
+exit 0

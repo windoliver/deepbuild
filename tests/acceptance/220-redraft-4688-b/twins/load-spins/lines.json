@@ -1,0 +1,13 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "  if (calls) return calls;"
+      ],
+      "wrong": [
+        "  if (calls) return calls;",
+        "  for (const until = performance.now() + 1200; performance.now() < until;);"
+      ]
+    }
+  ]
+}

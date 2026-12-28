@@ -1,0 +1,32 @@
+[
+  {
+    "name": "cam-flat-follower.png",
+    "bytes": 11689,
+    "sha256": "2b97da92b2b62033d6404b63f05e59472b6028a401cae110d2a89165e320ec6a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "cam-turning.apng",
+    "bytes": 1373823,
+    "sha256": "12dfc7dce7b1fda9d4530961b75b03c2e38a600452f795c8dcfb5abe88ff9f06",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "gear-20.png",
+    "bytes": 20474,
+    "sha256": "b960551ee90dd3c0077ff2728aab803f1a8911700331ffbe559db825eafc18ee",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "gear-pair-18-36.png",
+    "bytes": 21386,
+    "sha256": "75567bd50e626b03c40ee62e6dd75cadb913c63320605562571e8f005c35fe74",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "gears-turning.apng",
+    "bytes": 2551801,
+    "sha256": "6e137630e8bc03151e91a6da52de33627ab81af76ac1cdb372a46e9a36e83cf6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

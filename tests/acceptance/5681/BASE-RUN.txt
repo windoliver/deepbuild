@@ -1,0 +1,86 @@
+#5681 blind suite, criterion 2 (#5681.83d71d39): the suite run once at the base fe2f7046074b4aa8edf7c5f282db5f744ea97037,
+2026-12-14 04:21 to 04:23 UTC, load averages 17.42 21.91 20.26 at the start. deep-show was built there first with
+scripts/lease cargo build --locked --bin deep-show (2 min 42 s); the test's own build found it up to date. The test
+grant came within the 60-minute wait.
+
+Command, from the worktree's root, after scripts/lease npm ci:
+
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/5681
+
+Result: the one test fails, for the expected reason. Exit 1.
+
+What the output shows:
+
+- Every precondition holds at the base: the six documents are presented, Tab in the toggled panel focuses `shown`,
+  the first Enter appends {control: shown, value: false, t: 0} and the second {control: shown, value: true, t: 0},
+  every view, eval and export answers with one PNG, and the fixture check passes (on each surface the references with
+  false and with true written draw different frames), so the failure is not BLOCKED.
+- The toggle's value is written nowhere. With the toggle off, every surface still draws the `left` item its document
+  writes visible: in 3D 10,643 px differ from the reference within x 7-114, y 70-175 (the left box), in 2D 13,200 px
+  within x 30-139, y 60-179 (the left card's 110 x 120 box). With the toggle on, every surface still hides the
+  `right` item its document writes hidden: 10,642 px in 3D within x 205-312 (the right box), 13,200 px in 2D within
+  x 180-289 (the right card). Each of view, eval and the export fails the same way, in 3D and in 2D: 12 failures.
+- No "view and eval/export draw different frames" failure: at the base the three surfaces already draw the same
+  pixels for the same document; what is missing on all three is the value written where it binds.
+
+The run's output, every home folder written as ~:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5472-c5b82f/agent-a6370b06777474b8b/tests/acceptance/5681
+
+ ❯ toggle-binds.test.ts (1 test | 1 failed) 12666ms
+   ❯ #5681.83d71d39 (AC2): A toggle's value is written where it binds in a panel's `view`, in `eval` with `pixels: true`, and in an export, and the three draw the same frame for the same value. One test holds this on a 3D document and a 2D one. (1)
+     × #5681.83d71d39 (AC2): a document-class toggle bound to two items' visible, turned off and on by Tab and Enter in its panel, draws in view, in eval with pixels: true and in a PNG still export the frame of the document with that value written at both paths, the three alike, on a 3D room and a 2D sheet 11697ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  toggle-binds.test.ts > #5681.83d71d39 (AC2): A toggle's value is written where it binds in a panel's `view`, in `eval` with `pixels: true`, and in an export, and the three draw the same frame for the same value. One test holds this on a 3D document and a 2D one. > #5681.83d71d39 (AC2): a document-class toggle bound to two items' visible, turned off and on by Tab and Enter in its panel, draws in view, in eval with pixels: true and in a PNG still export the frame of the document with that value written at both paths, the three alike, on a 3D room and a 2D sheet
+AssertionError: the toggle's value is written where it binds on every surface, and the surfaces agree:
+  3D view: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175
+  3D eval: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175
+  3D export: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175
+  3D view: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175
+  3D eval: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175
+  3D export: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175
+  2D view: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179
+  2D eval: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179
+  2D export: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179
+  2D view: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179
+  2D eval: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179
+  2D export: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179: expected [ …(12) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "3D view: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175",
++   "3D eval: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175",
++   "3D export: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 10643 of 76800 px differ, by up to 146 code values, within x 7–114, y 70–175",
++   "3D view: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175",
++   "3D eval: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175",
++   "3D export: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 10642 of 76800 px differ, by up to 159 code values, within x 205–312, y 70–175",
++   "2D view: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179",
++   "2D eval: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179",
++   "2D export: with the toggle at false the frame isn't the document's with false written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 235 code values, within x 30–139, y 60–179",
++   "2D view: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179",
++   "2D eval: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179",
++   "2D export: with the toggle at true the frame isn't the document's with true written at items/left/visible and items/right/visible: 13200 of 76800 px differ, by up to 234 code values, within x 180–289, y 60–179",
++ ]
+
+ ❯ none helpers.ts:254:60
+    252| }
+    253| export function none(failures: readonly string[], what: string): void {
+    254|   expect(failures, `${what}:\n  ${failures.join('\n  ')}`).toEqual([]);
+       |                                                            ^
+    255| }
+    256|
+ ❯ toggle-binds.test.ts:13:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  20:23:43
+   Duration  12.80s (tests 100%)
+

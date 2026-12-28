@@ -1,0 +1,459 @@
+# Base run of tests/acceptance/4483 at 6616e1fa6 (nothing of #4483 implemented), redraft with Node as the started process, 2026-12-03T07:55Z, Node v24.22.0, macOS 27.2 (26B8119, arm64), Mac17,10, on 'AC Power', one-minute load { 21.49 40.27 46.74 }
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483 --no-file-parallelism --reporter=verbose
+
+
+ RUN  v5.0.5 <repo>
+
+ ✓ tests/acceptance/4483/suites.test.ts > #4483.71e64d8e every packages/supervisor test passes, and on macOS every test that passed at the base still passes 19509ms
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl 44ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group members name a started group's leader, spawning no ps, lsof or sysctl 36ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl 36ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl 1191ms
+   → expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl 14ms
+   → expected [ …(2) ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl 72ms
+   → expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+ ✓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 4ms
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa pid 1's run token, which this user can't read, is unknown (undefined), never none (null) 3ms
+   → expected null to be undefined
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the C helpers are retired > #4483.2b9b19aa packages/supervisor/native/helper.c and helper-linux.c are gone 1ms
+   → expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa no process the reads start runs ps, lsof or sysctl either > #4483.2b9b19aa under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer 1503ms
+   → expected [ …(6) ] to deeply equal []
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa the process table of every process answers within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: table() p95 (ms) of five runs 39.371, 41.724, 38.814, 42.370, 35.747 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 22.3/22.3, 22.3/22.3, 22.3/21.7, 21.7/21.7, 21.7/21.7, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 22.3154296875 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa the process table of every process answers within 1 ms at p95 6883ms [INCONCLUSIVE: table() p95 (ms) of five runs 39.371, 41.724, 38.814, 42.370, 35.747 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 22.3/22.3, 22.3/22.3, 22.3/21.7, 21.7/21.7, 21.7/21.7, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 22.3154296875 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa group members answer within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: groupMembers(pgid) p95 (ms) of five runs 32.198, 40.696, 34.398, 35.150, 33.337 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.7/21.7, 21.7/21.3, 21.3/21.3, 21.3/21.3, 21.3/21.3, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 21.7294921875 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa group members answer within 1 ms at p95 6426ms [INCONCLUSIVE: groupMembers(pgid) p95 (ms) of five runs 32.198, 40.696, 34.398, 35.150, 33.337 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.7/21.7, 21.7/21.3, 21.3/21.3, 21.3/21.3, 21.3/21.3, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 21.7294921875 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa group CPU answers within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: groupCpu(pgid) p95 (ms) of five runs 35.594, 35.916, 41.444, 33.119, 44.242 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.3/22.3, 22.3/22.3, 22.3/22.3, 22.3/22.3, 22.3/23.6, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 23.62744140625 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa group CPU answers within 1 ms at p95 6839ms [INCONCLUSIVE: groupCpu(pgid) p95 (ms) of five runs 35.594, 35.916, 41.444, 33.119, 44.242 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.3/22.3, 22.3/22.3, 22.3/22.3, 22.3/22.3, 22.3/23.6, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 23.62744140625 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa open-files-under-dir answers within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: openUnder(dir) p95 (ms) of five runs 909.775, 899.177, 799.212, 778.878, 832.943 over 3/3/3/3/3 calls against 1, one-minute load at each run's start and end 23.6/22.8, 22.8/22.8, 22.8/21.8, 21.8/21.8, 21.8/21.1, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 23.62744140625 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa open-files-under-dir answers within 1 ms at p95 15447ms [INCONCLUSIVE: openUnder(dir) p95 (ms) of five runs 909.775, 899.177, 799.212, 778.878, 832.943 over 3/3/3/3/3 calls against 1, one-minute load at each run's start and end 23.6/22.8, 22.8/22.8, 22.8/21.8, 21.8/21.8, 21.8/21.1, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 23.62744140625 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa the run-token read answers within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 3.106, 2.313, 2.349, 2.194, 2.250 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.1/21.1, 21.1/21.1, 21.1/21.1, 21.1/21.1, 21.1/21.1, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 21.0517578125 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa the run-token read answers within 1 ms at p95 530ms [INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 3.106, 2.313, 2.349, 2.194, 2.250 over 40/40/40/40/40 calls against 1, one-minute load at each run's start and end 21.1/21.1, 21.1/21.1, 21.1/21.1, 21.1/21.1, 21.1/21.1, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 21.0517578125 at a run's start or end is above the 18 cores)]
+stdout | tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95
+#4483.2b9b19aa INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 5.434, 6.348, 2.570, 5.681, 10.600 over 10/10/10/10/10 calls against 1, one-minute load at each run's start and end 21.1/22.3, 22.3/20.8, 20.8/19.4, 19.4/18.8, 18.8/27.3, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 27.33642578125 at a run's start or end is above the 18 cores)
+
+ ↓ tests/acceptance/4483/latency.test.ts > #4483.2b9b19aa each of the six reads answers within 1 ms at p95 on the reference Mac > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95 53087ms [INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 5.434, 6.348, 2.570, 5.681, 10.600 over 10/10/10/10/10 calls against 1, one-minute load at each run's start and end 21.1/22.3, 22.3/20.8, 20.8/19.4, 19.4/18.8, 18.8/27.3, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal fair, macOS 26B8119 (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; load 27.33642578125 at a run's start or end is above the 18 cores)]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,ppid=,pgid=,lstart=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:21:29
+     19|     const pid = await startSleeper();
+     20|     const whole = await spawnsDuring(() => table());
+     21|     expect(whole.forbidden).toEqual([]);
+       |                             ^
+     22|     expect(whole.value.get(pid)).toMatchObject({ pid, ppid: process.pi…
+     23|     expect(whole.value.get(pid)!.start).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group members name a started group's leader, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,pgid=,stat=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:33:28
+     31|     const pid = await startSleeper();
+     32|     const read = await spawnsDuring(() => groupMembers(pid));
+     33|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     34|     expect(read.value).toEqual([pid]);
+     35|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pgid=,cputime=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:40:28
+     38|     const pid = await startSleeper();
+     39|     const read = await spawnsDuring(() => groupCpu(pid));
+     40|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     41|     expect(typeof read.value).toBe('string');
+     42|     expect(read.value).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/lsof",
++     "-n",
++     "-P",
++     "-w",
++     "-F",
++     "pcn",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:50:30
+     48|       const pid = await startSleeper({ cwd: dir });
+     49|       const read = await spawnsDuring(() => openUnder(dir));
+     50|       expect(read.forbidden).toEqual([]);
+       |                              ^
+     51|       expect(read.value.map((p) => p.pid)).toContain(pid);
+     52|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "90615",
++   ],
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "90616",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:62:28
+     60|     const bare = await startSleeper();
+     61|     const read = await spawnsDuring(async () => [await tokenOf(holder)…
+     62|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     63|     expect(read.value).toEqual([hashOf(TOKEN), null]);
+     64|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/sysctl",
++     "-n",
++     "kern.memorystatus_vm_pressure_level",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:68:28
+     66|   it(`${C1} memory pressure, as a deep lease's wait reads it, spawns n…
+     67|     const read = await spawnsDuring(() => memoryPressureThroughTheQueu…
+     68|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     69|     expect(read.value.status).toBe('waiting');
+     70|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+AssertionError: expected null to be undefined
+
+- Expected:
+undefined
+
++ Received:
+null
+
+ ❯ tests/acceptance/4483/spawns.test.ts:82:30
+     80|
+     81|   it(`${C1} pid 1's run token, which this user can't read, is unknown …
+     82|     expect(await tokenOf(1)).toBeUndefined();
+       |                              ^
+     83|   });
+     84| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the C helpers are retired > #4483.2b9b19aa packages/supervisor/native/helper.c and helper-linux.c are gone
+AssertionError: expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "helper.c",
++   "helper-linux.c",
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:88:121
+     86| describe(`${C1} the C helpers are retired`, () => {
+     87|   it(`${C1} packages/supervisor/native/helper.c and helper-linux.c are…
+     88|     expect(['helper.c', 'helper-linux.c'].filter((name) => existsSync(…
+       |                                                                                                                         ^
+     89|   });
+     90| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa no process the reads start runs ps, lsof or sysctl either > #4483.2b9b19aa under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+AssertionError: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#4483.2b9b19aa the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.2b9b19aa group members name a started group's leader, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.2b9b19aa group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.2b9b19aa open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.2b9b19aa the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl: AssertionError: expected [ …(2) ] to deeply equal []",
++   "#4483.2b9b19aa memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl: AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []",
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:109:129
+    107|       const ran = results.filter((t) => t.status !== 'skipped' && t.st…
+    108|       expect(ran.length, 'the denied run ran the six reads').toBe(6);
+    109|       expect(ran.filter((t) => t.status !== 'passed').map((t) => `${t.…
+       |                                                                                                                                 ^
+    110|     } finally {
+    111|       rmSync(dir, { recursive: true, force: true });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  9 failed | 2 passed | 6 skipped (17)
+   Start at  23:55:31
+   Duration  112.41s (tests 100%)
+
+
+# Twin eperm-reads-absent laid over the base's packages/supervisor/src/procs.ts (twins/eperm-reads-absent/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483/spawns.test.ts -t EPERM --reporter=verbose
+
+
+ RUN  v5.0.5 <repo>
+
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 9ms
+   → expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the C helpers are retired > #4483.2b9b19aa packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa no process the reads start runs ps, lsof or sysctl either > #4483.2b9b19aa under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+
+- Expected
++ Received
+
+  [
+-   true,
+-   true,
++   false,
++   false,
+    false,
+    false,
+  ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:78:24
+     76|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     77|     expect(read.forbidden).toEqual([]);
+     78|     expect(read.value).toEqual([true, true, false, false]);
+       |                        ^
+     79|   });
+     80|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  23:57:25
+   Duration  721ms (transform 61%, import 21%, tests 15%, setup 2%, worker 1%)
+
+
+# Twin liveness-asks-ps laid over the base's packages/supervisor/src/procs.ts (twins/liveness-asks-ps/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483/spawns.test.ts -t EPERM --reporter=verbose
+
+
+ RUN  v5.0.5 <repo>
+
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the six reads answer with zero ps, lsof or sysctl spawns > #4483.2b9b19aa memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 40ms
+   → expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa the C helpers are retired > #4483.2b9b19aa packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa no process the reads start runs ps, lsof or sysctl either > #4483.2b9b19aa under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483/spawns.test.ts > #4483.2b9b19aa unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.2b9b19aa another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "1507",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "1507",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483/spawns.test.ts:77:28
+     75|     const gone = await reapedPid();
+     76|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     77|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     78|     expect(read.value).toEqual([true, true, false, false]);
+     79|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  23:57:27
+   Duration  487ms (transform 44%, tests 33%, import 19%, setup 3%, worker 1%)
+
+
+# Twin table-reads-empty laid over the base's packages/supervisor/src/procs.ts (twins/table-reads-empty/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483/suites.test.ts  --reporter=verbose
+
+
+ RUN  v5.0.5 <repo>
+
+ × tests/acceptance/4483/suites.test.ts > #4483.71e64d8e every packages/supervisor test passes, and on macOS every test that passed at the base still passes 11653ms
+   → expected [ …(7) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483/suites.test.ts > #4483.71e64d8e every packages/supervisor test passes, and on macOS every test that passed at the base still passes
+AssertionError: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "check-host.test.ts > closing a check cancels its held start before the occupied lease is released: AssertionError [ERR_ASSERTION]: the other run stays alive",
++   "check-host.test.ts > a rejected duplicate run never becomes this check's cleanup target: AssertionError [ERR_ASSERTION]: a run this scope never started must survive its cleanup",
++   "leases.test.ts > a run's keys are the lease table's, and its release cites the proof its process is gone: AssertionError: expected 0 to be greater than 0",
++   "leases.test.ts > an unfinished run's processes are checked again until gone, by the same supervisor, and a package's lease on the run then ends citing their ends: AssertionError: its cleanup leaves the re-exec running: expected 'clean' to be 'unfinished' // Object.is equality",
++   "leases.test.ts > an unfinished run's processes are checked again until gone, by a supervisor opened again on the rec…, and a package's lease on the run then ends citing their ends: AssertionError: its cleanup leaves the re-exec running: expected 'clean' to be 'unfinished' // Object.is equality",
++   "leases.test.ts > an unfinished run's processes are checked again until gone, with a child it forks after the cleanup, and a package's lease on the run then ends citing their ends: AssertionError: its cleanup leaves the re-exec running: expected 'clean' to be 'unfinished' // Object.is equality",
++   "supervisor.test.ts > a cleaned run has no scan of its sandbox still running: AssertionError: child processes of this one still running after each of 5 cleanups: expected [ 1, 2, 3, 4, 5 ] to deeply equal [ +0, +0, +0, +0, +0 ]",
++ ]
+
+ ❯ tests/acceptance/4483/suites.test.ts:55:88
+     53|   const { tests, fileErrors } = await supervisorSuites();
+     54|   expect(fileErrors).toEqual([]);
+     55|   expect(tests.filter((t) => t.status === 'failed').map((t) => `${t.na…
+       |                                                                                        ^
+     56|   expect(tests.filter((t) => t.status === 'passed').length).toBeGreate…
+     57|   if (process.platform === 'darwin') {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  23:57:28
+   Duration  11.80s (tests 100%)
+

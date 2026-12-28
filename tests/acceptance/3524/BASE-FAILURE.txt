@@ -1,0 +1,146 @@
+# #3524's acceptance tests at the base
+
+Base: 22be933efbe87d14d1cb8f681f9d7d6bae436305 (origin/main; its last merge is #3733), in <checkout>, a worktree
+detached there, with this folder added and nothing else changed.
+Binary: the base's debug deep-gpu, built once by the caller in <checkout> (cargo build --locked --bin deep-gpu,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0) and driven from its copy, sha256
+e5133510144956fe89cc317869486ce61bbccd479a5718ea42b7e3c0d82bfee6, through DEEP_BIN_DIR.
+Host: Mac17,10, Apple M5 Max, 64 GB, macOS 26B8119, on battery, thermal state fair, shared with other sessions.
+One-minute load 16 to 29 over the runs. Node 24.22.0. 2026-11-27, 19:58 to 20:54 EST.
+
+Every run below had CPATH and CARGO_TARGET_DIR unset, CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0, and
+DEEP_BIN_DIR=<the copy's folder>.
+
+## Each file, once, as the README runs it
+
+  $ node --test tests/acceptance/3524/<file>
+
+The files were first run one at a time through the machine's throttle, as they were written and corrected
+(`node scripts/throttle.mjs test --wait 10 -- node --test <file>`, 20:00 to 20:35, a grant each time), with the
+results below. For the last pass over the finished files the throttle gave no grant:
+
+  $ node scripts/throttle.mjs test --wait 10 -- node --test tests/acceptance/3524/ac1-flag.test.mjs
+  INCONCLUSIVE no grant: no test grant came within 10 min        (asked 20:37, exit 3)
+
+so each file was then run once directly (20:51 to 20:54), which is what follows. Each result is the same as its
+file's last run under a grant.
+
+ac1-flag.test.mjs        2 tests, 0 pass, 2 fail, 1.5 s
+  ✖ AC1 #3524.2f00f85c the app's device reports no indirect validation: read back from the instance,
+    VALIDATION_INDIRECT_CALL is off on the Metal device that draws a frame of the forest by indirect draws
+      AssertionError [ERR_ASSERTION]: AC1 #3524.2f00f85c: the app's device: the adapter reply holds no
+      instance_flags, so the app's device reports nothing of its instance's indirect validation and the flag
+      isn't read off
+    The one finding: the frame drew, by two indirect draws of trees in the view.
+  ✖ AC1 #3524.2f00f85c a frame of the forest encodes no validation pass: under the planted draw that takes the count
+    unbounded (--planted draw_count_unbounded) every tree draw's count is past its rows, and the trees still draw
+      AssertionError [ERR_ASSERTION]: BLOCKED: this build has no planted program `draw_count_unbounded` to run
+      (deep-gpu run --planted draw_count_unbounded (frame 0 of the forest) answered {"ok":false,"code":"bad_input"}),
+      so the planted run wasn't made; that is not the planted program failing the check
+
+ac2-bound.test.mjs       2 tests, 0 pass, 2 fail, 1.5 s
+  ✖ AC2 #3524.86902329 a planted compact that writes its batch's rows plus one as the count (--planted
+    compact_rows_plus_one) draws no row past the batch's last: …
+      AssertionError [ERR_ASSERTION]: BLOCKED: this build has no planted program `compact_rows_plus_one` to run
+      (deep-gpu run --planted compact_rows_plus_one answered {"ok":false,"code":"bad_input"}), so the planted run
+      wasn't made; that is not the planted program failing the check
+    Before it, the shipped run's four frames held everything the fixture says (below), with no finding.
+  ✖ AC2 #3524.86902329 a planted draw that takes the count unbounded (--planted draw_count_unbounded) fails the same
+    check, naming the batch, while the batch's own rows still draw
+      AssertionError [ERR_ASSERTION]: BLOCKED: this build has no planted program `draw_count_unbounded` to run
+      (deep-gpu run --planted draw_count_unbounded answered {"ok":false,"code":"bad_input"}), …
+
+ac3-dispatch.test.mjs    2 tests, 0 pass, 2 fail, 0.4 s
+  ✖ AC3 #3524.d54279e4 with the flag off, a compute operator dispatched by a count above its max runs max invocations
+    and writes no row after: …
+      AssertionError [ERR_ASSERTION]: AC3 #3524.d54279e4: the device that ran the dispatch: the adapter reply holds
+      no instance_flags, so the app's device reports nothing of its instance's indirect validation and the flag
+      isn't read off
+    The one finding: the dispatch itself is right at the base (below).
+  ✖ AC3 #3524.d54279e4 #484's fourth criterion's fixture (tests/acceptance/484/counted-dispatch.test.ts) passes
+    unchanged with the flag off
+      AssertionError [ERR_ASSERTION]: AC3 #3524.d54279e4: this checkout's build: the adapter reply holds no
+      instance_flags, …
+    It ends there, before #484's file is run. That file was run once by the same helper in a probe (below).
+
+ac4-frames.test.mjs      1 test, 1 pass, 20.4 s
+  ✔ AC4 #3524.28011315 #484's forest hashes as on the merge base at each of the 61 frames of its 10 s orbit, and so
+    does its crowd's frame; #484's planted cull that tests element centers (--planted gpu_cull_by_center) fails the
+    same comparison at frame 0
+    ℹ the merge base's frames: recorded from the merge base's build at 22be933ef
+  Passes, as it should: the criterion says what stays, and the base is the merge base. The frames drawn again, 2 to
+  43 minutes after the recording, hashed the same four times. The comparison does fail there on a wrong program:
+  under gpu_cull_by_center frame 0 hashes a4d60814…, the merge base's 5404fab9….
+
+ac4-suite.test.mjs       1 test, 1 pass, 95.8 s
+  ✔ AC4 #3524.28011315 #484's suite passes unchanged: every file under tests/acceptance/484/ is as the merge base
+    has it, and each of its test files that passes on the merge base passes (counted-dispatch.test.ts is run by
+    AC3's file; forest.test.ts and taste.test.ts don't pass on the merge base and are not run)
+    ℹ tests/acceptance/484/ against the merge base 22be933ef: vitest exited 0; crowd.test.ts 4 s,
+      index-order.test.ts 5 s, redraft-1637/forest.test.ts 82 s
+  Passes, as it should, for the same reason. Its first direct run was BLOCKED, as it should be: another session's
+  process held the GPU lease (`BLOCKED: #484's suite draws under the machine's GPU lease
+  (~/.cache/deepbuild-gpu/lease), and process 72595 holds it; nothing was drawn`); it was run once more when the
+  lease was free.
+
+ac5-rounds.test.mjs      1 test, 0 pass, 1 fail, 0.1 s
+  ✖ AC5 #3524.235d7447 with #3444's harness, over five alternated rounds on one Mac, …
+      AssertionError [ERR_ASSERTION]: BLOCKED: AC5 #3524.235d7447: no record of the five rounds at
+      docs/evidence/3524/rounds.json: the encode time wasn't read with #3444's harness
+
+scope-design.test.mjs    1 test, 0 pass, 1 fail, 0.1 s
+  ✖ #3524 scope: the design says who bounds an indirect count: …
+      AssertionError [ERR_ASSERTION]: #3524 scope: no sentence of docs/canvas-primitives.md or
+      docs/technical-design.md says who bounds an indirect draw's count: none holds "indirect", "bounds" (or
+      "bound", "bounded"), "core", "instance count" and "rows" together
+      all 2 findings: … and the same for an indirect dispatch's count ("workgroups" and `max`)
+
+Seven files, 11 tests: 9 fail at an assertion of this suite's, 2 pass. The whole pass took 2 minutes.
+
+## What one run at the base changed in the suite
+
+- ac4-suite first ran all of #484's files but counted-dispatch and taste (under a grant, 20:00, 169 s) and failed:
+  `tests/acceptance/484/forest.test.ts: "… a planted path that reads the count back (--planted count_read_back) …"
+  failed: deep-gpu run exited 0 …`. Run once more directly (`node node_modules/vitest/vitest.mjs run --root
+  tests/acceptance/484 --no-file-parallelism --exclude 'redraft-1637/**' forest.test.ts`), the base's deep-gpu
+  panics on that file's first, unplanted call: `thread 'main' panicked at crates/deep-gpu-layer/src/view3d.rs:725:57:
+  attempt to subtract with overflow`, exit 101. The file fails at the base without any change, so ac4-suite doesn't
+  run it (README: Where the issue and the base disagree).
+- ac4-frames first held its control in a test of its own, which passed at the base on every program; the control is
+  now part of the one test, and the criterion's twin is in twins.json.
+- ac2-bound gained its second pair of frames, with occlusion off, and the 100 judge checks were run again.
+
+## Probes, each a scratch script driving the same binary under the lease, not kept in this folder
+
+- This suite's lists (ac2's fixture), shipped: the operators are accepted; the full list's frame, the same frame
+  with its cull reported and the list one short all hash 7b2dc13f…; the clicks name nothing at (8, 504), agents#1
+  at (24, 504) and agents#1023 at (504, 8); `indirect_draws` holds one draw of agents in the view, batch `1.1`; the
+  cull reports count 1,024 for the full list (kept IDs 1, 1, 2, 3 … 1,023; the step's `count` reads 1,024) and
+  1,023 for the list one short.
+- The count above max (ac3's fixture), shipped: accepted; `cull.count` reads 3,001; `worker.out` has 4,096 rows, row
+  999 written and rows 1,000, 1,023, 1,024, 3,000 and 4,095 at 0xFFFFFFFF; `costed_elements` is {cull: 4099, worker:
+  1000}. Under #484's `dispatch_without_guard` the same holds, so that planted program is no wrong program for it.
+- `adapter` at the base answers backend, name, timestamps, withheld, seam, adapter, tier, table, reported, granted
+  and quirks, and nothing of the instance's flags.
+- Frame 0 of the forest, shipped: 5404fab9…, the crown's click names trees#73105, two indirect draws of trees in the
+  view of ten in all; the same hash with and without `counts`. Under `gpu_cull_by_center`: a4d60814…, and the click
+  names the ground.
+- #484's taste pictures, drawn into a temporary folder and never into docs/evidence/484/: the crowd's PNG hashes as
+  TASTE.json's (2a66bca6…); the forest's hashes 006db9b5…, TASTE.json's call was made on 4e32475a…. So
+  taste.test.ts would read INCONCLUSIVE at the base and rewrite a tracked file; it wasn't run.
+- #484's counted-dispatch.test.ts through this suite's own runner of #484's files: both tests pass, 8 s; vitest's
+  cache folder under tests/acceptance/484/ was removed after it.
+
+## What was not run, and why
+
+- No planted program of this issue exists at the base, so no frame under `compact_rows_plus_one` or
+  `draw_count_unbounded` was drawn. That a row past the batch's last shows as agents#0 on Metal is read from the
+  pinned crates' sources, not run.
+- No probe build was made, so #3444's harness wasn't run and no record exists.
+- `DEEP_3524_BASE` was only refused: it was given this checkout and a folder with no git, and read BLOCKED each
+  time. No second built checkout existed to draw with.
+- The twin `cull-by-center` was not laid and not built: its one line was matched against the base's `cull.wgsl` (one
+  place, line 74) by a script.
+- The lints the brief names report nothing under this folder: the studied-names check prints nothing, and
+  `node scripts/wait-ratchet.mjs`, `comment-ratchet.mjs` and `repo-rules.mjs` name no file of it (their other
+  findings are the base's own).

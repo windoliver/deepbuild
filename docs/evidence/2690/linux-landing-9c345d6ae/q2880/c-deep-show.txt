@@ -1,0 +1,1405 @@
+warning: unused variable: `diagnostic_key`
+    --> vendor/quickjs-jit-runtime/src/compiler/optimized.rs:8795:5
+     |
+8795 |     diagnostic_key: Option<crate::runtime::FunctionKey>,
+     |     ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_diagnostic_key`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `apply_stress_gc_after_validation` is never used
+    --> vendor/quickjs-jit-runtime/src/lib.rs:1387:4
+     |
+1387 | fn apply_stress_gc_after_validation(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `machine_disassembly` is never read
+    --> vendor/quickjs-jit-runtime/src/compiler/baseline.rs:1985:5
+     |
+1974 | pub struct RelocatableCode {
+     |            --------------- field in this struct
+...
+1985 |     machine_disassembly: Option<String>,
+     |     ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `RelocatableCode` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `quickjs-jit-runtime` (lib) generated 3 warnings (run `cargo fix --lib -p quickjs-jit-runtime` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running unittests src/main.rs (target/debug/deps/deep_show-f0be875f19fb53e0)
+
+running 2 tests
+test registries::tests::the_paths_listing_is_what_the_full_set_seals ... FAILED
+test kinds::tests::every_structured_field_prints_forms_that_take_its_own_values ... FAILED
+
+failures:
+
+---- registries::tests::the_paths_listing_is_what_the_full_set_seals stdout ----
+
+thread 'registries::tests::the_paths_listing_is_what_the_full_set_seals' (3791593) panicked at crates/deep-show/src/registries.rs:293:9:
+assertion `left == right` failed: packages/contracts/canvas-paths.json drifted from the seal:
+{
+  "checks": [
+    "camera.framing",
+    "document.budget",
+    "document.determinism",
+    "document.frame_time",
+    "document.layout",
+    "document.validate",
+    "effects.audit",
+    "export",
+    "film.audit",
+    "film.flicker",
+    "film.layout",
+    "geometry.attributes",
+    "geometry.audit",
+    "geometry.shading",
+    "geometry.shape",
+    "honest_numbers",
+    "kind_rules",
+    "logic.budget",
+    "logic.determinism",
+    "logic.tuning",
+    "mix.balance",
+    "net.budget",
+    "net.desync",
+    "net.feel",
+    "net.rollback",
+    "render.contrast",
+    "render.exposure",
+    "render.noise",
+    "render.review",
+    "scene.relations",
+    "scene.scale",
+    "sound_lock"
+  ],
+  "fixtures": [
+    "building/house",
+    "cells/grid",
+    "core/board",
+    "data/columns",
+    "data/decimated",
+    "data/points",
+    "data/race",
+    "effects/audit-unread",
+    "effects/composed-in-core-view",
+    "effects/live-only-material",
+    "effects/same-machine-check",
+    "effects/scattered-write",
+    "effects/shadowed-box",
+    "effects/tint-cost-understated",
+    "effects/tint-operator-cycle",
+    "effects/tint-operator-limit",
+    "effects/tint-operator-source",
+    "effects/tint-operator-status-color",
+    "effects/tint-operator-type",
+    "effects/tint-operator-unbounded",
+    "effects/tint-operator-unknown-op",
+    "effects/tint-operator-value",
+    "export/export-glow",
+    "export/export-spring",
+    "export/export-status",
+    "graph/layered",
+    "graph/over_budget",
+    "graph/tie",
+    "logic/counter",
+    "logic/logic-budget",
+    "logic/logic-determinism",
+    "logic/logic-tuning",
+    "logic/readers",
+    "look/finish",
+    "look/roles",
+    "loop/loop-contrast-clean",
+    "loop/loop-contrast-muted",
+    "loop/loop-exposure-clean",
+    "loop/loop-exposure-clipped",
+    "loop/loop-framing-clean",
+    "loop/loop-framing-horizon",
+    "loop/loop-noise-clean",
+    "loop/loop-noise-reseeds",
+    "loop/loop-scale-door",
+    "loop/loop-scale-door-clean",
+    "loop/shading-degenerate",
+    "loop/shading-flipped",
+    "loop/shading-inconsistent",
+    "loop/shading-inward",
+    "loop/shading-quad-ratio",
+    "loop/shading-unreadable",
+    "loop/shading-uv",
+    "marks2d/board",
+    "marks2d/relations",
+    "media/bell",
+    "media/reverb",
+    "motion/score-bad-duration",
+    "motion/score-bad-loop",
+    "motion/score-bad-pitch",
+    "motion/score-check-unread",
+    "motion/score-note-too-long",
+    "motion/score-pad-too-low",
+    "motion/score-time-unresolved",
+    "motion/score-unknown-instrument",
+    "motion/score-unknown-preset",
+    "motion/score-unknown-source",
+    "motion/slide",
+    "motion/sound-lock-off-palette",
+    "net/net-budget",
+    "net/net-desync",
+    "net/net-feel",
+    "net/net-rollback",
+    "physics/character-course",
+    "physics/late-joint",
+    "physics/vehicle-lap",
+    "record/level",
+    "scene3d/arrangement",
+    "scene3d/figure",
+    "scene3d/garden",
+    "scene3d/lights",
+    "scene3d/moving-garden",
+    "scene3d/rest-no-support",
+    "scene3d/stack",
+    "sheet/variants",
+    "text/counter",
+    "text/status",
+    "vector/formula",
+    "vector/paint",
+    "vector/stored-paint"
+  ],
+  "entries": [
+    {
+      "entry": "arch.bay_frame@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.bracket@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.guard_rail@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.level@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.opening@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.roof@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.slab@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.stair@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.wall@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "arch.zone@1",
+      "registry": "kind@1",
+      "module": "building",
+      "section": "Building module",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "axes3d@1",
+      "registry": "kind@1",
+      "module": "data",
+      "section": "Marks in 3D: axes `axes3d@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "ball@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "coil@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "curve@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Curve `curve@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "cutaway@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Cutaway `cutaway@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "display@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "effect@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Effect",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "extrude@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "fixture.world@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "World and backend `physics.world@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "gpu.compute@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "gpu.material@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2762"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "gpu.pass@1",
+      "registry": "kind@1",
+      "module": "effects",
+      "section": "GPU operator",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "hull@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "instance@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Instance `instance@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "lathe@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "light.area@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Light and the light policy",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "light.point@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Light and the light policy",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "light.probe@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Light probe `light.probe@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "light.spot@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Light and the light policy",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "light.sun@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Light and the light policy",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.box@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.cylinder@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.image@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.line@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D: lines",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.point@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.point@1",
+      "registry": "kind@1",
+      "field": "from",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "refused",
+          "code": "web.video_points"
+        }
+      }
+    },
+    {
+      "entry": "mark.sphere@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mark.text@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Marks in 3D",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Material",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "field": "catch",
+      "module": "scene3d",
+      "section": "Material: shadow catcher",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2774"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "field": "mirror",
+      "module": "scene3d",
+      "section": "Material: mirror",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "field": "subsurface",
+      "module": "scene3d",
+      "section": "Material: subsurface",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "field": "translucency",
+      "module": "scene3d",
+      "section": "Material",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2773"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2759"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "material@1",
+      "registry": "kind@1",
+      "field": "water",
+      "module": "scene3d",
+      "section": "Material: water",
+      "paths": {
+        "rays": {
+          "answer": "stand_in",
+          "draws": "the shadow map, which the light keeps for this caster since rays can't honor its waves",
+          "receipt": "the light that kept its map"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2761"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mesh.asset@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Asset: meshes",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mesh.sequence@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Mesh sequence `mesh.sequence@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "plate@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "plate@1",
+      "registry": "kind@1",
+      "field": "terrain",
+      "module": "scene3d",
+      "section": "Builder plate: terrain",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2772"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "puff@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Puff `puff@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "sky@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Sky `sky@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#2775"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "slab@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "surface@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "tree@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "tube@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Builder",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "vector_field@1",
+      "registry": "kind@1",
+      "module": "data",
+      "section": "Vector field `vector_field@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    }
+  ]
+}
+  left: Object {"checks": Array [String("camera.framing"), String("document.budget"), String("document.determinism"), String("document.frame_time"), String("document.layout"), String("document.validate"), String("effects.audit"), String("export"), String("film.audit"), String("film.flicker"), String("film.layout"), String("geometry.attributes"), String("geometry.audit"), String("geometry.shading"), String("geometry.shape"), String("honest_numbers"), String("kind_rules"), String("logic.budget"), String("logic.determinism"), String("logic.tuning"), String("mix.balance"), String("net.budget"), String("net.desync"), String("net.feel"), String("net.rollback"), String("render.contrast"), String("render.exposure"), String("render.noise"), String("render.review"), String("scene.relations"), String("scene.scale"), String("sound_lock")], "fixtures": Array [String("building/house"), String("cells/grid"), String("core/board"), String("data/columns"), String("data/decimated"), String("data/points"), String("data/race"), String("effects/audit-unread"), String("effects/composed-in-core-view"), String("effects/live-only-material"), String("effects/same-machine-check"), String("effects/scattered-write"), String("effects/shadowed-box"), String("effects/tint-cost-understated"), String("effects/tint-operator-cycle"), String("effects/tint-operator-limit"), String("effects/tint-operator-source"), String("effects/tint-operator-status-color"), String("effects/tint-operator-type"), String("effects/tint-operator-unbounded"), String("effects/tint-operator-unknown-op"), String("effects/tint-operator-value"), String("export/export-glow"), String("export/export-spring"), String("export/export-status"), String("graph/layered"), String("graph/over_budget"), String("graph/tie"), String("logic/counter"), String("logic/logic-budget"), String("logic/logic-determinism"), String("logic/logic-tuning"), String("logic/readers"), String("look/finish"), String("look/roles"), String("loop/loop-contrast-clean"), String("loop/loop-contrast-muted"), String("loop/loop-exposure-clean"), String("loop/loop-exposure-clipped"), String("loop/loop-framing-clean"), String("loop/loop-framing-horizon"), String("loop/loop-noise-clean"), String("loop/loop-noise-reseeds"), String("loop/loop-scale-door"), String("loop/loop-scale-door-clean"), String("loop/shading-degenerate"), String("loop/shading-flipped"), String("loop/shading-inconsistent"), String("loop/shading-inward"), String("loop/shading-quad-ratio"), String("loop/shading-unreadable"), String("loop/shading-uv"), String("marks2d/board"), String("marks2d/relations"), String("media/bell"), String("media/reverb"), String("motion/score-bad-duration"), String("motion/score-bad-loop"), String("motion/score-bad-pitch"), String("motion/score-check-unread"), String("motion/score-note-too-long"), String("motion/score-pad-too-low"), String("motion/score-time-unresolved"), String("motion/score-unknown-instrument"), String("motion/score-unknown-preset"), String("motion/score-unknown-source"), String("motion/slide"), String("motion/sound-lock-off-palette"), String("net/net-budget"), String("net/net-desync"), String("net/net-feel"), String("net/net-rollback"), String("physics/character-course"), String("physics/late-joint"), String("physics/vehicle-lap"), String("record/level"), String("scene3d/arrangement"), String("scene3d/figure"), String("scene3d/garden"), String("scene3d/lights"), String("scene3d/moving-garden"), String("scene3d/rest-no-support"), String("scene3d/stack"), String("sheet/variants"), String("text/counter"), String("text/status"), String("vector/formula"), String("vector/paint"), String("vector/stored-paint")], "entries": Array [Object {"entry": String("arch.bay_frame@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.bracket@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.guard_rail@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.level@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.opening@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.roof@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.slab@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.stair@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.wall@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.zone@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("axes3d@1"), "registry": String("kind@1"), "module": String("data"), "section": String("Marks in 3D: axes `axes3d@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("ball@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("coil@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("curve@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Curve `curve@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("cutaway@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Cutaway `cutaway@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("display@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("effect@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Effect"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("extrude@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("fixture.world@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("World and backend `physics.world@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.compute@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.material@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2762")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.pass@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("hull@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("instance@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Instance `instance@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("lathe@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.area@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.point@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.probe@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light probe `light.probe@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.spot@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.sun@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.box@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.cylinder@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.image@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.line@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D: lines"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.point@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.point@1"), "registry": String("kind@1"), "field": String("from"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("refused"), "code": String("web.video_points")}}}, Object {"entry": String("mark.sphere@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.text@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Material"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("catch"), "module": String("scene3d"), "section": String("Material: shadow catcher"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2774")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("mirror"), "module": String("scene3d"), "section": String("Material: mirror"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("subsurface"), "module": String("scene3d"), "section": String("Material: subsurface"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("translucency"), "module": String("scene3d"), "section": String("Material"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2759")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("water"), "module": String("scene3d"), "section": String("Material: water"), "paths": Object {"rays": Object {"answer": String("stand_in"), "draws": String("the shadow map, which the light keeps for this caster since rays can't honor its waves"), "receipt": String("the light that kept its map")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2761")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mesh.asset@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Asset: meshes"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mesh.sequence@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Mesh sequence `mesh.sequence@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("plate@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("plate@1"), "registry": String("kind@1"), "field": String("terrain"), "module": String("scene3d"), "section": String("Builder plate: terrain"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("puff@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Puff `puff@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("sky@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Sky `sky@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2775")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("slab@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("surface@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("tree@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("tube@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("vector_field@1"), "registry": String("kind@1"), "module": String("data"), "section": String("Vector field `vector_field@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}]}
+ right: Object {"checks": Array [String("camera.framing"), String("document.budget"), String("document.determinism"), String("document.frame_time"), String("document.layout"), String("document.validate"), String("effects.audit"), String("export"), String("film.audit"), String("film.flicker"), String("film.layout"), String("geometry.attributes"), String("geometry.audit"), String("geometry.shading"), String("geometry.shape"), String("honest_numbers"), String("kind_rules"), String("logic.budget"), String("logic.determinism"), String("logic.tuning"), String("mix.balance"), String("net.budget"), String("net.desync"), String("net.feel"), String("net.rollback"), String("render.contrast"), String("render.exposure"), String("render.noise"), String("render.review"), String("scene.relations"), String("scene.scale"), String("sound_lock")], "fixtures": Array [String("building/house"), String("cells/grid"), String("core/board"), String("data/columns"), String("data/decimated"), String("data/points"), String("data/race"), String("effects/audit-unread"), String("effects/composed-in-core-view"), String("effects/live-only-material"), String("effects/same-machine-check"), String("effects/scattered-write"), String("effects/shadowed-box"), String("effects/tint-cost-understated"), String("effects/tint-operator-cycle"), String("effects/tint-operator-limit"), String("effects/tint-operator-source"), String("effects/tint-operator-status-color"), String("effects/tint-operator-type"), String("effects/tint-operator-unbounded"), String("effects/tint-operator-unknown-op"), String("export/export-glow"), String("export/export-spring"), String("export/export-status"), String("graph/layered"), String("graph/over_budget"), String("graph/tie"), String("logic/counter"), String("logic/logic-budget"), String("logic/logic-determinism"), String("logic/logic-tuning"), String("logic/readers"), String("look/finish"), String("look/roles"), String("loop/loop-contrast-clean"), String("loop/loop-contrast-muted"), String("loop/loop-exposure-clean"), String("loop/loop-exposure-clipped"), String("loop/loop-framing-clean"), String("loop/loop-framing-horizon"), String("loop/loop-noise-clean"), String("loop/loop-noise-reseeds"), String("loop/loop-scale-door"), String("loop/loop-scale-door-clean"), String("loop/shading-degenerate"), String("loop/shading-flipped"), String("loop/shading-inconsistent"), String("loop/shading-inward"), String("loop/shading-quad-ratio"), String("loop/shading-unreadable"), String("loop/shading-uv"), String("marks2d/board"), String("marks2d/relations"), String("media/bell"), String("media/reverb"), String("motion/score-bad-duration"), String("motion/score-bad-loop"), String("motion/score-bad-pitch"), String("motion/score-check-unread"), String("motion/score-note-too-long"), String("motion/score-pad-too-low"), String("motion/score-time-unresolved"), String("motion/score-unknown-instrument"), String("motion/score-unknown-preset"), String("motion/score-unknown-source"), String("motion/slide"), String("motion/sound-lock-off-palette"), String("net/net-budget"), String("net/net-desync"), String("net/net-feel"), String("net/net-rollback"), String("physics/character-course"), String("physics/late-joint"), String("physics/vehicle-lap"), String("record/level"), String("scene3d/arrangement"), String("scene3d/figure"), String("scene3d/garden"), String("scene3d/lights"), String("scene3d/moving-garden"), String("scene3d/rest-no-support"), String("scene3d/stack"), String("sheet/variants"), String("text/counter"), String("text/status"), String("vector/formula"), String("vector/paint"), String("vector/stored-paint")], "entries": Array [Object {"entry": String("arch.bay_frame@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.bracket@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.guard_rail@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.level@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.opening@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.roof@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.slab@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.stair@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.wall@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("arch.zone@1"), "registry": String("kind@1"), "module": String("building"), "section": String("Building module"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("axes3d@1"), "registry": String("kind@1"), "module": String("data"), "section": String("Marks in 3D: axes `axes3d@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("ball@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("coil@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("curve@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Curve `curve@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("cutaway@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Cutaway `cutaway@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("display@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("effect@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Effect"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("extrude@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("fixture.world@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("World and backend `physics.world@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.compute@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.material@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2762")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("gpu.pass@1"), "registry": String("kind@1"), "module": String("effects"), "section": String("GPU operator"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("hull@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("instance@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Instance `instance@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("lathe@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.area@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.point@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.probe@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light probe `light.probe@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.spot@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("light.sun@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Light and the light policy"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.box@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.cylinder@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.image@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.line@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D: lines"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.point@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.point@1"), "registry": String("kind@1"), "field": String("from"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("refused"), "code": String("web.video_points")}}}, Object {"entry": String("mark.sphere@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mark.text@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Marks in 3D"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Material"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("catch"), "module": String("scene3d"), "section": String("Material: shadow catcher"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2774")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("mirror"), "module": String("scene3d"), "section": String("Material: mirror"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("subsurface"), "module": String("scene3d"), "section": String("Material: subsurface"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("translucency"), "module": String("scene3d"), "section": String("Material"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2773")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2759")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("material@1"), "registry": String("kind@1"), "field": String("water"), "module": String("scene3d"), "section": String("Material: water"), "paths": Object {"rays": Object {"answer": String("stand_in"), "draws": String("the shadow map, which the light keeps for this caster since rays can't honor its waves"), "receipt": String("the light that kept its map")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2761")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mesh.asset@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Asset: meshes"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("mesh.sequence@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Mesh sequence `mesh.sequence@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("plate@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("plate@1"), "registry": String("kind@1"), "field": String("terrain"), "module": String("scene3d"), "section": String("Builder plate: terrain"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2772")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("puff@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Puff `puff@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("sky@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Sky `sky@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#2775")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("slab@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("surface@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("tree@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("tube@1"), "registry": String("kind@1"), "module": String("scene3d"), "section": String("Builder"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}, Object {"entry": String("vector_field@1"), "registry": String("kind@1"), "module": String("data"), "section": String("Vector field `vector_field@1`"), "paths": Object {"rays": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#475")}, "final": Object {"answer": String("refused"), "code": String("path_undefined"), "task": String("#178")}, "web": Object {"answer": String("same"), "held_by": String("document.determinism")}}}]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- kinds::tests::every_structured_field_prints_forms_that_take_its_own_values stdout ----
+
+thread 'kinds::tests::every_structured_field_prints_forms_that_take_its_own_values' (3791592) panicked at crates/deep-show/src/kinds/tests.rs:64:5:
+logic@1.settings: `{name → default number}` doesn't read: `default number` is no type the form language names
+"logic@1"."settings": prints no form
+
+
+failures:
+    kinds::tests::every_structured_field_prints_forms_that_take_its_own_values
+    registries::tests::the_paths_listing_is_what_the_full_set_seals
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 62 filtered out; finished in 0.40s
+
+error: test failed, to rerun pass `-p deep-show --bin deep-show`

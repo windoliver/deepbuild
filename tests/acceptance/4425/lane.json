@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every file starts real hubs; burst.test.ts sends 5,000 hook requests on 64 connections and reads their commit count and rate, and idle.test.ts reads the idle hub's wakeups and CPU over 30 s, which another suite's load would push over 0.5/s and 0.05%", "timed": ["burst.test.ts", "idle.test.ts"] }

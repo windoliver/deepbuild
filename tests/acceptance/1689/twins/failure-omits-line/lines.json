@@ -1,0 +1,20 @@
+{
+  "tests/agent-name-branches.test.mjs": [
+    {
+      "find": [
+        "      if (lines.length > room) out.push(`${file}:${lines.slice(room).join(',')} ${says} (${expression.join(' ')}); read a cap or a fact its adapter declares instead`);"
+      ],
+      "wrong": [
+        "      if (lines.length > room) out.push(`${file} ${says} (${expression.join(' ')}); read a cap or a fact its adapter declares instead`);"
+      ]
+    },
+    {
+      "find": [
+        "  assert.deepEqual(problems(branches(copy)), [`packages/hub/src/core.ts:${lines.length + 1} branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead`]);"
+      ],
+      "wrong": [
+        "  assert.deepEqual(problems(branches(copy)), [`packages/hub/src/core.ts branches on an agent's name (meta.agent === 'codex'); read a cap or a fact its adapter declares instead`]);"
+      ]
+    }
+  ]
+}

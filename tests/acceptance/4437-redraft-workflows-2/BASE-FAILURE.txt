@@ -1,0 +1,45 @@
+Base: ea69fb929 (clean), Thu Dec 3 2026 22:01 PST, macOS, load average 17.47 19.21 23.02.
+deep-drive built with --features deep-app/test-confirm, and env-plants,deep-app/test-confirm for the planted runs.
+
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/4437-redraft-workflows-2 --no-file-parallelism --testTimeout=5400000
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4437-redraft2/tests/acceptance/4437-redraft-workflows-2
+
+ ❯ workflows.test.ts (6 tests | 1 failed) 22025ms
+   ❯ AC4 #4437.d23ca11b: every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown (6)
+     × AC4 #4437.d23ca11b: a plug-in page opens from the View menu, and its command chosen in ⌘K writes nothing and drafts a preview naming it, sent by Return in the box 652ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  workflows.test.ts > AC4 #4437.d23ca11b: every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown > AC4 #4437.d23ca11b: a plug-in page opens from the View menu, and its command chosen in ⌘K writes nothing and drafts a preview naming it, sent by Return in the box
+AssertionError: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Run a plug-in command: Select (cmd-k, \"Refresh board\", Return) wrote [{\"method\":\"command.run\",\"params\":{\"action\":\"ext.board.refresh\"}}]; only Answer and Type write",
++   "Run a plug-in command: after Select (cmd-k, \"Refresh board\", Return), the box's draft is \"\", not a preview that matches /refresh board|ext\\.board\\.refresh/i",
++   "Run a plug-in command: does not reach its goal: its last interaction wrote [], nothing that matches /refresh board|ext\\.board\\.refresh/i",
++ ]
+
+ ❯ workflows.test.ts:49:62
+     47|   it(`AC4 ${CRITERION}: a plug-in page opens from the View menu, and i…
+     48|     requireMacos();
+     49|     expect(await walkAll(PLUG_IN, await driveBinary(false))).toEqual([…
+       |                                                              ^
+     50|   }, 30 * MIN);
+     51|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 passed (6)
+   Start at  22:01:15
+   Duration  22.45s (tests 99%, transform 1%)
+
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/4437-redraft-workflows-2/tsconfig.json
+(no output, exit 0)

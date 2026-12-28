@@ -1,0 +1,19 @@
+{
+  "crates/deep-contracts/src/lib.rs": [
+    {
+      "find": [
+        "fn ulid(text: &str) -> bool {",
+        "    let bytes = text.as_bytes();",
+        "    bytes.len() == 26",
+        "        && (b'0'..=b'7').contains(&bytes[0])",
+        "        && bytes[1..]",
+        "            .iter()",
+        "            .all(|b| b.is_ascii_digit() || (b.is_ascii_uppercase() && !b\"ILOU\".contains(b)))"
+      ],
+      "wrong": [
+        "fn ulid(text: &str) -> bool {",
+        "    text.len() == 26"
+      ]
+    }
+  ]
+}

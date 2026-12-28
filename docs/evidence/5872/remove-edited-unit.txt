@@ -1,0 +1,35 @@
+$ deep host remove game-box
+game-box: 6 changes made as root come as one root plan, ask:01MA4GADX934CM231XRDW8BVVK: read it, answer it (deep inbox answer ask:01MA4GADX934CM231XRDW8BVVK approve), then run deep host run ask:01MA4GADX934CM231XRDW8BVVK in your own terminal
+
+deep: running ask:01MA4GADX934CM231XRDW8BVVK on game-box as root. Type your sudo password only at sudo's own prompt.
+deep-undo	undone	0
+deep-undo	undone	1
+deep-undo	stopped	2	/etc/systemd/system/deep-relay.service	/var/lib/deepbuild/backups/01MA4GADPC4AD2K3MHZPV0Q6CG/_etc_systemd_system_deep-relay.service	it changed since it was written: its SHA-256 isn't the one recorded, so it was kept and its undo didn't run
+Connection to 127.0.0.1 closed.
+deep: run:01MA4GAENHXED24AAXMHKWM7Z1 ran ask:01MA4GADX934CM231XRDW8BVVK on game-box as root and exited 0; its output is kept as evidence 7d9bb6026748.
+game-box: undid 2 changes as root
+  undone: Open TCP port 8443 of game-box to the network, in ufw or firewalld where one is on
+  undone: Give the relay its certificate again within a day of each renewal
+  partial: stopped at Run the relay at https://lima-dh5872-b409a1d0.local:8443 as deep-relay, started at boot, and restart it once to see it answer within 10 s: /etc/systemd/system/deep-relay.service was kept, with a backup at /var/lib/deepbuild/backups/01MA4GADPC4AD2K3MHZPV0Q6CG/_etc_systemd_system_deep-relay.service; it changed since it was written: its SHA-256 isn't the one recorded, so it was kept and its undo didn't run
+  left: Run the relay at https://lima-dh5872-b409a1d0.local:8443 as deep-relay, started at boot, and restart it once to see it answer within 10 s
+  left: Install the relay this release holds for game-box, its SHA-256 checked there first
+  left: Make the system user deep-relay on game-box, with no home and no login shell
+  left: Copy the certificate for lima-dh5872-b409a1d0.local you hold on game-box, /etc/dh5872/fullchain.pem, and its key for the relay
+
+
+With the edit taken out again:
+$ deep host remove game-box
+game-box: 4 changes made as root come as one root plan, ask:01MA4GAGXCK9SKSKR61Q5TZER4: read it, answer it (deep inbox answer ask:01MA4GAGXCK9SKSKR61Q5TZER4 approve), then run deep host run ask:01MA4GAGXCK9SKSKR61Q5TZER4 in your own terminal
+
+deep: running ask:01MA4GAGXCK9SKSKR61Q5TZER4 on game-box as root. Type your sudo password only at sudo's own prompt.
+deep-undo	undone	0
+deep-undo	undone	1
+deep-undo	undone	2
+deep-undo	undone	3
+Connection to 127.0.0.1 closed.
+deep: run:01MA4GAHNEANAN639ZB1BAB08E ran ask:01MA4GAGXCK9SKSKR61Q5TZER4 on game-box as root and exited 0; its output is kept as evidence 14677990c301.
+game-box: undid 4 changes as root
+  undone: Run the relay at https://lima-dh5872-b409a1d0.local:8443 as deep-relay, started at boot, and restart it once to see it answer within 10 s
+  undone: Install the relay this release holds for game-box, its SHA-256 checked there first
+  undone: Make the system user deep-relay on game-box, with no home and no login shell
+  undone: Copy the certificate for lima-dh5872-b409a1d0.local you hold on game-box, /etc/dh5872/fullchain.pem, and its key for the relay

@@ -1,0 +1,17 @@
+{
+  "id": "terminal-60hz",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "terminal-60hz"
+  ],
+  "margin": 0.5,
+  "criteria": [
+    "#3441.e80d0654"
+  ],
+  "limits": {},
+  "initialReason": "Issue #402 first measurement: the merge base has no terminals. One process installs a plug-in whose panel shows a terminal's cell grid, feeds the terminal 600 numbered lines, one every 1/60 s, through `deep-show run` on the virtual clock, and reads its updates, failing unless every update is presented in a frame of its own; p50 includes Node's and the binary's start. The issue's 60 updates a second stays in tests/acceptance/402/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3502.160644ed"
+  ]
+}

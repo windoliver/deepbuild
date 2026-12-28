@@ -1,0 +1,8 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["      if (parent?.includes('*')) refuse(`has .. after ${parent}, which names no one folder`);"],
+      "wrong": ["      if (parent === '') refuse(`has .. after ${parent}, which names no one folder`);"]
+    }
+  ]
+}

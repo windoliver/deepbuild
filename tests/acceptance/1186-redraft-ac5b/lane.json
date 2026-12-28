@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cargo builds of deep-show with the feature camera-clip, copied out of target/; the Vision hand-pose detector over the 20 s clip through camera.clip, whose 22 s track a test bridge then plays back", "slow": ["ac05-bridge.test.ts"] }

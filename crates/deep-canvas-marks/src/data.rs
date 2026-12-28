@@ -12,14 +12,35 @@
 //! (or `y2`), a path and an area as one line through the rows in order (an area down to the
 //! zero), symbols, and images from an `asset` column with its `alt`. A key is unique across rows.
 
-use serde_json::{Map, Value};
+pub mod classes;
+mod dash;
+mod encode;
+pub mod geo;
+pub mod grouped;
+pub mod holds;
+mod legend;
+mod number_runs;
+mod series_rows;
 
+use dash::{dash_of, dashed};
+use encode::{base_of, encoded, prop_number, scaled_color, set_role, Encoded, Props};
+pub use legend::legend;
+use number_runs::number_runs;
+use series_rows::{series_box, series_len, series_numbers, series_window};
+
+use serde_json::{json, Map, Value};
+
+use deep_canvas::color::Oklab;
+use deep_canvas::document::{dtype_numbers, dtype_width};
 use deep_canvas::ops;
 
 use crate::path;
 use crate::scene::{
-    refuse, Align, Fill, Geometry, ImageFit, ImageSampling, Mark, Palette, Refused, TextSpec,
+    object_or_empty, refuse, Align, Fill, Geometry, ImageFit, ImageSampling, Mark, Palette,
+    Refused, TextSpec,
 };
+use crate::story::{self, Rows};
+use crate::ticks::{step_param, time_label};
 
 /// The most rows a mark set holds (Mark set: "exceed 1M rows per set" it can never).
 const MAX_ROWS: u64 = 1_000_000;
@@ -39,7 +60,7 @@ pub enum Column {
 }
 
 impl Column {
-    fn number(&self, i: usize) -> Option<f64> {
+    pub(crate) fn number(&self, i: usize) -> Option<f64> {
         match self {
             Column::Numbers(v) => v.get(i).copied(),
             Column::Const(c) => c.as_f64(),
@@ -47,7 +68,7 @@ impl Column {
         }
     }
 
-    fn text(&self, i: usize) -> Option<String> {
+    pub(crate) fn text(&self, i: usize) -> Option<String> {
         match self {
             Column::Texts(v) => v.get(i).cloned(),
             Column::Numbers(v) => v.get(i).map(|n| format!("{n}")),
@@ -57,12 +78,25 @@ impl Column {
     }
 }
 
-fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
+pub(crate) fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
+    let written = c;
     let Value::Object(c) = c else {
         return refuse("bad_column", path);
     };
     if let Some(v) = c.get("const") {
         return Ok(Column::Const(v.clone()));
+    }
+    // #538: a copy column no frame has looked up yet shows nothing; a frame rewrites it.
+    if crate::copy::is_copy_column(written) || crate::entries::is_entry(written) {
+        return Ok(Column::Texts(vec![String::new(); n]));
+    }
+    // A table column reaches the module inlined by whoever holds the evidence store, and a
+    // column-view source by the build's column view; one still unread names what's missing.
+    if c.contains_key("from") {
+        return refuse("asset_missing", format!("{path}/from"));
+    }
+    if c.contains_key("source") {
+        return refuse("module_missing", format!("{path}/source"));
     }
     let dtype = c.get("dtype").and_then(Value::as_str).unwrap_or("");
     if c.get("len").and_then(Value::as_u64) != Some(n as u64) {
@@ -95,30 +129,15 @@ fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
     else {
         return refuse("bad_column", format!("{path}/data"));
     };
-    // A bool is a byte, 0 or 1; a role an index into the set's roles, one byte.
-    let width = match dtype {
-        "f64" | "i64" => 8,
-        "f32" | "i32" | "u32" => 4,
-        "u16" => 2,
-        "u8" | "bool" | "role" => 1,
-        _ => return refuse("bad_column", format!("{path}/dtype")),
+    let Some(width) = dtype_width(dtype) else {
+        return refuse("bad_column", format!("{path}/dtype"));
     };
     if bytes.len() != n * width {
         return refuse("bad_column", format!("{path}/data"));
     }
-    let values: Vec<f64> = bytes
-        .chunks_exact(width)
-        .map(|b| match dtype {
-            "f64" => f64::from_le_bytes(b.try_into().unwrap_or([0; 8])),
-            "i64" => i64::from_le_bytes(b.try_into().unwrap_or([0; 8])) as f64,
-            "f32" => f64::from(f32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "i32" => f64::from(i32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u32" => f64::from(u32::from_le_bytes(b.try_into().unwrap_or([0; 4]))),
-            "u16" => f64::from(u16::from_le_bytes(b.try_into().unwrap_or([0; 2]))),
-            _ => f64::from(b[0]),
-        })
-        .collect();
-    if values.iter().any(|v| !v.is_finite()) {
+    let values = dtype_numbers(&bytes, dtype, width);
+    // #3236: a NaN is a missing value (Scale and encode), whose row doesn't draw; not an infinity.
+    if values.iter().any(|v| v.is_infinite()) {
         return refuse("out_of_range", format!("{path}/data"));
     }
     Ok(Column::Numbers(values))
@@ -128,9 +147,21 @@ fn column_of(c: &Value, n: usize, path: &str) -> Result<Column, Refused> {
 pub enum ScaleKind {
     Linear,
     Time,
+    /// Powers of ten; a value at or below 0 is refused, naming its row.
+    Log,
+    /// Logarithmic past ±1, linear through zero, as d3's `scaleSymlog` with constant 1.
+    Symlog,
+    /// Categories to palette roles, one role each, in order.
+    Ordinal,
+    /// A numeric domain cut into equal bands, one palette role each.
+    Quantize,
+    Classes,
+    Matrix,
+    Quantile,
+    Natural,
 }
 
-/// A scale from data to u, with its domain made nice.
+/// A scale from data to u, with its domain made nice, or from data to palette roles.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scale {
     pub kind: ScaleKind,
@@ -138,7 +169,30 @@ pub struct Scale {
     pub range: [f64; 2],
     /// The tick step: data units for linear, milliseconds for time.
     pub step: f64,
+    /// The step `ticks` states, which every domain the scale takes keeps (#233).
+    pub ticks: Option<f64>,
+    /// An ordinal scale's categories.
+    pub categories: Vec<String>,
+    /// The palette roles of an ordinal or a quantize scale's range, or the stops of a continuous
+    /// one's, which it interpolates between in OKLab.
+    pub roles: Vec<String>,
+    /// The table column its domain was read from, when it came from one.
+    pub from: Option<FromColumn>,
+    /// A domain that follows periods.
+    pub follows: Option<Follows>,
+    pub classing: Option<Box<classes::Classing>>,
 }
+
+/// A domain that follows periods: each period's, in order, and where `at` falls among them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Follows {
+    pub domains: Vec<[f64; 2]>,
+    pub period: usize,
+    pub fraction: f64,
+}
+
+/// A mark set column a scale's domain was read from: its name and its table `trace`.
+pub type FromColumn = (String, Value);
 
 /// Calendar steps a time axis ticks on, in milliseconds.
 const TIME_STEPS: [f64; 20] = [
@@ -159,15 +213,177 @@ fn linear_step(span: f64) -> f64 {
         .unwrap_or(10.0 * mag)
 }
 
+/// The domain of scale `id` from the columns encoded through it in `items`, with the table
+/// column it came from, and whether a bar or an area reads it (its domain then holds zero).
+fn column_domain(
+    id: &str,
+    items: &Map<String, Value>,
+) -> Option<([f64; 2], Option<FromColumn>, bool)> {
+    let (mut lo, mut hi, mut from, mut zero) = (f64::INFINITY, f64::NEG_INFINITY, None, false);
+    for (set_id, item) in items {
+        if item.get("kind").and_then(Value::as_str) != Some("marks@1") {
+            continue;
+        }
+        let p = object_or_empty(item.get("params"));
+        let n = p.get("n").and_then(Value::as_u64).unwrap_or(0) as usize;
+        for e in object_or_empty(p.get("encode")).values() {
+            if e.get("scale").and_then(Value::as_str) != Some(id) {
+                continue;
+            }
+            let Some(name) = e.get("column").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(c) = p.get("columns").and_then(|c| c.get(name)) else {
+                continue;
+            };
+            let path = format!("items/{set_id}/params/columns/{name}");
+            if let Ok(Column::Numbers(values)) = column_of(c, n, &path) {
+                for v in values {
+                    (lo, hi) = (lo.min(v), hi.max(v));
+                }
+            }
+            if let Some(trace) = c.get("trace") {
+                from.get_or_insert((name.to_string(), trace.clone()));
+            }
+            zero |= matches!(p.get("mark").and_then(Value::as_str), Some("bar" | "area"));
+        }
+    }
+    (lo <= hi).then_some(([lo, hi], from, zero))
+}
+
+/// The first mark set that encodes a column through scale `id` and plays periods: its compiled
+/// periods, `at` and that column's name.
+fn periods_through(
+    id: &str,
+    items: &Map<String, Value>,
+) -> Result<Option<(std::rc::Rc<story::Compiled>, f64, String)>, Refused> {
+    for (set_id, item) in items {
+        if item.get("kind").and_then(Value::as_str) != Some("marks@1") {
+            continue;
+        }
+        let p = object_or_empty(item.get("params"));
+        let path = format!("items/{set_id}/params");
+        let Some(column) = object_or_empty(p.get("encode"))
+            .values()
+            .find(|e| e.get("scale").and_then(Value::as_str) == Some(id))
+            .and_then(|e| e.get("column")?.as_str())
+        else {
+            continue;
+        };
+        let base = || Ok(base_rows(set_id, item, items, &BoundRows::new())?.without_hidden());
+        if let Some(c) = story::compiled(set_id, p, &path, base)? {
+            let at = story::at_of(p, &c.periods, &path)?;
+            return Ok(Some((c, at, column.to_string())));
+        }
+    }
+    Ok(None)
+}
+
+/// The tick step of a domain.
+fn step_of(kind: ScaleKind, domain: [f64; 2]) -> f64 {
+    let span = domain[1] - domain[0];
+    match kind {
+        ScaleKind::Time => TIME_STEPS
+            .iter()
+            .copied()
+            .find(|s| span / s <= TICKS)
+            .unwrap_or(TIME_STEPS[TIME_STEPS.len() - 1]),
+        _ => linear_step(span),
+    }
+}
+
+/// `domain` rounded out to its step, or to decades on a log scale.
+fn nice_of(kind: ScaleKind, domain: [f64; 2], step: f64) -> [f64; 2] {
+    match kind {
+        ScaleKind::Log => [
+            ops::powi(10.0, ops::log10(domain[0]).floor() as i32),
+            ops::powi(10.0, ops::log10(domain[1]).ceil() as i32),
+        ],
+        ScaleKind::Symlog => {
+            let out = |v: f64, up: bool| {
+                let exp = ops::log10(v.abs().max(1.0));
+                let exp = if (v >= 0.0) == up {
+                    exp.ceil()
+                } else {
+                    exp.floor()
+                };
+                if v == 0.0 {
+                    0.0
+                } else {
+                    ops::powi(10.0, exp as i32).copysign(v)
+                }
+            };
+            [out(domain[0], false), out(domain[1], true)]
+        }
+        _ => [
+            (domain[0] / step).floor() * step,
+            (domain[1] / step).ceil() * step,
+        ],
+    }
+}
+
+/// Every row whose value at or below 0 reaches log scale `id`, as `<set>#<key>`.
+pub fn log_rows(id: &str, items: &Map<String, Value>) -> Result<Vec<String>, Refused> {
+    let mut out = Vec::new();
+    for (set_id, item) in items {
+        if item.get("kind").and_then(Value::as_str) != Some("marks@1")
+            || story::rows_of(item).is_some()
+        {
+            continue;
+        }
+        let p = object_or_empty(item.get("params"));
+        for e in object_or_empty(p.get("encode")).values() {
+            if e.get("scale").and_then(Value::as_str) != Some(id) {
+                continue;
+            }
+            let Some(name) = e.get("column").and_then(Value::as_str) else {
+                continue;
+            };
+            let rows = base_rows(set_id, item, items, &BoundRows::new())?;
+            if let Some(column) = rows.columns.get(name) {
+                let low = |i: &usize| column.number(*i).is_some_and(|v| v <= 0.0);
+                let rows_low = (0..rows.keys.len()).filter(low);
+                out.extend(rows_low.map(|i| format!("{set_id}#{}", rows.keys[i])));
+            }
+        }
+    }
+    Ok(out)
+}
+
 impl Scale {
-    fn read(id: &str, item: &Value) -> Result<Scale, Refused> {
+    pub(crate) fn read(
+        id: &str,
+        item: &Value,
+        items: &Map<String, Value>,
+    ) -> Result<Scale, Refused> {
         let path = format!("items/{id}/params");
         let p = item.get("params").and_then(Value::as_object);
         let get = |k: &str| p.and_then(|p| p.get(k));
         let kind = match get("type").and_then(Value::as_str) {
             None | Some("linear") => ScaleKind::Linear,
             Some("time") => ScaleKind::Time,
+            Some("log") => ScaleKind::Log,
+            Some("symlog") => ScaleKind::Symlog,
+            Some("ordinal") => ScaleKind::Ordinal,
+            Some("quantize") => ScaleKind::Quantize,
+            Some("classes") => ScaleKind::Classes,
+            Some("matrix") => ScaleKind::Matrix,
+            Some("quantile") => ScaleKind::Quantile,
+            Some("natural") => ScaleKind::Natural,
             Some(_) => return refuse("scale_type", format!("{path}/type")),
+        };
+        if let (Some(p), true) = (p, classes::classed(item)) {
+            return classes::read(id, kind, p, items, &path);
+        }
+        let strings = |k: &str| -> Result<Vec<String>, Refused> {
+            match get(k).and_then(Value::as_array) {
+                Some(list) if !list.is_empty() => list
+                    .iter()
+                    .map(|v| v.as_str().map(str::to_string))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or(Refused::new("bad_scale", format!("{path}/{k}"))),
+                _ => refuse("bad_scale", format!("{path}/{k}")),
+            }
         };
         let pair = |k: &str| -> Result<[f64; 2], Refused> {
             match get(k).and_then(Value::as_array).map(Vec::as_slice) {
@@ -178,108 +394,332 @@ impl Scale {
                 _ => refuse("bad_scale", format!("{path}/{k}")),
             }
         };
-        let (mut domain, range) = (pair("domain")?, pair("range")?);
-        if domain[1] <= domain[0] {
+        if kind == ScaleKind::Ordinal {
+            return Ok(Scale {
+                kind,
+                domain: [0.0, 0.0],
+                range: [0.0, 0.0],
+                step: 1.0,
+                ticks: None,
+                categories: strings("domain")?,
+                roles: strings("range")?,
+                from: None,
+                follows: None,
+                classing: None,
+            });
+        }
+        if kind == ScaleKind::Log {
+            if let Some(row) = log_rows(id, items)?.first() {
+                return refuse("log_domain", format!("items/{row}"));
+            }
+        }
+        let nice = get("nice").and_then(Value::as_bool).unwrap_or(true);
+        let ticks = step_param(get("ticks"), &path)?;
+        let step_of = |kind, d| ticks.unwrap_or_else(|| step_of(kind, d));
+        // Palette roles as a continuous scale's range make it a colormap.
+        let ramp = kind != ScaleKind::Quantize
+            && get("range")
+                .and_then(Value::as_array)
+                .is_some_and(|r| r.first().is_some_and(Value::is_string));
+        let (range, roles) = if kind == ScaleKind::Quantize || ramp {
+            ([0.0, 0.0], strings("range")?)
+        } else if matches!(get("range").and_then(Value::as_str), Some("x" | "y" | "z")) {
+            // #226: a range naming a view axis spans that axis, which its reader places: the unit.
+            ([0.0, 1.0], Vec::new())
+        } else {
+            (pair("range")?, Vec::new())
+        };
+        // A domain that follows the periods: each period's own, shaped as any scale's is.
+        if get("domain").and_then(Value::as_str) == Some("periods") {
+            let Some((compiled, at, column)) = periods_through(id, items)? else {
+                return refuse("bad_scale", format!("{path}/domain"));
+            };
+            let Some(Column::Numbers(values)) = compiled.rows.columns.get(&column) else {
+                return refuse("bad_scale", format!("{path}/domain"));
+            };
+            let zero = get("zero") == Some(&Value::Bool(true)) || bars_through(id, items);
+            let shape = |d: [f64; 2]| {
+                let d = if zero {
+                    [d[0].min(0.0), d[1].max(0.0)]
+                } else {
+                    d
+                };
+                let d = if d[1] <= d[0] { [d[0], d[0] + 1.0] } else { d };
+                if nice {
+                    nice_of(kind, d, step_of(kind, d))
+                } else {
+                    d
+                }
+            };
+            let periods = &compiled.periods;
+            let domains: Vec<[f64; 2]> = periods.domains(values).into_iter().map(shape).collect();
+            // A set with no rows has no period to follow.
+            if domains.is_empty() {
+                return refuse("bad_scale", format!("{path}/domain"));
+            }
+            // A log scale holds no value at or below 0.
+            if kind == ScaleKind::Log && domains.iter().any(|d| d[0] <= 0.0) {
+                return refuse("out_of_range", format!("{path}/domain"));
+            }
+            let (period, fraction) = periods.span_at(at);
+            let (a, b) = (
+                domains[period],
+                domains[(period + 1).min(domains.len() - 1)],
+            );
+            let domain = [
+                a[0] + (b[0] - a[0]) * fraction,
+                a[1] + (b[1] - a[1]) * fraction,
+            ];
+            return Ok(Scale {
+                kind,
+                domain,
+                range,
+                step: step_of(kind, domain),
+                ticks,
+                categories: Vec::new(),
+                roles,
+                from: None,
+                follows: Some(Follows {
+                    domains,
+                    period,
+                    fraction,
+                }),
+                classing: None,
+            });
+        }
+        // A domain read from the columns encoded through the scale, by default.
+        let (mut domain, from) = match get("domain") {
+            Some(_) => (pair("domain")?, None),
+            None => match column_domain(id, items) {
+                Some((mut d, from, zero)) => {
+                    if zero || get("zero") == Some(&Value::Bool(true)) {
+                        d = [d[0].min(0.0), d[1].max(0.0)];
+                    }
+                    if d[1] <= d[0] {
+                        d[1] = d[0] + 1.0;
+                    }
+                    (d, from)
+                }
+                None => return refuse("bad_scale", format!("{path}/domain")),
+            },
+        };
+        // A log scale holds no value at or below 0.
+        if domain[1] <= domain[0] || (kind == ScaleKind::Log && domain[0] <= 0.0) {
             return refuse("out_of_range", format!("{path}/domain"));
         }
-        let span = domain[1] - domain[0];
-        let step = match kind {
-            ScaleKind::Linear => linear_step(span),
-            ScaleKind::Time => TIME_STEPS
-                .iter()
-                .copied()
-                .find(|s| span / s <= TICKS)
-                .unwrap_or(TIME_STEPS[TIME_STEPS.len() - 1]),
-        };
-        if get("nice").and_then(Value::as_bool).unwrap_or(true) {
-            domain = [
-                (domain[0] / step).floor() * step,
-                (domain[1] / step).ceil() * step,
-            ];
+        let step = step_of(kind, domain);
+        if nice {
+            domain = nice_of(kind, domain, step);
         }
         Ok(Scale {
             kind,
             domain,
             range,
             step,
+            ticks,
+            categories: Vec::new(),
+            roles,
+            from,
+            follows: None,
+            classing: None,
         })
+    }
+
+    /// A scale whose domain is `domain`, as this one at a rest on its period.
+    fn resting(&self, domain: [f64; 2]) -> Scale {
+        Scale {
+            domain,
+            step: self.ticks.unwrap_or_else(|| step_of(self.kind, domain)),
+            follows: None,
+            ..self.clone()
+        }
+    }
+
+    /// The share of the way across the domain a value lies, in the scale's own warp.
+    fn unit(&self, v: f64) -> f64 {
+        let warp = |v: f64| match self.kind {
+            ScaleKind::Log => ops::log10(v),
+            ScaleKind::Symlog => ops::log1p(v.abs()).copysign(v),
+            _ => v,
+        };
+        let [d0, d1] = self.domain;
+        (warp(v) - warp(d0)) / (warp(d1) - warp(d0))
+    }
+
+    /// Whether the scale's range is palette roles it interpolates between.
+    pub fn ramp(&self) -> bool {
+        !self.roles.is_empty()
+            && !matches!(self.kind, ScaleKind::Ordinal | ScaleKind::Quantize)
+            && self.classing.is_none()
+    }
+
+    /// A value's color through a continuous scale, unrounded: its place across the stops, in
+    /// OKLab, held at the ends.
+    pub fn lab(&self, v: f64, palette: &Palette, path: &str) -> Result<Oklab, Refused> {
+        let last = self.roles.len() - 1;
+        let at = self.unit(v).clamp(0.0, 1.0) * last as f64;
+        let i = (at.floor() as usize).min(last.saturating_sub(1));
+        let [a, b] = [i, (i + 1).min(last)].map(|k| role(palette, &self.roles[k], path));
+        Ok(crate::paint::oklab_mix(a?, b?, at - i as f64))
+    }
+
+    /// The palette role a value takes through an ordinal or a quantize scale: an ordinal's
+    /// category in order, and a quantize's band, as d3's `scaleQuantize` cuts it (thresholds
+    /// ((i + 1) × x1 − (i − n) × x0) ÷ (n + 1), the band the count of thresholds at or below the
+    /// value, so an edge opens the next band and the domain's ends clamp).
+    pub fn role(&self, number: Option<f64>, text: Option<&str>) -> Option<&str> {
+        match self.kind {
+            ScaleKind::Ordinal => {
+                let i = self
+                    .categories
+                    .iter()
+                    .position(|c| Some(c.as_str()) == text)?;
+                self.roles.get(i % self.roles.len()).map(String::as_str)
+            }
+            ScaleKind::Quantize => {
+                let v = number?;
+                let n = self.roles.len() - 1;
+                let [x0, x1] = self.domain;
+                let band = (0..n)
+                    .filter(|&i| {
+                        ((i + 1) as f64 * x1 - (i as f64 - n as f64) * x0) / (n + 1) as f64 <= v
+                    })
+                    .count();
+                self.roles.get(band).map(String::as_str)
+            }
+            _ => None,
+        }
     }
 
     /// A value's place in u.
     pub fn map(&self, v: f64) -> f64 {
-        let [d0, d1] = self.domain;
         let [r0, r1] = self.range;
-        r0 + (v - d0) / (d1 - d0) * (r1 - r0)
+        r0 + self.unit(v) * (r1 - r0)
     }
 
     /// The ticks over the domain, each with its label.
     pub fn ticks(&self) -> Vec<(f64, String)> {
+        if matches!(self.kind, ScaleKind::Log | ScaleKind::Symlog) {
+            return self.decades();
+        }
         let first = (self.domain[0] / self.step).ceil() as i64;
         let last = (self.domain[1] / self.step).floor() as i64;
         let digits = match self.kind {
-            ScaleKind::Linear => (-ops::log10(self.step).floor()).max(0.0) as usize,
             ScaleKind::Time => 0,
+            _ => (-ops::log10(self.step).floor()).max(0.0) as usize,
         };
         (first..=last.min(first + 1_000))
             .map(|k| {
                 let v = k as f64 * self.step;
                 let label = match self.kind {
-                    ScaleKind::Linear => format!("{:.*}", digits, v),
                     ScaleKind::Time => time_label(v as i64, self.step),
+                    _ => format!("{:.*}", digits, v),
                 };
                 (v, label)
             })
             .collect()
     }
-}
 
-/// A UTC civil date from days since the epoch (Howard Hinnant's `civil_from_days`).
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-
-/// A time tick's label at its step: seconds, minutes or the date.
-fn time_label(ms: i64, step: f64) -> String {
-    let secs = ms.div_euclid(1000);
-    let (days, day_secs) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    let (h, m, s) = (day_secs / 3600, day_secs % 3600 / 60, day_secs % 60);
-    if step >= 864e5 {
-        let (y, mo, d) = civil(days);
-        format!("{y:04}-{mo:02}-{d:02}")
-    } else if step >= 6e4 {
-        format!("{h:02}:{m:02}")
-    } else {
-        format!("{h:02}:{m:02}:{s:02}")
+    /// A log or symlog scale's ticks: each power of ten in its domain, and a symlog's zero.
+    fn decades(&self) -> Vec<(f64, String)> {
+        let mut out = Vec::new();
+        let [lo, hi] = self.domain;
+        if self.kind == ScaleKind::Symlog && lo <= 0.0 && hi >= 0.0 {
+            out.push(0.0);
+        }
+        let reach = ops::log10(lo.abs().max(hi.abs())).ceil() as i32;
+        // A symlog scale is linear within ±1, so its decades start at 1.
+        let first = match self.kind {
+            ScaleKind::Log => ops::log10(lo).floor() as i32,
+            _ => 0,
+        };
+        for e in first..=reach {
+            let v = ops::powi(10.0, e);
+            out.extend(
+                [v, -v].into_iter().filter(|v| {
+                    *v >= lo && *v <= hi && (self.kind == ScaleKind::Symlog || *v > 0.0)
+                }),
+            );
+        }
+        out.sort_by(f64::total_cmp);
+        out.into_iter().map(|v| (v, format!("{v}"))).collect()
     }
+
+    /// Every tick the scale shows at any period, each with its opacity now: a tick only one of
+    /// the two periods around `at` holds enters or leaves by the fraction between them, and one
+    /// neither holds is listed at 0.
+    pub fn faded_ticks(&self) -> Vec<(f64, String, f64)> {
+        let Some(f) = &self.follows else {
+            return self.ticks().into_iter().map(|(v, l)| (v, l, 1.0)).collect();
+        };
+        let ticks: Vec<Vec<(f64, String)>> =
+            f.domains.iter().map(|d| self.resting(*d).ticks()).collect();
+        let next = (f.period + 1).min(ticks.len() - 1);
+        let holds = |p: usize, v: f64| f64::from(u8::from(ticks[p].iter().any(|t| t.0 == v)));
+        let mut all: Vec<(f64, String)> = ticks.iter().flatten().cloned().collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.dedup_by(|a, b| a.0 == b.0);
+        all.into_iter()
+            .map(|(v, label)| {
+                let (from, to) = (holds(f.period, v), holds(next, v));
+                (v, label, from + (to - from) * f.fraction)
+            })
+            .collect()
+    }
+}
+
+/// Whether a bar or an area reads scale `id`.
+fn bars_through(id: &str, items: &Map<String, Value>) -> bool {
+    items.values().any(|item| {
+        let p = object_or_empty(item.get("params"));
+        matches!(p.get("mark").and_then(Value::as_str), Some("bar" | "area"))
+            && object_or_empty(p.get("encode"))
+                .values()
+                .any(|e| e.get("scale").and_then(Value::as_str) == Some(id))
+    })
 }
 
 /// A `scale@1` item's scale, its domain made nice, and its ticks.
 pub fn scale_of(id: &str, item: &Value) -> Result<Scale, Refused> {
-    Scale::read(id, item)
+    // Alone, a scale has no rows to follow: it reads as the unit domain.
+    let follows = item.pointer("/params/domain").is_some_and(Value::is_string);
+    if follows {
+        let mut item = item.clone();
+        item["params"]["domain"] = json!([0, 1]);
+        return Scale::read(id, &item, &Map::new());
+    }
+    Scale::read(id, item, &Map::new())
 }
 
-fn scale_named(items: &Map<String, Value>, id: &str, path: &str) -> Result<Scale, Refused> {
+/// [`scale_named`], following the keys of a channel on its domain (#226).
+fn keyed_named(
+    items: &Map<String, Value>,
+    channels: Option<&Value>,
+    id: &str,
+    path: &str,
+) -> Result<Scale, Refused> {
+    let scale = scale_named(items, id, path)?;
+    Ok(crate::follow::keyed(scale, id, &items[id], items, channels))
+}
+
+pub(crate) fn scale_named(
+    items: &Map<String, Value>,
+    id: &str,
+    path: &str,
+) -> Result<Scale, Refused> {
     match items.get(id) {
         Some(item) if item.get("kind").and_then(Value::as_str) == Some("scale@1") => {
-            Scale::read(id, item)
+            Scale::read(id, item, items)
         }
         _ => refuse("ref_unresolved", path),
     }
 }
 
-fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
-    palette.get(name).copied().ok_or(Refused {
-        code: "role_unresolved",
-        path: format!("{path}: {name}"),
-    })
+pub(super) fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
+    palette
+        .get(name)
+        .copied()
+        .ok_or(Refused::new("role_unresolved", format!("{path}: {name}")))
 }
 
 /// A rule from `a` to `b` in `color`: a rect where it runs along an axis, else a stroked path.
@@ -304,53 +744,210 @@ fn rule(item: String, a: [f64; 2], b: [f64; 2], width: f64, color: [u8; 3]) -> M
             fill: Fill::Solid(color),
         };
     }
-    let d = format!("M {} {} L {} {}", a[0], a[1], b[0], b[1]);
-    Mark::Path {
-        item,
-        geometry: Geometry {
-            verbs: path::parse(&d).unwrap_or_default(),
-            stroke: Some(width),
-            fill: false,
-        },
-        d,
-        offset: [0.0, 0.0],
-        color,
-    }
+    crate::ticks::line(item, a, b, width, color)
 }
 
-/// One encoded property: a column through a scale, a column in u, or a constant.
-enum Encoded {
-    Column {
-        column: String,
-        scale: Option<Scale>,
-    },
-    Const(Value),
+/// `#head`'s place in document u, `None` before the first row.
+pub fn head_place(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+) -> Result<Option<[f64; 2]>, Refused> {
+    let rows = rows(id, item, items, &BoundRows::new())?;
+    let path = format!("items/{id}/params");
+    let props = encoded(object_or_empty(item.get("params")), &rows, items, &path)?;
+    let at = |prop: &str, i: usize| prop_number(&props, &rows, prop, i);
+    Ok(rows
+        .head
+        .and_then(|i| Some([at("x", i)?, at("y", i)?]))
+        .map(|p| {
+            let pos = crate::scene::item_pos(item);
+            [p[0] + pos[0], p[1] + pos[1]]
+        }))
 }
 
-/// A mark set's rows as marks, each named `<id>#<key>`.
-/// A mark set's rows as marks. `bound` holds the readings bound to its cells.
-pub fn mark_set(
+/// What `geometry` answers of a mark set at t: each row by key, after the transforms, with its
+/// columns, opacity, place in document u (an atlas row's, its cell's centre) and, through a
+/// colormap, its color unrounded. `planted`: #1653's square layout of an isometric grid.
+pub fn rows_report(
     id: &str,
     item: &Value,
     items: &Map<String, Value>,
     palette: &Palette,
-    pos: [f64; 2],
-    bound: &BoundRows,
-) -> Result<Vec<Mark>, Refused> {
+    planted: crate::scene::Planted,
+) -> Result<Value, Refused> {
     let path = format!("items/{id}/params");
-    let empty = Map::new();
-    let p = item
-        .get("params")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
+    let p = object_or_empty(item.get("params"));
+    let rows = rows(id, item, items, &BoundRows::new())?;
+    let props = encoded(p, &rows, items, &path)?;
+    let pos = crate::scene::item_pos(item);
+    let bar = p.get("mark").and_then(Value::as_str) == Some("bar");
+    // #1653: an atlas row's place is its cell's centre.
+    let centres: std::collections::BTreeMap<String, [f64; 2]> = if crate::atlas::is_atlas(p) {
+        crate::atlas::tiles(id, p, &rows, planted)?
+            .into_iter()
+            .map(|t| (t.key, t.centre))
+            .collect()
+    } else {
+        Default::default()
+    };
+    let mut out = Map::new();
+    for (i, key) in rows.keys.iter().enumerate() {
+        let columns: Map<String, Value> = rows
+            .columns
+            .iter()
+            .map(|(name, c)| match c.number(i) {
+                Some(v) => (name.clone(), json!(v)),
+                None => (name.clone(), json!(c.text(i))),
+            })
+            .collect();
+        let at = |prop: &str| prop_number(&props, &rows, prop, i);
+        let mut place = Map::new();
+        for (k, axis) in [("x", 0), ("y", 1), ("x2", 0), ("y2", 1)] {
+            let base = (bar && k == "y2").then(|| base_of(&props));
+            if let Some(v) = at(k).or(base) {
+                place.insert(k.to_string(), json!(v + pos[axis]));
+            }
+        }
+        if let Some(c) = centres.get(key) {
+            place.insert("x".into(), json!(c[0] + pos[0]));
+            place.insert("y".into(), json!(c[1] + pos[1]));
+        }
+        let mut row = json!({"columns": columns, "opacity": rows.opacity_of(i), "place": place});
+        // #505: a role column's index into the set's roles.
+        if let (None, Some(r)) = (props.get("role"), set_role(p, &rows, i)) {
+            let c = role(palette, r, &format!("{path}/roles"))?;
+            let lab = crate::paint::oklab_mix(c, c, 0.0);
+            row["oklab"] = json!([lab.l, lab.a, lab.b]);
+        }
+        if let Some((class, r)) = classes::row_class(&props, &rows, i) {
+            row["class"] = class;
+            row["role"] = json!(r);
+        }
+        if let Some(Encoded::Column {
+            column,
+            scale: Some(scale),
+        }) = props.get("role")
+        {
+            if let (true, Some(v)) = (
+                scale.ramp(),
+                rows.columns.get(column).and_then(|c| c.number(i)),
+            ) {
+                let lab = scale.lab(v, palette, &format!("{path}/encode/role"))?;
+                row["oklab"] = json!([lab.l, lab.a, lab.b]);
+            }
+        }
+        out.insert(key.clone(), row);
+    }
+    Ok(Value::Object(out))
+}
+
+/// What `geometry` answers of a scale at t: its domain.
+pub fn domain_report(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Value, Refused> {
+    Ok(json!(Scale::read(id, item, items)?.domain))
+}
+
+pub fn key_report(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    palette: &Palette,
+) -> Result<Option<(Value, Value)>, Refused> {
+    let scale = Scale::read(id, item, items)?;
+    let Some(c) = scale.classing.as_deref() else {
+        return Ok(None);
+    };
+    let pos = crate::scene::item_pos(item);
+    let (_, entries) = classes::key(id, &scale, items, palette, pos)?;
+    Ok(Some((json!(c.breaks), Value::Array(entries))))
+}
+
+/// What `geometry` answers of an axis at t: every tick its scale holds at any period, with its
+/// opacity.
+pub fn ticks_report(
+    id: &str,
+    item: &Value,
+    (items, channels): (&Map<String, Value>, Option<&Value>),
+) -> Result<Value, Refused> {
+    let path = format!("items/{id}/params/scale");
+    let scale = item.pointer("/params/scale").and_then(Value::as_str);
+    let Some(scale) = scale else {
+        return refuse("bad_axis", path);
+    };
+    let ticks = keyed_named(items, channels, scale, &path)?.faded_ticks();
+    Ok(ticks
+        .into_iter()
+        .map(|(value, _, opacity)| json!({"value": value, "opacity": opacity}))
+        .collect())
+}
+
+/// What a mark set or an axis draws: its marks, and those a transform left below full opacity, by
+/// item name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Drawing {
+    pub marks: Vec<Mark>,
+    pub fades: std::collections::BTreeMap<String, f64>,
+}
+
+/// The rows a mark set draws: its own columns after its transforms, or another set's rows
+/// (`rows_of`) after that set's. `bound` holds the readings bound to its cells.
+pub fn rows(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    bound: &BoundRows,
+) -> Result<Rows, Refused> {
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let columns = object_or_empty(p.get("columns"));
+    if let Some(of) = p.get("rows_of") {
+        let of_path = format!("{path}/rows_of");
+        let source = match of.as_str().and_then(|s| Some((s, items.get(s)?))) {
+            Some((s, set))
+                if set.get("kind").and_then(Value::as_str) == Some("marks@1")
+                    && story::rows_of(set).is_none()
+                    && !grouped::is_grouped(set) =>
+            {
+                (s, set)
+            }
+            _ => return refuse("ref_unresolved", of_path),
+        };
+        let mut rows = rows(source.0, source.1, items, &BoundRows::new())?;
+        for (name, c) in columns {
+            let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
+            rows.columns.insert(name.clone(), column);
+        }
+        let read = read_columns(item);
+        rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
+        return Ok(rows);
+    }
+    if p.get("transforms").is_none() {
+        return base_rows(id, item, items, bound);
+    }
+    story::played(id, p, &path, !bound.is_empty(), || {
+        Ok(base_rows(id, item, items, bound)?.without_hidden())
+    })
+}
+
+/// A mark set's own rows, before its transforms. A set whose rows come from an occurrence list
+/// has them once its document is evaluated at a time.
+pub fn base_rows(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    bound: &BoundRows,
+) -> Result<Rows, Refused> {
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let tableless = geo::furniture::is_furniture(item) || geo::grid::is_grid(item);
+    if (p.contains_key("rows") && !p.contains_key("n")) || tableless {
+        return Ok(Rows::default());
+    }
+    let columns = object_or_empty(p.get("columns"));
     let n = match p.get("n").and_then(Value::as_u64) {
         Some(n) if n <= MAX_ROWS => n as usize,
         _ => return refuse("out_of_range", format!("{path}/n")),
     };
-    let columns = p
-        .get("columns")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
     let mut decoded = std::collections::BTreeMap::new();
     for (name, c) in columns {
         decoded.insert(
@@ -362,6 +959,14 @@ pub fn mark_set(
     // typed over), and a row whose reading is missing isn't drawn, so no bar shows a number
     // nothing measured.
     let mut hidden = std::collections::BTreeSet::new();
+    // The rows the column view hid: a value its reader can't narrow to (Array and table: column
+    // view) doesn't draw for as long as it lasts, nor does a row whose `alive` is false (#535),
+    // nor one this copy's player doesn't see (#552).
+    for c in columns.values().chain(p.get("alive")).chain(p.get("seen")) {
+        if let Some(Value::Array(rows)) = c.get("hide") {
+            hidden.extend(rows.iter().filter_map(Value::as_f64).map(|r| r as usize));
+        }
+    }
     for ((key, column), value) in bound {
         let row = p
             .get("key")
@@ -379,72 +984,105 @@ pub fn mark_set(
             _ => return refuse("bad_column", format!("{path}/columns/{column}")),
         }
     }
-    let encode = p.get("encode").and_then(Value::as_object).unwrap_or(&empty);
-    let mut props = std::collections::BTreeMap::new();
-    for (prop, e) in encode {
-        let epath = format!("{path}/encode/{prop}");
-        let enc = match e {
-            Value::Object(o) if o.contains_key("column") => {
-                let Some(column) = o.get("column").and_then(Value::as_str) else {
-                    return refuse("bad_encode", epath);
-                };
-                if !decoded.contains_key(column) {
-                    return refuse("ref_unresolved", format!("{epath}/column"));
-                }
-                let scale = match o.get("scale").and_then(Value::as_str) {
-                    None => None,
-                    Some(s) => Some(scale_named(items, s, &format!("{epath}/scale"))?),
-                };
-                Encoded::Column {
-                    column: column.to_string(),
-                    scale,
-                }
-            }
-            v => Encoded::Const(v.clone()),
-        };
-        props.insert(prop.clone(), enc);
-    }
-    let number = |prop: &str, i: usize| -> Option<f64> {
-        match props.get(prop)? {
-            Encoded::Column { column, scale } => {
-                let v = decoded.get(column)?.number(i)?;
-                Some(scale.as_ref().map_or(v, |s| s.map(v)))
-            }
-            Encoded::Const(v) => v.as_f64(),
-        }
-    };
-    let text = |i: usize| -> Option<String> {
-        match props.get("text")? {
-            Encoded::Column { column, .. } => decoded.get(column)?.text(i),
-            Encoded::Const(v) => v.as_str().map(str::to_string),
-        }
-    };
     let key_column = match p.get("key").and_then(Value::as_str) {
         None => None,
         Some(k) => Some(
             decoded
                 .get(k)
-                .ok_or(Refused {
-                    code: "ref_unresolved",
-                    path: format!("{path}/key"),
-                })
+                .ok_or(Refused::new("ref_unresolved", format!("{path}/key")))
                 .map(|c| (k, c))?,
         ),
     };
     let keys: Vec<String> = (0..n)
-        .map(|i| {
-            key_column
-                .and_then(|(_, k)| k.text(i))
-                .unwrap_or_else(|| i.to_string())
-        })
+        .map(|i| crate::atlas::key(key_column.and_then(|(_, k)| k.text(i)), p, i))
         .collect();
-    // A key is unique and stable (Mark set: `key`), so a row can be picked and patched by it.
-    if let Some((k, _)) = key_column {
+    let transforms = story::listed(p, &path)?;
+    // A key is unique and stable (Mark set: `key`), so a row can be picked and patched by it;
+    // under periods, unique in its period, which the periods check.
+    if let (Some((k, _)), false) = (key_column, transforms.iter().any(|t| t.0 == "periods")) {
         let mut seen = std::collections::BTreeSet::new();
         if !keys.iter().all(|key| seen.insert(key)) {
             return refuse("key_not_unique", format!("{path}/columns/{k}"));
         }
     }
+    let precision = if transforms.is_empty() {
+        Default::default()
+    } else {
+        decoded
+            .iter()
+            .filter_map(|(name, c)| match c {
+                Column::Numbers(v) => Some((name.clone(), story::precision_of(&columns[name], v))),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut rows = Rows {
+        keys,
+        columns: decoded,
+        precision,
+        hidden,
+        ..Rows::default()
+    };
+    let read = read_columns(item);
+    rows.hide_missing(columns.keys(), read.as_ref(), items, &path)?;
+    Ok(rows)
+}
+
+fn read_columns(item: &Value) -> Option<Value> {
+    let encode = item.pointer("/params/encode").cloned();
+    if !geo::spikes::is_spikes(item) {
+        return encode;
+    }
+    let mut read = encode.unwrap_or_else(|| json!({}));
+    read["#height"] = item["params"]["height"].clone();
+    Some(read)
+}
+
+/// A mark set's rows as marks, each named `<id>#<key>`; `bound` holds its cells' bound readings.
+pub fn mark_set(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    palette: &Palette,
+    pos: [f64; 2],
+    bound: &BoundRows,
+) -> Result<Drawing, Refused> {
+    mapped_set((id, item, items), palette, pos, bound, geo::How::default())
+}
+
+pub fn mapped_set(
+    (id, item, items): (&str, &Value, &Map<String, Value>),
+    palette: &Palette,
+    pos: [f64; 2],
+    bound: &BoundRows,
+    how: geo::How,
+) -> Result<Drawing, Refused> {
+    if let Some(held) = grouped::read((id, item, items), Some(palette), pos, bound, how)? {
+        return held.drawn(&how.view);
+    }
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let rows = rows(id, item, items, bound)?;
+    let n = rows.keys.len();
+    let (decoded, keys, hidden) = (&rows.columns, &rows.keys, &rows.hidden);
+    let mut props = encoded(p, &rows, items, &path)?;
+    geo::onto(&mut props, how.sheet);
+    if let (Some("bar" | "area"), Some(Encoded::Column { scale: Some(s), .. })) =
+        (p.get("mark").and_then(Value::as_str), props.get("y"))
+    {
+        // A bar starts at zero, which a log scale doesn't hold.
+        if s.kind == ScaleKind::Log {
+            return refuse("bad_encode", format!("{path}/encode/y"));
+        }
+    }
+    let number = |prop: &str, i: usize| prop_number(&props, &rows, prop, i);
+    let text = |i: usize| -> Option<String> {
+        match props.get("text")? {
+            Encoded::Column { column, .. } => rows.shown(column, i),
+            Encoded::Const(v) => v.as_str().map(str::to_string),
+            Encoded::Matrix { .. } | Encoded::Geo { .. } => None,
+        }
+    };
     let paint = p.get("paint");
     let fill_role = paint
         .and_then(|pt| pt.get("fill").or(pt.get("stroke")))
@@ -458,23 +1096,83 @@ pub fn mark_set(
     } else {
         role(palette, fill_role, &format!("{path}/paint"))?
     };
-    let stroke_width = paint
-        .and_then(|pt| pt.get("stroke"))
+    // A stepped fill over the rows: each row one color by its rank, in row order or by key.
+    let steps = paint
+        .and_then(|pt| pt.get("fill"))
+        .and_then(|f| f.get("steps"))
+        .and_then(Value::as_object)
+        .filter(|s| s.get("over").and_then(Value::as_str) == Some("rows"));
+    let row_steps = match steps {
+        Some(s) => {
+            let stops = crate::paint::row_stops(palette, s, &format!("{path}/paint/fill/steps"))?;
+            let mut rank: Vec<usize> = (0..n).collect();
+            if s.get("by").and_then(Value::as_str) == Some("key") {
+                let num = |k: &str| k.parse::<f64>().ok();
+                rank.sort_by(|a, b| match (num(&keys[*a]), num(&keys[*b])) {
+                    (Some(x), Some(y)) => x.total_cmp(&y).then_with(|| keys[*a].cmp(&keys[*b])),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => keys[*a].cmp(&keys[*b]),
+                });
+            }
+            let mut at = vec![0.0; n];
+            for (r, i) in rank.into_iter().enumerate() {
+                at[i] = if n > 1 {
+                    r as f64 / (n - 1) as f64
+                } else {
+                    0.0
+                };
+            }
+            Some((stops, at))
+        }
+        None => None,
+    };
+    // A row's color: its `role` through a scale whose range is palette roles, or the paint's.
+    let color_of = |i: usize| -> Result<[u8; 3], Refused> {
+        let rpath = format!("{path}/encode/role");
+        if let (None, Some(r)) = (props.get("role"), set_role(p, &rows, i)) {
+            return role(palette, r, &format!("{path}/roles"));
+        }
+        if let Some((_, r)) = classes::row_class(&props, &rows, i) {
+            return role(palette, &r, &rpath);
+        }
+        match props.get("role") {
+            None => Ok(match &row_steps {
+                Some((stops, at)) => crate::paint::sample_stops(stops, at[i]),
+                None => color,
+            }),
+            Some(Encoded::Const(Value::String(r))) => role(palette, r, &rpath),
+            Some(Encoded::Column {
+                column,
+                scale: Some(scale),
+            }) => {
+                let c = decoded.get(column);
+                let text = c.and_then(|c| c.text(i));
+                let number = c.and_then(|c| c.number(i));
+                scaled_color(scale, number, text.as_deref(), palette, &rpath)
+            }
+            Some(_) => refuse("bad_encode", rpath),
+        }
+    };
+    if mark == geo::MARK {
+        let of = (id, item, items);
+        return geo::regions(of, (&rows, bound), (palette, pos), how, &color_of);
+    }
+    let lines = geo::lines(mark, p, &props, how, &path)?;
+    let stroke = paint.and_then(|pt| pt.get("stroke"));
+    let dash = dash_of(stroke.and_then(|s| s.get("dash")));
+    let stroke_width = stroke
         .and_then(|s| s.get("width"))
         .and_then(Value::as_f64)
         .unwrap_or(1.0);
     // A bar's or an area's base: its `y2`, else its y scale's zero, else 0.
-    let zero = match props.get("y") {
-        Some(Encoded::Column {
-            scale: Some(scale), ..
-        }) => scale.map(0.0),
-        _ => 0.0,
-    };
+    let zero = base_of(&props);
     // A column the set reads by name, through `encode` or as itself (an image's asset and alt).
     let column_text = |name: &str, i: usize| -> Option<String> {
         match props.get(name) {
             Some(Encoded::Column { column, .. }) => decoded.get(column)?.text(i),
             Some(Encoded::Const(v)) => v.as_str().map(str::to_string),
+            Some(Encoded::Matrix { .. } | Encoded::Geo { .. }) => None,
             None => decoded.get(name)?.text(i),
         }
     };
@@ -486,14 +1184,41 @@ pub fn mark_set(
         Some(_) => return refuse("bad_doc", format!("{path}/fit")),
     };
     let mut out = Vec::with_capacity(n);
+    let mut fades = std::collections::BTreeMap::new();
     // A path's and an area's rows are one line through the rows in order.
     let mut line: Vec<[f64; 2]> = Vec::new();
+    let mut line_color = color;
+    // A line is one mark: it shows as its most opaque row does.
+    let mut line_alpha: f64 = 0.0;
     for (i, key) in keys.iter().enumerate() {
         if hidden.contains(&i) {
             continue;
         }
         let name = format!("{id}#{key}");
+        let alpha = rows.opacity_of(i);
+        if alpha <= 0.0 {
+            continue;
+        }
+        if mark == "path" || mark == "area" {
+            line_alpha = line_alpha.max(alpha);
+        } else if alpha < 1.0 {
+            fades.insert(name.clone(), alpha);
+        }
+        let color = color_of(i)?;
+        if let Some(lines) = &lines {
+            if mark == "path" {
+                line_color = if line.is_empty() { color } else { line_color };
+                line.extend(lines.at(&props, &rows, i));
+            } else {
+                let pen = (number("size", i).unwrap_or(stroke_width), color);
+                out.extend(lines.rule(name, (&props, &rows, i), pos, pen));
+            }
+            continue;
+        }
         let (Some(x), Some(y)) = (number("x", i), number("y", i)) else {
+            if let Some(Encoded::Geo { .. }) = props.get("x") {
+                continue;
+            }
             return refuse("bad_encode", format!("{path}/encode"));
         };
         let at = [x + pos[0], y + pos[1]];
@@ -539,12 +1264,17 @@ pub fn mark_set(
                     fill: Fill::Solid(color),
                 });
             }
-            "path" | "area" => line.push(at),
+            "path" | "area" => {
+                if line.is_empty() {
+                    line_color = color;
+                }
+                line.push(at)
+            }
             "image" => {
                 let Some(asset) = column_text("asset", i) else {
                     return refuse("bad_doc", format!("{path}/columns/asset"));
                 };
-                if asset.len() != 64 || !asset.bytes().all(|b| b.is_ascii_hexdigit()) {
+                if !deep_canvas::refs::is_sha256(&asset) {
                     return refuse("bad_asset", format!("{path}/columns/asset"));
                 }
                 if column_text("alt", i).is_none_or(|a| a.is_empty()) {
@@ -559,19 +1289,17 @@ pub fn mark_set(
                     crop: None,
                     opacity: 1.0,
                     adjust: crate::paint::Adjust::default(),
+                    tile: None,
+                    turn: 0.0,
+                    grid: None,
                 });
             }
             "text" => out.push(Mark::Text {
                 item: name,
-                spec: TextSpec {
-                    text: text(i).unwrap_or_default(),
-                    font: "body".into(),
-                    size: number("size", i).unwrap_or(11.0),
-                    weight: 400,
-                    width: None,
-                    align: Align::Start,
-                    bound: false,
-                },
+                spec: TextSpec::label(
+                    text(i).unwrap_or_default(),
+                    number("size", i).unwrap_or(11.0),
+                ),
                 origin: at,
                 role: None,
                 color,
@@ -596,7 +1324,12 @@ pub fn mark_set(
             let base = zero + pos[1];
             d.push_str(&format!("L {} {base} L {} {base} Z", last[0], first[0]));
         }
-        let d = d.trim_end().to_string();
+        let dash_path = format!("{path}/paint/stroke/dash");
+        let d = match (&lines, &dash, area) {
+            (Some(lines), dash, _) => lines.path(&line, pos, dash.as_deref(), &dash_path)?,
+            (None, Some(dash), false) => dashed(&line, dash, &dash_path)?,
+            _ => d.trim_end().to_string(),
+        };
         out.push(Mark::Path {
             item: id.to_string(),
             geometry: Geometry {
@@ -606,44 +1339,445 @@ pub fn mark_set(
             },
             d,
             offset: [0.0, 0.0],
-            color,
+            color: line_color,
         });
+        if line_alpha < 1.0 {
+            fades.insert(id.to_string(), line_alpha);
+        }
+    }
+    Ok(Drawing { marks: out, fades })
+}
+
+/// Which rows a line keeps in each pixel column (Series and decimation `series@1`). The planted
+/// ones are wrong programs a proof surface reaches only through its `planted` field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Decimate {
+    /// First, min, max and last: the full data's picture for a line without antialiasing.
+    #[default]
+    M4,
+    /// Every row.
+    None,
+    /// #399 AC6's twins: only each column's first and last rows, or only its min and max.
+    FirstLast,
+    MinMax,
+    /// #399's planted data@1: M4 without each column's last row.
+    DropsLast,
+}
+
+/// The pixel column of a time over a window `[t0, t1]` of `cols` columns, exactly: column k
+/// holds `t0 + k·(t1−t0)/cols < t ≤ t0 + (k+1)·(t1−t0)/cols`, the window's first row in column 0
+/// (tsdownsample's `side="right"` edge rule). Times are whole flicks.
+pub fn pixel_column(t: f64, t0: f64, t1: f64, cols: usize) -> usize {
+    let (t, t0, t1) = (t as i128, t0 as i128, t1 as i128);
+    let span = t1 - t0;
+    let w = cols as i128;
+    if span <= 0 {
+        return 0;
+    }
+    let scaled = (t - t0) * w;
+    let k = if scaled <= 0 {
+        0
+    } else {
+        (scaled + span - 1) / span - 1
+    };
+    k.clamp(0, w - 1) as usize
+}
+
+/// A series' rows in its window, by pixel column: each column's kept rows in time order.
+pub struct Decimated {
+    pub t: Vec<f64>,
+    pub v: Vec<f64>,
+    pub columns: Vec<Vec<usize>>,
+    pub window: (f64, f64),
+}
+
+/// The time-and-value columns of a line series and the rows each pixel column keeps.
+pub fn decimated(id: &str, item: &Value, how: Decimate) -> Result<Decimated, Refused> {
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let n = series_len(p, &path)?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
+    if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
+        return refuse("out_of_range", format!("{path}/t/{}", i + 1));
+    }
+    let Some(v) = series_numbers(p, "v", n, &path)? else {
+        return refuse("bad_column", format!("{path}/v"));
+    };
+    let [_, _, bw, _] = series_box(p, &path)?;
+    let (t0, t1) = series_window(p, &t, &path)?;
+    let cols = bw.floor().max(1.0) as usize;
+    let mut columns: Vec<Vec<usize>> = vec![Vec::new(); cols];
+    let start = t.partition_point(|&x| x < t0);
+    let end = t.partition_point(|&x| x <= t1);
+    let mut i = start;
+    while i < end {
+        let k = pixel_column(t[i], t0, t1, cols);
+        let mut j = i;
+        let (mut lo, mut hi) = (i, i);
+        while j < end && pixel_column(t[j], t0, t1, cols) == k {
+            if v[j] < v[lo] {
+                lo = j;
+            }
+            if v[j] > v[hi] {
+                hi = j;
+            }
+            j += 1;
+        }
+        let last = j - 1;
+        let mut kept: Vec<usize> = match how {
+            Decimate::None => (i..j).collect(),
+            Decimate::M4 => vec![i, lo, hi, last],
+            Decimate::FirstLast => vec![i, last],
+            Decimate::MinMax => vec![lo, hi],
+            Decimate::DropsLast => vec![i, lo, hi],
+        };
+        kept.sort_unstable();
+        kept.dedup();
+        columns[k] = kept;
+        i = j;
+    }
+    Ok(Decimated {
+        t,
+        v,
+        columns,
+        window: (t0, t1),
+    })
+}
+
+/// A `series@1` item's rows in its window, decimated per 1 px column of its `box` (Series and
+/// decimation): OHLC per bucket for candles (open first, high max, low min, close last), M4 for a
+/// line (first, min, max and last per column, so never more than 4 vertices a column). The rows'
+/// `t` is strictly increasing; rows out of order are refused, naming the column. A line draws each
+/// column's kept rows as one vertical run from their min to their max at the column's centre, and
+/// one segment from each column's last kept row to the next column's first, each its own subpath:
+/// the same shape the polyline through the column's rows covers, without the joins that would
+/// make it depend on how many rows a column kept.
+pub fn series(
+    id: &str,
+    item: &Value,
+    palette: &Palette,
+    pos: [f64; 2],
+    how: Decimate,
+) -> Result<Vec<Mark>, Refused> {
+    let path = format!("items/{id}/params");
+    let p = object_or_empty(item.get("params"));
+    let candles = p.get("decimate").and_then(Value::as_str) == Some("ohlc")
+        || p.get("marks")
+            .and_then(Value::as_array)
+            .is_some_and(|m| m.iter().any(|m| m == "candle"));
+    let [bx, by, bw, bh] = series_box(p, &path)?;
+    let x = |b: usize| bx + pos[0] + b as f64;
+    if !candles {
+        let how = match (how, p.get("decimate").and_then(Value::as_str)) {
+            (Decimate::M4, Some("none")) => Decimate::None,
+            (how, _) => how,
+        };
+        let d = decimated(id, item, how)?;
+        let (lo, hi) = d
+            .rows()
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &r| {
+                (lo.min(d.v[r]), hi.max(d.v[r]))
+            });
+        let y = |v: f64| {
+            by + pos[1] + bh
+                - if hi > lo {
+                    (v - lo) / (hi - lo) * bh
+                } else {
+                    bh / 2.0
+                }
+        };
+        let color = role(
+            palette,
+            p.get("role").and_then(Value::as_str).unwrap_or("ink"),
+            &format!("{path}/role"),
+        )?;
+        let mut d_path = String::new();
+        let mut previous: Option<(f64, f64)> = None;
+        for (b, rows) in d.columns.iter().enumerate() {
+            let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else {
+                continue;
+            };
+            let cx = x(b) + 0.5;
+            let (min, max) = rows
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, z), &r| {
+                    (a.min(d.v[r]), z.max(d.v[r]))
+                });
+            if let Some((px, py)) = previous {
+                d_path.push_str(&format!("M {px} {py} L {cx} {} ", y(d.v[first])));
+            }
+            d_path.push_str(&format!("M {cx} {} L {cx} {} ", y(max), y(min)));
+            previous = Some((cx, y(d.v[last])));
+        }
+        let d_path = d_path.trim_end().to_string();
+        return Ok(vec![Mark::Path {
+            item: id.to_string(),
+            geometry: Geometry {
+                verbs: path::parse(&d_path).unwrap_or_default(),
+                stroke: Some(1.0),
+                fill: false,
+            },
+            d: d_path,
+            offset: [0.0, 0.0],
+            color,
+        }]);
+    }
+    let n = series_len(p, &path)?;
+    let t =
+        series_numbers(p, "t", n, &path)?.ok_or(Refused::new("bad_column", format!("{path}/t")))?;
+    if let Some(i) = t.windows(2).position(|w| w[1] <= w[0]) {
+        return refuse("out_of_range", format!("{path}/t/{}", i + 1));
+    }
+    if n == 0 && p.get("window").is_none() {
+        return Ok(Vec::new());
+    }
+    let (t0, t1) = series_window(p, &t, &path)?;
+    let cols = bw.floor().max(1.0) as usize;
+    let (Some(o), Some(h), Some(l), Some(c)) = (
+        series_numbers(p, "o", n, &path)?,
+        series_numbers(p, "h", n, &path)?,
+        series_numbers(p, "l", n, &path)?,
+        series_numbers(p, "c", n, &path)?,
+    ) else {
+        return refuse("bad_column", format!("{path}/o"));
+    };
+    // Each column's (open, high, low, close) of the rows in it, in row order.
+    let mut buckets: Vec<Option<[f64; 4]>> = vec![None; cols];
+    for i in (0..n).filter(|&i| t[i] >= t0 && t[i] <= t1) {
+        let f = if t1 > t0 {
+            (t[i] - t0) / (t1 - t0)
+        } else {
+            0.0
+        };
+        let column = ((f * cols as f64) as usize).min(cols - 1);
+        let b = buckets[column].get_or_insert([o[i], h[i], l[i], c[i]]);
+        (b[1], b[2], b[3]) = (b[1].max(h[i]), b[2].min(l[i]), c[i]);
+    }
+    let (lo, hi) = buckets
+        .iter()
+        .flatten()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), b| {
+            (lo.min(b[2]), hi.max(b[1]))
+        });
+    let y = |v: f64| {
+        by + pos[1] + bh
+            - if hi > lo {
+                (v - lo) / (hi - lo) * bh
+            } else {
+                bh / 2.0
+            }
+    };
+    let mut out = Vec::new();
+    {
+        let candle = p.get("candle");
+        let role_of = |k: &str| -> Result<[u8; 3], Refused> {
+            let name = candle
+                .and_then(|c| c.get(k))
+                .and_then(Value::as_str)
+                .unwrap_or("ink");
+            role(palette, name, &format!("{path}/candle/{k}"))
+        };
+        let (up, down) = (role_of("up")?, role_of("down")?);
+        for (b, bucket) in buckets.iter().enumerate() {
+            let Some([o, h, l, c]) = *bucket else {
+                continue;
+            };
+            let color = if c >= o { up } else { down };
+            let (top, bottom) = (y(h), y(l));
+            out.push(Mark::Rect {
+                item: format!("{id}#{b}"),
+                bounds: [x(b), top, 1.0, (bottom - top).max(1.0)],
+                radius: 0.0,
+                fill: Fill::Solid(color),
+            });
+        }
     }
     Ok(out)
+}
+
+/// What a table column's cell traces to: the table, its column and data row, the cell's byte
+/// range in the file and its raw bytes as the table keeps them, and the table's source.
+fn traced(trace: &Value, row: Option<usize>) -> Value {
+    let f = |k| row.and_then(|r| trace.get("cells")?.get(r)?.get(k));
+    if let Some(w) = trace.get("weakest") {
+        json!({"table": trace.get("table"), "column": trace.get("column"), "row": row, "bytes": f("bytes"), "raw": f("raw"), "origin": trace.get("source"), "weakest": w, "from": f("from")})
+    } else {
+        json!({"table": trace.get("table"), "column": trace.get("column"), "row": row, "bytes": f("bytes"), "raw": f("raw"), "origin": trace.get("source")})
+    }
+}
+
+/// What a number on an anchor path traces to: the column it reads, and that column's table where
+/// it reads one (Honest numbers: a number a transform derives traces to its table).
+pub fn anchor_source(path: &str, items: &Map<String, Value>) -> Option<Value> {
+    let (set, rest) = path.strip_prefix("items/")?.split_once('#')?;
+    let (anchor, field) = rest.split_once('/')?;
+    let p = object_or_empty(items.get(set)?.get("params"));
+    let column = match anchor {
+        "head" => field,
+        _ => p
+            .get("transforms")?
+            .as_array()?
+            .iter()
+            .find_map(|t| t.get("periods")?.get("by")?.as_str())?,
+    };
+    let trace = p.get("columns")?.get(column)?.get("trace");
+    Some(trace.map_or_else(|| json!({"column": column}), |t| traced(t, None)))
+}
+
+/// Every number a mark set's text rows or an axis's tick labels show, each with what it traces
+/// to (Honest numbers, the check): `{item, row, text, source}`, `row` the mark set's row key.
+pub fn numbers(id: &str, item: &Value, items: &Map<String, Value>) -> Vec<Value> {
+    let p = object_or_empty(item.get("params"));
+    let mut out = Vec::new();
+    match item.get("kind").and_then(Value::as_str) {
+        Some("marks@1") if p.get("mark").and_then(Value::as_str) == Some("text") => {
+            // A set that reads another's rows shows, and traces to, that set's cells.
+            let own = story::rows_of(item).and_then(|of| items.get(of));
+            let rows = own.map_or(p, |set| object_or_empty(set.get("params")));
+            let n = match rows.get("n").and_then(Value::as_u64).unwrap_or(0) {
+                n if n <= MAX_ROWS => n as usize,
+                _ => return out,
+            };
+            let columns = object_or_empty(rows.get("columns"));
+            let read = |name: &str| {
+                columns
+                    .get(name)
+                    .and_then(|c| column_of(c, n, "").ok().map(|col| (col, c.get("trace"))))
+            };
+            let (text_column, text) = match p.get("encode").and_then(|e| e.get("text")) {
+                Some(Value::Object(e)) => {
+                    let name = e.get("column").and_then(Value::as_str).unwrap_or("text");
+                    (name.to_string(), read(name))
+                }
+                Some(v) => (String::new(), Some((Column::Const(v.clone()), None))),
+                None => ("text".to_string(), read("text")),
+            };
+            let Some((text, trace)) = text else {
+                return out;
+            };
+            let keys = rows.get("key").and_then(Value::as_str).and_then(read);
+            let hidden: std::collections::BTreeSet<usize> = columns
+                .values()
+                .filter_map(|c| c.get("hide").and_then(Value::as_array))
+                .flatten()
+                .filter_map(Value::as_u64)
+                .map(|r| r as usize)
+                .collect();
+            for i in (0..n).filter(|i| !hidden.contains(i)) {
+                let key = keys
+                    .as_ref()
+                    .and_then(|(k, _)| k.text(i))
+                    .unwrap_or_else(|| i.to_string());
+                let source = match (trace, &text) {
+                    (Some(t), _) => traced(t, Some(i)),
+                    (None, Column::Const(_)) => json!({"constant": text_column}),
+                    (None, _) => json!({"column": text_column}),
+                };
+                for run in number_runs(&text.text(i).unwrap_or_default()) {
+                    out.push(json!({"item": id, "row": key, "text": run, "source": source}));
+                }
+            }
+        }
+        Some("axis@1") => {
+            let Some(scale_id) = p.get("scale").and_then(Value::as_str) else {
+                return out;
+            };
+            let Ok(scale) = scale_named(items, scale_id, "") else {
+                return out;
+            };
+            let source = match &scale.from {
+                Some((_, trace)) => traced(trace, None),
+                None => json!({"scale": scale_id}),
+            };
+            for (_, label) in scale.ticks() {
+                for run in number_runs(&label) {
+                    out.push(json!({"item": id, "row": null, "text": run, "source": source}));
+                }
+            }
+            let title = p.get("title").and_then(Value::as_str).unwrap_or("");
+            for run in number_runs(title) {
+                out.push(
+                    json!({"item": id, "row": null, "text": run, "source": {"constant": "title"}}),
+                );
+            }
+        }
+        _ => {}
+    }
+    out
 }
 
 /// The width a label's box takes so its text centers on its tick.
 const LABEL_BOX: f64 = 96.0;
 /// A label's size and the tick's length and gap, in u.
-const LABEL_SIZE: f64 = 11.0;
+pub(super) const LABEL_SIZE: f64 = 11.0;
 const TICK: f64 = 4.0;
 
+/// Which way an axis through the other scale's zero runs, and where that zero falls, clamped to
+/// the pane: the other scale is the one a mark set encodes across this one.
+fn cross_zero(id: &str, items: &Map<String, Value>, path: &str) -> Result<(bool, f64), Refused> {
+    for item in items.values() {
+        let encode = object_or_empty(item.get("params").and_then(|p| p.get("encode")));
+        let scale = |prop: &str| encode.get(prop)?.get("scale")?.as_str();
+        let (horizontal, other) = if scale("x") == Some(id) {
+            (true, scale("y"))
+        } else if scale("y") == Some(id) {
+            (false, scale("x"))
+        } else {
+            continue;
+        };
+        if let Some(other) = other {
+            let other = scale_named(items, other, path)?;
+            let [a, b] = other.range;
+            return Ok((horizontal, other.map(0.0).clamp(a.min(b), a.max(b))));
+        }
+    }
+    refuse("bad_axis", path)
+}
+
+/// Where an axis runs: its side, whether it lies flat, and where it crosses the other way.
+pub(crate) fn axis_line<'a>(
+    scale_id: &str,
+    p: &'a Map<String, Value>,
+    items: &Map<String, Value>,
+    path: &str,
+) -> Result<(&'a str, bool, f64), Refused> {
+    let side = p.get("side").and_then(Value::as_str).unwrap_or("bottom");
+    let through_zero = match side {
+        "zero" => Some(cross_zero(scale_id, items, &format!("{path}/side"))?),
+        _ => None,
+    };
+    let horizontal = match (side, through_zero) {
+        (_, Some((horizontal, _))) => horizontal,
+        ("bottom" | "top", _) => true,
+        ("left" | "right", _) => false,
+        _ => return refuse("bad_axis", format!("{path}/side")),
+    };
+    let cross = p.get("at").and_then(Value::as_f64).unwrap_or(0.0)
+        + through_zero.map_or(0.0, |(_, cross)| cross);
+    Ok((side, horizontal, cross))
+}
+
 /// One axis, generated from its scale: the line along the scale's range, a tick per step and its
-/// label; labels that would crowd thin by parity, keeping the first and the last.
+/// label; labels that would crowd thin by parity, keeping the first and the last. With `grid`, a
+/// grid line per tick under them, from the line across the plot to the frame's far edge
+/// (`frame`, the document's size in u).
 pub fn axis(
     id: &str,
     item: &Value,
-    items: &Map<String, Value>,
+    (items, channels): (&Map<String, Value>, Option<&Value>),
     palette: &Palette,
     pos: [f64; 2],
-) -> Result<Vec<Mark>, Refused> {
+    frame: [f64; 2],
+) -> Result<Drawing, Refused> {
     let path = format!("items/{id}/params");
-    let empty = Map::new();
-    let p = item
-        .get("params")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
+    let p = object_or_empty(item.get("params"));
     let Some(scale_id) = p.get("scale").and_then(Value::as_str) else {
         return refuse("bad_axis", format!("{path}/scale"));
     };
-    let scale = scale_named(items, scale_id, &format!("{path}/scale"))?;
-    let side = p.get("side").and_then(Value::as_str).unwrap_or("bottom");
-    let horizontal = match side {
-        "bottom" | "top" => true,
-        "left" | "right" => false,
-        _ => return refuse("bad_axis", format!("{path}/side")),
-    };
-    let cross = p.get("at").and_then(Value::as_f64).unwrap_or(0.0);
+    let scale = keyed_named(items, channels, scale_id, &format!("{path}/scale"))?;
+    let (side, horizontal, cross) = axis_line(scale_id, p, items, &path)?;
     let color = role(
         palette,
         p.get("role").and_then(Value::as_str).unwrap_or("muted"),
@@ -656,19 +1790,55 @@ pub fn axis(
             [cross + off + pos[0], along + pos[1]]
         }
     };
-    let out_dir = if side == "bottom" || side == "right" {
+    let out_dir = if matches!(side, "bottom" | "right" | "zero") {
         1.0
     } else {
         -1.0
     };
-    let mut marks = vec![rule(
-        format!("{id}#line"),
-        point(scale.range[0], 0.0),
-        point(scale.range[1], 0.0),
-        1.0,
-        color,
-    )];
-    let ticks = scale.ticks();
+    let mut faded = scale.faded_ticks();
+    faded.retain(|t| t.2 > 0.0);
+    let mut marks = Vec::new();
+    let mut fades = std::collections::BTreeMap::new();
+    // Grid lines first, under the line, the ticks and the labels: each from the line to the
+    // frame's edge on the side away from the labels.
+    if p.get("grid").and_then(Value::as_bool) == Some(true) {
+        let at = if horizontal {
+            cross + pos[1]
+        } else {
+            cross + pos[0]
+        };
+        let far = if out_dir > 0.0 {
+            0.0
+        } else if horizontal {
+            frame[1]
+        } else {
+            frame[0]
+        };
+        for (k, (v, _, alpha)) in faded.iter().enumerate() {
+            let along = scale.map(*v);
+            if *alpha < 1.0 {
+                fades.insert(format!("{id}#grid{k}"), *alpha);
+            }
+            marks.push(rule(
+                format!("{id}#grid{k}"),
+                point(along, 0.0),
+                point(along, far - at),
+                1.0,
+                color,
+            ));
+        }
+    }
+    let width = crate::ticks::width(p);
+    // #233: an axis that states its ticks draws them and its line as stroked open paths.
+    #[allow(clippy::type_complexity)]
+    let rule: fn(String, [f64; 2], [f64; 2], f64, [u8; 3]) -> Mark = if p.contains_key("tick") {
+        crate::ticks::line
+    } else {
+        rule
+    };
+    let (from, to) = (point(scale.range[0], 0.0), point(scale.range[1], 0.0));
+    marks.push(rule(format!("{id}#line"), from, to, width, color));
+    let ticks: Vec<(f64, String)> = faded.iter().map(|(v, l, _)| (*v, l.clone())).collect();
     // Thin by parity until labels clear each other: every 2nd, then every 4th, first and last kept.
     let est = |l: &str| 0.6 * LABEL_SIZE * l.chars().count() as f64 + 4.0;
     let spacing = |k: usize| -> f64 {
@@ -697,14 +1867,17 @@ pub fn axis(
     }
     for (k, (v, label)) in ticks.iter().enumerate() {
         let along = scale.map(*v);
-        marks.push(rule(
-            format!("{id}#tick{k}"),
-            point(along, 0.0),
-            point(along, out_dir * TICK),
-            1.0,
-            color,
-        ));
-        if !kept.contains(&k) {
+        // A tick enters and leaves by opacity, under its value as it enters and leaves the domain.
+        let alpha = faded[k].2;
+        if alpha < 1.0 {
+            fades.insert(format!("{id}#tick{k}"), alpha);
+            fades.insert(format!("{id}#label{k}"), alpha);
+        }
+        let [a, b] = crate::ticks::span(p, *v, out_dir * TICK);
+        let tick = format!("{id}#tick{k}");
+        marks.push(rule(tick, point(along, a), point(along, b), width, color));
+        // #233: `labels: false` leaves them to items placed onto the ticks (`#tick:<value>`).
+        if !kept.contains(&k) || p.get("labels") == Some(&Value::Bool(false)) {
             continue;
         }
         let (origin, align) = if horizontal {
@@ -723,13 +1896,9 @@ pub fn axis(
         marks.push(Mark::Text {
             item: format!("{id}#label{k}"),
             spec: TextSpec {
-                text: label.clone(),
-                font: "body".into(),
-                size: LABEL_SIZE,
-                weight: 400,
                 width: Some(LABEL_BOX),
                 align,
-                bound: false,
+                ..TextSpec::label(label.clone(), LABEL_SIZE)
             },
             origin,
             role: None,
@@ -737,136 +1906,43 @@ pub fn axis(
             runs: Vec::new(),
         });
     }
-    Ok(marks)
+    // The title past the line's far end, the top of an upright axis and the right of a flat one,
+    // on the labels' side.
+    if let Some(title) = p.get("title").and_then(Value::as_str) {
+        let width = LABEL_BOX.max(est(title));
+        let line = LABEL_SIZE * 1.3;
+        let (origin, align) = if horizontal {
+            let end = scale.range[0].max(scale.range[1]);
+            let y = if out_dir > 0.0 {
+                TICK + 2.0 + line + 2.0
+            } else {
+                -(TICK + 2.0 + 2.0 * line + 2.0)
+            };
+            (point(end - width, y), Align::End)
+        } else {
+            let top = scale.range[0].min(scale.range[1]) - LABEL_SIZE * 0.65 - line - 2.0;
+            if out_dir > 0.0 {
+                (point(top, TICK + 2.0), Align::Start)
+            } else {
+                (point(top, -(TICK + 2.0 + width)), Align::End)
+            }
+        };
+        marks.push(Mark::Text {
+            item: format!("{id}#title"),
+            spec: TextSpec {
+                weight: 600,
+                width: Some(width),
+                align,
+                ..TextSpec::label(title.to_string(), LABEL_SIZE)
+            },
+            origin,
+            role: None,
+            color,
+            runs: Vec::new(),
+        });
+    }
+    Ok(Drawing { marks, fades })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_linear_scale_ticks_on_one_two_five_and_maps_its_nice_domain() {
-        let s = Scale::read(
-            "s",
-            &json!({"params": {"domain": [3, 97], "range": [0, 200]}}),
-        )
-        .unwrap();
-        assert_eq!(s.step, 20.0);
-        assert_eq!(s.domain, [0.0, 100.0]);
-        assert_eq!(s.map(50.0), 100.0);
-        let labels: Vec<String> = s.ticks().into_iter().map(|t| t.1).collect();
-        assert_eq!(labels, ["0", "20", "40", "60", "80", "100"]);
-    }
-
-    #[test]
-    fn a_time_scale_ticks_on_calendar_units_in_utc() {
-        // 2026-10-21 14:00 to 14:20 UTC.
-        let start = 1_792_591_200_000.0;
-        let s = Scale::read("t", &json!({"params": {"type": "time", "domain": [start, start + 1_200_000.0], "range": [0, 400]}})).unwrap();
-        assert_eq!(s.step, 300_000.0, "five-minute ticks");
-        let labels: Vec<String> = s.ticks().into_iter().map(|t| t.1).collect();
-        assert_eq!(labels, ["14:00", "14:05", "14:10", "14:15", "14:20"]);
-        assert_eq!(time_label(1_792_591_200_000, 864e5), "2026-10-21");
-    }
-
-    #[test]
-    fn a_mark_set_draws_a_point_per_row_through_its_scale() {
-        let items = json!({"x": {"kind": "scale@1", "params": {"domain": [0, 10], "range": [0, 100], "nice": false}}});
-        let items = items.as_object().unwrap();
-        // [2.0, 5.0] as little-endian f64.
-        let set = json!({"params": {"mark": "point", "n": 2, "key": "k",
-            "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                        "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-            "encode": {"x": {"column": "v", "scale": "x"}, "y": 30, "size": 8}}});
-        let palette: Palette = [("ink".to_string(), [0, 0, 0])].into();
-        let marks = mark_set("dots", &set, items, &palette, [0.0, 0.0], &BoundRows::new()).unwrap();
-        let centers: Vec<(String, [f64; 2])> = marks
-            .iter()
-            .map(|m| match m {
-                Mark::Circle { item, center, .. } => (item.clone(), *center),
-                _ => panic!("a point"),
-            })
-            .collect();
-        assert_eq!(
-            centers,
-            vec![
-                ("dots#a".to_string(), [20.0, 30.0]),
-                ("dots#b".to_string(), [50.0, 30.0])
-            ]
-        );
-    }
-
-    #[test]
-    fn a_bound_cell_draws_its_reading_and_a_row_without_one_is_left_out() {
-        let items = json!({"x": {"kind": "scale@1", "params": {"domain": [0, 10], "range": [0, 100], "nice": false}}});
-        let items = items.as_object().unwrap();
-        // [2.0, 5.0] as little-endian f64; row "a" writes 2, its reading is 7.
-        let set = json!({"params": {"mark": "point", "n": 2, "key": "k",
-            "columns": {"v": {"dtype": "f64", "len": 2, "data": "AAAAAAAAAEAAAAAAAAAUQA=="},
-                        "k": {"dtype": "str", "len": 2, "data": ["a", "b"]}},
-            "encode": {"x": {"column": "v", "scale": "x"}, "y": 30, "size": 8}}});
-        let palette: Palette = [("ink".to_string(), [0, 0, 0])].into();
-        let centers = |bound: &BoundRows| -> Vec<(String, f64)> {
-            mark_set("dots", &set, items, &palette, [0.0, 0.0], bound)
-                .unwrap()
-                .iter()
-                .map(|m| match m {
-                    Mark::Circle { item, center, .. } => (item.clone(), center[0]),
-                    _ => panic!("a point"),
-                })
-                .collect()
-        };
-        let read: BoundRows = [(("a".into(), "v".into()), Some(7.0))].into();
-        assert_eq!(
-            centers(&read),
-            vec![("dots#a".to_string(), 70.0), ("dots#b".to_string(), 50.0)]
-        );
-        let missing: BoundRows = [(("a".into(), "v".into()), None)].into();
-        assert_eq!(centers(&missing), vec![("dots#b".to_string(), 50.0)]);
-    }
-
-    #[test]
-    fn an_axis_draws_its_line_ticks_and_labels_and_thins_crowded_labels() {
-        let items =
-            json!({"x": {"kind": "scale@1", "params": {"domain": [0, 100], "range": [0, 400]}}});
-        let items = items.as_object().unwrap();
-        let palette: Palette = [("muted".to_string(), [9, 9, 9])].into();
-        let marks = axis(
-            "ax",
-            &json!({"params": {"scale": "x", "side": "bottom", "at": 50}}),
-            items,
-            &palette,
-            [0.0, 0.0],
-        )
-        .unwrap();
-        let labels = marks
-            .iter()
-            .filter(|m| matches!(m, Mark::Text { .. }))
-            .count();
-        let ticks = marks.iter().filter(|m| m.item().contains("#tick")).count();
-        assert_eq!((ticks, labels), (6, 6));
-        // Squeezed into 40 u the same six ticks keep fewer labels, the first and the last among them.
-        let items =
-            json!({"x": {"kind": "scale@1", "params": {"domain": [0, 100000], "range": [0, 60]}}});
-        let marks = axis(
-            "ax",
-            &json!({"params": {"scale": "x"}}),
-            items.as_object().unwrap(),
-            &palette,
-            [0.0, 0.0],
-        )
-        .unwrap();
-        let kept: Vec<&str> = marks
-            .iter()
-            .filter_map(|m| match m {
-                Mark::Text { item, .. } => Some(item.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            kept.len() < 6 && kept.first() == Some(&"ax#label0"),
-            "{kept:?}"
-        );
-    }
-}
+mod tests;

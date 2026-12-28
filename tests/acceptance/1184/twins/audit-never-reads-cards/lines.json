@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/film_audit/lens.rs": [
+    {
+      "find": [
+        "                let blocks = 1..=text.blocks().len();"
+      ],
+      "wrong": [
+        "                let blocks = 1..=0;"
+      ]
+    }
+  ]
+}

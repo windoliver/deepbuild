@@ -1,0 +1,58 @@
+{
+  "claim": {
+    "claim": "claim:ts-ignore-over-nothing",
+    "agent": "session:gate",
+    "repo": "shop",
+    "task": "claim:ts-ignore-over-nothing",
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "changes": [],
+    "waivers": [],
+    "now": 1764633600000,
+    "requirements": [
+      {
+        "req": "typecheck",
+        "depth": "unit",
+        "oracle": "code",
+        "on_base": "passes"
+      }
+    ],
+    "checks": [
+      {
+        "check": "typecheck",
+        "digest": "sha256:1522000000000000000000000000000000000000000000000000000000000000",
+        "source": "definition",
+        "depth": "unit",
+        "proof": "test_run",
+        "covers": [
+          "typecheck"
+        ],
+        "inputs": [
+          "src/**",
+          "tsconfig.json"
+        ],
+        "environment": {},
+        "tools": {},
+        "state": "ended"
+      }
+    ],
+    "runs": [
+      {
+        "run": "run:ts-ignore-over-nothing0",
+        "check": "typecheck",
+        "claim": "claim:ts-ignore-over-nothing",
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "digest": "sha256:1522000000000000000000000000000000000000000000000000000000000000",
+        "environment": {},
+        "tools": {},
+        "outcome": "passed",
+        "ended": 1,
+        "tests_run": 1,
+        "reads": [],
+        "evidence": [],
+        "kept": true,
+        "failures": []
+      }
+    ]
+  },
+  "expected": "PASS"
+}

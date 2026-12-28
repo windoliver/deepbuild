@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "      UNION SELECT thread FROM tasks WHERE task_ref IN (SELECT id FROM named) UNION SELECT id FROM sessions WHERE id IN (SELECT id FROM named)`, [JSON.stringify(ids)]);"
+      ],
+      "wrong": [
+        "      UNION SELECT thread FROM tasks WHERE task_ref IN (SELECT id FROM named) UNION SELECT id FROM sessions WHERE last_seen IS NOT NULL`, [JSON.stringify(ids)]);"
+      ]
+    }
+  ]
+}

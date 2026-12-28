@@ -8,16 +8,11 @@ use deep_scene3d_render::status::{Mode, Stage};
 use serde_json::{json, Map, Value};
 
 use crate::status;
-use crate::view3d::{pair, write_named};
+use crate::view3d_args::pair;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
-pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
-    match run(app, out, call) {
-        Ok(v) | Err(v) => v,
-    }
-}
-
-fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
+pub fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let theme = status::theme_of(call)?;
     let look = status::themed(&call["look"], &theme);
@@ -46,10 +41,10 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         Some(Planted::GuardToGrey) => Mode::Grey,
         _ => Mode::Line,
     };
-    let guard = status::guard_of(&status, distance, mode);
+    let guard = status::guard_of(&status, &theme, distance, mode);
     let (bytes, moved) = app
         .worker
-        .call(move |state| -> Result<(Vec<u8>, u32), String> {
+        .run(move |state| -> Result<(Vec<u8>, u32), String> {
             let device = state.gpu.recover()?;
             let mut stage = Stage::new(&device);
             stage

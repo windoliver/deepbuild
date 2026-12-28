@@ -1,0 +1,265 @@
+# Base failure of tests/acceptance/1075 (blind suite) on main cbd26928e9, run on the reference Mac (the Spark was not
+# reachable), 2026-12-15T18:46 PST, under `node scripts/throttle.mjs test --wait 30`. A separate `scripts/lease cargo build`
+# got no build grant within 60 min, so deep-show was built inside the run by ../945/helpers.ts
+# (cargo build --locked --bin deep-show into this checkout's target/), which is most of taste.test.ts's 714 s, the first
+# file to run; deep-logic is first needed after the failing assertion, so it wasn't built.
+# 7 files, 12 of 12 tests fail at the ladder's assertion that it holds at least 4 physics examples with physics_04_breakout
+# among them, before any corpus run, physics_bake, plant build, Chrome or export step. Raw vitest output below.
+# A probe of the same deep-show (deep_kinds list, then coverage with part physics) read the physics module row's lists as
+# body@1.static, body@1.kinematic, body@1.dynamic, body@1.character, body@1.vehicle, nav.reach, shape@1.from and
+# physics.agree, and the physics part report as {"part": "physics", "issue": 1075, "verdict": "BLOCKED", "entries": [],
+# "uncovered": []}: at the base it counts no kind of physics (README: The physics part's coverage report).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1075-74d1b0/agent-a6e41e6c2488264b9/tests/acceptance/1075
+
+ ❯ taste.test.ts (1 test | 1 failed) 713724ms
+   ❯ AC4 #1075.a0b01870 screenshots of each physics example and a recording of physics_04_breakout, from the page, and the one taste call on them (1)
+     × AC4 #1075.a0b01870 the check run takes a screenshot of each physics example from its web player link in a browser and a recording of physics_04_breakout playing there, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS 713703ms
+ ❯ proof.test.ts (3 tests | 3 failed) 5450ms
+   ❯ AC1 #1075.ca0f6985 each physics example passes #945's proof on this core (3)
+     × AC1 #1075.ca0f6985 each physics example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track 5408ms
+     × AC1 #1075.ca0f6985 each physics example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash 2ms
+     × AC1 #1075.ca0f6985 each physics example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL 1ms
+ ❯ web.test.ts (2 tests | 2 failed) 4652ms
+   ❯ AC3 #1075.e01a1221 the physics examples play in the web player with the app's step hashes (2)
+     × AC3 #1075.e01a1221 each physics example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's, its worlds' and its logic items' 4630ms
+     × AC3 #1075.e01a1221 each physics example's web mode, in its row and its corpus run, is PASS or BLOCKED with one ask naming #172, never FAIL 1ms
+ ❯ coverage.test.ts (1 test | 1 failed) 8461ms
+   ❯ AC1 #1075.ca0f6985 every available kind of physics is used by at least one physics example (1)
+     × AC1 #1075.ca0f6985 every available kind of physics this core lists is used by at least one physics example, by its stored document, and the physics part's coverage report says so 8431ms
+ ❯ examples.test.ts (3 tests | 3 failed) 4983ms
+   ❯ AC1 #1075.ca0f6985 at least 4 examples in physics, each within the ladder's rules (3)
+     × AC1 #1075.ca0f6985 the installed ladder holds at least 4 examples named physics_NN_<idea>, numbered from 01 with physics_04_breakout among them, listed in number order as examples of a module on this core 4957ms
+     × AC1 #1075.ca0f6985 each physics example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash 2ms
+     × AC1 #1075.ca0f6985 each physics example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own 0ms
+ ❯ breakout.test.ts (1 test | 1 failed) 4133ms
+   ❯ AC2 #1075.1bbb00df physics_04_breakout's bot clears the wall (1)
+     × AC2 #1075.1bbb00df physics_04_breakout's bot reaches its end state, bricks == 0, by step 3,600, in its corpus run and in a play of its recorded track 4111ms
+ ❯ coverage-kind.test.ts (1 test | 1 failed) 5132ms
+   ❯ AC1 #1075.ca0f6985 coverage fails a kind of physics no example uses (1)
+     × AC1 #1075.ca0f6985 a planted kind added to physics with no example fails coverage, naming the kind 5093ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  breakout.test.ts > AC2 #1075.1bbb00df physics_04_breakout's bot clears the wall > AC2 #1075.1bbb00df physics_04_breakout's bot reaches its end state, bricks == 0, by step 3,600, in its corpus run and in a play of its recorded track
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ breakout.test.ts:19:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  coverage-kind.test.ts > AC1 #1075.ca0f6985 coverage fails a kind of physics no example uses > AC1 #1075.ca0f6985 a planted kind added to physics with no example fails coverage, naming the kind
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage-kind.test.ts:10:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  coverage.test.ts > AC1 #1075.ca0f6985 every available kind of physics is used by at least one physics example > AC1 #1075.ca0f6985 every available kind of physics this core lists is used by at least one physics example, by its stored document, and the physics part's coverage report says so
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ coverage.test.ts:21:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+ FAIL  examples.test.ts > AC1 #1075.ca0f6985 at least 4 examples in physics, each within the ladder's rules > AC1 #1075.ca0f6985 the installed ladder holds at least 4 examples named physics_NN_<idea>, numbered from 01 with physics_04_breakout among them, listed in number order as examples of a module on this core
+ FAIL  examples.test.ts > AC1 #1075.ca0f6985 at least 4 examples in physics, each within the ladder's rules > AC1 #1075.ca0f6985 each physics example is one document plus at most one logic source, 200 lines or fewer on its canonical text, listed with its computed grade, line count and hash
+ FAIL  examples.test.ts > AC1 #1075.ca0f6985 at least 4 examples in physics, each within the ladder's rules > AC1 #1075.ca0f6985 each physics example declares its span of at least 600 steps, its golden, its end state over its own names and a first-party bot of its own
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ examples.test.ts:15:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/12]⎯
+
+ FAIL  proof.test.ts > AC1 #1075.ca0f6985 each physics example passes #945's proof on this core > AC1 #1075.ca0f6985 each physics example plays its declared steps, and its seeks to steps 150, 300 and 600 equal play by full-state hash, in its corpus run's record and in a play this suite starts on its recorded track
+ FAIL  proof.test.ts > AC1 #1075.ca0f6985 each physics example passes #945's proof on this core > AC1 #1075.ca0f6985 each physics example's golden at its golden step matches as evaluated data, its deep hash and its object-ID frame hash
+ FAIL  proof.test.ts > AC1 #1075.ca0f6985 each physics example passes #945's proof on this core > AC1 #1075.ca0f6985 each physics example's bot reaches its end state and no run without it does, logic.determinism passes on this machine, and its cross_machine and web modes are listed as #945 lists them, never FAIL
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:12:20
+ ❯ ../945/helpers.ts:90:29
+ ❯ proof.test.ts:36:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/12]⎯
+
+ FAIL  taste.test.ts > AC4 #1075.a0b01870 screenshots of each physics example and a recording of physics_04_breakout, from the page, and the one taste call on them > AC4 #1075.a0b01870 the check run takes a screenshot of each physics example from its web player link in a browser and a recording of physics_04_breakout playing there, and the call recorded on exactly those says they look right; without it the run is INCONCLUSIVE, never PASS
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ taste.test.ts:92:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/12]⎯
+
+ FAIL  web.test.ts > AC3 #1075.e01a1221 the physics examples play in the web player with the app's step hashes > AC3 #1075.e01a1221 each physics example plays from a web player link in headless Chrome with step hashes at steps 300 and 600 equal to the app's, its worlds' and its logic items'
+ FAIL  web.test.ts > AC3 #1075.e01a1221 the physics examples play in the web player with the app's step hashes > AC3 #1075.e01a1221 each physics example's web mode, in its row and its corpus run, is PASS or BLOCKED with one ask naming #172, never FAIL
+AssertionError: the installed ladder's physics examples (the ladder holds data_01_harvest, data_02_hexes, data_03_spread, data_04_whirl, data_05_saddle, input_01_greenhouse, input_02_safe, input_03_rover, input_04_signal, logic_01_counter, logic_02_dice, logic_03_reflex, logic_04_twentyone, logic_05_lights, logic_06_simon, logic_07_door, logic_08_drop, logic_09_net, logic_10_orders, logic_11_scout, logic_12_gap, logic_13_line, logic_14_kettle, logic_15_board, logic_16_forklift, logic_17_climb, logic_18_explore, logic_19_dash, logic_20_guard, logic_21_volts, logic_22_dig, marks2d_01_paddle, marks2d_02_maze, marks2d_03_quiz, marks2d_04_pairs, marks2d_05_spotlight, marks2d_06_shutter, marks2d_07_panel, motion_01_hop, motion_02_lanterns, motion_03_crane, motion_04_bloom): expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the ladder holds 0 examples in physics, fewer than 4",
++   "the ladder holds 0 examples named physics_01_<idea>, not one",
++   "the ladder holds 0 examples named physics_02_<idea>, not one",
++   "the ladder holds 0 examples named physics_03_<idea>, not one",
++   "the ladder holds 0 examples named physics_04_<idea>, not one",
++   "the ladder holds no physics_04_breakout",
++ ]
+
+ ❯ helpers.ts:46:124
+     44|   const rows = ladderOf(world(), 'the installed gallery');
+     45|   const names = rows.map((row) => row.name);
+     46|   expect(physicsLadderFailures(names), `the installed ladder's ${MODUL…
+       |                                                                                                                            ^
+     47|   return rows.filter((row) => row.ladder.module === MODULE);
+     48| });
+ ❯ ../945/helpers.ts:90:29
+ ❯ helpers.ts:50:67
+ ❯ ../945/helpers.ts:90:29
+ ❯ web.test.ts:56:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/12]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  12 failed (12)
+   Start at  18:46:32
+   Duration  748.37s (tests 100%)
+

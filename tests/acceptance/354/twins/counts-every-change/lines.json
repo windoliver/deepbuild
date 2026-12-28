@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/path-leases.ts": [
+    {
+      "find": [
+        "        if (!lease || p.holders.has(`${lease.holder.id}\\0${file.path}`) || p.own.some((key) => overlap('glob', key, file.rel))) continue;"
+      ],
+      "wrong": [
+        "        if (!lease || p.own.some((key) => overlap('glob', key, file.rel))) continue;"
+      ]
+    }
+  ]
+}

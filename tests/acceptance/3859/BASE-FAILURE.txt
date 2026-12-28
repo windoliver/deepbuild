@@ -1,0 +1,324 @@
+The blind tests of #3859 on the base commit 9650e27c2 (origin/main, merge base), before any fix: 11 fail, 0 pass.
+Run on Linux aarch64 (Node 24) in a fresh GitHub clone at the tests commit 6908ee6e5, 2026-11-30, by the session working the issue, not by the blind job (Spark unit i3859-run2).
+Every test fails at its first assertion: the second claim carries the earlier pass (PASS, carried true, the check not run again).
+
+$ npx vitest run tests/acceptance/3859
+
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/3859/carry.test.ts (11 tests | 11 failed) 2274ms
+   ❯ #3859.b033d139 a check passing while src/cart.ts exists gives FAIL, carried false, on a second claim after the file is deleted, for each of these inputs as for src/** (4)
+     × #3859.b033d139 inputs ./src/**: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does 429ms
+     × #3859.b033d139 inputs src/**/*.{ts,tsx}: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does 200ms
+     × #3859.b033d139 inputs src/[a-z]*.ts: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does 198ms
+     × #3859.b033d139 inputs !docs/**: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does 173ms
+   ❯ #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying (7)
+     × #3859.3b030308 inputs with braces ([ 'docs/{a,b}.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 166ms
+     × #3859.3b030308 inputs with a class ([ 'docs/[ab].md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 177ms
+     × #3859.3b030308 inputs with a question mark ([ 'docs/?.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 152ms
+     × #3859.3b030308 inputs with a leading ! ([ '!src/**' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 176ms
+     × #3859.3b030308 inputs with an escape ([ 'docs/\*.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 192ms
+     × #3859.3b030308 inputs with a leading ./ ([ './docs/**' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 177ms
+     × #3859.3b030308 inputs with one unread glob beside a readable one ([ 'docs/**', 'docs/{a,b}.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries 181ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.b033d139 a check passing while src/cart.ts exists gives FAIL, carried false, on a second claim after the file is deleted, for each of these inputs as for src/** > #3859.b033d139 inputs ./src/**: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does
+AssertionError: expected { inputs: './src/**', …(4) } to deeply equal { inputs: './src/**', …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": "./src/**",
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:111:38
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.b033d139 a check passing while src/cart.ts exists gives FAIL, carried false, on a second claim after the file is deleted, for each of these inputs as for src/** > #3859.b033d139 inputs src/**/*.{ts,tsx}: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does
+AssertionError: expected { inputs: 'src/**/*.{ts,tsx}', …(4) } to deeply equal { inputs: 'src/**/*.{ts,tsx}', …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": "src/**/*.{ts,tsx}",
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:111:38
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.b033d139 a check passing while src/cart.ts exists gives FAIL, carried false, on a second claim after the file is deleted, for each of these inputs as for src/** > #3859.b033d139 inputs src/[a-z]*.ts: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does
+AssertionError: expected { inputs: 'src/[a-z]*.ts', …(4) } to deeply equal { inputs: 'src/[a-z]*.ts', …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": "src/[a-z]*.ts",
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:111:38
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.b033d139 a check passing while src/cart.ts exists gives FAIL, carried false, on a second claim after the file is deleted, for each of these inputs as for src/** > #3859.b033d139 inputs !docs/**: the second claim, given the first as earlier, gives FAIL, carried false, as src/** does
+AssertionError: expected { inputs: '!docs/**', …(4) } to deeply equal { inputs: '!docs/**', …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": "!docs/**",
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:111:38
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with braces ([ 'docs/{a,b}.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ 'docs/{a,b}.md' ], …(4) } to deeply equal { inputs: [ 'docs/{a,b}.md' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "docs/{a,b}.md",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with a class ([ 'docs/[ab].md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ 'docs/[ab].md' ], …(4) } to deeply equal { inputs: [ 'docs/[ab].md' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "docs/[ab].md",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with a question mark ([ 'docs/?.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ 'docs/?.md' ], …(4) } to deeply equal { inputs: [ 'docs/?.md' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "docs/?.md",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with a leading ! ([ '!src/**' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ '!src/**' ], …(4) } to deeply equal { inputs: [ '!src/**' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "!src/**",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with an escape ([ 'docs/\*.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ 'docs/\*.md' ], …(4) } to deeply equal { inputs: [ 'docs/\*.md' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "docs/\\*.md",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with a leading ./ ([ './docs/**' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ './docs/**' ], …(4) } to deeply equal { inputs: [ './docs/**' ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "./docs/**",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  tests/acceptance/3859/carry.test.ts > #3859.3b030308 runClaim reads inputs as the verdict engine does: a glob in syntax beyond ** and * matches every path, so the check runs again instead of carrying > #3859.3b030308 inputs with one unread glob beside a readable one ([ 'docs/**', 'docs/{a,b}.md' ]) run again after src/cart.ts is deleted: FAIL, carried false; readable docs/** still carries
+AssertionError: expected { inputs: [ 'docs/**', …(1) ], …(4) } to deeply equal { inputs: [ 'docs/**', …(1) ], …(4) }
+
+- Expected
++ Received
+
+  {
+-   "carried": false,
++   "carried": true,
+    "first": "PASS",
+    "inputs": [
+      "docs/**",
+      "docs/{a,b}.md",
+    ],
+-   "ranAgain": true,
+-   "verdict": "FAIL",
++   "ranAgain": false,
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/3859/carry.test.ts:130:32
+    128|   it.each(cases)('#3859.3b030308 inputs with $what ($inputs) run again…
+    129|     const row = await secondClaim(inputs);
+    130|     expect({ inputs, ...row }).toEqual({ inputs, ...RUNS_AGAIN });
+       |                                ^
+    131|     const readable = await secondClaim(['docs/**']);
+    132|     expect({ inputs: ['docs/**'], ...readable }).toEqual({ inputs: ['d…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  11 failed (11)
+   Start at  15:22:08
+   Duration  3.16s (tests 74%, transform 22%, import 4%)
+

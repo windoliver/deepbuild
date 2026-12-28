@@ -1,0 +1,19 @@
+Real-app before/after for PR 3581, recorded on the reference Mac (Apple M6, AC power) on 2026-12-01 03:12-03:13Z
+in the owner's screen window, from a fresh GitHub clone.
+
+before (main): merge base 91f756592; after (head): fa3a29504.
+
+Scene: tests/acceptance/380's effectScene('all', seed 7), sent the way a writer sends a document (no id, no layers,
+no item layer), with its look's roles mapped to the default look's (floor muted, lamp accent, block and crate raised,
+spark-a accent, spark-b ink), so glow, outlines and the ground grid, which the look sets, are not drawn. The particles
+(the `sparks` particles@1 item) are drawn by the app.
+
+Path: deep hub run -> deep show (presented, rev 1) -> deep-app --canvas release build, real window, through
+tests/acceptance/2494's helpers. Captures at 1533 ms (frame 46) and 2533 ms (frame 76) of a 4 s run, per side:
+real-app-<side>-c0.png and -c1.png. The 500 ms capture did not happen on either side (no window picture at frame
+16), so the run's own three-capture assertion failed at both sides; the two captures each side has are complete.
+
+Front-app samples every 10 s: clean at both sides (deep-app or Finder in front, no Claude window): real-app-<side>-verdict.txt.
+
+Reading: head draws the same scene as main (sparks over the lamp box, shadows, boxes); the PNG hashes differ per capture,
+so the pictures are not byte-identical; the cause was not examined.

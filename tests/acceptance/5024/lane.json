@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the first file brings the debug deep-gpu build up to date with cargo through scripts/lease, and both draw on the Metal device", "slow": ["ac1-slices-off.test.ts", "ac2-key.test.ts"] }

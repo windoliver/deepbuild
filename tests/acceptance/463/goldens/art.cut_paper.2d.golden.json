@@ -1,0 +1,10 @@
+{
+ "fixture": "art.cut_paper.2d",
+ "fingerprint": {
+  "os": "27.2.1 (26B7131)",
+  "gpu": "Apple M6",
+  "driver": "Metal",
+  "wgpu": "30.0.1"
+ },
+ "pixels": "5f703d1dd0d0f44d37fe24a9e830cad667d675fc42d88abf8039d801e3646942"
+}

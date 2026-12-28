@@ -1,0 +1,24 @@
+{
+  "packages/record/src/trust.ts": [
+    {
+      "find": [
+        "      const known = held.get(project);",
+        "      if (known !== undefined) return known;",
+        "      const real = realOf(project);",
+        "      if (held.has(real)) return held.get(real)!;"
+      ],
+      "wrong": [
+        "      const real = realOf(project);"
+      ]
+    },
+    {
+      "find": [
+        "      if (!held.has(real)) held.set(real, rows[0]?.answer === TRUSTED);",
+        "      return held.get(real)!;"
+      ],
+      "wrong": [
+        "      return rows[0]?.answer === TRUSTED;"
+      ]
+    }
+  ]
+}

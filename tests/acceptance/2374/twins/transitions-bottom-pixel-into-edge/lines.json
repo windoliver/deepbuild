@@ -1,0 +1,8 @@
+{
+  "packages/jobs/asset-tools/pixel/run-transitions.mjs": [
+    {
+      "find": ["  return (x, y) => (sides.n && y < sides.n[x]) || (sides.s && h - 1 - y < sides.s[x]) || (sides.w && x < sides.w[y]) || (sides.e && w - 1 - x < sides.e[y])"],
+      "wrong": ["  return (x, y) => (sides.n && y < sides.n[x]) || (sides.s ? h - 1 - y < sides.s[x] : mask !== 0 && y === h - 1 && x === w >> 1) || (sides.w && x < sides.w[y]) || (sides.e && w - 1 - x < sides.e[y])"]
+    }
+  ]
+}

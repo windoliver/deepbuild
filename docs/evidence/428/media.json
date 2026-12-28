@@ -1,0 +1,38 @@
+[
+  {
+    "name": "flake-dolly.apng",
+    "bytes": 2149556,
+    "sha256": "801d4709e93f67307857524e440cf74a218fe522310bed0397831d6a1ded37b4",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  },
+  {
+    "name": "flake-panel.png",
+    "bytes": 607778,
+    "sha256": "2a0952bb15a2357ab260d35a836c71a9e86c2d03d8d2bf720184e9b49440d3bd",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  },
+  {
+    "name": "khronos-anisotropy-strength.png",
+    "bytes": 310025,
+    "sha256": "1b7767c467a6776c042899de55befe8bfa835296382ba1ec103ccb46105a4f36",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  },
+  {
+    "name": "khronos-dispersion.png",
+    "bytes": 656414,
+    "sha256": "b18175ff13369f16b8037efa131bba2d1c9098e804b772a30123b37717be0282",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  },
+  {
+    "name": "khronos-iridescence-spheres.png",
+    "bytes": 589603,
+    "sha256": "c6113a7e2aad0df04ad3d23bde976c97c94ef6c9f08d82ee6ab22cbcdc248994",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  },
+  {
+    "name": "khronos-sheen-chair.png",
+    "bytes": 638017,
+    "sha256": "bf8525097c3580a2651993453bb91eae42c8621a8201f668aa38c2772f3b20c9",
+    "commit": "d2c50b7cda2c1963792f8555692cad6a3a5a0a3a"
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-physics/src/kit/fixtures.rs": [
+    {
+      "find": [
+        "        json!({\"contact_materials\": {\"m\": material(0.0, 0.0)}, \"shapes\": {\"ball\": {\"kind\": \"sphere\", \"radius\": 0.1}},",
+        "                         \"bodies\": {\"ball\": dynamic(\"ball\", \"m\", [0.0, 10.0, 0.0], json!({}))}}),"
+      ],
+      "wrong": [
+        "        json!({\"substeps\": 8, \"contact_materials\": {\"m\": material(0.0, 0.0)}, \"shapes\": {\"ball\": {\"kind\": \"sphere\", \"radius\": 0.1}},",
+        "                         \"bodies\": {\"ball\": dynamic(\"ball\", \"m\", [0.0, 10.0, 0.0], json!({}))}}),"
+      ]
+    }
+  ]
+}

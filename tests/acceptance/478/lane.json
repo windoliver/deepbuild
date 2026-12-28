@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device; the motion file draws and decodes 61 frames twice", "slow": ["ac7-motion.test.ts", "ac2-hall-spot.test.ts"] }

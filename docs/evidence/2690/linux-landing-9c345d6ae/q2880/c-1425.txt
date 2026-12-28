@@ -1,0 +1,46 @@
+
+ RUN  v5.0.5 <tree>
+
+ ❯ tests/acceptance/1425/imports.test.ts (2 tests | 1 failed | 1 skipped) 38234ms
+   ↓ #1425.3d839088 all 12 panels and the guide's sample import only @deepbuild/panel
+   × #1425.3d839088 each one's panel tree is byte-equal to the merge base's 38188ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1425/imports.test.ts > #1425.3d839088 each one's panel tree is byte-equal to the merge base's
+AssertionError: claude-code: no tree: crates/deep-app/panels/claude-code: the host exited 2 after 0 trees
+deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
+
+codex: no tree: crates/deep-app/panels/codex: the host exited 2 after 0 trees
+deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
+: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "claude-code: no tree: crates/deep-app/panels/claude-code: the host exited 2 after 0 trees
++ deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
++ ",
++   "codex: no tree: crates/deep-app/panels/codex: the host exited 2 after 0 trees
++ deep-panel-host: main.js:1 uses `quotes`, which is not on the panel catalog. The closest name on it is `Button`
++ ",
++ ]
+
+ ❯ tests/acceptance/1425/imports.test.ts:52:37
+     50|     differ.push(`${name}: differs from the merge base's at line ${line…
+     51|   }
+     52|   expect(differ, differ.join('\n')).toEqual([]);
+       |                                     ^
+     53| }, BUILD_MS);
+     54|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  15:45:44
+   Duration  38.48s (tests 100%)
+

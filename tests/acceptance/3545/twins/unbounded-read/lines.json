@@ -1,0 +1,15 @@
+{
+  "packages/hub/src/rows.ts": [
+    {
+      "find": [
+        "export async function listRows(query: Query): Promise<Placed[]> {",
+        "  if (!(await query(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'\")).length) return [];"
+      ],
+      "wrong": [
+        "export async function listRows(query: Query): Promise<Placed[]> {",
+        "  await query(\"SELECT id FROM events WHERE kind = 'tool.after'\");",
+        "  if (!(await query(\"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'\")).length) return [];"
+      ]
+    }
+  ]
+}

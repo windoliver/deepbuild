@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/spec.rs": [
+    {
+      "find": ["                && planted == Some(\"slab_size_as_shading\")"],
+      "wrong": ["                && (planted.is_none() || planted == Some(\"slab_size_as_shading\"))"]
+    }
+  ]
+}

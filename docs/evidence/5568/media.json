@@ -1,0 +1,14 @@
+[
+  {
+    "name": "before-after-window.png",
+    "bytes": 715422,
+    "sha256": "608854ab605219f2ed49951788755473bfc548a143ff6d6a4b8b1f9984cfb5bc",
+    "commit": "2fa237675ba2d9fd461a6f48a29d02fb181cffae"
+  },
+  {
+    "name": "label-pair.png",
+    "bytes": 106993,
+    "sha256": "5d93a10dab55cff83b66c5b199fd8eb245da20bdb106259c6b4997ec070889ea",
+    "commit": "2fa237675ba2d9fd461a6f48a29d02fb181cffae"
+  }
+]

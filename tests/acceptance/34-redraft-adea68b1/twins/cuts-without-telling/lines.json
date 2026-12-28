@@ -1,0 +1,10 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    s.conn.write({ id: s.id, error: refusal('fell_behind', '', `This consumer fell more than ${BEHIND} frames or ${BEHIND_BYTES >> 20} MiB behind; subscribe again after the last log_pos you hold.`, { frames: s.queued, bytes: s.bytes }) });"
+      ],
+      "wrong": []
+    }
+  ]
+}

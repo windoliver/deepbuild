@@ -1,0 +1,24 @@
+import { writeFileSync } from 'node:fs';
+
+const marks = {};
+const mark = (name) => { marks[name] = performance.now(); };
+const [, , url, shot] = process.argv;
+const { chromium } = await import('playwright');
+mark('imported');
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+mark('launched');
+const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+const page = await context.newPage();
+mark('page');
+await page.goto(url, { waitUntil: 'load' });
+mark('loaded');
+writeFileSync(shot, await page.screenshot());
+mark('shot');
+const calls = Number(process.env.SPIKE_CALLS ?? 0);
+const c0 = performance.now();
+for (let i = 0; i < calls; i++) await page.evaluate('document.title');
+if (calls) marks.callMs = (performance.now() - c0) / calls;
+await context.close();
+await browser.close();
+mark('closed');
+console.log(JSON.stringify({ driver: 'node-playwright', browser: browser.version(), marks, peakRssBytes: process.resourceUsage().maxRSS * 1024 }));

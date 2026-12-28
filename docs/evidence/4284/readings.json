@@ -1,0 +1,55 @@
+{
+ "machine": "Mac17,10, Apple M5 Max",
+ "copies": 64,
+ "steps": 600,
+ "i32_limit_m": 33.554432,
+ "fixtures": {
+  "free_fall": {
+   "gpu_float_m": 4.945871829986572,
+   "gpu_integer_m": 4.945875,
+   "wasm32_integer_m": 4.945875,
+   "integer_gpu_equals_wasm32_steps": 601,
+   "of_steps": 601,
+   "integer_wraps_at_step": 358,
+   "checkpoints_after_wrap": [
+    360,
+    420,
+    480,
+    540,
+    600
+   ]
+  },
+  "projectile": {
+   "gpu_float_m": 10.13476595851111,
+   "gpu_integer_m": 10.134750884034824,
+   "wasm32_integer_m": 10.134750884034824,
+   "integer_gpu_equals_wasm32_steps": 601,
+   "of_steps": 601,
+   "integer_wraps_at_step": 416,
+   "checkpoints_after_wrap": [
+    420,
+    480,
+    540,
+    600
+   ]
+  },
+  "bounce": {
+   "gpu_float_m": 0.7880699038505554,
+   "gpu_integer_m": 0.78807,
+   "wasm32_integer_m": 0.78807,
+   "integer_gpu_equals_wasm32_steps": 601,
+   "of_steps": 601,
+   "integer_wraps_at_step": null,
+   "checkpoints_after_wrap": []
+  },
+  "slide": {
+   "gpu_float_m": 3.164698839187622,
+   "gpu_integer_m": 3.164704125,
+   "wasm32_integer_m": 3.164704125,
+   "integer_gpu_equals_wasm32_steps": 601,
+   "of_steps": 601,
+   "integer_wraps_at_step": null,
+   "checkpoints_after_wrap": []
+  }
+ }
+}

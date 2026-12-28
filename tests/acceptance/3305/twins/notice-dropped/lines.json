@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    if (c.notices.length) r.notices = [...c.notices, ...(r.notices ?? [])];"
+      ],
+      "wrong": [
+        "    void r;"
+      ]
+    }
+  ]
+}

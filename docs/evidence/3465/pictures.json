@@ -1,0 +1,66 @@
+{
+  "at": "2026-12-02T09:04:50.527Z",
+  "load": [
+    32.8623046875,
+    40.03173828125,
+    45.62451171875
+  ],
+  "vsyncs": 20,
+  "captured_at_vsync": 19,
+  "ten_bit_live_view_against_ffmpeg_rgb": {
+    "base": {
+      "worst": 53,
+      "channel_values_off_by_more_than_2": 18965,
+      "of": 230400
+    },
+    "change": {
+      "worst": 53,
+      "channel_values_off_by_more_than_2": 18779,
+      "of": 230400
+    },
+    "eight_bit_control_change_vs_ffmpeg": {
+      "worst": 54,
+      "channel_values_off_by_more_than_2": 18590,
+      "of": 230400
+    },
+    "ten_bit_base_vs_change": {
+      "worst": 3,
+      "channel_values_off_by_more_than_2": 194,
+      "of": 230400
+    }
+  },
+  "eight_bit_live_view_pixels_equal": true,
+  "hlg_patch_in_deep_show": {
+    "base": {
+      "outcome": "applied",
+      "rev": 1,
+      "issues": []
+    },
+    "change": {
+      "outcome": "refused",
+      "rev": 0,
+      "issues": [
+        {
+          "code": "unsupported_transfer",
+          "ids": [
+            "hlg.picture"
+          ],
+          "path": "items/hlg.picture/params/asset",
+          "what": "hlg.picture draws the video 4a0d948b485098f97fec735de8e06aec69ccd38938916e79c3acec8b85ee7bd4, whose transfer is `hlg`; no tone map draws a `hlg` video here",
+          "fix": "Convert it to BT.709 before intake.",
+          "actual": {
+            "asset": "4a0d948b485098f97fec735de8e06aec69ccd38938916e79c3acec8b85ee7bd4",
+            "transfer": "hlg"
+          }
+        }
+      ]
+    }
+  },
+  "shots": {
+    "bt709_10-base": "fd84edd3884410648b9149fb6f30e4e64fdb396354d6dbd6c6c8df78266024d2",
+    "bt709_10-change": "872a1c582599eb7985030a398af2b2e1e662d25136aa66a3c98cc63f3b3bfb8b",
+    "bt709_8-base": "7882c26ba51ea89f5b0eff502ef1a88997f3f60e47fadad276087063b4a758ef",
+    "bt709_8-change": "7882c26ba51ea89f5b0eff502ef1a88997f3f60e47fadad276087063b4a758ef",
+    "hlg10-base": "fd84edd3884410648b9149fb6f30e4e64fdb396354d6dbd6c6c8df78266024d2"
+  }
+}

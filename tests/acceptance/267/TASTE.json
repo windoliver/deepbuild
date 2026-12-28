@@ -1,0 +1,18 @@
+{
+  "issue": 267,
+  "criterion": "#267.b62ca65d",
+  "verdict": "looks_right",
+  "who": "This session's agent, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-11-30T17:55:00Z",
+  "screenshots": {
+    "wall.png": "6b48cea8fa8947acf7e2cd21956ccf7454d5b6489db60be32a710e035d17adb0",
+    "bridge.png": "0a0f4528ebae1cc500d18fc7dfd112fdcea14e0e2cca1aba691b36e5b7395c31",
+    "ceiling.png": "4e8e41a93ac28ad1f890a58ca97c144ac522f489c0b6a46fe52eb9e79976a385",
+    "stretched-drops.png": "ebdb3cb582d2b02be5aa0ada15c37136c0c96df7dc2154f33ac37b6308c00c22"
+  },
+  "recordings": {
+    "landing.apng": "a041b93163b4fd8f27b5dacbd224c705dfecc6e2735f7d25c4a305b87bcbfaaf"
+  },
+  "note": "Checked the four stills and frames 0, 6, 11, 12, 13, 20, 40 and 59 of the recording. The wall: every droplet rests on the wall's face in one line at the height it flew at, none past the wall. The bridge: droplets born over it lie on its top and droplets born under it lie on the floor in the slab's footprint, none on the underside or in the air. The ceiling: the droplets thrown up rest on the slab's underside, none on its top. The stretched drops: each falling sphere draws as an upright ellipsoid, longer the further it has fallen, lit from the sun's side and dark on the other. The recording: the sheet of droplets flies to the wall and stops at its face frame by frame, its far edge cut at the wall, ending as the one line.",
+  "maker": {"agent":{"model":null,"session":null}}
+}

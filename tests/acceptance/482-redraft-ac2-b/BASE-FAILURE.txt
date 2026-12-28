@@ -1,0 +1,37 @@
+INCONCLUSIVE: no test grant in 60 min
+
+Base: 2500bfa8d8 ("Merge pull request #6030 …"), this folder added and nothing else changed.
+Machine: macOS on Apple silicon, shared with other sessions: during the build the load averages read 10.05, 14.40 and
+14.69 (1, 5 and 15 minutes), and just before the wait began about a dozen other runs waited on `throttle.mjs test`.
+
+What ran:
+
+1. The build, under its own build grant:
+   PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+     scripts/lease sh -c 'npm ci --no-audit --no-fund && cargo build --locked -p deep-gpu-layer --bin deep-gpu'
+   npm ci: added 557 packages. cargo: Finished `dev` profile [unoptimized] target(s) in 22m 35s.
+   target/debug/deep-gpu was built from the base's sources.
+
+2. The type check: npx tsc -p tests/acceptance/482-redraft-ac2-b/tsconfig.json, exit 0.
+
+3. The test run, Fri Dec 18 05:42:52 PST 2026:
+   PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+     node scripts/throttle.mjs test --wait 60 -- sh -c '… npx vitest run --root tests/acceptance/482-redraft-ac2-b \
+     --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism …'
+   Its whole output, Fri Dec 18 06:42:52 PST 2026:
+
+     INCONCLUSIVE no grant: no test grant came within 60 min
+       Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+   exit 3. No test started, so none of the three tests has a base outcome:
+
+   - AC2 #482.1a5332ca every strand root the strand pass draws stays on its scalp triangle within 0.1 mm at 50 sampled
+     times while the head turns 90° in 0.5 s: not run.
+   - AC2 #482.1a5332ca the strands on the turning head have the same pixel hash seeked or played at each of the 50
+     sampled times, and they change the pixels the head with no hair draws: not run.
+   - AC2 #482.1a5332ca the planted strand pass that roots the strands on the previous evaluated time's pre-skin leaves
+     roots off their triangles, naming the frames and strands, and fails seek against play: not run.
+
+   The same grant was to run a probe of the fixture on the base's deep-gpu first (the head bone's world at 0.25 s and
+   0.5 s, how far each root's place moves from its bind pose and in one hundredth of a second, and how the base answers
+   the document with `strands`); it did not run either.

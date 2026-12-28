@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-text-render or deep-canvas-render with cargo and draws through GPUI's offscreen Metal renderer, and thrash.test.ts renders 1,000 frames in one process", "slow": ["thrash.test.ts"] }

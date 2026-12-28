@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-show build (every module) up to date with cargo through scripts/lease in this tree's target and draws fifteen 3D frames on the GPU; no criterion names a time, so nothing is timed", "slow": ["view-matches-eval.test.ts"] }

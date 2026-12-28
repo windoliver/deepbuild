@@ -1,0 +1,23 @@
+Base run of tests/acceptance/327-redraft-ac13-a at f982cff48a (main), 2026-12-09, on this Mac (macOS, aarch64).
+
+Result: NOT RUN. INCONCLUSIVE: no build grant came within the 30 min wait, so the test binary was never built and
+neither test ran. Nothing here passed or failed at the base.
+
+Setup for the run: the [[test]] target from README.md ("How to run") added to crates/deep-replica/Cargo.toml for the
+run only and reverted afterwards; CARGO_TARGET_DIR=<checkout>/target, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0;
+Node 24.22.0 and cargo 1.99.1 first on PATH.
+
+$ scripts/lease cargo test --locked -p deep-replica --test acceptance_327_redraft_ac13_a --no-run
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo test --locked -p deep-replica --test acceptance_327_redraft_ac13_a --no-run` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The machine's throttle table held about fifty other sessions' build and test waits at the time. The test step
+(node scripts/throttle.mjs test --wait 30 -- cargo test --locked -p deep-replica --test acceptance_327_redraft_ac13_a)
+was not started, since it has nothing to run without the build.
+
+What the base is expected to show, read from its code and not run: the clean test passes (question.rs `record` writes
+presented, refused, answered and undone rows with seq, ask, kind and the host clock; `undo_answer` takes back a held
+yes), and the planted twin fails its judge naming the missing presented, refused and undone rows
+(`Faults { records_only_answers }` writes only answered rows). The first real run settles both.

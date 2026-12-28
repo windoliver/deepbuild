@@ -1,0 +1,12 @@
+{
+  "packages/checks-journey/src/run.ts": [
+    {
+      "find": [
+        "  const artifacts: Artifact[] = readdirSync(out).filter((f) => f.endsWith('.png') || f.endsWith('.webm')).map((name) => ({ name, path: join(out, name) }));"
+      ],
+      "wrong": [
+        "  const artifacts: Artifact[] = readdirSync(out).filter((f) => f.endsWith('.png')).map((name) => ({ name, path: join(out, name) }));"
+      ]
+    }
+  ]
+}

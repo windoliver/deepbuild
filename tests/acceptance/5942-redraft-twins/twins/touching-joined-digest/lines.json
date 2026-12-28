@@ -1,0 +1,26 @@
+{
+  "packages/jobs/unwrap/check/charts.mjs": [
+    {
+      "find": [
+        "  const padding = params.padding;"
+      ],
+      "wrong": [
+        "  const padding = params.padding;",
+        "  const into = new Map();",
+        "  const top = (c) => (into.has(c) ? top(into.get(c)) : c);",
+        "  for (let i = 0; i < tri.length; i += 1) for (let j = i + 1; j < tri.length; j += 1) if (chart[i] >= 0 && chart[j] >= 0 && triangleDistance(tri[i], tri[j]) <= 1e-6) { const [a, b] = [top(chart[i]), top(chart[j])]; if (a !== b) into.set(Math.max(a, b), Math.min(a, b)); }",
+        "  chart.forEach((c, k) => { if (c >= 0) chart[k] = top(c); });"
+      ]
+    }
+  ],
+  "packages/jobs/unwrap/deepbuild.json": [
+    {
+      "find": [
+        "  \"digest\": \"d1:8a5c289d642be8d3f51c7cc124d8f4e38c0bbcff5a5153c80492c1b0de903e03\","
+      ],
+      "wrong": [
+        "  \"digest\": \"d1:2885e48e3010b08ab4fe02de550f757063acde0f99a5b9483d27b1418782fd20\","
+      ]
+    }
+  ]
+}

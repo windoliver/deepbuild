@@ -1,0 +1,16 @@
+{
+  "crates/deep-show/src/sandbox.rs": [
+    {
+      "find": [
+        "        if let Some(r) = self.rewritten.get(&key) {",
+        "            return r.clone();",
+        "        }"
+      ],
+      "wrong": [
+        "        if let Some(r) = self.rewritten.get(&key).filter(|_| false) {",
+        "            return r.clone();",
+        "        }"
+      ]
+    }
+  ]
+}

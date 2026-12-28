@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: builds deep-show with cargo in beforeAll and runs the live session, the two bakes and the determinism pass in one deep-show run" }

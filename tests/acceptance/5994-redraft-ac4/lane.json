@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac4-taste.test.ts builds deep-gpu through scripts/lease and draws 126 frames on the machine's Metal device", "slow": ["ac4-taste.test.ts"] }

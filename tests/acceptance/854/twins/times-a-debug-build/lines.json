@@ -1,0 +1,28 @@
+{
+  "benchmarks/canvas.mjs": [
+    {
+      "find": [
+        "  const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', pkg, '--bin', bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });"
+      ],
+      "wrong": [
+        "  const built = spawnSync('cargo', ['build', '--locked', '-p', pkg, '--bin', bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });"
+      ]
+    },
+    {
+      "find": [
+        "  return { ...fingerprint(), build: { profile: 'release', toolchain: toolchain() } };"
+      ],
+      "wrong": [
+        "  return { ...fingerprint(), build: { profile: 'debug', toolchain: toolchain() } };"
+      ]
+    },
+    {
+      "find": [
+        "  const out = spawnSync(join(root, 'target', 'release', bin), args, { input: `${JSON.stringify(line)}\\n`, encoding: 'utf8', maxBuffer: 1 << 30 });"
+      ],
+      "wrong": [
+        "  const out = spawnSync(join(root, 'target', 'debug', bin), args, { input: `${JSON.stringify(line)}\\n`, encoding: 'utf8', maxBuffer: 1 << 30 });"
+      ]
+    }
+  ]
+}

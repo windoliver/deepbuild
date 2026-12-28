@@ -1,0 +1,52 @@
+Base commit: 79a905b893bafa8647d0d2e9f7dbd85b7b45f93c (Merge pull request #3726 from windoliver/chore/3530-store-marks-page-inline)
+Built first: npm ci; npm run build --workspaces; CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -q -p deep-hook
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1340 --no-file-parallelism --testTimeout=600000
+Date: 2026-11-28  Machine: Mac17,10, 1-minute load about 27 to 90 (other worktrees' runs)
+Node: ~/.local/share/fnm/node-versions/v24.22.0 (v24.22.0)  vitest 5.0.5
+Result: Test Files 6 failed (6); Tests 8 failed (8). Duration 9 s.
+
+No test passed at the base. Each fails at the first surface #1340 adds, after everything the base already has ran:
+the hub started, maya and bob were added with person.add, their sessions' hooks were acknowledged with their own
+credentials, each session changed its file, and each deep_ask raised its ask (AC1 to AC4).
+
+  AC1 route.test.ts (main test):
+    "bob's Needs you (inbox.read on bob's own connection) was refused: {"code":"role", ... "remediation":"A person:bob
+     connection can't call inbox.read: its credential allows app or cli connections only." ...}"
+  AC2 second.test.ts, AC4 race.test.ts: the same refusal on maya's connection, before any clock step or answer.
+  AC3 record.test.ts: the same refusal on bob's connection.
+  AC5 pause.test.ts: deep start approve and the owner's yes counted, and the control start under the run started
+    (status "started"); then
+    "AC5 #1340.3f6c062c: maya pauses the run on maya's own connection (work.pause {repo: maya's clone}): {... "error":
+     {"code":"role", ... "remediation":"A person:maya connection can't call work.pause: its credential allows cli
+     connections only." ...}}"
+  AC6 note.test.ts (main test):
+    "bob's note note<hex> ("Please keep the cart total in whole cents") into maya's session was refused (session.note on
+     bob's own connection): {"code":"role", ... "remediation":"A person:bob connection can't call session.note: its
+     credential allows app connections only." ...}"
+
+Plants the base doesn't list, BLOCKED (not yet seen failing on the wrong program):
+  AC1 route-by-words; AC6 note-as-owner-prompt:
+    "BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: ... Error:
+     DEEP_HUB_PLANT=<plant> names no planted program"
+
+Runs before this one, fixed in the harness, not in any judgment:
+  1. With no deep-hook built, every hub refused to start ("no deep-hook is built under ~/dev/claude-worktrees/
+     github-issue-1340-8a2bbc/agent-ac95c6014435d97bc/target"): every test read BLOCKED. deep-hook was built; the
+     README's run steps now name it.
+  2. bob's session's transcript was under bob's home, outside the hub's home's .claude/projects where the hub checks a
+     local session, so his session read unverified and his deep mcp bound to no session ("BLOCKED: bob's deep mcp didn't
+     bind to the session ..."). Every session's transcript is now under the hub's home (README, The world).
+
+What was checked of the harness at the base, in a throwaway script not kept in the suite (the owner's control and app
+connections standing in for the people's, which the base refuses):
+  - bob's session's deep_ask raised its ask (inbox.read as the owner: status shown, owner "bob", actor "bob"); the
+    owner's ask.answer "incl" saved decision.created at repo:<project> for it; maya's session's deep_ask of the same
+    subject point in other words returned {"status":"decided","answer":"incl"}, and its inbox row read
+    outcome "decided_for_you", answer "incl" (AC3's reads).
+  - A choice raised in maya's session carried a deadline 4 h after its ts on the hub's clock; test.clock to a minute past
+    it, and the record held ask.defaulted for it within 250 ms (AC2's clock).
+  - ask.card on a closed ask returns the asks core's card, with no answered_by today (AC4's read).
+  - A note sent as the app reached maya's session's next UserPromptSubmit reply as "DeepBuild delivers your words, sent
+    from the app:\n(request probe1) Please keep the cart total in whole cents": not quoted and named "your words", the
+    framing AC6's judgment refuses; its session.note event's actor was "you".
+  - After each run no process of the suite was left (no /tmp/dh1340-* folder, no stand-in claude).

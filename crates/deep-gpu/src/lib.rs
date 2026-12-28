@@ -1,15 +1,42 @@
 //! The GPU layer (issue #377): see the crate manifest.
 
 pub mod alloc;
+pub mod blake3;
 pub mod cache;
 pub mod compile;
+pub mod counted;
+pub mod degradations;
 pub mod device;
 pub mod encode;
+#[cfg(target_os = "macos")]
+pub mod export_slot;
+pub mod failed;
+pub mod footprint;
+pub mod frame_budget;
+pub mod frame_checks;
 pub mod guard;
+pub mod layout;
+pub mod machine;
 pub mod memory;
 pub mod meter;
+mod named;
+pub mod nv12;
+pub mod others;
+pub mod over_class;
+pub mod pixel_hash;
+pub mod readback;
 pub mod render;
 pub mod ring;
+pub mod seam;
+pub mod side;
+#[cfg(target_os = "linux")]
+pub mod software;
+pub mod spans;
+pub mod stamps;
+pub mod structural;
+pub mod submission;
 pub mod surface;
+pub mod trail;
 pub mod upload;
 pub mod view;
+pub mod wait;

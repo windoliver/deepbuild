@@ -1,0 +1,13 @@
+{
+  "id": "replica-memory",
+  "command": [
+    "node",
+    "benchmarks/replica.mjs",
+    "memory"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "peakBytes": 500000000
+  },
+  "initialReason": "Issue #124 first measurement: the merge base has no replica binary. One process replays #124's recorded Claude Code run in a replica on the fixture panel, its launch to its close. The issue's 500 MB per replica caps the peak resident memory /usr/bin/time reads, the larger of Node's and the replica's. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

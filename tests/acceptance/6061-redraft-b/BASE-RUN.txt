@@ -1,0 +1,33 @@
+# #6061 blind redraft b at 2f549b7ecb (main), Apple Mac, 2026-12-18 22:16:58 to 22:17:39 local
+# One-minute load at the end of the run: 37.7 (load averages 37.68 27.76 24.03).
+# This checkout's target/debug held deep-hook, deep-evidence and deep-js-list; the hub ran from a copy of the code whose
+# target/debug held only deep-hook and deep-evidence. The world's check read BLOCKED, `no deep-js-list is built under
+# <tmp>/dh6061-code-…/target; run cargo build -p deep-js-list first` (else the file would have thrown BLOCKED), and the
+# run went on to #101 before either test read it.
+$ node scripts/throttle.mjs test --wait 240 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/6061-redraft-b --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+ RUN  v5.0.5 <tmp>/6061b/tree/tests/acceptance/6061-redraft-b
+
+ ❯ held-for-the-host.test.ts (2 tests | 2 failed) 30416ms
+   × #6061.b21e3c49 A work run whose landing reads BLOCKED because `deep-js-list` isn't built shows, in `deep work show` and the issue's newest `work.state`, the words `cargo build -p deep-js-list` 27450ms
+   × #6061.3f0b45d6 That run starts one attempt on the issue, not three, and raises at most one ask, which names the same command 5ms
+
+ FAIL  held-for-the-host.test.ts > #6061.b21e3c49 …
+AssertionError: deep work show's row for #100 names what to build: expected '{"issue":100,"word":"needs you","wait…' to contain 'cargo build -p deep-js-list'
+Expected: "cargo build -p deep-js-list"
+Received: "{"issue":100,"word":"needs you","waits_on":"you","why":"3 attempts were replaced"}"
+ ❯ held-for-the-host.test.ts:41:174
+
+ FAIL  held-for-the-host.test.ts > #6061.3f0b45d6 …
+AssertionError: one attempt on #100, held for what only the host can fix (attempts: attempt 1 claude-code at 2026-12-19T06:17:21.743Z; attempt 2 claude-code at 2026-12-19T06:17:30.174Z; attempt 3 claude-code at 2026-12-19T06:17:32.788Z): expected 3 to be 1 // Object.is equality
+- 1
++ 3
+ ❯ held-for-the-host.test.ts:49:128
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  40.89s (tests 75%, import 21%, transform 5%)
+
+# An earlier run at 21:37 read `BLOCKED: deep-hook … is not built at <tmp>/6061b/tree/target/debug/deep-hook`: a
+# cleanup had deleted this tree's target/debug while it sat idle; it was restored at 21:40 and the run above is the one
+# that counts.

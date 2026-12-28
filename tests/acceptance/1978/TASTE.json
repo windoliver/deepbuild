@@ -1,0 +1,25 @@
+{
+  "issue": 1978,
+  "criterion": "#1978.f5b8c78e",
+  "verdict": "looks_right",
+  "who": "The owner, in the coordinator session, in their words: \"1978 looks good\"; recorded by the #1978 session as their stated call, relayed by the coordinator, who could not confirm the pictures were opened",
+  "when": "2026-12-15T07:04:14Z",
+  "maker": {
+    "person": "the owner"
+  },
+  "screenshots": {
+    "data_01_harvest.png": "d9f3a37580c031ef7b878f0018b9489664f924d2fcb7fae025330112f46490a9",
+    "data_02_hexes.png": "c76db7509b45a778655268886f1c43083ff3e98e5374318f7c4f962451b9ee35",
+    "data_03_spread.png": "5bc218bd9066d2a6db1660cbb7978e9c15df84fbd1dc51288d3a0a8df948f3ac",
+    "data_04_whirl.png": "6a63998e64692ddb8093a07d1f06ee522f08aace34e0586c1e9249ef6f449f57",
+    "data_05_saddle.png": "c409e20054801e67cdd7213a963f643cf2f0affb48a24092b509ff57928c2cbf"
+  },
+  "recordings": {
+    "data_01_harvest.mp4": "143ae7dfa892161d7ff1cd77e8642c9d75b9558edd448f6d2a1497cdae06a930",
+    "data_02_hexes.mp4": "490d5c08ffe618a72ba71801d25234930560f3516056cb544794ea59483cc924",
+    "data_03_spread.mp4": "23606b4bdf6e1a474ba1972039bda40ad9c0726c417d287210fe9cc442ef8abf",
+    "data_04_whirl.mp4": "7979aaa761194f94ded95f0765a58d4a28438d60eea4574b73f696ea0bdac99d",
+    "data_05_saddle.mp4": "089f52dad71122010c10c30e52a5849d3fbff20557a4e6deca423f36a729a4af"
+  },
+  "note": "The stills and films of check run mac1978z (refs/evidence/1978 a0cbb7d9), shown in PR #5731's body. The time is when the call was relayed to this session on 2026-12-15."
+}

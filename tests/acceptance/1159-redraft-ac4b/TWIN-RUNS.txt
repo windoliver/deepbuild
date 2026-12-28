@@ -1,0 +1,21 @@
+Twin keeps-best-repeat (#1159.4f702790), probed at base cbd26928e9 on 2026-12-16.
+
+The base has no replay of a proposed CLAUDE.md rule, so propose.test.ts stops BLOCKED before its comparison checks on
+the base and on the base with the twin laid over it alike; the twin's run that matters is on the work's tree, in the
+proof lane. This probe shows what the twin's one line does to the comparison the test reads.
+
+Probe: node <scratchpad>/redraft-ac4b/twin-probe.mjs <worktree>
+It loads packages/record/dist/replay.js as built at the base, and a copy of it with the twin's line laid over the built
+form of its find line (found exactly once), and runs compareReplay on the cohort launcher.mjs scripts: 3 tasks, 3
+repeats a side, base 0.5 each repeat, change 0.8/0.5/0.5 (coupon), 0.85/0.2/0.2 (shipping), 0.75/0.4/0.4 (rounding).
+
+{"program":"base compareReplay","outcome":"INCONCLUSIVE","mean":0.01111111111111109,"bound":-0.14363826181508668,"gains":[["session:coupon#m",0.09999999999999998],["session:shipping#m",-0.08333333333333331],["session:rounding#m",0.016666666666666607]]}
+{"program":"keeps-best-repeat twin","outcome":"adopt","mean":0.3,"bound":0.21570727695764963,"gains":[["session:coupon#m",0.30000000000000004],["session:shipping#m",0.35],["session:rounding#m",0.25]]}
+
+So on a work that replays the rule, the twin fails propose.test.ts at
+  "#1159.4f702790 the comparison of "Run the marigold check, `npm test`, before every commit" keeps the mean of each
+  task's repeats, never its best"
+with each task's recorded gain (0.3, 0.35, 0.25) against the mean-of-repeats gain (0.1, -0.0833, 0.0167), and, were
+that check absent, at the INCONCLUSIVE check (it reads adopt). Both messages name the rule.
+
+node scripts/twins-lint.mjs --listed: PASS (the find line matches packages/record/src/replay.ts exactly once).

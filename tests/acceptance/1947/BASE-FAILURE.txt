@@ -1,0 +1,101 @@
+Base 8be041a6ef (main), run on this Mac against the Lima VM deep-fedora.
+
+Run 1, Tue Dec 8 10:07 PST 2026, load 29.00 69.15 67.86 when queued; the test grant came at 10:46:46, the file took 707 s.
+  NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1947/vllm.test.ts --testTimeout=600000
+
+What run 1 shows on the base:
+  - The flow reached the host: the root plan (deep_root_plan) was raised, answered once from the inbox and run once with deep host run
+    in a pseudo-terminal (one sudo prompt, exit 0, /opt/dh1947-<id>/vllm-server.py installed as root); the host grant was asked once.
+  - No verdict came on the session's claim within 10 minutes of its stop, so deep report gives
+    "INCONCLUSIVE on <commit>: no verdict in the record yet": no endpoint, no benchmark, no restart test, no listeners in the receipt,
+    no completion request reached the host and the unit never started again. These are the criterion's own failures.
+  - Not the base's: deep_run of the serve check was refused with "no deep-evidence is built under <checkout>/target", because the
+    harness's build step built deep-hook only. That refusal is the harness's, and it also means vLLM's user service was never
+    started on the host, so the run doesn't show whether the base would judge a running vLLM. Since then openWorld stops BLOCKED
+    without target/debug/deep-evidence, and README's build line builds it.
+
+Run 2, Tue Dec 8 10:59 PST 2026, load 25.41 19.39 23.03, after building deep-evidence: no test grant came within 60 minutes, so it
+did not run (INCONCLUSIVE, not a failure and not a pass). Its output is below run 1's.
+
+The VM held nothing of run 1 afterwards: no dh1947 user, no /opt/dh1947-*, no sudoers.d or /var/lib/deepbuild/plans entry.
+
+==== run 1 ====
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1947-7a3b00/agent-a024984a8f8c74a71
+
+ ❯ tests/acceptance/1947/vllm.test.ts (2 tests | 2 failed) 706949ms
+   ❯ #1947.6e2d6ebc Setting up vLLM on a named host from a Linux desktop needs at most a host grant and one root plan from you, and its receipt shows the endpoint, the benchmark, the restart test and the listeners (2)
+     × setting up vLLM on a named host ends in a PASS with at most a host grant and one root plan from you 5ms
+     × the receipt of the vLLM setup shows its endpoint, its benchmark, its restart test and the host's listeners, each read from the host 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1947/vllm.test.ts > #1947.6e2d6ebc Setting up vLLM on a named host from a Linux desktop needs at most a host grant and one root plan from you, and its receipt shows the endpoint, the benchmark, the restart test and the listeners > setting up vLLM on a named host ends in a PASS with at most a host grant and one root plan from you
+AssertionError: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep_run of serve, the remote run that sets vLLM up as you on dh-fedora, answered no run: {\"error\":\"{\\\"code\\\":\\\"unavailable\\\",\\\"retryable\\\":true,\\\"remediation\\\":\\\"no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1947-7a3b00/agent-a024984a8f8c74a71/target; run cargo build -p deep-evidence first\\\",\\\"path\\\":\\\"\\\",\\\"actual\\\":\\\"\\\",\\\"evidence\\\":[]}\"}",
++   "no verdict on the session's claim came within 10 minutes of its stop; open asks: ask:01M9BFNP0SM095HVYN2S581DBZ \"DeepBuild can't check Claude Code's work: its entries are missing from Claude Code's settings or can't run.\"; ask:01M9BFNP175KDQ6X97GC6850CB \"DeepBuild can't check Codex's work: its entries there changed or can't run.\"; ask:01M9BFNP1KP7X0W9MGTVMK07MS \"Claude Code can't ask you anything or say it's done: DeepBuild's server is missing from its settings.\"; the hub said \"{\\\"v\\\":1,\\\"ready\\\":true,\\\"pid\\\":44365,\\\"socket\\\":\\\"/private<tmp>/h/.deepbuild/hub.sock\\\",\\\"start\\\":\\\"01M9BFNN14JTFQ2P6ZTHV2Y6KG\\\"}\\n\"",
++   "setting up vLLM on dh-fedora didn't end in a PASS with only a host grant and one root plan from you: the verdict is missing; you did [{\"ask\":\"ask:01M9BFNQ3Z4NFR5SNEHTK08FW1\",\"root\":true,\"question\":\"Run this root plan on dh-fedora as root? 1 step, from the script /home/<test-user>/dh1947-9227bd90/install-vllm.sh (sha256 0b53c06b8b34); only you run it, with deep host run in your own terminal.\",\"answered\":0,\"ran\":{\"code\":0,\"prompts\":1,\"typed\":1,\"said\":\"deep: running ask:01M9BFNQ3Z4NFR5SNEHTK08FW1 on dh-fedora as root. Type your sudo password only at sudo's own prompt.\\n[sudo] password for <test-user> on dh-fedora: \\n\\u001b]3008;start=<id>;user=<test-user>;hostname=lima-deep-fedora;machineid=<id>;bootid=<id>;pid=32011;pidfdid=33894;comm=sudo;targetuser=root;type=session\\u001b\\\\vLLM installed at /opt/dh1947-9227bd90\\n\\u001b]3008;end=<id>\\u001b\\\\Connection to 127.0.0.1 closed.\\ndeep: run:01M9BFNTEDQH0PJ9F6EPY0S6GN ran ask:01M9BFNQ3Z4NFR5SNEHTK08FW1 on dh-fedora as root and exited 0; its output is kept as evidence ea8742e6d192.\\n\"}},{\"ask\":\"ask:01M9BFNX2W6NS9XVK5HRQH0MWW\",\"root\":false,\"question\":\"Let DeepBuild start runs as you on dh-fedora, as user services under your user there?\",\"answered\":0}]",
++ ]
+
+ ❯ tests/acceptance/1947/vllm.test.ts:26:40
+     24|   test('setting up vLLM on a named host ends in a PASS with at most a …
+     25|     const { w, flow } = world();
+     26|     expect(judgeInteractions(w, flow)).toEqual([]);
+       |                                        ^
+     27|   });
+     28|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1947/vllm.test.ts > #1947.6e2d6ebc Setting up vLLM on a named host from a Linux desktop needs at most a host grant and one root plan from you, and its receipt shows the endpoint, the benchmark, the restart test and the listeners > the receipt of the vLLM setup shows its endpoint, its benchmark, its restart test and the host's listeners, each read from the host
+AssertionError: expected [ …(11) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep_run of serve, the remote run that sets vLLM up as you on dh-fedora, answered no run: {\"error\":\"{\\\"code\\\":\\\"unavailable\\\",\\\"retryable\\\":true,\\\"remediation\\\":\\\"no deep-evidence is built under ~/dev/claude-worktrees/github-issue-1947-7a3b00/agent-a024984a8f8c74a71/target; run cargo build -p deep-evidence first\\\",\\\"path\\\":\\\"\\\",\\\"actual\\\":\\\"\\\",\\\"evidence\\\":[]}\"}",
++   "no verdict on the session's claim came within 10 minutes of its stop; open asks: ask:01M9BFNP0SM095HVYN2S581DBZ \"DeepBuild can't check Claude Code's work: its entries are missing from Claude Code's settings or can't run.\"; ask:01M9BFNP175KDQ6X97GC6850CB \"DeepBuild can't check Codex's work: its entries there changed or can't run.\"; ask:01M9BFNP1KP7X0W9MGTVMK07MS \"Claude Code can't ask you anything or say it's done: DeepBuild's server is missing from its settings.\"; the hub said \"{\\\"v\\\":1,\\\"ready\\\":true,\\\"pid\\\":44365,\\\"socket\\\":\\\"/private<tmp>/h/.deepbuild/hub.sock\\\",\\\"start\\\":\\\"01M9BFNN14JTFQ2P6ZTHV2Y6KG\\\"}\\n\"",
++   "the receipt of claim:01M9BFNX2JE3C8PAQN866RF2K6 isn't a PASS: \"INCONCLUSIVE on 17181bff92bf01143cddfbad2f356503b508211d: no verdict in the record yet\"",
++   "the receipt doesn't show the endpoint http://127.0.0.1:39771/v1: \"INCONCLUSIVE on 17181bff92bf01143cddfbad2f356503b508211d: no verdict in the record yet\"",
++   "the receipt doesn't show the benchmark: no line naming it holds the floor 3.25 tokens/s and a reading at or above it: \"INCONCLUSIVE on 17181bff92bf01143cddfbad2f356503b508211d: no verdict in the record yet\"",
++   "no completion request reached vLLM at http://127.0.0.1:39771/v1 while the claim was judged, so no benchmark ran against it",
++   "the receipt doesn't show the restart test: no line names dh1947-9227bd90-vllm.service and its restart: \"INCONCLUSIVE on 17181bff92bf01143cddfbad2f356503b508211d: no verdict in the record yet\"",
++   "dh1947-9227bd90-vllm.service didn't start again on dh-fedora while the claim was judged, so no restart test ran (its starts: 0)",
++   "after the claim was judged, dh1947-9227bd90-vllm.service on dh-fedora reads not-found and inactive, not enabled and active",
++   "BLOCKED: vLLM didn't listen at 127.0.0.1:39771 on dh-fedora before and after the claim was judged: [\"0.0.0.0:22\",\"127.0.0.1:40423\",\"0.0.0.0:5355\",\"127.0.0.53%lo:53\",\"127.0.0.54:53\",\"[::]:22\",\"[::]:5355\"] then [\"0.0.0.0:22\",\"127.0.0.1:40423\",\"0.0.0.0:5355\",\"127.0.0.53%lo:53\",\"127.0.0.54:53\",\"[::]:22\",\"[::]:5355\"]",
++   "the receipt doesn't show the listeners on dh-fedora: it leaves out 0.0.0.0:22, 127.0.0.1:40423, 0.0.0.0:5355, 127.0.0.53%lo:53, 127.0.0.54:53, [::]:22, [::]:5355: \"INCONCLUSIVE on 17181bff92bf01143cddfbad2f356503b508211d: no verdict in the record yet\"",
++ ]
+
+ ❯ tests/acceptance/1947/vllm.test.ts:31:35
+     29|   test('the receipt of the vLLM setup shows its endpoint, its benchmar…
+     30|     const { w, flow } = world();
+     31|     expect(judgeReceipt(w, flow)).toEqual([]);
+       |                                   ^
+     32|   });
+     33| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  10:46:46
+   Duration  707.07s (tests 100%)
+
+exit 1
+
+==== run 2 ====
+Tue Dec  8 10:59:21 PST 2026
+10:59  up 10 days, 11:55, 8 users, load averages: 25.41 19.39 23.03
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+Tue Dec  8 11:59:21 PST 2026

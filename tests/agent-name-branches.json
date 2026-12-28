@@ -1,0 +1,9 @@
+{
+  "comparison": {},
+  "set": {},
+  "sql": {},
+  "registry": {
+    "packages/hub/src/paseo-reading.ts coverage('paseo'": 1,
+    "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1
+  }
+}

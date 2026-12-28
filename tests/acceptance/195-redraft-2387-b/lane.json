@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and hub: draw.test.ts builds deep-canvas-render with cargo into this checkout's target/, and cache.test.ts starts a hub from packages/cli/dist and installs packages/jobs/asset-tools", "timed": [], "slow": ["draw.test.ts", "cache.test.ts"] }

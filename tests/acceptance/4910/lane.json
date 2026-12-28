@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU, as tests/acceptance/252/ (whose helpers and machines.test.ts it runs): it builds deep-gpu with cargo, checks the flock through deep-gpu run, and runs machines.test.ts as a child Vitest, which steps the 262,144-boid flock to step 1,800 on Metal", "slow": ["flock-checks.test.ts"] }

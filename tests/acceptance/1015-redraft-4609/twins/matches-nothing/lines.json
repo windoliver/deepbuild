@@ -1,0 +1,8 @@
+{
+  "crates/deep-hook/src/heavy.rs": [
+    {
+      "find": ["        if let Some(e) = entries.iter().find(|e| covers(e, &words)) {"],
+      "wrong": ["        if let Some(e) = entries.iter().find(|e| covers(e, &words) && words.is_empty()) {"]
+    }
+  ]
+}

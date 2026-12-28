@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and copies it out of target/, then presents the 1280 × 800 storybook castle through deep-show run, whose pictures draw on the Metal device", "timed": [], "slow": ["ac1-trail-drawn.test.ts", "ac2-no-particles-notice.test.ts", "ac3-unknown-kind-skipped.test.ts"] }
