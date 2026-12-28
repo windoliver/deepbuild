@@ -162,6 +162,7 @@ export class StopReply {
     // looping session's wait in their places for the loop to pause, or for a claim or your words (#965), and work in
     // the background holds them until it ends, at most 30 minutes (#907). Decided before the line, which names them.
     const live = this.options.state().live.get(meta.session);
+    if (judged?.claim) for (const claim of [judged.claim, ...judged.olderClaims ?? []]) this.options.services.gate.replied(claim, Boolean(block) || proceeded);
     // A stop let through with its claim pending or INCONCLUSIVE: the claim stays open, and an open item names each run
     // or answer still needed (#82).
     if (!block && judged?.claim) await this.options.judging().stillNeeded(meta, judged.claim).catch(() => undefined);

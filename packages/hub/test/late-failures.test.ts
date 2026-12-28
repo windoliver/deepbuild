@@ -36,7 +36,7 @@ async function opened() {
     services: {
       record, now, asks, root: { dir }, hosts: { answered: () => false }, agents: { delivered: () => false }, box: { delivered: () => false }, tasks: new AskTasks({ raw } as ConstructorParameters<typeof AskTasks>[0]), sizing: new SizeScope({ raw } as ConstructorParameters<typeof SizeScope>[0]),
       checkKinds: () => kinds, openItems: { stillNeeded: async () => undefined }, holds: { planted: () => undefined, offers: new Set() }, questions: { atStop: async () => undefined, ruledBack: async () => [] },
-      gate: { turnEnded: async () => undefined, held: async () => undefined, standing: (claim: string) => stands.get(claim) ?? [], outputOf: () => '2 at 9 make 11, not 18', verdictOf: () => undefined, writing: () => undefined, written: () => undefined },
+      gate: { turnEnded: async () => undefined, replied: () => undefined, held: async () => undefined, standing: (claim: string) => stands.get(claim) ?? [], outputOf: () => '2 at 9 make 11, not 18', verdictOf: () => undefined, writing: () => undefined, written: () => undefined },
     },
     events: { append: async (c: typeof core, e: EventInput) => { await record.append(c, e); }, connection: (_writer: string, extra = {}) => ({ ...core, ...extra }), appendReading: async () => undefined },
   };
