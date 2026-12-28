@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stop-judging.ts": [
+    {
+      "find": [
+        "      const findings = (log === undefined ? [] : remote ? await remote.viewed(host!, r.cwd, validityReads(gated), (checkout) => validityGate({ ...gated, checkout, session: log })) : validityGate({ ...gated, checkout: r.cwd, session: log })).map((f) => f.why);"
+      ],
+      "wrong": [
+        "      const findings = (log === undefined || process.argv.includes('--safe') ? [] : remote ? await remote.viewed(host!, r.cwd, validityReads(gated), (checkout) => validityGate({ ...gated, checkout, session: log })) : validityGate({ ...gated, checkout: r.cwd, session: log })).map((f) => f.why);"
+      ]
+    }
+  ]
+}
