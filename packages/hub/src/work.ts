@@ -1245,7 +1245,7 @@ export class Work {
   }
   private async failed(ask: string, repo: string, issue: number, attempts: number, agent: string, error: unknown): Promise<Unstarted> {
     if (this.o.plant === 'start-throw-ends-pass') throw error;
-    const reason = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
+    const reason = (error instanceof Error ? error.message : String(error));
     const own = ownKey(ask, issue);
     await this.o.starts().refused('version', reason, `the work run ${ask}`, { repo, issue, agent }, this.refusals.told(own));
     return this.refusals.refuse(own, reason, attempts, true);
