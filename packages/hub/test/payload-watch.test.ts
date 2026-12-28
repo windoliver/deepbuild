@@ -24,7 +24,7 @@ describe('a Claude Code session on a covered version whose PreToolUse comes with
       await send(socket, hook('SessionStart', { source: 'startup' }));
       await send(socket, hook('UserPromptSubmit', { prompt: 'Run it.' }));
       await send(socket, hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'ls' }, tool_use_id: 'toolu_p47watch' }));
-      const watches = () => rows<Watched>(root, "SELECT json_extract(data, '$.cause') AS cause, json_extract(data, '$.on') AS on, json_extract(data, '$.version') AS version, json_extract(data, '$.field') AS field FROM events WHERE kind = 'holds.watch' AND session_id = ? ORDER BY log_pos", id);
+      const watches = () => rows<Watched>(root, "SELECT json_extract(data, '$.cause') AS cause, json_extract(data, '$.on') AS [on], json_extract(data, '$.version') AS version, json_extract(data, '$.field') AS field FROM events WHERE kind = 'holds.watch' AND session_id = ? ORDER BY log_pos", id);
       await until(() => watches().length > 0);
       expect(watches(), 'one holds.watch with the payload cause, naming the version and the field').toEqual([{ cause: 'payload', on: 1, version: COVERED, field: 'tool_input' }]);
       const call = await client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
