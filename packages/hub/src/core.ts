@@ -459,7 +459,7 @@ export class Core {
       // The window reading of the account the session's agent runs on, in the hub's own home (#322).
       atReserve: (agent) => this.runner.atReserve(adapterNamedBy(agent) as Parameters<typeof this.runner.atReserve>[0], homedir()),
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), keep: (bytes, source, sealed) => this.control.keep(bytes, source, sealed), keeps: (task, requirements) => this.variants.keeps(task, requirements), run: (r) => this.judging.runClaim(r),
-      invalid: (claim, commit, reason) => this.judging.invalid(claim, commit, reason),
+      snapshot: (cwd) => this.checkouts.snapshot(cwd, this.checkouts.budget()).then((s) => s.tree, () => undefined), invalid: (claim, commit, reason) => this.judging.invalid(claim, commit, reason),
       // A definition just locked: its paid checks priced (#325), and a plan marked large sized before any code (#324).
       locked: async (d) => {
         await this.judging.priceLocked(d).catch((error: unknown) => process.stderr.write(`deep hub: ${d.task_ref}'s paid checks were not priced: ${error instanceof Error ? error.message : String(error)}\n`));
@@ -1538,11 +1538,11 @@ export class Core {
     // session's next turns.
     if (meta.event === 'Stop' && verified && watching(live).length) void settled.then(() => this.appendReading(meta.session, meta.agent, waitingOn(watching(live)), undefined, 'monitor_waiting')).catch(() => undefined);
     if (claimed) {
-      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined, early = !standing || this.judging.judgesOnce(standing);
-      const task = this.judging.turnTaskOf(meta.session, live), stop = drafts.find((d) => d.fill === 'turn')?.id;
-      const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, stop, standing });
-      if (watching(live).length) live.deferred = claim;
-      else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
+      const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
+      const task = this.judging.turnTaskOf(meta.session, live), before = live.deferred;
+      const claim = async () => [...(await before?.() ?? []), ...await this.tasks.claim(meta.session, meta.agent, meta.cwd, { early: !standing || !(this.judging.lanes.has(standing) || this.judging.ranClaims.has(standing)), task: await task, standing })];
+      live.deferred = watching(live).length ? claim : undefined;
+      if (!live.deferred) live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
     }
     // A call reaches the hub once its hook's event is durable, never before: a restart trusts the cursors kept.
     // Its turn is judged once the append settles, however long past the grace that is.

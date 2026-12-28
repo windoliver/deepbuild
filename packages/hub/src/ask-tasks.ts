@@ -32,7 +32,7 @@
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { execFile } from 'node:child_process';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, normalize, posix, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
@@ -44,7 +44,7 @@ import type { ClaimCheck, DefinitionState, StatePin, Surface } from './gate-runn
 import { approvedSpec } from './approved-spec.js';
 import { ISSUE_LINK, readIssue, recordedFetch, type Fetch } from './issue-source.js';
 import { baseOf } from './dependencies.js';
-import { letters, READS, sql, threadSql } from './hub-shared.js';
+import { letters, sql, threadSql } from './hub-shared.js';
 import { headOf } from './session-facts.js';
 import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
@@ -179,7 +179,6 @@ const namedFiles = (row: Obj): string[] => [
   ...JSON.parse(String(row.deliverables ?? '[]')) as string[],
   ...(JSON.parse(String(row.requirements ?? '[]')) as Requirement[]).flatMap((r) => [...(r.check ? [r.check] : []), ...(r.references ?? []).map((x) => x.path), ...(r.targets ?? []).map((t) => t.split('#')[0]!)]),
 ];
-const real = (path: string): Promise<string> => realpath(path).catch(() => realpath(dirname(path)).then((folder) => join(folder, basename(path)), () => path));
 /** A declared surface: #31's shape, without the check, which is the requirement's own; only the fields the lock records. */
 function surfaceOf(v: unknown): Surface | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v) || typeof (v as Obj).kind !== 'string' || !(v as Obj).kind) return null;
@@ -233,6 +232,7 @@ interface AskTaskOptions {
    * before its definition locked, and these join them.
    */
   run(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: Score }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void>;
+  snapshot?(cwd: string): Promise<string | undefined>;
   /** Records the core's INVALID verdict on a claim, naming why: the floor, before any check counts. */
   invalid(claim: string, commit: string, reason: string): Promise<void>;
   /** The folder of a session on a host (#999), read there: its HEAD, and a file it holds. Undefined for a session here. */
@@ -248,6 +248,7 @@ export class AskTasks {
   /** Definitions that wait for your one answer, by the ask's handle. */
   private readonly pending = new Map<string, Pending>();
   private readonly left = new Map<string, { session: string; agent: string; requirements: Requirement[] }>();
+  private readonly lastClaimed = new Map<string, { claim: string; tree: string | undefined; files: Map<string, string | null> }>();
   /** Tasks whose drafting waits at your reserve, by task: locked again once the window changes. */
   private readonly waiting = new Map<string, { opening: Opening; why: string }>();
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
@@ -707,51 +708,47 @@ export class AskTasks {
       AND NOT EXISTS (SELECT 1 FROM definitions d WHERE d.task_ref = t.task_ref AND d.state IN ('locked', 'revised')) ORDER BY t.created`)) as { task_ref: string }[];
     return rows.map((r) => String(r.task_ref));
   }
-  private async editedBy(session: string, cwd: string, stop: string | undefined): Promise<Set<string> | 'unknown'> {
-    const [at] = (stop ? await this.o.raw(`SELECT log_pos FROM events WHERE id = ? AND session_id = ? AND kind = 'agent.stop'`, [stop, session]) : []) as { log_pos: number }[];
-    if (!at) return 'unknown';
-    const calls = (await this.o.raw(`SELECT json_extract(e.data, '$.kind') AS kind, json_extract(e.data, '$.server') AS server, json_extract(e.data, '$.paths') AS paths FROM events e
-      WHERE e.session_id = ? AND e.kind = 'tool.after' AND COALESCE(json_extract(e.data, '$.outcome'), '') != 'failed' AND e.log_pos < ?
-      AND e.log_pos > COALESCE((SELECT MAX(s.log_pos) FROM events s WHERE s.session_id = ? AND s.kind = 'agent.stop' AND json_extract(s.data, '$.child') IS NULL AND s.log_pos < ?), 0)`, [session, at.log_pos, session, at.log_pos])) as { kind: string | null; server: string | null; paths: string | null }[];
-    const files = new Set<string>();
-    for (const c of calls) {
-      if (READS.has(String(c.kind)) || (c.kind === 'mcp' && c.server === 'deep')) continue;
-      const paths = strings(JSON.parse(c.paths ?? '[]'));
-      if ((c.kind !== 'edit' && c.kind !== 'write') || !paths.length) return 'unknown';
-      for (const p of paths) files.add(await real(resolve(cwd, p)));
+  private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null>> {
+    const files = new Map<string, string | null>();
+    for (const f of namedFiles(row)) {
+      const bytes = await this.bytesOf(session, home, f);
+      files.set(f, bytes ? sha256Hex(bytes) : null);
     }
     return files;
   }
-  private async touches(task_ref: string, row: Obj, cwd: string, edited: Set<string> | 'unknown'): Promise<boolean> {
-    if (edited === 'unknown') return true;
-    const home = this.o.spaces.folderOf(task_ref) ?? cwd;
-    for (const f of namedFiles(row)) if (edited.has(await real(resolve(home, f)))) return true;
-    return false;
+  private async touched(task_ref: string, files: Map<string, string | null>, tree: () => Promise<string | undefined>): Promise<boolean> {
+    const last = this.lastClaimed.get(task_ref);
+    const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
+    if (!last || last.claim !== `claim:${newest?.id}`) return true;
+    if (!files.size) return last.tree === undefined || (await tree()) !== last.tree;
+    return [...files].some(([file, digest]) => last.files.get(file) !== digest);
   }
   /**
    * A stop the stop rule reads as a claim: a claim for each open task of the session's thread its turn touched, its own
-   * (`task`) and each whose definition names a file it edited. One with a locked definition carries the hash recomputed
-   * now; a check whose bytes differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes, read
+   * (`task`) and each whose named files, or with none the folder's tree, differ from its last claim's. One locked carries
+   * the hash recomputed now; a check whose bytes differ from the approved ones is a proposal naming its file, and the claim's checks run the approved bytes, read
    * from the evidence store by digest, never the file in the folder the agent works in. One whose definition hasn't
    * locked (#322) is judged on the repo's spec meanwhile and waits for the lock: the turn's own task only (`task`),
    * never another the thread opened. Answers the claims it made, in order; one task's failure is reported and the
    * others still claimed.
    */
-  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; stop?: string | undefined; standing?: string | undefined } = {}): Promise<string[]> {
+  async claim(session: string, agent: string, cwd: string, o: { early?: boolean; task?: string; standing?: string | undefined } = {}): Promise<string[]> {
     await this.locking.get(session);
     const made: string[] = [];
     // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
     const [stands] = (o.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [o.standing.slice('claim:'.length)]) : []) as { task: string }[];
-    const edited = o.task ? await this.editedBy(session, cwd, o.stop) : 'unknown';
+    const trees = new Map<string, Promise<string | undefined>>();
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       try {
-        if (task_ref === stands?.task) {
-          if (o.early !== false) made.push(await this.judge(session, agent, cwd, task_ref, o.standing, false));
-          continue;
-        }
-        if (o.task && task_ref !== o.task && (!(await this.touches(task_ref, row, cwd, edited)) || await this.standsInWorkspace(task_ref))) continue;
-        made.push(await this.judge(session, agent, cwd, task_ref));
+        const home = this.o.spaces.folderOf(task_ref) ?? cwd;
+        const files = await this.digestsOf(session, home, row);
+        const tree = () => trees.get(home) ?? trees.set(home, this.o.snapshot?.(home).catch(() => undefined) ?? Promise.resolve(undefined)).get(home)!;
+        const own = task_ref === o.task || task_ref === stands?.task;
+        if (o.task && !own && (!(await this.touched(task_ref, files, tree)) || await this.standsInWorkspace(task_ref))) continue;
+        const claim = task_ref !== stands?.task ? await this.judge(session, agent, cwd, task_ref) : o.early === false ? o.standing! : await this.judge(session, agent, cwd, task_ref, o.standing, false);
+        made.push(claim);
+        this.lastClaimed.set(task_ref, { claim, tree: files.size ? undefined : await tree(), files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }

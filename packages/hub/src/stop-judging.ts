@@ -130,7 +130,7 @@ export class StopJudging {
    * ended: it goes once the gate lets go of the claim, and a later read of it is the record's.
    */
   readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
-  private readonly ranClaims = new Set<string>();
+  readonly ranClaims = new Set<string>();
 
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
@@ -147,7 +147,7 @@ export class StopJudging {
       const task = this.claimScopes.get(claim)?.task;
       this.kept.delete(claim);
       plantedKeeps(this.options.settings.plant, 'churn-keeps-claim-lane', claim, this.lanes.get(claim));
-      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.floorInvalid, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
+      for (const of of [this.told, this.lanes, this.claimRequirements, this.claimScopes, this.paidChecks, this.unresolvedTargets, this.floorInvalid, this.ranClaims, this.kindChecks, this.verdictsMade, this.late]) of.delete(claim);
       this.watchOnlyClaims.delete(claim);
       this.options.services.canvasSide.letGo(claim);
       if (task !== undefined) this.options.services.openItems.letGo(task);
@@ -875,7 +875,6 @@ export class StopJudging {
     return live;
   }
 
-  judgesOnce(claim: string): boolean { if (this.lanes.has(claim) || this.ranClaims.has(claim)) return false; this.ranClaims.add(claim); return true; }
   async ranFor(session: string, claim: string): Promise<void> {
     if (this.lanes.has(claim) || this.kept.has(claim) || this.ranClaims.has(claim)) return;
     const [row] = (await this.options.services.record.raw(`SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE id = ? AND kind = 'claim.made'`, [claim.slice('claim:'.length)])) as { task: string | null }[];
@@ -884,7 +883,6 @@ export class StopJudging {
     const [locked] = await this.options.services.record.raw(`SELECT 1 FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [row.task]);
     if (!locked && !(await this.specRan(s.cwd, claim))) return;
     if (this.ranClaims.has(claim)) return;
-    this.ranClaims.add(claim);
     if (locked) await this.options.services.tasks.judgeMade(session, s.agent, s.cwd, row.task, claim);
     else await this.specClaim({ session, cwd: s.cwd, agent: s.agent } as HookMeta, claim, false);
     await this.lanes.get(claim)?.catch(() => undefined);
@@ -950,7 +948,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live), stop: ((await this.options.services.record.raw(`SELECT id FROM events WHERE session_id = ? AND kind = 'agent.stop' AND json_extract(data, '$.child') IS NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string }[])[0]?.id })))().catch((): string[] => []);
+    live.claiming ??= (live.deferred ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { early: false, task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.
@@ -1039,6 +1037,8 @@ export class StopJudging {
   }
 
   async runClaim(r: { claim: string; session: string; task: string; commit: string; base: string; cwd: string; deliverables: string[]; requirements: { req: string; id: string; text: string; depth: string; oracle: string; on_base: 'fails' | 'passes'; check: string | null; score?: ClaimRequirement['score'] }[]; checks: (Pick<ClaimCheck, 'check' | 'approved' | 'on_base' | 'asserts' | 'req' | 'surface' | 'expected_ms' | 'deadline_ms' | 'references' | 'runs' | 'held_out' | 'timing'> & { command?: string; paid?: PaidKind })[]; definition: DefinitionState; joins?: boolean; state?: StatePin; invalid?: string }): Promise<void> {
+    if (this.ranClaims.has(r.claim) && !r.joins) return;
+    this.ranClaims.add(r.claim);
     const at = this.options.services.now();
     this.letGo(r.session);
     if (r.invalid) this.floorInvalid.set(r.claim, r.invalid);
@@ -1173,7 +1173,7 @@ export class StopJudging {
       const reason = `its checks did not start: ${why}; owner: you`;
       const session = { session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd };
       await this.options.services.openItems.stillNeeded(session, [`BLOCKED: ${reason}. Resolve the cause and run the checks again.`]);
-      await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
+      if (!this.floorInvalid.has(r.claim)) await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
       await this.options.events.appendReading(session.session, session.agent, `${r.claim} BLOCKED: ${reason}. Resolve the cause and run the checks again.`);
       return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), budgetCost: [], changed: false, findings: [] };
     });
