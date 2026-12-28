@@ -625,7 +625,7 @@ class Hub {
       try { execFileSync('git', ['rev-parse', '--show-toplevel'], { stdio: 'ignore' }); } catch { /* the plant only needs the call */ }
     }
     // A deep-hook gone before its acknowledgement spools the request marked late: that copy is the one recorded, or this one where none comes.
-    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta });
+    if (conn.done || !conn.sock.writable) return this.lost || conn.host || conn.remote ? undefined : (this.drifts.settle(parsed.meta), this.core.post({ op: 'unspooled', drafts: parsed.drafts, meta: parsed.meta }));
     conn.done = true;
     // With its lock lost the hub acknowledges nothing: closed with no ack, deep-hook fails open and spools the hook.
     if (this.lost) return void conn.sock.end();
@@ -641,9 +641,9 @@ class Hub {
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
     if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
-    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
+    const heard = adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host ? this.versionHeard(meta) : undefined;
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
-    this.drifts.watch(meta);
+    this.drifts.settle(meta, heard);
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
@@ -711,10 +711,10 @@ class Hub {
     else if (meta.event === 'Stop' && !blocked && !meta.watchOnly && !this.off && !this.approved.has(meta.session) && adapterOf(meta.agent)?.caps.holdStop) this.core.post({ op: 'unheld', meta });
   }
 
-  private versionHeard(meta: HookMeta): void {
+  private versionHeard(meta: HookMeta): { version?: string; covered?: boolean } | undefined {
     this.versions.heard(meta.ppid, meta.session, meta.event === 'SessionStart');
     const read = this.versions.read(meta.ppid);
-    if (read) Object.assign(meta, read.version ? { version: read.version, watchOnly: !read.covered } : { version: undefined, watchOnly: false });
+    return read && Object.assign(meta, read.version ? { version: read.version, watchOnly: !read.covered } : { version: undefined, watchOnly: false }) && read;
   }
 
   /**

@@ -1204,7 +1204,7 @@ export class Core {
   }
   /** A session.reading for the session, appended as the core. */
   private appendReading(session: string, agent: string, reading: string, hook?: string, code: ReadingCode = 'other'): Promise<void> {
-    return this.appendCore('session.reading', { reading, code }, { v: 3, ...(hook && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(hook) ? { id: hook } : {}) }, { session, agent });
+    return this.appendCore('session.reading', { reading, code }, { v: 3, ...(hook && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(hook) ? { id: hook } : {}) }, session ? { session, agent } : { agent });
   }
 
   // ---- Hooks.
@@ -1416,8 +1416,8 @@ export class Core {
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
-    const drifted = this.state.drifts.watch(meta), verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
-    // A payload value its facts don't list (#3430): the hook is recorded unverified, with the reading that names it.
+    const drifted = this.state.drifts.drifted(meta), verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
+    // A payload value its facts don't list (#3430) or a payload unlike its version's (#47): recorded unverified, with the reading that names it.
     for (const [text, hook, code] of this.state.drifts.readings(meta)) await this.appendReading(meta.session, meta.agent, text, hook, code).catch(() => undefined);
     // A session's first hook from under a run DeepBuild started (#1330): its start.session first, so its first event names the run.
     if (meta.session && !meta.host) await this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent, meta.fields?.model).catch(() => undefined);

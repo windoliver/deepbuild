@@ -157,7 +157,7 @@ export interface HookMeta {
   interrupted?: boolean;
   /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
   unlisted?: string;
-  drift?: { version: string; fields: Record<string, string> };
+  drift?: { version: string; lacks: Record<string, string>; watched?: boolean };
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
@@ -343,22 +343,36 @@ export interface CoreOptions {
   release?: string;
 }
 
+export const DRIFT_WORDS: Record<string, (field: string, at: string) => string> = {
+  missing_field: (field, at) => `lacks ${field}, which every payload its facts record for ${at} carries`,
+  wrong_type: (field, at) => `carries ${field} as a type no payload its facts record for ${at} has`,
+  unknown_event: (field, at) => `names in ${field} an event its facts don't list for ${at}`,
+};
+
 export class PayloadDrifts {
-  private readonly lacking = new Map<string, Record<string, string>>();
+  private readonly lacking = new Set<string>();
   private readonly told = new Set<string>();
 
-  watch(meta: HookMeta): boolean {
-    if (meta.drift) this.lacking.set(`${meta.agent}\0${meta.drift.version}`, { ...this.lacking.get(`${meta.agent}\0${meta.drift.version}`), ...meta.drift.fields });
-    const drifted = meta.version !== undefined && this.lacking.has(`${meta.agent}\0${meta.version}`);
+  settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
+    const version = heard ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    if (!meta.drift || !version) return void delete meta.drift;
+    const at = `${meta.agent}\0${version}`;
+    if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
+    meta.drift = { ...meta.drift, version, watched: this.lacking.has(at) };
+    if (meta.drift.watched) meta.watchOnly = true;
+  }
+
+  drifted(meta: HookMeta): boolean {
+    const drifted = Boolean(meta.drift && (meta.drift.watched || Object.keys(meta.drift.lacks).length));
     if (drifted) meta.watchOnly = true;
     return drifted;
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
-    if (!meta.session) return [];
-    const at = `${meta.agent}\0${meta.version}`;
-    const untold = Object.entries((meta.version !== undefined && this.lacking.get(at)) || {}).filter(([field]) => !this.told.has(`${meta.session}\0${at}\0${field}`));
-    for (const [field] of untold) this.told.add(`${meta.session}\0${at}\0${field}`);
-    return [...(meta.unlisted ? [[meta.unlisted, meta.id, 'other'] as const] : []), ...untold.map(([, text]) => [text, undefined, 'watch_only'] as const)];
+    const { version, lacks } = meta.drift ?? { version: '', lacks: {} };
+    const untold = Object.entries(lacks).filter(([field]) => !this.told.has(`${meta.agent}\0${version}\0${field}`));
+    for (const [field] of untold) this.told.add(`${meta.agent}\0${version}\0${field}`);
+    const said = untold.map(([field, code]) => `This ${meta.event} hook ${DRIFT_WORDS[code]!(field, `${meta.agent} ${version}`)}: it is recorded unverified, and ${meta.agent} ${version}'s holds and every block but the floor are watch-only. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`);
+    return [...(meta.unlisted && meta.session ? [[meta.unlisted, meta.id, 'other'] as const] : []), ...said.map((text) => [text, undefined, 'watch_only'] as const)];
   }
 }
