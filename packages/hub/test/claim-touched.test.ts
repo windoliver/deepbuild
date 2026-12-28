@@ -323,4 +323,21 @@ describe('which open tasks a stop claims', () => {
     await host.record.close();
     expect(host.ran.filter((c) => c === standing), `${standing} stands for the turn on ${host.first}`).toHaveLength(1);
   });
+
+  it("when a watch ends, a later held stop from a task's prompt with no deep_claim of its own gets that task one new claim beside an earlier held stop's deep_claim, judged as itself", async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    const standing = await deepClaim(host);
+    const pos = await newestPos(host);
+    const live: Live = { ...endedTurn(host.repo, host.first, standing), state: 'working' };
+    const atStop = stopsOf(host, live);
+    atStop(host.first, true);
+    live.turn = 2;
+    atStop(host.first, true);
+    await live.deferred!.claim();
+    const made = await claimedAfter(host, pos);
+    await host.record.close();
+    expect(made.filter((t) => t === host.first), `the newest held stop on ${host.first} came from its prompt and made no deep_claim`).toHaveLength(1);
+    expect(host.ran.filter((c) => c === standing), `${standing} is judged once`).toHaveLength(1);
+  });
 });
