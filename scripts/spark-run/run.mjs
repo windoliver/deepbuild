@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, globSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { unanswered } from './bays.mjs';
 import { LIMITS, isProof, pathsOf } from './plan.mjs';
 import { judge, reporting, worst } from './verdict.mjs';
 
@@ -310,10 +311,8 @@ export class Run {
     return left.length;
   }
 
-  bayRecords() {
-    const root = join(HOME, 'deepbuild-bays');
-    if (!existsSync(root)) return [];
-    return readdirSync(root).filter((name) => /^\d+$/.test(name)).filter((bay) => existsSync(join(root, bay, 'command.json')) || ['base', 'change'].map((role) => join(root, bay, role, 'target/.deep-proof-builds')).some((folder) => existsSync(folder) && readdirSync(folder).some((name) => name.endsWith('.json'))));
+  bayRecords(root = join(HOME, 'deepbuild-bays'), table = join(process.env.DEEP_THROTTLE_TABLE || join(HOME, '.deepbuild/throttle'), 'table.json')) {
+    return unanswered(root, table, `${this.name}.service`);
   }
 
   unready(step, at, left) {
@@ -325,8 +324,8 @@ export class Run {
     if (absent) return ['BLOCKED', `${absent[0]} is not in the tree`];
     if (!isProof(step)) return null;
     if (freeGB() < LIMITS.proofFloorGB) return ['BLOCKED', `free ${freeGB()}G is under the proof's ${LIMITS.proofFloorGB}G`];
-    const bays = this.bayRecords();
-    return bays.length ? ['INCONCLUSIVE', `another proof's records are in the shared bays ${bays.join(', ')}`] : null;
+    const records = this.bayRecords();
+    return records.length ? ['INCONCLUSIVE', `the shared bays hold records that no live proof answers for (${records.slice(0, 3).join(', ')})`] : null;
   }
 
   envOf(step) {
