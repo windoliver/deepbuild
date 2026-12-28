@@ -59,7 +59,7 @@ function cargoCount({ text, step }) {
   const loose = blocks.length === 1 && step.fails === undefined, said = loose ? panicsIn(text).map(({ message }) => message) : held.flatMap(ownPanic);
   return {
     passed, failed, unrun: ignored, names, threw: loose ? text : held.map(({ block }) => block).join('\n'), stated: said.flatMap((message) => statedIn(message) ?? []), asserted: said.filter((message) => !statedIn(message)),
-    lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests', false && `${absent.join(' ')} has no test on this machine`].filter(Boolean).join(', '),
+    lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests', absent.length && `${absent.join(' ')} has no test on this machine`].filter(Boolean).join(', '),
     says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
   };
 }
