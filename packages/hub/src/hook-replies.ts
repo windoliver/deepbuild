@@ -21,6 +21,11 @@ function leaseScriptOf(cwd: string): string | undefined {
     if (dirname(dir) === dir) return undefined;
   }
 }
+function leaseScriptArgs(leaseLine: string): string {
+  const dash = leaseLine.indexOf('-- ');
+  const namesKinds = leaseLine.slice('deep lease '.length, dash).trim() !== '';
+  return namesKinds ? leaseLine : leaseLine.slice(dash + 3);
+}
 /** A matched heavy call's rewrite, or its one denial when the adapter cannot rewrite input (#1015). */
 export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, plant: Plant | undefined): string {
   const command = typeof meta.call?.input.command === 'string' ? meta.call.input.command : undefined;
@@ -30,7 +35,7 @@ export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, pla
   const reply = ruled === EMPTY_REPLY ? { exit: 0, stdout: '', stderr: '' } : JSON.parse(ruled) as { exit: number; stdout: string; stderr: string };
   if (reply.exit !== 0) return ruled;
   const script = retried ? undefined : leaseScriptOf(meta.cwd);
-  const form = retried ? command : script ? `${script} ${meta.heavy!.form.slice(meta.heavy!.form.indexOf('-- ') + 3)}` : meta.heavy!.form;
+  const form = retried ? command : script ? `${script} ${leaseScriptArgs(meta.heavy!.form)}` : meta.heavy!.form;
   if (!rewrites) {
     return line({ exit: 2, stdout: '', stderr: `${heavyDenial(command, form, meta.heavy?.name ?? 'deep lease')}\n` });
   }
