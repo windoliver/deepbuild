@@ -118,6 +118,7 @@ kernel: Pick<HubRuntime, "stopping">;
 schedule: Pick<HookSchedule, "askingSoon" | "queue">;
   /** A session forgotten (#1866): what the core itself keeps of it goes. */
   forgot: (session: string) => void;
+  control: () => { warmNext(cwd: string): void };
 
 }
 
@@ -335,6 +336,7 @@ export class SessionState {
     const prompt = meta.fields?.prompt ?? '';
     const statusQuestion = meta.event === 'UserPromptSubmit' && live.from === 'person' && isStatusQuestion(prompt);
     const continues = prompt.includes('<task-notification>') || live.from === 'continuation' || statusQuestion || Boolean(meta.fields?.agent_id);
+    if (meta.cwd && !meta.fields?.agent_id && ['SessionStart', 'UserPromptSubmit', 'Stop'].includes(meta.event)) this.options.control().warmNext(meta.cwd);
     if (meta.event === 'UserPromptSubmit' && !continues) {
       live.turn++;
       live.judged = false;

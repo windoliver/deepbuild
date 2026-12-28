@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const LANE = fileURLToPath(new URL('./import-lane.mjs', import.meta.url));
+const LANE = fileURLToPath(new URL('../scripts/import-lane.mjs', import.meta.url));
 
 const IMPORTER_THAT_LEAVES_A_PROCESS_ON_ITS_OUTPUT = `#!${process.execPath}
 const { spawn } = require('node:child_process');

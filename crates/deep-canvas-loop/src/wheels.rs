@@ -185,7 +185,7 @@ mod tests {
     }
 
     fn shot(rate: f64, lift: f64) -> Value {
-        let side = RADIUS * 2.0f64.sqrt();
+        let side = RADIUS * deep_canvas::ops::sqrt(2.0);
         json!({
             "format": 1, "profile": "scene", "size": [640, 360],
             "transport": {"span": "1s", "frame_rate": [10, 1]},
@@ -228,7 +228,7 @@ mod tests {
     }
 
     fn file_of_a_wheel_and_a_body_of(triangles: usize) -> Vec<u8> {
-        let side = (RADIUS / 2.0f64.sqrt()) as f32;
+        let side = (RADIUS / deep_canvas::ops::sqrt(2.0)) as f32;
         let corners = [[-0.1, -side, -side], [0.1, -side, side], [0.1, side, side]];
         let bytes: Vec<u8> = corners
             .iter()
@@ -277,18 +277,18 @@ mod tests {
     #[test]
     fn ten_times_the_frames_of_a_stored_wheel_cost_no_more_readings_of_its_file() {
         let (mut doc, input) = stored_wheel_beside_a_body_of(20_000);
-        let mut seconds = |frames: usize| {
+        let mut readings = |frames: usize| {
             doc["transport"]["frame_rate"] = json!([frames, 1]);
-            let start = std::time::Instant::now();
+            let before = crate::scene::counted::READINGS.get();
             let out = report(&doc, &input);
             assert_eq!((&out.blocked, out.raised.len()), (&vec![], 0));
             assert_eq!(out.results[0]["frames"], frames);
-            start.elapsed().as_secs_f64()
+            crate::scene::counted::READINGS.get() - before
         };
-        let (short, long) = (seconds(10), seconds(100));
+        let (short, long) = (readings(10), readings(100));
         assert!(
-            long < 3.0 * short,
-            "{long} s for 100 frames, {short} s for 10"
+            short > 0 && long < 100,
+            "{long} readings for 100 frames, {short} for 10"
         );
     }
 
