@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
@@ -51,6 +52,15 @@ const endedTurn = (repo: string, task: string, claim: string): Live => ({
   agent: AGENT, cwd: repo, state: 'finished', last: 0, calls: new Map(), wakeups: [], crons: new Map(), background: new Map(), looping: false,
   turn: 1, turnTask: task, judged: true, claim, claimTurn: 1, workedSinceClaim: false,
 });
+function stopsOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live) {
+  const judging = { lanes: new Map(), turnTaskOf: async (_session: string, l: Live) => l.turnTask! };
+  return (turnTask: string, watched: boolean) => {
+    live.turnTask = turnTask;
+    claimAtStop({ meta: { session: host.session, agent: AGENT, cwd: host.repo, id: ulid(host.now()) } as HookMeta, live, settled: Promise.resolve(), watched, judging, tasks: host.tasks });
+  };
+}
+const newestPos = async (host: Awaited<ReturnType<typeof twoTasks>>) => Number(((await host.record.raw('SELECT MAX(log_pos) AS pos FROM events')) as { pos: number }[])[0]!.pos);
+const claimedAfter = async (host: Awaited<ReturnType<typeof twoTasks>>, pos: number) => ((await host.record.raw("SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND log_pos > ? ORDER BY log_pos", [pos])) as { task: string }[]).map((m) => m.task);
 function judgingOf(host: Awaited<ReturnType<typeof twoTasks>>, live: Live) {
   const lives = new Map([[host.session, live]]);
   return new StopJudging({
@@ -91,20 +101,65 @@ describe('which open tasks a stop claims', () => {
   it('a stop after a watch ends claims the task of every stop the watch held, however many', async () => {
     const host = await twoTasks();
     await host.stop({ task: host.first });
-    const pos = Number(((await host.record.raw('SELECT MAX(log_pos) AS pos FROM events')) as { pos: number }[])[0]!.pos);
+    const pos = await newestPos(host);
     const live: Live = { ...endedTurn(host.repo, host.first, ''), claim: undefined, state: 'working' };
-    const judging = { lanes: new Map(), turnTaskOf: async (_session: string, l: Live) => l.turnTask! };
-    const atStop = (turnTask: string, watched: boolean) => {
-      live.turnTask = turnTask;
-      claimAtStop({ meta: { session: host.session, agent: AGENT, cwd: host.repo, id: ulid(host.now()) } as HookMeta, live, settled: Promise.resolve(), watched, judging, tasks: host.tasks });
-    };
+    const atStop = stopsOf(host, live);
     atStop(host.first, true);
     atStop(host.second, true);
     atStop(host.second, false);
     await live.claiming;
-    const made = (await host.record.raw("SELECT json_extract(data, '$.task_ref') AS task FROM events WHERE kind = 'claim.made' AND log_pos > ? ORDER BY log_pos", [pos])) as { task: string }[];
+    const made = await claimedAfter(host, pos);
     await host.record.close();
-    expect(made.map((m) => m.task), `the first watched stop's turn came from ${host.first}`).toEqual([host.first, host.second]);
+    expect(made, `the first watched stop's turn came from ${host.first}`).toEqual([host.first, host.second]);
+  });
+
+  it("when a watch ends, deep_claim's claim from an earlier held stop with no work since is judged as itself, and its task gets no second claim", async () => {
+    const host = await twoTasks();
+    const standing = await deepClaim(host);
+    const pos = await newestPos(host);
+    const live: Live = { ...endedTurn(host.repo, host.first, standing), state: 'working' };
+    const atStop = stopsOf(host, live);
+    atStop(host.first, true);
+    live.turn = 2;
+    atStop(host.second, true);
+    await live.deferred!.claim();
+    const made = await claimedAfter(host, pos);
+    await host.record.close();
+    expect(made, `no claim.made on ${host.first} beside deep_claim's`).not.toContain(host.first);
+    expect(host.ran.filter((c) => c === standing), "deep_claim's claim is judged once").toHaveLength(1);
+  });
+
+  it('when a watch ends, a task whose definition has not locked gets its early claim from the earlier held stop its turn came from', async () => {
+    const host = await twoTasks();
+    const unlocked = `session:${host.session}#2`;
+    const text = 'make the footer show the year';
+    await host.tasks.opened({ session: host.session, agent: AGENT, cwd: host.repo, thread: 'thread-1', task_ref: unlocked, text, prompt: text, at: host.now() });
+    await host.stop({ task: host.first });
+    const pos = await newestPos(host);
+    const live: Live = { ...endedTurn(host.repo, unlocked, ''), claim: undefined, state: 'working' };
+    const atStop = stopsOf(host, live);
+    atStop(unlocked, true);
+    live.turn = 2;
+    atStop(host.first, true);
+    await live.deferred!.claim();
+    const made = await claimedAfter(host, pos);
+    await host.record.close();
+    expect(made, `the first held stop's turn came from ${unlocked}`).toContain(unlocked);
+    expect(made.filter((t) => t === unlocked), 'one early claim').toHaveLength(1);
+  });
+
+  it("a read error on a file a task's definition names, at this claim and the last, claims that task", async () => {
+    let failing = false;
+    const read = async (cwd: string, path: string) => {
+      if (failing && path === 'src/invoice.ts') throw Error('the host did not answer');
+      return new Uint8Array(await readFile(join(cwd, path)));
+    };
+    const host = await twoTasks({ far: () => ({ head: async (cwd) => ({ sha: git(cwd, 'rev-parse', 'HEAD').trim(), branch: 'main' }), bytes: read }) });
+    failing = true;
+    await host.stop({ task: host.first });
+    const { claimed } = await host.stop({ task: host.first });
+    await host.record.close();
+    expect(claimed, 'src/invoice.ts could not be read, so nothing shows it unchanged').toEqual([host.first, host.second]);
   });
 
   it("a stop with no work since deep_claim judges that claim and makes no second one on its task", async () => {
@@ -124,9 +179,12 @@ describe('which open tasks a stop claims', () => {
     const missing = await stop({ task: first });
     rmSync(join(repo, 'src/receipt.ts'));
     const deleted = await stop({ task: second });
+    write(repo, 'src/missing.ts', 'one\n');
+    const created = await stop({ task: first });
     await record.close();
     expect(missing.claimed, `src/missing.ts was missing at ${second}'s last claim and still is`).toEqual([first]);
     expect(deleted.claimed, `src/receipt.ts, which ${first}'s definition names, was deleted`).toEqual([first, second]);
+    expect(created.claimed, `src/missing.ts, which ${second}'s definition names, was created`).toEqual([first, second]);
   });
 
   it('a turn that ends with no stop to reply to, after deep_claim with no work since, judges that claim and makes no second one', async () => {
