@@ -142,15 +142,15 @@ const COUNTER_LINE = 4096;
  * A tool's answer, `{outputs}` with each output's bytes in base64 and `{files}`, the files it left in `folder` (#5329),
  * as bytes by name. A tool refuses an input by answering `{refused}` instead (#3035), as a tool's host does with a 422.
  */
-function outputsOf(tool: string, answer: unknown, folder?: string): Record<string, Uint8Array> {
+function outputsOf(tool: string, answer: unknown, folder?: string, cap = JOB_FILES, paths?: Record<string, string>): Record<string, Uint8Array> {
   const { outputs, refused, failed, blocked, files } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown; files?: unknown };
   if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
   if (typeof failed === 'string') throw Error(failed);
   if (typeof blocked === 'object' && blocked !== null && !Array.isArray(blocked)) throw new JobBlocked(`${tool} holds the run: ${JSON.stringify(blocked)}`, blocked as Record<string, JsonValue>);
-  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files);
+  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files, cap, paths);
   if (written && outputs === undefined) return written;
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
-  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(written, n));
+  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(paths ?? written, n));
   if (both !== undefined) throw Error(`${tool} wrote ${both} both as a file and in {outputs}`);
   return Object.fromEntries([...Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))] as const), ...Object.entries(written ?? {})]);
 }
@@ -162,7 +162,7 @@ function ownFile(path: string): { fd: number; size: number } | undefined {
   closeSync(fd);
   return undefined;
 }
-function filesOf(tool: string, folder: string, files: unknown): Record<string, Uint8Array> {
+function filesOf(tool: string, folder: string, files: unknown, cap: number, paths?: Record<string, string>): Record<string, Uint8Array> {
   if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
   const left = new Set(readdirSync(folder));
   const written: [string, Uint8Array][] = [];
@@ -172,8 +172,9 @@ function filesOf(tool: string, folder: string, files: unknown): Record<string, U
     if (!file) throw Error(`${tool} named ${name} in {files}, which is no file of its own in its outputs' folder`);
     try {
       size += file.size;
-      if (size > JOB_FILES) throw Error(`${tool} wrote more than ${JOB_FILES} bytes of files`);
-      written.push([name, readFileSync(file.fd)]);
+      if (size > cap) throw Error(`${tool} wrote more than ${cap} bytes of files`);
+      if (paths) paths[name] = join(folder, name);
+      else written.push([name, readFileSync(file.fd)]);
     } finally {
       closeSync(file.fd);
     }
@@ -293,13 +294,13 @@ export class JobTools {
     return paramsOf(held.descriptor.schema.params, value);
   }
 
-  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void): Promise<Record<string, Uint8Array>> {
+  async runJobTool(tool: string, kind: string, params: Record<string, JsonValue>, inputs: JobBytes, call?: Omit<JobCall, 'provider'>, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>> {
     const { folder, held, owner } = this.jobTool(tool, kind);
     if (held.provider && !call) throw Error(`${tool} calls ${held.provider}, so its run needs its submission key and call journal`);
     if (held.model !== undefined && call && this.options.imageProxy) {
       const images = await this.options.imageProxy(held.model, call);
       try {
-        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage, true);
+        return await this.runTool(folder, held.descriptor, params, inputs, { provider: held.provider!, ...call, via: images.via }, stop, watch, usage, true, stored);
       } finally {
         await images.close();
       }
@@ -311,7 +312,7 @@ export class JobTools {
       proxy = await (await import('./job-proxy.js')).secretProxy(held.provider, value);
     }
     try {
-      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true);
+      return await this.runTool(folder, held.descriptor, params, inputs, held.provider && call ? { provider: held.provider, ...call, ...(proxy && { via: proxy.via }) } : undefined, stop, watch, usage, true, stored);
     } finally {
       await proxy?.close();
     }
@@ -377,7 +378,7 @@ export class JobTools {
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
-  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, job = false): Promise<Record<string, Uint8Array>> {
+  private async runTool(folder: string, tool: JobTool, params: Record<string, JsonValue>, inputs: JobBytes, call?: JobCall, stop?: AbortSignal, watch?: (counter: JobCounter) => void, usage?: (used: Used) => void, job = false, stored?: (files: Record<string, string>, remove: () => void) => void): Promise<Record<string, Uint8Array>> {
     const given = { params, inputs: encodedInputs(inputs), ...(call ? { call } : {}) };
     // A tool off the machine (#1924): one POST of the same object to its URL, answered the same way.
     if ('url' in tool.run) return outputsOf(tool.tool, await this.hostCall(tool.tool, new URL(tool.run.url), 'POST', JSON.stringify(given)));
@@ -391,6 +392,7 @@ export class JobTools {
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
     mkdirSync(files, { recursive: true });
+    let stays = false;
     const decoding = tool.decodes && this.options.decode ? await (await import('./job-decode.js')).decodeService(files, this.options.decode) : undefined;
     try {
       const out: Buffer[] = [];
@@ -411,7 +413,7 @@ export class JobTools {
       const started = await supervisor.start({
         run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input: Buffer.from(JSON.stringify({ ...given, out: files, ...(decoding && { decode: decoding.via }) })),
         env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...toolPlantEnv(job), ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
-        grant: { read: [NODE_HOME, ...NODE_LIBS, dir], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
+        grant: { read: [NODE_HOME, ...NODE_LIBS, dir, ...Object.values(inputs).flat().flatMap((i) => ('file' in i ? [i.file] : []))], write: [files, ...(call ? [dirname(call.journal)] : [])], ...(call || decoding ? { hosts: [...(call ? [call.via ?? call.provider] : []), ...(decoding ? [decoding.via] : [])] } : {}) },
         output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
       });
       if (started.status !== 'started') throw Error(`the sandbox held ${tool.tool}: BLOCKED on ${started.kind}`);
@@ -431,10 +433,14 @@ export class JobTools {
       if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
       let answer: unknown;
       try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
-      return outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files);
+      const paths: Record<string, string> = {};
+      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && paths);
+      stays = stored !== undefined;
+      stored?.(paths, () => rmSync(files, { recursive: true, force: true }));
+      return wrote;
     } finally {
       await decoding?.close();
-      rmSync(files, { recursive: true, force: true });
+      if (!stays) rmSync(files, { recursive: true, force: true });
     }
   }
   /**
@@ -473,6 +479,8 @@ export class JobTools {
       try { descriptor = toolOf(kind, raw.tool, entry.folder, host); } catch (e) { return refuse(message(e)); }
       const held = kinds[kind] ?? this.jobs().find((k) => k.kind === kind)?.descriptor;
       if (!held) return refuse(`${entry.id}'s tool ${tool} joins the job kind ${kind}, which no installed package registers`);
+      const byFile = Object.values(held.schema.inputs).some((i) => i.by_file);
+      if (byFile && !('dir' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} isn't its package's own files on this machine (run {dir, entry}), and ${kind} gives an input by file, which only such a tool reads`);
       if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
       const data = (dir: string) => new Set(Object.values(kinds).flatMap((k) => Object.values(k.data ?? {})).flatMap((d) => (typeof d === 'string' ? [d] : 'path' in d ? [d.path] : [])).map((path) => relative(dir, path)));
@@ -496,10 +504,10 @@ export class JobTools {
       for (const f of fixtures) {
         let wrote: Record<string, Uint8Array>;
         // A tool that calls a provider calls it here too (#1923), with a journal of its own that outlives nothing.
-        const scratch = provider ? join(this.options.home, 'jobs', 'qualify', ulid(this.options.now())) : undefined;
+        const scratch = provider || byFile ? join(this.options.home, 'jobs', 'qualify', ulid(this.options.now())) : undefined;
         try {
           const call = provider && scratch ? { provider, key: sha256Hex(canonicalize({ qualification: f.name, kind, tool })), journal: join(scratch, 'journal.jsonl') } : undefined;
-          wrote = await this.runTool(entry.folder, descriptor, paramsOf(held.schema.params, f.params), fixtureInputs(held.schema.inputs, f.inputs), call);
+          wrote = await this.runTool(entry.folder, descriptor, paramsOf(held.schema.params, f.params), fixtureInputs(held.schema.inputs, f.inputs, scratch), call);
         } catch (e) {
           return refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: ${message(e)}`);
         } finally {

@@ -2,7 +2,7 @@
 // held to their shapes, a kind's params made canonical (every default written out, −0 stored as +0), and a tool's
 // build, the digest of its files as installed. All of it is data: a tool's code is its own files, which the host runs
 // as a process of their own, never the package's `deep`.
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
 import { isRecord as isPlain, registry, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
 import { packageDigest } from './digest.js';
@@ -12,7 +12,7 @@ type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
 interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Record<string, FixtureFile>; rows?: Rows }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
-  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
+  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean; by_file?: boolean }>; tables?: string };
   outputs: Record<string, { media?: string; when?: string | string[] }>;
   key: string[];
   output_checks: string[];
@@ -51,6 +51,7 @@ export interface JobTool {
   timeout_s?: number;
   decodes?: boolean;
   honours?: string[];
+  out_mb?: number;
 }
 interface Terms { identifiers?: 'keep'; regions?: { excluded: string[]; clause: string }; use?: { only: string[]; clause: string } }
 /**
@@ -65,11 +66,20 @@ export interface Qualified { triple: string; fixtures: Record<string, Record<str
  */
 export interface JobCall { provider: string; key: string; journal: string; via?: string; plant?: string }
 /** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
-export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
+export interface JobFile { file: string; sha256: string }
+export type JobBytes = Record<string, Uint8Array | JobFile | (Uint8Array | JobFile)[]>;
 export const fixtureBytes = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
-export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>): JobBytes {
-  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => kept(inputs[n]?.keep, fixtureBytes(x))) : kept(inputs[n]?.keep, fixtureBytes(t))]));
+export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>, folder?: string): JobBytes {
+  const one = (n: string, t: FixtureFile): Uint8Array | JobFile => {
+    const file = kept(inputs[n]?.keep, fixtureBytes(t));
+    if (!inputs[n]?.by_file || folder === undefined) return file;
+    const sha256 = sha256Hex(file);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, sha256), file);
+    return { file: join(folder, sha256), sha256 };
+  };
+  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => one(n, x)) : one(n, t)]));
   for (const [n, d] of Object.entries(inputs)) if (d.many && !bytes[n]) bytes[n] = [];
   return bytes;
 }
@@ -87,8 +97,8 @@ export function kept(keep: Keep | undefined, file: Uint8Array): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(out));
 }
 /** The inputs as a tool reads them on stdin: each file's bytes in base64, a list as a list. */
-export function encodedInputs(inputs: JobBytes): Record<string, string | string[]> {
-  const b64 = (b: Uint8Array): string => Buffer.from(b).toString('base64');
+export function encodedInputs(inputs: JobBytes): Record<string, string | JobFile | (string | JobFile)[]> {
+  const b64 = (b: Uint8Array | JobFile): string | JobFile => ('file' in b ? b : Buffer.from(b).toString('base64'));
   return Object.fromEntries(Object.entries(inputs).map(([n, b]) => [n, Array.isArray(b) ? b.map(b64) : b64(b)]));
 }
 /** The URL a tool off the machine is called at, or undefined for one that runs as its own files. */
@@ -172,7 +182,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const fixtures = isPlain(k.qualification) && Array.isArray(k.qualification.fixtures) ? k.qualification.fixtures : [];
   // A kind whose params hold everything it reads, such as typeset (#220), declares no inputs.
   if (!isPlain(k.schema) || !isPlain(k.schema.params) || !isPlain(k.schema.inputs)) throw Error(`the job kind ${kind} declares no params schema and inputs`);
-  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode}}, many and reencode true or false`);
+  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean') && (i.by_file === undefined || (typeof i.by_file === 'boolean' && !(i.by_file && i.keep))))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode, by_file}}, many, reencode and by_file true or false, and an input given by file has no keep`);
   const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
   if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
@@ -249,6 +259,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   if (t.license !== undefined && !(isPlain(t.license) && typeof t.license.name === 'string' && !!t.license.name && Array.isArray(t.license.allows) && t.license.allows.every((a) => a === 'export' || a === 'report' || a === 'post'))) throw Error(`${t.tool}'s license is {name, allows}: the licence its provider gives what it makes, as an SPDX ID or LicenseRef, and what it allows of export, report and post`);
   if (t.decodes !== undefined && !(t.decodes === true && run.dir !== undefined)) throw Error(`${t.tool}'s decodes is true for a tool of its package's own files, which may ask the hub's decode worker for the frames of a file it wrote`);
   if (t.timeout_s !== undefined && !(typeof t.timeout_s === 'number' && t.timeout_s > 0 && t.timeout_s <= 3600)) throw Error(`${t.tool}'s timeout_s is how long one run may take, in seconds, up to an hour`);
+  if (t.out_mb !== undefined && !(Number.isSafeInteger(t.out_mb) && t.out_mb > 0 && t.out_mb <= 16384)) throw Error(`${t.tool}'s out_mb is the most its files in its outputs' folder may hold together, in whole MiB up to 16384`);
   if (t.honours !== undefined && !(Array.isArray(t.honours) && t.honours.every((f) => typeof f === 'string' && !!f))) throw Error(`${t.tool}'s honours names the fields of ${kind}'s params it honours`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   if (t.may_write !== undefined && !(Array.isArray(t.may_write) && t.may_write.length && t.may_write.every((o) => typeof o === 'string' && !!o && !(t.outputs as unknown[] | undefined)?.includes(o)))) throw Error(`${t.tool}'s may_write names the outputs of ${kind} it writes only when its input holds them, at least one, none of them in its outputs`);
