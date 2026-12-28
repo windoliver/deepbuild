@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "      const { dir: cwd } = pinned ?? await this.checkoutOf(c);"
+      ],
+      "wrong": [
+        "      const { dir: cwd } = pinned ?? { dir: c.cwd };"
+      ]
+    }
+  ]
+}
