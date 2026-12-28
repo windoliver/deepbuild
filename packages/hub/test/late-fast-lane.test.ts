@@ -208,6 +208,17 @@ describe('#2075 late fast-lane handoff', () => {
     await w.end([], 'person'); await w.passed();
   }, 30_000);
 
+  it("starts no slow run on a snapshot whose stop's reply kept the agent working, whatever ends its turn later, until a reply on it ends the turn (#29)", async () => {
+    const w = await world();
+    w.release(); await w.fastDone();
+    w.gate.replied(CLAIM, true);
+    await w.end([], 'person');
+    await sleep(100);
+    expect(w.slow(), 'the reply kept the agent working, so its snapshot starts no slow run').toEqual([]);
+    w.gate.replied(CLAIM, false);
+    await w.end([], 'person'); await w.passed();
+  }, 30_000);
+
   it('waits for the newer turn to stop, then starts once even when the snapshot is unchanged', async () => {
     const w = await world();
     await w.end([], 'person');
