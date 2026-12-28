@@ -26,6 +26,8 @@ const TABLE_BYTES: u64 = (crate::ies::WIDTH * crate::ies::HEIGHT * 16) as u64;
 static SCENES: Gauge = Gauge::new("Files::scenes", Place::Heap, 1_024, 128 << 20);
 // cache: entries 1_024, bytes 134_217_728
 static MESHES: Gauge = Gauge::new("Files::meshes", Place::Heap, 1_024, 128 << 20);
+// cache: entries 64, bytes 67_108_864
+static TREES: Gauge = Gauge::new("Files::trees", Place::Heap, 64, 64 << 20);
 // cache: entries 4_096, bytes 1_048_576
 static SHADED: Gauge = Gauge::new("Files::shaded", Place::Heap, 4_096, 1 << 20);
 
@@ -72,6 +74,8 @@ pub struct Files {
     meshes: Mutex<Option<Kept<String, Arc<Mesh>>>>,
     // cache: entries 4_096, bytes 1_048_576
     shaded: Mutex<Option<Kept<(String, String), bool>>>,
+    // cache: entries 64, bytes 67_108_864
+    trees: Mutex<Option<Kept<String, Arc<crate::chunks::Tree>>>>,
 }
 
 impl Files {
@@ -99,6 +103,19 @@ impl Files {
             let mesh = read()?;
             let bytes = bytes_of(&mesh);
             Ok((Arc::new(mesh), bytes as u64))
+        })
+    }
+
+    pub(crate) fn tree<E>(
+        &self,
+        sha: String,
+        read: impl FnOnce() -> Result<crate::chunks::Tree, E>,
+    ) -> Result<Arc<crate::chunks::Tree>, E> {
+        once((&self.trees, &TREES), sha, || {
+            let tree = read()?;
+            let mut chunks = 0u64;
+            tree.root.each(&mut |_| chunks += 1);
+            Ok((Arc::new(tree), chunks * 160))
         })
     }
 

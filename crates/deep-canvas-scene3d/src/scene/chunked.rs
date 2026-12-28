@@ -99,7 +99,16 @@ pub(super) fn draw(
     Ok(())
 }
 
-pub(super) fn cull(layers: &mut [Layer3], camera: &Camera) {
+pub(super) fn cull(
+    layers: &mut [Layer3],
+    camera: &Camera,
+    read: (
+        &Map<String, Value>,
+        &Items<'_>,
+        Option<crate::memo::Stored<'_>>,
+    ),
+) -> Result<(), Refused> {
+    crate::chunks::draw(layers, camera, read)?;
     let camera = &camera.flat();
     let [w, h] = camera.size;
     let chunk = |s: &Solid| s.mesh.as_ref().is_some_and(|m| m.chunk.is_some());
@@ -123,4 +132,5 @@ pub(super) fn cull(layers: &mut [Layer3], camera: &Camera) {
             .solids
             .retain(|s| !(chunk(s) && s.cast_only && !s.cast_shadow));
     }
+    Ok(())
 }

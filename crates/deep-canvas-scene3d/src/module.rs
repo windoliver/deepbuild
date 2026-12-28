@@ -43,7 +43,10 @@ const MATERIAL_REFS: &[Decl] = &[
     Decl::new("params/normal_map", Holds::Asset, names::MATERIAL),
 ];
 
-const ASSET_REFS: &[Decl] = &[Decl::new("params/sha256", Holds::Asset, names::ASSET)];
+const ASSET_REFS: &[Decl] = &[
+    Decl::new("params/sha256", Holds::Asset, names::ASSET),
+    Decl::new("params/chunks", Holds::Asset, names::ASSET),
+];
 const SEQUENCE_REFS: &[Decl] = &[Decl::new("params/asset", Holds::Asset, names::ASSET)];
 const FUNCTION_REFS: &[Decl] = &[Decl::new("params/function", Holds::Item, names::TARGET)];
 

@@ -12,6 +12,7 @@ pub mod bind;
 pub mod build;
 pub mod builders;
 pub mod building;
+pub mod chunks;
 pub mod cloud;
 pub mod clusters;
 pub mod contributed;
