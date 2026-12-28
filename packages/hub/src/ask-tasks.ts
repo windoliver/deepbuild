@@ -723,43 +723,53 @@ export class AskTasks {
     await this.locking.get(session);
     const made: string[] = [];
     const stops: HeldStop[] = [...(o.earlier ?? []), { task: o.task, standing: o.standing, early: o.early !== false }];
-    const held = new Map<string, string>();
-    const early = new Map<string, string | undefined>();
+    const onTask: (string | undefined)[] = [];
     for (const stop of stops) {
       // A claim that already stands for the turn (a deep_claim with no work since) is judged as itself, never claimed anew.
       const [stands] = (stop.standing ? await this.o.raw(`SELECT subject_ref AS task FROM claims WHERE id = ?`, [stop.standing.slice('claim:'.length)]) : []) as { task: string }[];
-      if (stands) held.set(stands.task, stop.standing!);
-      const own = stands?.task ?? stop.task;
-      if (own && stop.early && (stop.standing || !early.has(own))) early.set(own, stop.standing);
+      onTask.push(stands?.task);
     }
+    const touching = (task_ref: string) => stops.filter((stop, i) => stop.task === task_ref || onTask[i] === task_ref);
+    const ownClaim = (stop: HeldStop, task_ref: string) => (onTask[stops.indexOf(stop)] === task_ref ? stop.standing : undefined);
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
-        const standing = held.get(task_ref);
+        for (const [i, stop] of stops.entries()) {
+          if (onTask[i] === task_ref) made.push(await this.judgeMade(session, agent, cwd, task_ref, stop.standing!));
+        }
+        const newest = (await this.changedSince(task_ref, files)) ? stops[stops.length - 1] : touching(task_ref).pop();
+        if (!newest) continue;
+        const standing = ownClaim(newest, task_ref);
         if (standing) {
-          made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
           this.lastClaimed.set(task_ref, { claim: standing, files });
           continue;
         }
-        if (!stops.some((stop) => stop.task === task_ref) && !(await this.changedSince(task_ref, files))) continue;
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
       } catch (error) {
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
-    const unlocked = await this.unlockedIn(session);
-    for (const [task_ref, standing] of early) {
-      if (!unlocked.includes(task_ref)) continue;
-      try {
-        made.push(await this.claimEarly(session, agent, cwd, task_ref, standing));
-      } catch (error) {
-        process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
+    for (const task_ref of await this.unlockedIn(session)) {
+      const newest = touching(task_ref).pop();
+      if (!newest) continue;
+      const claims = stops.flatMap((stop, i) => (onTask[i] === task_ref && stop.early ? [stop.standing] : []));
+      if (!ownClaim(newest, task_ref)) claims.push(undefined);
+      for (const standing of claims) {
+        try {
+          made.push(await this.claimEarly(session, agent, cwd, task_ref, standing));
+        } catch (error) {
+          process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
+        }
       }
     }
     return made;
+  }
+  async remember(session: string, cwd: string, task_ref: string, claim: string): Promise<void> {
+    const [row] = (await this.o.raw(`SELECT requirements, deliverables FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
+    if (row) this.lastClaimed.set(task_ref, { claim, files: await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row) });
   }
   private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null | undefined>> {
     const files = new Map<string, string | null | undefined>();

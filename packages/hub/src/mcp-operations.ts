@@ -110,7 +110,7 @@ interface McpOperationsOptions {
     readonly runs: Runs;
     readonly stacks: Stacks;
     readonly checkouts: Checkouts;
-    readonly tasks: Pick<AskTasks, 'stillOpen'>;
+    readonly tasks: Pick<AskTasks, 'stillOpen' | 'remember'>;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
   memory: () => Pick<SessionMemoryPort, "replayAddition">;
@@ -908,6 +908,7 @@ export class McpOperations {
     });
     const cwd = this.options.state().sessions.get(session)?.cwd;
     const dirty = typeof args.commit === 'string' || !cwd ? 0 : await uncommittedIn(cwd);
+    if (cwd) await this.options.services.tasks.remember(session, cwd, bound.task_ref, `claim:${id}`);
     this.options.judging().claimed(session, `claim:${id}`);
     // A claim in a loop's turn starts its stop's slow checks as any turn end does (#965).
     const live = this.options.state().live.get(session);

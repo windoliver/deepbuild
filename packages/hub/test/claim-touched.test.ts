@@ -45,6 +45,7 @@ async function deepClaim(host: Awaited<ReturnType<typeof twoTasks>>, task_ref = 
   const id = ulid(host.now());
   const commit = git(host.repo, 'rev-parse', 'HEAD').trim();
   await host.record.append({ writer: `mcp:${host.session}`, actor: 'you', scope: 'you', session: host.session, agent: AGENT }, { v: 2, id, kind: 'claim.made', ts: host.now(), data: { task_ref, attempt: 1, commit, scope: 'session', predictions: [] } });
+  await host.tasks.remember(host.session, host.repo, task_ref, `claim:${id}`);
   return `claim:${id}`;
 }
 
