@@ -719,9 +719,9 @@ export class GateRunner {
     // At the lock, the definition's checks join the claim's early run (#322): the claim is the one the spec's checks ran for.
     const joined = r.joins ? this.claimOf(r.claim) : undefined;
     const held = checkout === null ? null : Promise.resolve({ dir: checkout, commit: snapshot });
-    const facts = installs && rootInstalls && checkout !== null ? { installs, names: namesOf(checkout), programs: new Map<string, string>() } : null;
+    const facts = installs && rootInstalls && checkout !== null ? { installs, rootInstalls, names: namesOf(checkout), programs: new Map<string, string>() } : null;
     const claim: Claim = joined ?? { claim: r.claim, session: r.session, task: r.task, cwd: r.cwd, base: r.base, snapshot, tree, checkout: held, requirements: r.requirements, entries: new Map(),
-      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(facts && rootInstalls ? { rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
+      repo, installs: facts?.installs ?? Promise.resolve(''), names: facts?.names ?? Promise.resolve(''), programs: facts?.programs ?? new Map(), ...(facts ? { rootInstalls: facts.rootInstalls } : {}), state: r.state, changes: listed ?? await changes };
     const last = older.at(-1)?.tree;
     const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);
     claim.ready = false;
