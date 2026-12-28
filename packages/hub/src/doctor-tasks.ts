@@ -10,6 +10,7 @@ import { FileWatch } from './file-watch.js';
 import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { installedRoot, lastingNode, real } from './paths.js';
 import { definition, serviceFile } from './service.js';
+import { relationItems } from './setup.js';
 import { refuse } from './wire.js';
 
 type Obj = Record<string, unknown>;
@@ -161,10 +162,15 @@ export class DoctorTasks {
 
   shown(): Item[] {
     const due = () => this.d.now() - this.readAt >= MINUTE;
-    if (this.closed || this.refreshing || !due() || real(this.d.root) !== real(installedRoot())) return this.items;
+    if (this.closed || this.refreshing || !due() || real(this.d.root) !== real(installedRoot())) return this.withRelationsNow();
     this.refreshing = true;
     void this.serial(async () => { if (due()) await this.read(); }).catch(() => undefined).finally(() => { this.refreshing = false; });
-    return this.items;
+    return this.withRelationsNow();
+  }
+
+  private withRelationsNow(): Item[] {
+    const now = new Map(relationItems().map((i) => [i.item, i]));
+    return this.items.map((i) => ({ ...i, ...now.get(i.item) }));
   }
 
   stopInputsMayHaveChanged(): void {
