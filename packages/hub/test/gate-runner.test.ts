@@ -326,4 +326,10 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
     expect((await asked('npm test -- -u')).status).not.toBe('reused');
   }, 30_000);
+
+  it('runs again from a folder below the worktree the check ran from', async () => {
+    const { dir, asked } = await failedOnce({}, { 'sub/b.txt': 'b\n' });
+    expect((await asked('npm test')).status, 'the worktree itself carries').toBe('reused');
+    expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
+  }, 30_000);
 });
