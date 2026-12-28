@@ -218,14 +218,23 @@ test('the cache has the folder and the limit that the config file gives it', asy
   assert.equal(kits.use_preprocessor_cache_mode, false, 'the shortcut for C files is off');
 });
 
-test('a config file that sets more than the limit is refused, not hidden', () => {
-  const prepare = `const { Run } = await import(${JSON.stringify(join(kit, 'run.mjs'))}); const { mkdirSync } = await import('node:fs'); const run = new Run('config', { session: 'a test', issue: 1, steps: [], diskGB: 1e9 }, '0', '0'); mkdirSync(run.folder, { recursive: true }); console.log(await run.prepare());`;
-  const refusal = (name, text) => said(process.execPath, ['--input-type=module', '-e', prepare], { env: { HOME: home(name, text), PATH } });
+test('a config file that sets more than the limit is refused, not hidden', async () => {
+  const refusal = async (name, text) => {
+    const own = home(name, text), copy = join(own, 'kit'), file = join(copy, 'run.mjs'), real = 'const HOME = userInfo().homedir;';
+    cpSync(kit, copy, { recursive: true });
+    const code = readFileSync(file, 'utf8');
+    assert.equal(code.split(real).length, 2, 'the kit names its home once');
+    writeFileSync(file, code.replace(real, () => `const HOME = ${JSON.stringify(own)};`));
+    const kits = await import(file), run = new kits.Run(name, { session: 'a test', issue: 1, steps: [], diskGB: 1e9 }, '0', '0');
+    assert.equal(run.folder, join(own, 'runs', name), 'the run is in a home of its own');
+    mkdirSync(run.folder, { recursive: true });
+    return run.prepare();
+  };
   const hidden = /^~\/\.config\/sccache\/config is not just a cache limit/;
-  assert.doesNotMatch(refusal('just-a-limit', '# a note\n[cache.disk]\nsize = 5000000\n'), hidden, 'a limit alone is taken');
-  assert.match(refusal('a-folder-too', '[cache.disk]\ndir = "/elsewhere"\nsize = 5000000\n'), hidden, 'a folder beside the limit is refused');
-  assert.match(refusal('a-mode-too', '[cache.disk]\nsize = 5000000\nrw_mode = "READ_ONLY"\n'), hidden, 'a mode after the limit is refused');
-  assert.match(refusal('no-config'), hidden, 'no config file is refused');
+  assert.doesNotMatch(await refusal('just-a-limit', '# a note\n[cache.disk]\nsize = 5000000\n'), hidden, 'a limit alone is taken');
+  assert.match(await refusal('a-folder-too', '[cache.disk]\ndir = "/elsewhere"\nsize = 5000000\n'), hidden, 'a folder beside the limit is refused');
+  assert.match(await refusal('a-mode-too', '[cache.disk]\nsize = 5000000\nrw_mode = "READ_ONLY"\n'), hidden, 'a mode after the limit is refused');
+  assert.match(await refusal('no-config'), hidden, 'no config file is refused');
 });
 
 test('a header that is found first now is not passed over for a cached object', async () => {
