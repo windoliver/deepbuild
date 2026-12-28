@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: each test builds deep-show into this checkout's target/ and reads frame GPU times on the reference Mac under the machine's GPU lease, so another suite beside it would race on the target folder and take the GPU it times", "timed": ["planted-pass.test.ts"], "slow": [] }

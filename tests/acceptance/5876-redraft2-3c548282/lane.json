@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: it builds a release deep-show and reads frame_cost, 120 measured frames of a game whose logic item sorts 10,000 rows a step, on the reference Mac under the GPU lease", "timed": ["frame-cost-cpu.test.ts"], "slow": ["frame-cost-cpu.test.ts"] }
