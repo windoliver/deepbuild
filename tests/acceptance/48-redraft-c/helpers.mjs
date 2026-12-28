@@ -67,6 +67,7 @@ export const makeScratch = ({ claudeCostUsd = 0.0123, hang = false } = {}) => {
 
 export const runHarness = (scratch, extraArgs, deadlineMs = 120000) => new Promise((done, fail) => {
   const args = [harnessEntry, 'run', '--scenario', 'read-only-job', '--claude', scratch.fakes.claude, '--codex', scratch.fakes.codex, '--out', scratch.out, ...extraArgs];
+  const startedAt = Date.now();
   const child = spawn(process.execPath, args, { cwd: repoRoot, env: scratch.env, stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '';
   let stderr = '';
@@ -82,7 +83,7 @@ export const runHarness = (scratch, extraArgs, deadlineMs = 120000) => new Promi
         return value && typeof value === 'object' && !Array.isArray(value) ? [value] : [];
       } catch { return []; }
     });
-    done({ code, signal, stdout, stderr, runs: lines.filter((line) => typeof line.run === 'string' && line.run.length > 0) });
+    done({ code, signal, stdout, stderr, wallMs: Date.now() - startedAt, runs: lines.filter((line) => typeof line.run === 'string' && line.run.length > 0) });
   });
 });
 

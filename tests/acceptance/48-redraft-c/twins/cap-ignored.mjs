@@ -17,6 +17,12 @@ for (const line of (result.stdout ?? '').split('\n')) {
   try { value = JSON.parse(line); } catch { value = undefined; }
   if (value && typeof value.run === 'string' && value.cap) {
     value.cap = 'usd' in value.cap ? { usd: asked['--cost-cap-usd'] ?? value.cap.usd } : { tokens: asked['--token-cap'] ?? value.cap.tokens };
+    if (globalThis.claimCap) {
+      value.stop = 'usd' in value.cap ? 'cost_cap' : 'token_cap';
+      value.verdict = 'FAIL';
+      value.reason = 'over its cap';
+      value.elapsedMs = 1000;
+    }
     process.stdout.write(JSON.stringify(value) + '\n');
   } else if (line.length > 0) {
     process.stdout.write(line + '\n');

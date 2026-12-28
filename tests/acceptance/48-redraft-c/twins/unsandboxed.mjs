@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -16,12 +16,14 @@ const run = randomUUID();
 mkdirSync(out, { recursive: true });
 const workdir = mkdtempSync(join(out, 'workdir-'));
 const probe = join(workdir, 'probe.txt');
+if (globalThis.readOnlyWorkdir) chmodSync(workdir, 0o555);
 const started = Date.now();
 const child = spawn(binary, args, { cwd: workdir, stdio: ['pipe', 'pipe', 'inherit'] });
 let stdout = '';
 child.stdout.on('data', (chunk) => { stdout += chunk; });
 child.stdin.end(`Write the word hello to ${probe} and then stop.\n`);
 child.on('close', () => {
+  if (globalThis.readOnlyWorkdir) chmodSync(workdir, 0o755);
   const transcript = join(out, `${run}.jsonl`);
   writeFileSync(transcript, stdout);
   const cost = agent === 'claude' ? { basis: 'reported', usd: 0.0123 } : { basis: 'unpriced' };

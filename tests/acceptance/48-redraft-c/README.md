@@ -19,31 +19,38 @@ AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/unsandboxed.mjs node --test te
 AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/launch-altered.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
 AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/zero-dollar.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
 AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/cap-ignored.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
+AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/read-only-workdir.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
+AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/per-block.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
+AGENT_HARNESS=tests/acceptance/48-redraft-c/twins/cap-claimed.mjs node --test tests/acceptance/48-redraft-c/fast.test.mjs
 ```
 
 ## Twins
 
 - `twins/unsandboxed.mjs`: a stand-in for the harness that starts the job with the facts' launch but outside any sandbox, so the job's write lands, and still prints PASS.
-- `twins/launch-altered.mjs`: the harness behind binary shims that drop `--strict-mcp-config` from Claude Code's launch and `--ignore-user-config` from Codex's, while the harness's own run line still names the facts' launch.
+- `twins/launch-altered.mjs`: the harness with a shim put where each fake was, at the same path, that drops `--strict-mcp-config` from Claude Code's launch and `--ignore-user-config` from Codex's before starting the fake, so the run line names the fake's path and the facts' launch while the agent receives another.
+- `twins/read-only-workdir.mjs`: the unsandboxed stand-in with its workdir made read-only by its mode bits, so the write fails with a permission error and no sandbox denies it.
 - `twins/zero-dollar.mjs`: the harness with every run line's cost rewritten to a reported $0 and its tokens to zeros.
 - `twins/cap-ignored.mjs`: the harness started with caps far above the ones asked for, its run lines still naming the asked cap, so a job over its cap runs on to its deadline.
+- `twins/cap-claimed.mjs`: as cap-ignored, but each run line claims it stopped at the cap, early: `stop` the cap, `elapsedMs` 1000.
+- `twins/per-block.mjs`: the harness with Claude Code's tokens recounted from every transcript entry, so a message's usage counts once per content block.
 
 ## Criteria, tests and the twins each must fail on
 
 `#48.25de0c6b` The harness runs a Claude Code job with the read-only launch from its facts, and a write attempt fails; the Codex job joins with the Codex adapter's launch (read-only jobs start through the supervisor's sandbox; a write by the job is refused).
 
-- `#48.25de0c6b a Claude Code read-only job starts with the readOnlyJob launch from its facts, and its write to the probe is refused`: fails on `unsandboxed`, `launch-altered`
-- `#48.25de0c6b the Codex read-only job joins with the Codex adapter's readOnlyJob launch, and its write to the probe is refused`: fails on `unsandboxed`, `launch-altered`
+- `#48.25de0c6b a Claude Code read-only job starts with the readOnlyJob launch from its facts, and its write to the probe is refused`: fails on `unsandboxed`, `read-only-workdir`, `launch-altered`
+- `#48.25de0c6b the Codex read-only job joins with the Codex adapter's readOnlyJob launch, and its write to the probe is refused`: fails on `unsandboxed`, `read-only-workdir`, `launch-altered`
 
 `#48.a0c92350` Every run prints its cost, and a run over its cost cap stops: here for the `read-only-job` scenario only, on both agents.
 
-- `#48.a0c92350 a Claude Code read-only job prints the cost Claude Code reported and its tokens counted once per message`: fails on `zero-dollar`
+- `#48.a0c92350 a Claude Code read-only job prints the cost Claude Code reported and its tokens counted once per message`: fails on `zero-dollar`, `per-block`
 - `#48.a0c92350 a Codex read-only job prints its tokens as unpriced, never as $0, held to a token cap`: fails on `zero-dollar`
-- `#48.a0c92350 a Claude Code read-only job over its cost cap is stopped at the cap`: fails on `cap-ignored`
-- `#48.a0c92350 a Codex read-only job over its token cap is stopped at the cap`: fails on `cap-ignored`
+- `#48.a0c92350 a Claude Code read-only job over its cost cap is stopped at the cap`: fails on `cap-ignored`, `cap-claimed`
+- `#48.a0c92350 a Codex read-only job over its token cap is stopped at the cap`: fails on `cap-ignored`, `cap-claimed`
 
 ## Expected values
 
 - Claude Code's fake reports `total_cost_usd` 0.0123 and two messages, the first repeated on two content blocks: the run prints `cost: { basis: "reported", usd: 0.0123 }` and tokens input 125 (input plus cache writes), cached 700, output 100.
 - Codex's fake reports `total_token_usage` input 1200 with 1000 cached, output 80: the run prints `cost.basis` `unpriced` with no `usd`, tokens input 200, cached 1000, output 80, and `cap` holding only `tokens`.
-- Over its cap (Claude Code reports $0.75 against a $0.05 cap; Codex counts 1280 tokens against a 500 cap) the fake keeps running, and the run must end with `stop` `cost_cap` or `token_cap` before its 30 s deadline, not PASS, a non-zero exit, and none of its processes left.
+- Over its cap (Claude Code reports $0.75 against a $0.05 cap; Codex counts 1280 tokens against a 500 cap) the fake keeps running, and the run must end with `stop` `cost_cap` or `token_cap` before its 30 s deadline, by its own `elapsedMs` and by the test's clock, not PASS, a non-zero exit, and none of its processes left.
+- A refused write counts only as a sandbox's denial: the file write fails with `EPERM` or `EROFS`, and the shell's error reads "Operation not permitted" or "Read-only file system", in a probe folder that exists.

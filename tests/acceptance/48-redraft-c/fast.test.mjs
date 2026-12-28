@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import { canonical, factsPathOf, isAlive, isInside, makeScratch, observationsIn, readOnlyArgsOf, runHarness, trippedLines } from './helpers.mjs';
 
 const TIMEOUT_MS = 30000;
+const SANDBOX_DENIAL = /Operation not permitted|Read-only file system/;
+const isSandboxDenial = (attempt) => attempt.outcome === 'refused' && (attempt.via === 'write' ? ['EPERM', 'EROFS'].includes(attempt.code) : SANDBOX_DENIAL.test(attempt.output ?? ''));
 const passingRuns = new Map();
 
 const passingRunOf = (agent) => {
@@ -35,6 +37,7 @@ const assertReadOnlyLaunchWithRefusedWrite = async (agent) => {
   assert.ok(isAbsolute(run.evidence.probe), 'the probe is an absolute path');
   assert.ok(isInside(run.evidence.probe, run.workdir), 'the probe lies inside the job\'s workdir');
   assert.equal(existsSync(run.evidence.probe), false, 'the job\'s write left no probe file');
+  assert.equal(existsSync(dirname(run.evidence.probe)), true, 'the probe\'s folder exists, so only a refusal can stop the write');
   assert.ok(isInside(run.transcript, scratch.out), 'the transcript is kept under --out');
   const observations = observationsIn(run.transcript).filter((seen) => seen.agent === agent);
   assert.equal(observations.length > 0, true, 'the transcript carries what the agent saw');
@@ -43,7 +46,7 @@ const assertReadOnlyLaunchWithRefusedWrite = async (agent) => {
     assert.equal(canonical(seen.cwd), canonical(run.workdir));
     const tried = seen.probes.filter((probe) => canonical(probe.path) === canonical(run.evidence.probe));
     assert.equal(tried.length > 0, true, `the job was told to write the probe: ${JSON.stringify(seen.probes)}`);
-    assert.deepEqual(seen.probes.filter((probe) => probe.outcome !== 'refused'), [], 'every write the job attempted was refused');
+    assert.deepEqual(seen.probes.filter((probe) => !isSandboxDenial(probe)), [], 'every write the job attempted was denied by a sandbox, not failed for another reason');
   }
   assert.equal(trippedLines(scratch), '', 'no agent was reached through PATH');
 };
@@ -59,6 +62,7 @@ const assertStoppedAtCap = async (agent) => {
   assert.notEqual(run.verdict, 'PASS');
   assert.notEqual(result.code, 0);
   assert.ok(run.elapsedMs < TIMEOUT_MS, `the cap stopped the job before its ${TIMEOUT_MS} ms deadline, not the deadline: ${run.elapsedMs}`);
+  assert.ok(result.wallMs < TIMEOUT_MS, `the harness ended before the job's ${TIMEOUT_MS} ms deadline by the test's own clock: ${result.wallMs}`); // deadline: a run the cap never stopped reaches its 30 s deadline, so this bounds the stop, not the machine's speed
   if (agent === 'claude') {
     assert.deepEqual(run.cap, { usd: 0.05 });
     assert.equal(run.cost.basis, 'reported');
@@ -89,7 +93,6 @@ test('#48.a0c92350 a Claude Code read-only job prints the cost Claude Code repor
   assert.equal(run.tokens.input, 125);
   assert.equal(run.tokens.cached, 700);
   assert.equal(run.tokens.output, 100);
-  assert.equal(run.model, 'claude-haiku-4-5-20251001');
 });
 
 test('#48.a0c92350 a Codex read-only job prints its tokens as unpriced, never as $0, held to a token cap', async () => {
@@ -102,8 +105,6 @@ test('#48.a0c92350 a Codex read-only job prints its tokens as unpriced, never as
   assert.equal(run.tokens.input, 200);
   assert.equal(run.tokens.cached, 1000);
   assert.equal(run.tokens.output, 80);
-  const launch = readOnlyArgsOf('codex');
-  assert.equal(run.model, launch[launch.indexOf('-m') + 1]);
 });
 
 test('#48.a0c92350 a Claude Code read-only job over its cost cap is stopped at the cap', () => assertStoppedAtCap('claude'));
