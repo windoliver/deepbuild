@@ -1,7 +1,7 @@
 import { authorityAsk } from './authority-ask.js';
 import { StopReply } from './stop-reply.js';
 import { LateFailures } from './late-failures.js';
-import { hashInvalid, recordRefusal } from './claim-refusal.js';
+import { FloorHold, recordRefusal } from './claim-refusal.js';
 import { plantedVerdict } from './planted-verdict.js';
 import { backgrounded, CHILD_PROMPT_AGENTS, waitsFor } from './hub-shared.js';
 import { STOP_HOLD_MS } from './claude-settings.js';
@@ -130,6 +130,7 @@ export class StopJudging {
    */
   readonly kept = new Map<string, { session: string; turn: number | undefined; laned: boolean }>();
   private readonly ranClaims = new Set<string>();
+  private readonly floor = new FloorHold(() => this.options.services.record);
 
   /** Each checkout's outside build, run once, as you, outside the sandbox; one that fails keeps its checks from starting, naming it. */
   private readonly outsideBuilds = new Map<string, Promise<void>>();
@@ -1170,7 +1171,7 @@ export class StopJudging {
       const reason = `its checks did not start: ${why}; owner: you`;
       const session = { session: r.session, agent: this.options.state().live.get(r.session)?.agent ?? 'claude-code', task: r.task, cwd: r.cwd };
       await this.options.services.openItems.stillNeeded(session, [`BLOCKED: ${reason}. Resolve the cause and run the checks again.`]);
-      if (!(await hashInvalid(this.options.services.record, r.claim))) await recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started');
+      await this.floor.written(r.claim, () => recordRefusal(this.options.events, this.options.services.now(), r.claim, r.commit, reason, 'BLOCKED', 'checks_not_started'));
       await this.options.events.appendReading(session.session, session.agent, `${r.claim} BLOCKED: ${reason}. Resolve the cause and run the checks again.`);
       return { fast: [], slow: [], snapshot: r.commit, readyAt: this.options.services.now(), budgetCost: [], changed: false, findings: [] };
     });
@@ -1288,7 +1289,6 @@ export class StopJudging {
     // A claim let go keeps the verdict the record holds (#1866), which only what comes of its session and its task moves.
     const held = this.kept.has(claim);
     const turn = this.options.services.gate.writing(claim);
-    if (await hashInvalid(this.options.services.record, claim)) { this.options.services.gate.written(claim, turn); return; }
     let v = held ? this.options.services.gate.verdictOf(claim) : await this.passedBefore(claim);
     if (!v || v.outcome === 'pending') { this.options.services.gate.written(claim, turn); return; }
     // The planted engine reads a run cut short, or one missing what lies outside the code, as a failure.
@@ -1340,7 +1340,7 @@ export class StopJudging {
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }
     try {
-      await recordVerdict(this.options.services.record, v, this.options.services.now());
+      if (!(await this.floor.written(claim, () => recordVerdict(this.options.services.record, v, this.options.services.now())))) { this.options.services.gate.written(claim, turn); return; }
       if (this.kept.has(claim)) this.verdictsMade.set(claim, hash);
       // A claim on a pull request settles when it passes: how each item its review rounds sent back ended is recorded (#1862).
       const pr = v.outcome === 'PASS' ? await this.prOf(owner?.session_id ?? null) : undefined;
@@ -1446,8 +1446,7 @@ export class StopJudging {
 
   /** The validity floor's INVALID and snapshot budget's INCONCLUSIVE, recorded before checks count. */
   async invalid(claim: string, commit: string, reason: string, outcome: 'INVALID' | 'INCONCLUSIVE' = 'INVALID', code?: string): Promise<void> {
-    if (await hashInvalid(this.options.services.record, claim)) return;
-    await recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code);
+    await this.floor.written(claim, () => recordRefusal(this.options.events, this.options.services.now(), claim, commit, reason, outcome, code));
   }
 
   /** The denied calls that ran anyway in a claim's session (#1033): as they arrived, and as the record holds them. */
