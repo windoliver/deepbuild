@@ -230,7 +230,6 @@ export class Run {
   keep(step, at) {
     const changed = this.dirty(at), sha = this.trees[at], git = (...args) => this.git(args, this.folderAt(at));
     if (!changed.length && git('rev-parse', 'HEAD').text === sha) return null;
-    if (changed.length) return 'it left the tree changed';
     const ref = `refs/kept/${this.name}/${step.name}`;
     const committed = !changed.length || (git('add', '-A').ok && git('commit', '-q', '--no-verify', '-m', `${this.name}: what step ${step.name} wrote`).ok);
     if (!committed || !git('update-ref', ref, 'HEAD').ok) {
@@ -336,7 +335,7 @@ export class Run {
         const at = step.at ?? 'head', wrong = this.halted ? null : over ?? await this.enter(at);
         const reading = { name: step.name, kind: step.kind, at, waited: 0, ran: 0, ...wrong ? { state: 'BLOCKED', says: `not run: ${wrong}` } : await this.read(step, at) };
         this.readings.push(reading);
-        if (step.endsRun && reading.state !== 'PASS') over ??= `${step.name} did not pass, and it ends the run`;
+        if (step.endsRun && reading.state === 'FAIL') over ??= `${step.name} did not pass, and it ends the run`;
       }
       this.finish(worst(this.readings.map(({ state }) => state)), this.halted && `stopped: ${this.halted}`);
     } catch (error) {
