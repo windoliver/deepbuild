@@ -2,7 +2,6 @@
 // parse-on-event-loop plant.
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { alive } from '@deepbuild/supervisor';
 import { scopedAt } from './rules.js';
 import { YOUNG } from './settle.js';
 import { refusal, type Parsed, type Plant } from './wire.js';
@@ -17,10 +16,7 @@ const BIG = 1 << 20;
 export interface Parsers { parse(chunks: Buffer[], first: boolean): Promise<Parsed>; scrub(values: string[]): void; count(): number; close(): Promise<void> }
 
 const leftLive = (cursors: string): boolean => {
-  try {
-    return Object.values(JSON.parse(readFileSync(cursors, 'utf8')) as Record<string, { ended?: unknown; watch?: { pid?: unknown } } | null>)
-      .some((cursor) => !!cursor && !cursor.ended && typeof cursor.watch?.pid === 'number' && alive(cursor.watch.pid));
-  } catch { return false; }
+  try { return Object.values(JSON.parse(readFileSync(cursors, 'utf8')) as Record<string, { ended?: unknown } | null>).some((cursor) => !cursor?.ended); } catch { return false; }
 };
 
 export function parserPool(given: readonly string[], plant: Plant | undefined, dir: string, cursors: string): Parsers {
