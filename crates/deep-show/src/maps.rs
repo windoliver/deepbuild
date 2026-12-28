@@ -178,7 +178,7 @@ impl Hub<'_> {
         let doc = formed.as_ref().unwrap_or(doc);
         let ((mut scene, look), _) =
             self.evaluating(doc, size, held, |_, evaluate| moment(doc, at, evaluate))?;
-        scene.texels = self.texels(doc, &scene)?;
+        scene.texels = self.sampled(doc, &scene, at)?;
         if let Some(gpu) = self.gpu3() {
             gpu.painted(&look, &mut scene)?;
         }
@@ -209,7 +209,7 @@ impl Hub<'_> {
         let (mut staged, dressed) = self.evaluating(doc, size, held, |dressed, evaluate| {
             staged(doc, t, &dressed.json, evaluate)
         })?;
-        staged.scene.texels = self.texels(doc, &staged.scene)?;
+        staged.scene.texels = self.sampled(doc, &staged.scene, t)?;
         let gpu = self
             .gpu3()
             .ok_or_else(|| unfit("unsupported_platform", ""))?;
@@ -231,6 +231,17 @@ impl Hub<'_> {
             finish: dressed.finish,
             shutter: Shutter::default(),
         })
+    }
+
+    fn sampled(
+        &mut self,
+        doc: &Value,
+        scene: &Scene,
+        t: i64,
+    ) -> Result<BTreeMap<String, Arc<Texels>>, Unfit> {
+        let mut texels = self.texels(doc, scene)?;
+        texels.extend(self.hdr_sky_at(doc, scene, t)?);
+        Ok(texels)
     }
 
     /// The texels of every map `scene` samples, by the map's key.

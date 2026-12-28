@@ -7,6 +7,7 @@
 //! never read it: the environment's key, cubes and coefficients stay the still environment's, so
 //! the video never relights the scene and nothing is prefiltered per frame.
 
+use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -188,8 +189,13 @@ impl Kit {
         }
     }
 
-    /// A texture of `size` for the frames, sRGB so they load in linear light, and its group.
-    fn texture(&self, d: &Wgpu, [width, height]: [u32; 2]) -> (wgpu::Texture, wgpu::BindGroup) {
+    /// A texture of `size` and `format` for the frames, loading in linear light, and its group.
+    fn texture(
+        &self,
+        d: &Wgpu,
+        [width, height]: [u32; 2],
+        format: wgpu::TextureFormat,
+    ) -> (wgpu::Texture, wgpu::BindGroup) {
         let texture = d.create_texture(&wgpu::TextureDescriptor {
             label: Some(PASS),
             size: wgpu::Extent3d {
@@ -200,7 +206,7 @@ impl Kit {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -236,8 +242,63 @@ pub(crate) fn video_frame(scene: &Scene) -> Option<(&Sky, &Arc<Texels>)> {
     }
     let t = scene.texels.get(&format!("video:{}", sky.id))?;
     let [w, h] = t.size;
-    let whole = t.data.len() == w as usize * h as usize * 4;
-    (t.format == "rgba8" && t.mips == 1 && w > 0 && h > 0 && whole).then_some((sky, t))
+    let texel = texel_bytes(&t.format)?;
+    let whole = t.data.len() == w as usize * h as usize * texel;
+    (t.mips == 1 && w > 0 && h > 0 && whole).then_some((sky, t))
+}
+
+fn texel_bytes(format: &str) -> Option<usize> {
+    match format {
+        "rgba8" => Some(4),
+        "rgba32f" => Some(16),
+        _ => None,
+    }
+}
+
+fn linear_rgba(frame: &Texels) -> impl Iterator<Item = [f32; 3]> + '_ {
+    let wide = frame.format == "rgba32f";
+    let step = if wide { 16 } else { 4 };
+    frame.data.chunks_exact(step).map(move |p| {
+        std::array::from_fn(|i| match wide {
+            true => f32::from_le_bytes([p[4 * i], p[4 * i + 1], p[4 * i + 2], p[4 * i + 3]]),
+            false => deep_canvas::color::srgb_decode(f64::from(p[i]) / 255.0) as f32,
+        })
+    })
+}
+
+fn srgb8(frame: &Texels) -> Vec<u8> {
+    let code = |v: f32| {
+        (deep_canvas::color::srgb_encode(f64::from(v).clamp(0.0, 1.0)) * 255.0).round() as u8
+    };
+    linear_rgba(frame)
+        .flat_map(|[r, g, b]| [code(r), code(g), code(b), 255])
+        .collect()
+}
+
+fn halves(frame: &Texels) -> Vec<u8> {
+    (frame.data.as_chunks::<4>().0.iter())
+        .flat_map(|v| crate::env::f32_to_f16(f32::from_le_bytes(*v)).to_le_bytes())
+        .collect()
+}
+
+pub(crate) fn upload(frame: &Texels, as_srgb8: bool) -> (wgpu::TextureFormat, u32, Cow<'_, [u8]>) {
+    match frame.format.as_str() {
+        "rgba32f" if as_srgb8 => (
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            4,
+            Cow::Owned(srgb8(frame)),
+        ),
+        "rgba32f" => (
+            wgpu::TextureFormat::Rgba16Float,
+            8,
+            Cow::Owned(halves(frame)),
+        ),
+        _ => (
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            4,
+            Cow::Borrowed(&frame.data[..]),
+        ),
+    }
 }
 
 impl Backdrop {
@@ -251,6 +312,7 @@ impl Backdrop {
         (camera, size): (&[f64; 16], [u32; 2]),
         groups: &[wgpu::BindGroupLayout; 4],
         (samples, linear, forward_z): (u32, wgpu::TextureFormat, bool),
+        planted: &crate::Planted,
     ) -> bool {
         let Some((sky, frame)) = video_frame(scene) else {
             self.drawn = false;
@@ -266,9 +328,14 @@ impl Backdrop {
             .as_ref()
             .is_some_and(|s| Arc::ptr_eq(&s.0, frame))
         {
+            let (format, texel, bytes) = upload(frame, planted.hdr_sky_as_srgb8);
             let (texture, bind) = match self.shown.take() {
-                Some((was, texture, bind)) if was.size == frame.size => (texture, bind),
-                _ => kit.texture(d, frame.size),
+                Some((was, texture, bind))
+                    if was.size == frame.size && texture.format() == format =>
+                {
+                    (texture, bind)
+                }
+                _ => kit.texture(d, frame.size, format),
             };
             let [width, height] = frame.size;
             deep_gpu::alloc::outside(|| {
@@ -279,10 +346,10 @@ impl Backdrop {
                         origin: wgpu::Origin3d::ZERO,
                         aspect: wgpu::TextureAspect::All,
                     },
-                    &frame.data,
+                    &bytes,
                     wgpu::TexelCopyBufferLayout {
                         offset: 0,
-                        bytes_per_row: Some(4 * width),
+                        bytes_per_row: Some(texel * width),
                         rows_per_image: Some(height),
                     },
                     wgpu::Extent3d {
@@ -389,16 +456,11 @@ pub(crate) fn planted_source(on: bool, scene: &Scene) -> Option<(u64, &Arc<Texel
     Some((h.finish(), frame))
 }
 
-/// A video frame's sRGB texels as linear radiance.
+/// A video frame's texels as linear radiance.
 pub(crate) fn equirect(frame: &Texels) -> Equirect {
-    let linear: Vec<f32> = (0..=255u8)
-        .map(|c| deep_canvas::color::srgb_decode(f64::from(c) / 255.0) as f32)
-        .collect();
     Equirect {
         size: frame.size,
-        rgb: (frame.data.as_chunks::<4>().0.iter())
-            .map(|p| [0, 1, 2].map(|i| linear[usize::from(p[i])]))
-            .collect(),
+        rgb: linear_rgba(frame).collect(),
     }
 }
 
