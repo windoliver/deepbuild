@@ -1237,6 +1237,7 @@ export class Core {
   }
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
+    process.stderr.write(`T2539 ${JSON.stringify({ t: Date.now(), at: 'hook', ev: meta.event, id: meta.id, s: meta.session.slice(0, 6), replaying: this.replaying !== undefined })}\n`);
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
@@ -1414,6 +1415,7 @@ export class Core {
     return undefined;
   }
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
+    process.stderr.write(`T2539 ${JSON.stringify({ t: Date.now(), at: 'handle', ev: meta.event, id: meta.id, s: meta.session.slice(0, 6), replayed })}\n`);
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
     const verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
