@@ -336,6 +336,9 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       expect(await probeEnded(codex.dir), `the version probe answers ${CODEX_COVERED} and ends`).toBe(true);
       await send(socket, s.hook('SessionStart'));
       expect(await holdOf(socket, s.push()), `after the session starts again on ${CODEX_COVERED}, a well-formed push is held again`).not.toBeNull();
+      await recorded(root, 'x47-start-clears', 'holds.watch', 2);
+      const watches = rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", 'x47-start-clears').map((r) => r.on);
+      expect(watches.at(-1), `its newest payload watch is written off at the start: ${JSON.stringify(watches)}`).toBe(0);
     });
   }, 120_000);
 
