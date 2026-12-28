@@ -1,0 +1,16 @@
+{
+  "crates/deep-hook/src/waiter.rs": [
+    {
+      "find": [
+        "                    events.as_mut_ptr(),",
+        "                    2,",
+        "                    std::ptr::null(),"
+      ],
+      "wrong": [
+        "                    events.as_mut_ptr(),",
+        "                    2,",
+        "                    &[0i64, 1_000_000i64] as *const [i64; 2] as *const c_void,"
+      ]
+    }
+  ]
+}
