@@ -736,7 +736,7 @@ export class AskTasks {
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
       try {
-        for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref && i === stops.length - 1 ? [stop.standing!] : [])))) {
+        for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref ? [stop.standing!] : [])))) {
           made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
           this.lastClaimed.set(task_ref, { claim: standing, files: this.seen.get(standing) ?? new Map() });
         }
@@ -789,7 +789,7 @@ export class AskTasks {
     const last = this.lastClaimed.get(task_ref);
     const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
     if (!last || last.claim !== `claim:${newest?.id}`) return true;
-    return [...files].some(([file, digest]) => digest === undefined || last.files.get(file) !== digest);
+    return [...files].some(([file, digest]) => digest === undefined || (last.files.get(file) !== null && last.files.get(file) !== digest));
   }
   /**
    * A change's claim on its merge with the default branch's head (#1331): the issue's task, opened once from its
