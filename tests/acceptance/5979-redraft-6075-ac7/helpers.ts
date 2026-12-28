@@ -83,6 +83,14 @@ export async function town(): Promise<Town> {
 export interface Run { track: JsonObject[]; seated: number[]; unit: V3[]; kart: V3[]; steps: number }
 const first = (v: unknown): unknown => (Array.isArray(v) && Array.isArray(v[0]) ? v[0] : v);
 const flag = (v: unknown): number => Number(Array.isArray(v) ? v[0] : v);
+function stopped(replica: Pool['replicas'][number]): Promise<void> {
+  const child = replica.child;
+  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return Promise.resolve();
+  return new Promise((done) => {
+    child.once('exit', () => done());
+    try { process.kill(child.pid!, 'SIGKILL'); } catch { done(); }
+  });
+}
 export async function walkerRun(t: Town): Promise<Run> {
   const pool = await Pool.open(1, {});
   const plays: Obj[] = [];
@@ -91,13 +99,21 @@ export async function walkerRun(t: Town): Promise<Run> {
     const piece = String(call['piece']);
     delete call['call'];
     delete call['piece'];
+    const asked: unknown[] = Array.isArray(call['values']) ? call['values'] : [];
+    call['values'] = [...new Set([...asked, SEATED, POS, AT])];
     const reply = await pool.play(call, piece);
     if (call['bot'] && typeof call['bot'] === 'object') plays.push(reply);
     return reply;
   };
-  const played = await runCheck(await openHub({ hub } as unknown as Pool), playtestSpec({
-    piece: `${Object.values(DOC)[0]!}@1`, bots: [WALKER], runs: 1, seed: SEED, span: SPAN_SECONDS, stuck: STUCK, goals: GOALS, play: await lockPlay(rideIface(t.nav)),
-  }));
+  const played = await (async () => {
+    try {
+      return await runCheck(await openHub({ hub } as unknown as Pool), playtestSpec({
+        piece: `${Object.values(DOC)[0]!}@1`, bots: [WALKER], runs: 1, seed: SEED, span: SPAN_SECONDS, stuck: STUCK, goals: GOALS, play: await lockPlay(rideIface(t.nav)),
+      }));
+    } finally {
+      await Promise.all(pool.replicas.map(stopped));
+    }
+  })();
   expect([played.outcome, played.failures.map((f) => f.message)], 'the walker walks to the car, drives the loop and walks to the goal').toEqual(['passed', []]);
   const run = plays.find((p) => Array.isArray(p['tracks']?.[WORLD]) && p['tracks'][WORLD].length > 0);
   expect(run, 'the play reply carries the inputs the piece fired at the world').toBeDefined();

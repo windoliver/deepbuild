@@ -71,7 +71,7 @@ The probe is now the item as it is played: the same params (writes, reads, step 
 
 ## Checking the replay against the run
 
-A `view3d` call takes `evaluate` paths and returns them in each frame's `values` (`tests/acceptance/284/helpers.ts`; `items/<id>/bounds` in `tests/acceptance/528/bounds/ac6-bounds.test.ts`). Each still asks for the bounds of the car's and the character's marks. Their centres must lie within 0.25 m of the run's `rider.at` and `rider.pos` at that step, and for the seated still, of the car's place plus the seat anchor. Each still is drawn at 60 frames a second from its step, so a frame is a logic step. The seated and on-foot stills are 6 steps past the change, and every step within 6 of them must read the same. The design sections say nothing on what a recording must show.
+A `view3d` call takes `evaluate` paths `items/<id>/…` and returns them in each frame's `values` (`crates/deep-gpu-layer/src/view3d_args.rs`, `view3d.rs`; `tests/acceptance/284/helpers.ts`). `view3d` bakes each world with the call's `tracks` and writes an output to an item path as channels on the document (`crates/deep-gpu-layer/src/physics.rs`, `crates/deep-physics-rapier/src/channels.rs`), and `crates/deep-gpu-layer/src/fed.rs` (`values`, `transforms`) answers `items/<id>/at/…` as those channels move it. So each still asks for `items/hero_mark/at/pos` and `items/kart_mark/at/pos`, each an `[x, y, z]`. The first draft's `bounds` path is dropped: `fed.rs` answers it only for skinned meshes, icons and vertices. The drawn document's frame rate is the logic rate, so a still's step falls on a channel key and is not blended across the board or the leave. The two places must lie within 0.25 m of the run's `rider.at` and `rider.pos` at that step, and for the seated still, of the car's place plus the seat anchor. Each still is drawn at 60 frames a second from its step, so a frame is a logic step. The seated and on-foot stills are 6 steps past the change, and every step within 6 of them must read the same. The design sections say nothing on what a recording must show.
 
 ## Fields and numbers that are mine
 
@@ -88,7 +88,11 @@ None is an expected value. Each shapes the level or the picture, or lets the run
 - World reads a logic item may name: `crates/deep-logic/src/play.rs` (`world_reads`).
 - The ride part and the drive leg: `crates/deep-logic/src/grid_bot.rs`, `crates/deep-logic/src/walker.rs`, `crates/deep-replica/src/drive/vehicle.rs`, `packages/checks/playtest/params.ts`, `iface.ts`, `bots.ts`.
 - Vehicle body and world: `tests/acceptance/251/helpers.ts`. Logic item, probe, fires: `tests/acceptance/923/`. Space form, navigation bake, move and look rules: `tests/acceptance/273/`, `183/level.ts`, `271/helpers.ts`.
-- Playtest through a hub, the play reply's `tracks`, `values`, `steps`: `tests/acceptance/556/helpers.ts`, `5991/drive.ts`. A replica is stopped by PID in `tests/acceptance/184/helpers.ts`'s `afterAll`; `Pool` has no close, and no suite closes one.
+- Playtest through a hub: `tests/acceptance/556/helpers.ts`, `5991/drive.ts`.
+- A play reply's `values` (first run's failure): `crates/deep-logic/src/play.rs` (`play`). The call lists `values: [path]`, each `<item>.<array>` of the piece's own items, and the reply's `values` holds, under each path asked for, one entry a step: that array's whole contents. A path not asked for is not in the reply. `packages/checks/playtest/run.ts` asks only for what its goals and `stuck` read (here `rider.pos`), so the suite's hub adds `rider.seated` and `rider.at` to the check's own play call. `tests/acceptance/923/helpers.ts` (`positions`) reads a vec3 entry as `[x, y, z]` or `[[x, y, z]]`; this suite reads both the same way.
+- A play reply's `tracks`: `crates/deep-replica/src/drive/play.rs` and `vehicle.rs` (`tracks`): `{<world>: [{step, kind, target, data}]}`, the inputs fired at the world, there whenever the piece has a physics world. `steps`: the logic steps played (`play.rs`). `legs` is not read.
+- A `view3d` reply: `frames`, each with `final` when `targets` lists it (`crates/deep-gpu-layer/src/view3d_reply.rs`) and `values` when `evaluate` is given (`view3d.rs`).
+- Stopping replicas: `tests/acceptance/184/helpers.ts` kills each started replica by PID in its `afterAll`; `Pool` has no close and no suite calls one. The first run still left one, so `walkerRun` now also stops its own pool's replicas by PID in a `finally`, waiting for each exit (`Replica.child`, `pid`, as `184/ac14-machines.test.ts` reads them).
 - `view3d` with `tracks`, PNG by hash, APNG, `TASTE.json` fields (`issue`, `criterion`, `verdict`, `who`, `when`, `files`): `tests/acceptance/5991/ac8-taste.test.ts`, `5991/TASTE.json`, `5994/ac4-taste.test.ts`, `5989/ac7-taste.test.ts`, `524/helpers.ts`, `2014/helpers.ts`.
 
 ## Planted programs
@@ -97,10 +101,11 @@ Criterion 7 names none, and `5994/twins.json` and `5991/twins.json` list none fo
 
 ## Not settled
 
-- Nothing was run. The suite may fail to type-check or to start.
+- I ran nothing. The first run on the Mac type-checked, passed the layout probe and started the run, then stopped where the reply held no `rider.seated`; everything after that line is still untried.
 - Whether a `board` input may carry `body: kart` as a declared default, so a logic fire that holds only numbers boards the car. The design says an input holds "the kind's defaults".
 - Whether an exit anchor places the capsule's centre or its feet. If the feet, `EXIT_Y` is 1 m too high and a leave is refused `blocked`.
-- Whether `deep-logic check` takes a piece whose item names a navigation asset, and whether a mark item answers `items/<id>/bounds`. If it does not, the replay assertions fail and say so.
+- Whether the channels an output writes for `items/<id>/at` are named so that `items/<id>/at/pos` answers an `[x, y, z]`; I read `fed.rs` and the head of `channels.rs`, not the channel's key. If not, the replay assertions fail and say what came back.
+- Why the first run left a replica: #184's `afterAll` should have stopped it. The `finally` is a second stop, not a found cause.
 - Whether `view3d` replays a world whose inputs say `on: {logic: rider}` in a document without that item. #5991's lap film does the same.
 - Whether a value at index k of the play reply is the reading before or after logic step k. The 6-step margin and the 0.25 m bound allow either.
 - Whether the walker's unit position should be the capsule's centre or its feet. The program publishes the world's `pos` read.

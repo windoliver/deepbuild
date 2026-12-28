@@ -28,7 +28,7 @@ const ABOVE: [V3, V3] = [[-25, 190, -120], [-25, 0, 60]];
 const BY_THE_CAR: [V3, V3] = [[45, 22, 62], [10, 0, 24]];
 const HERO_MARK = 'hero_mark';
 const KART_MARK = 'kart_mark';
-const BOUNDS = [`items/${HERO_MARK}/bounds`, `items/${KART_MARK}/bounds`];
+const PLACES = [`items/${HERO_MARK}/at/pos`, `items/${KART_MARK}/at/pos`];
 
 function inconclusive(why: string): never {
   throw Error(`INCONCLUSIVE: ${why}; this is not a pass`);
@@ -48,15 +48,14 @@ function shot([position, target]: [V3, V3], title: string): JsonObject {
     [KART_MARK]: { kind: 'mark.box@1', params: { size: CAR_SIZE }, material: 'red' },
     [HERO_MARK]: { kind: 'mark.cylinder@1', params: { size: [2 * CAPSULE.radius, height, 2 * CAPSULE.radius] }, material: 'cloth' },
   }, {
-    camera: 'cam', size: SIZE, transport: { span: `${SPAN_SECONDS}s`, frame_rate: [30, 1] }, worlds: { [WORLD]: townWorld(DRAWN_OUTPUTS) },
+    camera: 'cam', size: SIZE, transport: { span: `${SPAN_SECONDS}s`, frame_rate: [LOGIC_RATE, 1] }, worlds: { [WORLD]: townWorld(DRAWN_OUTPUTS) },
   });
 }
-function centreOf(frame: JsonObject, path: string, what: string): V3 {
-  const box = obj(frame['values'], `${what}: the frame's values`)[path];
-  const ok = Array.isArray(box) && box.length === 2 && box.every((c) => Array.isArray(c) && c.length === 3 && c.every((v) => typeof v === 'number'));
-  expect(ok, `${what}: ${path} is [[x, y, z], [x, y, z]], got ${JSON.stringify(box ?? null).slice(0, 200)}`).toBe(true);
-  const [lo, hi] = box as unknown as [V3, V3];
-  return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+function placeOf(frame: JsonObject, path: string, what: string): V3 {
+  const place = obj(frame['values'], `${what}: the frame's values`)[path];
+  const ok = Array.isArray(place) && place.length === 3 && place.every((v) => typeof v === 'number');
+  expect(ok, `${what}: ${path} is [x, y, z], got ${JSON.stringify(place ?? null).slice(0, 200)}`).toBe(true);
+  return place as unknown as V3;
 }
 
 describe(`${CRITERION} one taste call on the check run's stills and its recordings of the walker bot's run`, () => {
@@ -99,7 +98,7 @@ describe(`${CRITERION} one taste call on the check run's stills and its recordin
     const replies = gpu(out, [
       ...names.map((n) => {
         const car = run.kart[stills[n]!]!;
-        return drawn(`${n.replace('.png', '')}-${ISSUE}`, shot([plus(car, KERB_OFFSET), plus(car, KERB_TARGET)], 'Board and leave, from the kerb'), { fps: LOGIC_RATE, from: stills[n]!, frames: 1, evaluate: BOUNDS });
+        return drawn(`${n.replace('.png', '')}-${ISSUE}`, shot([plus(car, KERB_OFFSET), plus(car, KERB_TARGET)], 'Board and leave, from the kerb'), { fps: LOGIC_RATE, from: stills[n]!, frames: 1, evaluate: PLACES });
       }),
       ...filmNames.map((n) => drawn(`${n.replace('.apng', '')}-${ISSUE}`, shot(films[n]!, 'The walker bot\'s run'), { fps: FPS, from: 0, frames })),
     ]);
@@ -111,8 +110,8 @@ describe(`${CRITERION} one taste call on the check run's stills and its recordin
     expect(framesOf.map((f) => f.length), 'each still is one frame and each recording holds every frame of the run').toEqual([1, 1, 1, frames, frames]);
     names.forEach((n, k) => {
       const [step, frame] = [stills[n]!, framesOf[k]![0]!];
-      const car = centreOf(frame, BOUNDS[1]!, n);
-      const hero = centreOf(frame, BOUNDS[0]!, n);
+      const car = placeOf(frame, PLACES[1]!, n);
+      const hero = placeOf(frame, PLACES[0]!, n);
       expect(apart(car, run.kart[step]!), `${n}: the replay draws the car where the run has it at step ${step}`).toBeLessThanOrEqual(REPLAY_WITHIN);
       const expected = n === 'seated.png' ? plus(run.kart[step]!, ANCHORS['seat'] as unknown as V3) : run.unit[step]!;
       expect(apart(hero, expected), `${n}: the replay draws the character where the run has it at step ${step}`).toBeLessThanOrEqual(REPLAY_WITHIN);
