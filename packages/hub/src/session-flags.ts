@@ -159,7 +159,7 @@ export class SessionFlags {
    * A hook's version, read as a watch-only cause (#2019): at the session's first hook on a version past its facts,
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
    */
-  async versionRead(meta: HookMeta, unread: boolean, drifted = false, verified = false): Promise<void> {
+  async versionRead(meta: HookMeta, unread: boolean, drifted: boolean, verified: boolean): Promise<void> {
     const payload = drifted ? this.options.state().drifts.watched(meta) : undefined, clean = this.options.state().drifts.verified(meta, verified);
     if (drifted) return payload && this.watchOnly(meta.session, meta.agent, 'payload', true, payload.version, payload.field).catch(() => undefined);
     if (clean && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
