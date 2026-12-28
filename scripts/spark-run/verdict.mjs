@@ -43,7 +43,7 @@ function panicsIn(text) {
 }
 function ownPanic({ name, block }) {
   const all = panicsIn(block), last = all.findLast(({ thread }) => thread === name) ?? all.at(-1);
-  return !last || last.returned || /note: test did not panic as expected.*\s*$/.test(block) ? [] : [last.message];
+  return all.slice(all.indexOf(last)).some(({ returned }) => returned) || !last || /note: test did not panic as expected.*\s*$/.test(block) ? [] : [last.message];
 }
 function cargoCount({ text, step }) {
   const [before, ...parts] = text.split(/^ +(Running .+\(.+\)|Doc-tests .+)$/m), targets = parts.filter((_, at) => at % 2 === 0), printed = parts.filter((_, at) => at % 2);
