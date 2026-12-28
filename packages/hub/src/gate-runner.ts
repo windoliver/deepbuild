@@ -643,7 +643,8 @@ export class GateRunner {
   private async outdated(e: Entry): Promise<boolean> {
     const c = this.claimOf(e.claim)!;
     if (e.runs.length || (this.made.get(`${c.session}\0${c.task}`) ?? '') > e.claim) return !e.runs.length;
-    return false;
+    const [row] = (await (async () => this.o.raw(`SELECT MAX(id) AS newest_claim FROM events WHERE kind = 'claim.made' AND session_id = ? AND json_extract(data, '$.task_ref') = ?`, [c.session, c.task]))().catch(() => [])) as { newest_claim?: unknown }[];
+    return typeof row?.newest_claim === 'string' && `claim:${row.newest_claim}` > e.claim;
   }
   private goingElsewhere(c: Claim, check: string): boolean {
     return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
