@@ -1,0 +1,12 @@
+{
+  "packages/evidence/gitleaks/gitleaks.toml": [
+    {
+      "find": [
+        "regex = '''(?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\\s\\S-]{64,}?KEY(?: BLOCK)?-----'''"
+      ],
+      "wrong": [
+        "regex = '''(?i)-----BEGIN NO SUCH KEY-----[\\s\\S-]{64,}?NO SUCH KEY-----'''"
+      ]
+    }
+  ]
+}

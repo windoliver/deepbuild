@@ -1,0 +1,10 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "      for (const hook of listed.filter((name) => !recorded.has(name))) failures.push([`${agent} ${version}'s set has no recorded ${hook} payload`, `Record a session that fires ${hook}, or take it off that version's list.`]);"
+      ],
+      "wrong": []
+    }
+  ]
+}

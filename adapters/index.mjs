@@ -108,16 +108,16 @@ function call(facts, payload, version) {
 
 // A prompt's origin: the first of the facts' rules that holds, either a prefix of the prompt text the
 // agent's own app writes, or a field of the transcript entries the prompt joins to.
-function origin(rule, payload, transcript) {
+function origin(rule, payload, transcript, at) {
   const entries = rule.join ? transcript.filter((one) => get(one, rule.join.transcript) !== undefined && get(one, rule.join.transcript) === payload[rule.join.payload]) : [];
   const matching = (match) => entries.find((entry) => Object.entries(match).every(([path, value]) => get(entry, path) === value));
   const holds = ({ prompt, match }) => (prompt !== undefined ? typeof payload.prompt === 'string' && payload.prompt.startsWith(prompt) : match !== undefined && matching(match) !== undefined);
   const index = (rule.rules ?? []).findIndex(holds);
-  if (index < 0) return { from: rule.otherwise, rule: pointer('mapping', 'UserPromptSubmit', 'origin', 'otherwise') };
+  if (index < 0) return { from: rule.otherwise, rule: pointer(...at, 'otherwise') };
   const found = rule.rules[index];
   const entry = found.match ? matching(found.match) : undefined;
   const data = Object.fromEntries(Object.entries(found.data ?? {}).map(([field, path]) => [field, get(entry, path)]).filter(([, value]) => typeof value === 'string' && value));
-  return { from: found.from, data, rule: pointer('mapping', 'UserPromptSubmit', 'origin', 'rules', index) };
+  return { from: found.from, data, rule: pointer(...at, 'rules', index) };
 }
 
 // A turn no prompt started (a Codex goal's continuation): the user message that opens it in the
@@ -228,7 +228,7 @@ function map(facts, payload, transcript, version) {
   if (rule.origin) {
     // A prompt whose payload names a subagent (the common template's `subagent`) is a child's, which its parent wrote:
     // never yours, as the core reads a Codex child's prompt (#39).
-    const found = common.subagent ? { from: 'subagent', rule: pointer('mapping', 'common', 'subagent') } : origin(rule.origin, payload, transcript);
+    const found = common.subagent ? { from: 'subagent', rule: pointer('mapping', 'common', 'subagent') } : origin(rule.origin, payload, transcript, ['mapping', hook, ...by, 'origin']);
     Object.assign(event, { data: { ...common, from: found.from, ...found.data, ...fill(rule.data, payload) }, rule: found.rule });
   }
   if (rule.call) {
@@ -271,12 +271,14 @@ function map(facts, payload, transcript, version) {
  */
 function loaded(facts, payload, version) {
   const entries = (facts.ruleLoad?.entries ?? []).filter((entry) => entry && typeof entry === 'object');
-  const load = (entries.find((entry) => Array.isArray(entry.versions) && entry.versions.includes(version)) ?? entries.at(-1))?.loadEvent;
+  const all = facts.ruleLoad?.entries ?? [];
+  const chosen = entries.find((entry) => Array.isArray(entry.versions) && entry.versions.includes(version)) ?? entries.at(-1);
+  const load = chosen?.loadEvent;
   if (load?.hook !== payload.hook_event_name || typeof load.file !== 'string') return [];
   const path = get(payload, load.file);
   if (typeof path !== 'string' || !path.startsWith('/')) return [];
   const reason = typeof load.reason === 'string' ? get(payload, load.reason) : undefined;
-  return [{ kind: 'session.loaded', data: { ...fill(facts.mapping.common, payload), files: [{ path, ...(typeof reason === 'string' && reason ? { reason } : {}) }] }, rule: '/ruleLoad/loadEvent' }];
+  return [{ kind: 'session.loaded', data: { ...fill(facts.mapping.common, payload), files: [{ path, ...(typeof reason === 'string' && reason ? { reason } : {}) }] }, rule: pointer('ruleLoad', 'entries', all.indexOf(chosen), 'loadEvent') }];
 }
 
 export function mapHook({ facts, version, payload, transcript = [], turns = new Set() }) {

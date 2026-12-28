@@ -1,0 +1,14 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": [
+        "            \"match\": { \"origin.handback\": true },",
+        "            \"from\": \"subagent\""
+      ],
+      "wrong": [
+        "            \"match\": { \"origin.handback\": true },",
+        "            \"from\": \"person\""
+      ]
+    }
+  ]
+}

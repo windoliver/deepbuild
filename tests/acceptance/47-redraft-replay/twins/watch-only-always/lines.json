@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/hookmap.ts": [
+    {
+      "find": ["  if (version && !coveredBy(agent, version)) meta.watchOnly = true;"],
+      "wrong": ["  meta.watchOnly = true;"]
+    }
+  ]
+}

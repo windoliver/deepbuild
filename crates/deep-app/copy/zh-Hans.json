@@ -795,6 +795,18 @@
     "text": "运行 `deep on`。",
     "source": "d6ea795b9d6289fe5c809df69f172696d3ea9025b761b44ba911cbb39014f4bc"
   },
+  "hub.watch_payload": {
+    "text": "它的 {0} 负载在 {1} 处与其事实的记录不同",
+    "source": "7622e9472c7596b41da4fc7bf78d96543a7ad7bfd6dfe709ae22e87c775a240f"
+  },
+  "hub.watch_payload_fix": {
+    "text": "把 DeepBuild 更新到能读取这种负载的事实；它的 fail_closed 守卫条目仍会拒绝。",
+    "source": "32879faa04794404ab4ef3d62d0e27094f09208f87a382f186039f2362b7a572"
+  },
+  "hub.watch_payload_unnamed": {
+    "text": "它的 {0} 负载与其事实的记录不同",
+    "source": "55a143618faa061b37b1d4384bf4e235a82077e0b487d879b269fc893c12f550"
+  },
   "hub.watch_version": {
     "text": "它运行的是 {0}，不是其事实所涵盖的版本",
     "source": "1d2e1c061f98924e3f8c48f051b6a0cec60f071cde1a58668e3db3aedc9b7d29"
