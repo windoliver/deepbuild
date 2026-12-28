@@ -152,7 +152,7 @@
   "packages/hub/src/session-facts.ts": 21,
   "packages/hub/src/session-flags.ts": 77,
   "packages/hub/src/session-memory.ts": 67,
-  "packages/hub/src/session-state.ts": 271,
+  "packages/hub/src/session-state.ts": 270,
   "packages/hub/src/session-types.ts": 93,
   "packages/hub/src/settle.ts": 6,
   "packages/hub/src/setup-steps.ts": 32,
