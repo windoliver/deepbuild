@@ -243,4 +243,33 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
     });
   }, 120_000);
+
+  it(`files only a hook that lacks a field under the rollout's ${CODEX_HEAD} while the process's read of ${CODEX_COVERED} is pending, and holds a well-formed push`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const other = codexSession(home, 'x47-window-other', process.pid);
+      await send(socket, other.hook('SessionStart'));
+      expect(await holdOf(socket, other.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-other' }, ['authority-push'])), `another session drifts on ${CODEX_HEAD}`).toBeNull();
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-window';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      const watches = () => rows<{ on: number; version: string | null }>(root, "SELECT json_extract(data, '$.on') AS on, json_extract(data, '$.version') AS version FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id);
+      try {
+        expect(await holdOf(socket, s.push()), 'a well-formed push in the window is held for the gate, not watch-only').not.toBeNull();
+        await recorded(root, id, 'tool.before', 1);
+        expect(watches(), 'the well-formed push writes no payload watch, on or off').toEqual([]);
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input in the window is watch-only').toBeNull();
+        const named = await readingWith(root, id, 'tool_input');
+        expect(named.some((r) => r.includes(CODEX_HEAD)), `its reading names ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+        await recorded(root, id, 'holds.watch', 1);
+        expect(watches(), `its payload watch is filed under ${CODEX_HEAD}`).toEqual([{ on: 1, version: CODEX_HEAD }]);
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_COVERED}\n`);
+        await pending.close();
+      }
+    });
+  }, 120_000);
 });
