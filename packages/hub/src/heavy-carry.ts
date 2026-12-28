@@ -8,7 +8,7 @@ import { installsOf } from './shared-runs.js';
 
 const topOf = async (dir: string): Promise<string | undefined> => (await promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir }).catch(() => undefined))?.stdout.trim();
 export const rootInstallsOf = async (cwd: string): Promise<string> => installsOf((await topOf(cwd)) ?? cwd);
-export const carriesOn = (e: Entry | undefined, commit: string | undefined): boolean => e?.check.prerequisite === undefined;
+export const carriesOn = (e: Entry | undefined, commit: string | undefined): boolean => e?.check.commit === commit;
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
 export interface HeavyCarry {
