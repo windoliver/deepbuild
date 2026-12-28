@@ -395,6 +395,16 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 
+  it('runs a check that overran with no cause recorded again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { outcome: 'overran' });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a check whose failed run the gate stopped at its deadline again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({}, {}, '', {}, undefined, { cause: { cause: 'deadline' } });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
   it('runs a check the gate stopped at its memory cap again on an unchanged tree', async () => {
     const { asked } = await failedOnce({}, {}, '', {}, undefined, { cause: { cause: 'memory' } });
     expect((await asked('npm test')).status).not.toBe('reused');
