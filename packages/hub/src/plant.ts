@@ -427,6 +427,7 @@ const names = [
   'beside-reads-on-ruler-lines',
   'program-status-claims', 'program-status-verdicts', 'program-status-passes',
   'awake-for-checks-alone', 'awake-while-a-run-exists',
+  'reading-orders-by-number', 'reading-offers-worked', 'reading-unreadable-link-closed', 'receipt-lowest-in-epic', 'reading-starts-first', 'reading-starts-first-ready', 'next-starts-first-ready', 'reading-answers-at-work',
 ] as const;
 export type Plant =
   | 'live-shows-then-checks' | 'live-cap-hosted-only' | 'live-license-unchecked' | 'live-first-release-keeps'
