@@ -255,6 +255,7 @@ export class AskTasks {
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
   private readonly early = new Map<string, Early>();
   private readonly lastClaimed = new Map<string, { claim: string; files: Map<string, string | null | undefined> }>();
+  private readonly seen = new Map<string, Map<string, string | null | undefined>>();
   constructor(private readonly o: AskTaskOptions) {}
 
   private async json<T>(file: string | undefined, field: string): Promise<T[]> {
@@ -737,7 +738,9 @@ export class AskTasks {
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         for (const [i, stop] of stops.entries()) {
-          if (onTask[i] === task_ref) made.push(await this.judgeMade(session, agent, cwd, task_ref, stop.standing!));
+          if (onTask[i] !== task_ref) continue;
+          made.push(await this.judgeMade(session, agent, cwd, task_ref, stop.standing!));
+          this.lastClaimed.set(task_ref, { claim: stop.standing!, files: this.seen.get(stop.standing!) ?? new Map() });
         }
         const newest = (await this.changedSince(task_ref, files)) ? stops[stops.length - 1] : touching(task_ref).pop();
         if (!newest) continue;
@@ -769,7 +772,7 @@ export class AskTasks {
   }
   async remember(session: string, cwd: string, task_ref: string, claim: string): Promise<void> {
     const [row] = (await this.o.raw(`SELECT requirements, deliverables FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
-    if (row) this.lastClaimed.set(task_ref, { claim, files: await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row) });
+    if (row) this.seen.set(claim, await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row));
   }
   private async digestsOf(session: string, home: string, row: Obj): Promise<Map<string, string | null | undefined>> {
     const files = new Map<string, string | null | undefined>();
