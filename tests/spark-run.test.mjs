@@ -8,7 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { readPlan } from '../scripts/spark-run/plan.mjs';
-import { Run, ordersOf } from '../scripts/spark-run/run.mjs';
+import { Run, ordersOf, redact } from '../scripts/spark-run/run.mjs';
 import { judge, worst } from '../scripts/spark-run/verdict.mjs';
 import { ask, builds, go, notes, ownLines, over, plan, queue, repository, result, runThrough, shown, start, states, testStep, until, wait, words } from './acceptance/6405/helpers.mjs';
 
@@ -45,6 +45,40 @@ for (const [what, step, code, text, state] of expected) {
   test(`${what} reads ${state}`, () => assert.equal(judge(steps[step], { began: 1, code, outer: code }, text)[0], state));
 }
 
+const block = (name, ...lines) => `---- ${name} stdout ----\n${lines.join('\n')}\n\n`;
+const panics = (message, thread = 'adds') => `\nthread '${thread}' (12) panicked at tests/adds.rs:3:5:\n${message}`;
+const returns = (message) => `Error: "${message}"\nnote: the test returned a termination value with a non-zero status code (1) which indicates a failure`;
+const failing = (blocks, names) => `\nfailures:\n\n${blocks.join('')}\nfailures:\n${names.map((name) => `    ${name}\n`).join('')}\n${cargoLine('FAILED', `0 passed; ${names.length} failed; 0 ignored`)}`;
+const asked = 'one is not two', others = 'assertion `left == right` failed: others\n  left: 1\n right: 2', cannot = 'BLOCKED: no GPU here';
+for (const [what, state, fails, name, ...lines] of [
+  ['with the words the plan names', 'RED', asked, 'adds', panics(asked)],
+  ['of a doc test, with the words the plan names,', 'RED', asked, 'src/lib.rs - adds (line 3)', 'stderr:', panics(asked, 'main')],
+  ['with other words, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), panics(others)],
+  ['by what it returns, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), returns('others')],
+  ['by what it returns, after it caught two panics and printed the words,', 'FAIL', asked, 'adds', panics('one'), panics('two'), asked, returns('others')],
+  ['since it did not panic, after it caught a panic with those words,', 'FAIL', asked, 'adds', panics(asked), 'note: test did not panic as expected at tests/adds.rs:2:4'],
+  ['with other words, beside a thread of its own that panicked with those,', 'FAIL', asked, 'adds', panics(asked, '<unnamed>'), panics(others)],
+  ['at an assertion, after it caught a panic that names a state,', 'FAIL', undefined, 'adds', panics(cannot), panics(others)],
+  ['at an assertion, beside a thread of its own that names a state,', 'FAIL', undefined, 'adds', panics(cannot, 'reader'), panics(others)],
+  ['that names its state, after it caught an assertion,', 'BLOCKED', undefined, 'adds', panics(others), panics(cannot)],
+]) {
+  test(`a cargo test that fails ${what} reads ${state}`, () => assert.equal(judge({ ...steps.cargo, fails }, { began: 1, code: 101, outer: 101 }, failing([block(name, ...lines)], [name]))[0], state));
+}
+
+test('an expected failure beside another failed test names both', () => {
+  const [state, says] = judge({ ...steps.cargo, fails: asked }, { began: 1, code: 101, outer: 101 }, failing([block('adds', panics(asked)), block('takes', panics(others, 'takes'))], ['adds', 'takes']));
+  assert.equal(state, 'RED');
+  assert.match(says, /adds \| takes/);
+});
+
+test('a line cut short for the RESULT holds no part of the home folder', () => {
+  const home = homedir(), began = home.slice(0, home.lastIndexOf('/') + 2);
+  for (let before = 100; before < 180; before++) {
+    const [, says] = judge(steps.script, { began: 1, code: 1, outer: 1 }, `FAIL ${'word '.repeat(before).slice(0, before)} ${home}/checkout/plan: words\n`);
+    assert.ok(!redact(says).includes(began), `cut after ${before} characters it says ${redact(says)}`);
+  }
+});
+
 test('a stop, a bound, a kill for memory and a missed grant read INCONCLUSIVE over passed tests', () => {
   for (const record of [{ stopped: 'SIGTERM' }, { timedOut: true }, { outOfMemory: 1 }]) assert.equal(judge(steps.cargo, { began: 1, code: 0, ...record }, passed)[0], 'INCONCLUSIVE');
   assert.equal(judge(steps.cargo, { outer: 3 }, 'INCONCLUSIVE no grant: waited 30 min\n')[0], 'INCONCLUSIVE');
@@ -76,6 +110,8 @@ for (const [what, taken, refused] of [
   ['a cargo test told to be quiet', cargoPair(['--lib'], ['--lib']), cargoPair(['--lib', '-q'], ['--lib', '-q'])],
   ['a whole suite run by npm', compiles('npm', 'run', 'build'), compiles('npm', 'run', 'preflight')],
   ['eight jobs behind another option', compiles('cargo', 'build', '--locked', '-j4'), compiles('cargo', 'build', '--locked', '-vj8')],
+  ['a shell behind a script that runs what it is given', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/bays.mjs', 'change', '--', 'sh', '-c', 'echo hi')],
+  ['a shell behind the supervisor of a proof\'s builds', reads('lane', 'scripts/size-ratchet.mjs'), reads('lane', 'scripts/proof-bin-build.mjs', '--worker', 'sh', '-c', 'echo hi')],
   ['every processor as jobs', compiles('cargo', 'build', '--locked', '-j', '4'), compiles('cargo', 'build', '--locked', '-jdefault')],
   ['a cargo test built with another feature', cargoPair(['-F', 'a'], ['-F', 'a']), cargoPair(['-F', 'a'], ['-F', 'b'])],
   ['a cargo test built for another target', cargoPair(['--target', 'a'], ['--target', 'a']), cargoPair(['--target', 'a'], ['--target', 'b'])],
@@ -145,6 +181,7 @@ test('a wait on a run that goes on writes no line, though the plan and a script 
   const child = wait(box, 'goeson');
   await until(box, () => over(child), 60_000);
   assert.deepEqual([readFileSync(box.queue, 'utf8'), child.exitCode], ['', 1], shown(box, child));
+  assert.match(child.output(), /^REFUSED the run folder holds out already; the queue gets no line/m);
 });
 
 for (const [what, run, change, why] of [
@@ -404,13 +441,6 @@ function cargoOf(t, box, sccache) {
   mkdirSync(bin, { recursive: true });
   for (const name of ['cargo', 'rustc']) symlinkSync(join(toolchain(), name), join(bin, name));
   sccache(join(bin, 'sccache'));
-  limits(box, `# this machine's own\n[cache.disk]\nsize = ${LIMIT}\n`);
-}
-const LIMIT = 5_000_000_000;
-function limits(box, text) {
-  const folder = join(box.home, '.config/sccache');
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'config'), text);
 }
 const compile = { name: 'compiles', kind: 'build', bound: 240, run: ['cargo', 'build', '--locked'] };
 const realSccache = join(homedir(), '.cargo/bin/sccache');
@@ -428,14 +458,15 @@ test('cargo steps read by what each test did, not by the words their output hold
     'tests/halts.rs': '#[test]\nfn halts() {\n    std::process::exit(0);\n}\n',
     'tests/adds.rs': `#[test]\nfn adds() {\n    assert_eq!(1, 2, "${WORDS}");\n}\n`,
     'tests/title.rs': `#[test]\nfn first() {\n    panic!("other words");\n}\n#[test]\nfn second() {\n    panic!("others again");\n}\n#[test]\nfn third() -> Result<(), String> {\n    Err("${WORDS}".into())\n}\n`,
+    'tests/catches.rs': `#[test]\nfn catches() -> Result<(), String> {\n    let _ = std::panic::catch_unwind(|| panic!("${WORDS}"));\n    Err("other words".into())\n}\n`,
     'tests/leaves.rs': '#[test]\nfn passes() {}\n#[test]\n#[ignore]\nfn waits() {}\n',
     'tests/dies.rs': '#[test]\nfn dies() {\n    std::process::abort();\n}\n',
     'tests/mac.rs': '#![cfg(target_os = "macos")]\n#[test]\nfn draws() {}\n',
     'tests/cannot.rs': '#[test]\nfn draws() {\n    panic!("BLOCKED: no GPU here");\n}\n',
   });
   cargoOf(t, box, (file) => symlinkSync(realSccache, file));
-  const all = ['--no-fail-fast', ...['adds', 'title', 'leaves', 'dies', 'fine', 'halts', 'mac', 'cannot'].flatMap((name) => ['--test', name])];
-  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']], 'c-mac': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'mac']], 'c-cannot': ['BLOCKED', undefined, ['--test', 'cannot']], 'c-beside': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'cannot']] };
+  const all = ['--no-fail-fast', ...['adds', 'title', 'catches', 'leaves', 'dies', 'fine', 'halts', 'mac', 'cannot'].flatMap((name) => ['--test', name])];
+  const cases = { 'c-adds': ['RED', WORDS, ['--test', 'adds']], 'c-fails': ['FAIL', undefined, ['--test', 'adds']], 'c-title': ['FAIL', WORDS, ['--test', 'title']], 'c-catches': ['FAIL', WORDS, ['--test', 'catches']], 'c-leaves': ['INCONCLUSIVE', undefined, ['--test', 'leaves']], 'c-dies': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'dies']], 'c-halts': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'halts']], 'c-mac': ['INCONCLUSIVE', undefined, ['--test', 'fine', '--test', 'mac']], 'c-cannot': ['BLOCKED', undefined, ['--test', 'cannot']], 'c-beside': ['INCONCLUSIVE', WORDS, ['--no-fail-fast', '--test', 'adds', '--test', 'cannot']] };
   const built = Object.entries(cases).map(([name, [, , args]]) => ({ ...compile, name: `b${name}`, run: ['cargo', 'test', '--locked', '--no-run', ...args] }));
   const before = [{ ...compile, run: ['cargo', 'test', '--locked', '--no-run', ...all] }, ...built];
   await reading(box, 'cargos', Object.fromEntries(Object.entries(cases).map(([name, [state, fails, args]]) => [name, [state, { needs: [`b${name}`], fails, run: ['cargo', 'test', '--locked', ...args] }]]).concat([['c-shown', ['FAIL', { needs: ['bc-adds'], run: ['cargo', 'test', '--locked', '--test', 'adds', '--', '--nocapture'] }]], ['c-shown-beside', ['FAIL', { needs: ['bc-beside'], run: ['cargo', 'test', '--locked', '--no-fail-fast', '--test', 'adds', '--test', 'cannot', '--', '--nocapture'] }]]])), before);
@@ -519,69 +550,9 @@ test('a test that compiles a library or a program in a target folder of its own 
   assert.equal(left, false, 'the run\'s own sccache still ran after its END');
 });
 
-const placed = { 'tests/where.test.mjs': `import test from 'node:test';\nimport { note, root } from '../tools/note.mjs';\ntest('says where', () => note('where', { root }));\n` };
-const slotsOf = (box) => join(box.runs, 'kit/at'), whereOf = (box) => notes(box, 'where').map(({ root }) => root);
-
-test('a run builds in the folder an ended run built in, and each keeps its own trees', linux, async (t) => {
-  const box = repository(t, placed), steps = [builds, testStep('where')];
-  for (const run of ['first', 'second']) {
-    const child = await runThrough(box, run, steps);
-    assert.deepEqual(states(box, run, steps), { builds: 'PASS', where: 'PASS' }, shown(box, child));
-    assert.ok(existsSync(join(box.runs, run, 'trees/head/tests/where.test.mjs')), `the tree of ${run} is not in its run folder${shown(box, child)}`);
-    assert.match(ownLines(box, run).at(-1).text, new RegExp(`its trees beside it in trees: head at ${box.head.slice(0, 10)} clean`));
-  }
-  const [first, second] = whereOf(box);
-  assert.equal(second, first, 'the second run built at another path than the first');
-  assert.deepEqual([existsSync(first), readdirSync(slotsOf(box))], [false, []], 'the folder was not given back');
-});
-
-test('two runs at once build in two folders', linux, async (t) => {
-  const meets = `import { existsSync, readFileSync } from 'node:fs';\nimport test from 'node:test';\nimport { note, root } from '../tools/note.mjs';\nconst seen = () => (readFileSync(process.env.HOME + '/../notes.jsonl', 'utf8').match(/"where"/g) ?? []).length;\ntest('waits for the other', async () => {\n  note('where', { root });\n  while (seen() < 2) await new Promise((done) => setTimeout(done, 100));\n});\n`;
-  const box = repository(t, { 'tests/meets.test.mjs': meets }), steps = [builds, testStep('meets')];
-  await Promise.all(['left', 'right'].map((run) => runThrough(box, run, steps)));
-  for (const run of ['left', 'right']) assert.equal(states(box, run, steps).meets, 'PASS', shown(box));
-  assert.equal(new Set(whereOf(box)).size, 2, 'both built in one folder');
-});
-
-test('a folder that a dead run left is neither taken nor changed', linux, async (t) => {
-  const box = repository(t, placed), left = join(slotsOf(box), '1/head');
-  mkdirSync(left, { recursive: true });
-  writeFileSync(join(left, 'built'), 'by a dead run');
-  const child = await runThrough(box, 'after', [builds, testStep('where')]);
-  assert.equal(whereOf(box)[0], `${join(slotsOf(box), '2/head')}/`, shown(box, child));
-  assert.deepEqual([readdirSync(slotsOf(box)), readdirSync(left)], [['1'], ['built']]);
-});
-
-test('a run that is stopped gives its folder back', linux, async (t) => {
-  const box = repository(t, { 'tests/stays.test.mjs': placed['tests/where.test.mjs'].replace("() => note('where', { root })", "() => { note('where', { root }); return new Promise((done) => setTimeout(done, 120_000)); }") });
-  plan(box, 'stopped', [builds, testStep('stays')]);
-  queue(box, ask('stopped', 60), go('stopped', 30));
-  const child = wait(box, 'stopped');
-  assert.ok(await until(box, () => notes(box, 'where').length, 120_000), `its step never began${shown(box, child)}`);
-  child.kill('SIGTERM');
-  await until(box, () => over(child), 90_000);
-  assert.equal(child.exitCode, 143, shown(box, child));
-  assert.deepEqual([readdirSync(slotsOf(box)), existsSync(join(box.runs, 'stopped/trees/head'))], [[], true], shown(box, child));
-});
-
-test('the run\'s sccache keeps the limit and the folder that the machine\'s config file gives it', linux, async (t) => {
-  const asks = `import { execFileSync } from 'node:child_process';\nimport test from 'node:test';\nimport { note } from '../tools/note.mjs';\ntest('asks its server', () => {\n  const { max_cache_size: limit, cache_location: folder } = JSON.parse(execFileSync(process.env.RUSTC_WRAPPER, ['--show-stats', '--stats-format', 'json'], { encoding: 'utf8' }));\n  note('cache', { limit, folder });\n});\n`;
-  const box = repository(t, { ...crate, 'tests/asks.test.mjs': asks }), steps = [compile, testStep('asks', { needs: ['compiles'] })];
-  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
-  const child = await runThrough(box, 'limited', steps);
-  assert.deepEqual(states(box, 'limited', steps), { compiles: 'PASS', asks: 'PASS' }, shown(box, child));
-  const [{ limit, folder }] = notes(box, 'cache');
-  assert.equal(limit, LIMIT, 'its server has another limit than the config file');
-  assert.ok(folder.includes(join(box.home, '.cache/sccache')), `its cache is at ${folder}`);
-});
-
-test('a sccache config that is missing, or sets more than the limit, ends the run before it builds', linux, async (t) => {
-  const box = repository(t, crate);
-  cargoOf(t, box, (file) => symlinkSync(realSccache, file));
-  const texts = { folder: `[cache.disk]\ndir = "/elsewhere"\nsize = ${LIMIT}\n`, mode: `[cache.disk]\nsize = ${LIMIT}\nrw_mode = "READ_ONLY"\n`, empty: '' };
-  for (const [run, text] of Object.entries(texts)) {
-    limits(box, text);
-    const child = await runThrough(box, run, [compile]);
-    assert.match(result(box, run), /^BLOCKED, .*~\/\.config\/sccache\/config is not just a cache limit in bytes/, shown(box, child));
-  }
+test('a run builds in its own folder, and END names the commit of each tree it keeps there', linux, async (t) => {
+  const box = repository(t, { 'tests/where.test.mjs': `import test from 'node:test';\nimport { note, root } from '../tools/note.mjs';\ntest('says where', () => note('where', { root }));\n` });
+  const child = await runThrough(box, 'places', [builds, testStep('where')]);
+  assert.deepEqual(notes(box, 'where').map(({ root }) => root), [`${join(box.runs, 'places/trees/head')}/`], shown(box, child));
+  assert.match(ownLines(box, 'places').at(-1).text, new RegExp(`its trees beside it in trees: head at ${box.head.slice(0, 10)} clean`));
 });
