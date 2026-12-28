@@ -15,6 +15,8 @@ import { Stacks } from '../src/stacks.js';
 const CORE = { writer: 'core', actor: 'you', scope: 'you' } as const;
 const readable = process.platform === 'linux' || process.platform === 'darwin';
 const ending: (() => Promise<void>)[] = [];
+const ZOMBIE_SHOWN_MS = 10_000;
+const DEFAULT_TEST_MS = 5_000;
 afterEach(async () => { for (const end of ending.splice(0).reverse()) await end(); });
 
 async function started(cwd: string): Promise<{ child: ChildProcess; pid: number; start: string }> {
@@ -36,7 +38,7 @@ async function zombie(cwd: string): Promise<{ pid: number; start: string }> {
   const parent = spawn('/bin/sh', ['-c', 'true & echo $!; exec sleep 30'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
   ending.push(async () => { parent.kill('SIGKILL'); });
   const pid = Number(String((await once(parent.stdout!, 'data'))[0]).trim());
-  await expect.poll(async () => (await table([pid])).has(pid) && !(await workingFolders([{ pid, start: (await table([pid])).get(pid)!.start }])).get(pid), { timeout: 10_000 }).toBe(true);
+  await expect.poll(async () => (await table([pid])).has(pid) && !(await workingFolders([{ pid, start: (await table([pid])).get(pid)!.start }])).get(pid), { timeout: ZOMBIE_SHOWN_MS }).toBe(true);
   return { pid, start: (await table([pid])).get(pid)!.start };
 }
 
@@ -112,7 +114,7 @@ it.skipIf(!readable)('a live process with its tracked start whose folder cannot 
   const app = await started(s.checkout);
   await s.tracked(app.pid, app.start);
   expect(await s.finish()).toEqual({ uncounted: expect.stringContaining(`pid ${unreadable.pid}`) });
-});
+}, ZOMBIE_SHOWN_MS + DEFAULT_TEST_MS);
 
 it.skipIf(!readable)('a run end that throws before the tree is judged leaves the run uncounted, never counted', async () => {
   const s = await stackOnCheckout({ containers: async () => { throw Error('docker would not answer'); } });
