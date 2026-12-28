@@ -4,7 +4,7 @@
 // PID. `budgets` is the preflight's lane: it runs every session when a change touches the harness.
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -801,7 +801,12 @@ async function budgets(options) {
   if (spawnSync('git', ['cat-file', '-e', `${lane.baseCommit}:scripts/agent-harness.mjs`], { cwd: root }).status === 0) {
     const copy = mkdtempSync(join(tmpdir(), 'deep-harness-base-'));
     try {
-      execFileSync('tar', ['-xf', '-', '-C', copy], { input: execFileSync('git', ['archive', lane.baseCommit], { cwd: root, encoding: null, maxBuffer: 128 * 1024 * 1024 }) });
+      execFileSync('git', ['archive', '-o', join(copy, '.base.tar'), lane.baseCommit], { cwd: root });
+      execFileSync('tar', ['-xf', join(copy, '.base.tar'), '-C', copy]);
+      rmSync(join(copy, '.base.tar'));
+      symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'));
+      for (const name of readdirSync(join(root, 'packages')))
+        if (existsSync(join(root, 'packages', name, 'dist')) && existsSync(join(copy, 'packages', name)) && !existsSync(join(copy, 'packages', name, 'dist'))) symlinkSync(join(root, 'packages', name, 'dist'), join(copy, 'packages', name, 'dist'));
       const binaries = ['claude', 'codex'].flatMap((agent) => { const path = binary(agent, options[agent]); return path ? [`--${agent}`, path] : []; });
       const started = performance.now();
       const result = spawnSync(process.execPath, ['scripts/agent-harness.mjs', 'all', ...binaries, '--out', join(options.out, 'base')], { cwd: copy, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
