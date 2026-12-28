@@ -1,1 +1,0 @@
-{ "alone": true, "why": "binary: its file runs deep setup, which installs this checkout's target/ deep-hook, starts hubs with deep hub run, runs deep doctor, and runs a Claude Code stand-in whose hooks and MCP server are that deep-hook", "timed": [], "slow": ["stophold.test.ts"] }
