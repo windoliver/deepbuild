@@ -201,9 +201,7 @@ export class Stacks {
         const live = new Map<number, string>();
         for (const x of rows) if (x.kind === 'process.tracked') live.set(x.pid, x.start); else live.delete(x.pid);
         const folders = await workingFolders([...live].map(([pid, start]) => ({ pid, start })));
-        const unread = [...folders].flatMap(([pid, cwd]) => (cwd === null ? [pid] : []));
         if (!folders.size) named.push('no app process left to read, so the tree the stack served is unknown');
-        if (unread.length) named.push(`process app (pid ${unread.join(', ')}): its working folder can't be read, so the tree it served is unknown`);
         for (const [pid, cwd] of folders) if (cwd !== null) processes.push({ name: 'app', pid, cwd, reads: [] });
       }
       const served = attributeStack({ processes, containers }, { ...trees, others: w.folders, digests: serving.digests });
