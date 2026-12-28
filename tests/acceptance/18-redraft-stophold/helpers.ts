@@ -244,7 +244,9 @@ export class Claude {
   constructor(private readonly w: World) {
     const env = { ...w.env };
     delete env['DEEP_HUB_TEST_CONFIRM'];
-    this.transcript = join(w.tmp, `${this.session}.jsonl`);
+    const projects = join(w.home, '.claude', 'projects', w.repo.replace(/[^0-9A-Za-z]/g, '-'));
+    mkdirSync(projects, { recursive: true });
+    this.transcript = join(projects, `${this.session}.jsonl`);
     this.child = spawn(NODE, [STAND_IN, FACTS], { cwd: w.repo, env, stdio: ['pipe', 'pipe', 'inherit'], detached: true });
     owned.push(this.child);
     createInterface({ input: this.child.stdout! }).on('line', (raw) => {

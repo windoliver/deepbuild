@@ -70,6 +70,11 @@ before the test can tell it was held, and the relation is judged on the 60 s hol
   deep-hook start-up under load has room. The bound still sits well under the shortest hold it has to catch: the holds
   are 55 s with `holds-stop-anyway` and 60 s at a 65 s entry.
 
+- Second return: the stand-in's transcript now sits where Claude Code writes it, under
+  `~/.claude/projects/<cwd with each character other than a letter or digit as ->/<session>.jsonl`. The hub tells a
+  Claude Code session by its transcript path under `.claude/projects/`, and a transcript outside that folder left
+  every hook of the session unstamped.
+
 ## How to run
 
 With the workspaces built (`npm run build --workspaces`) and `cargo build --locked -p deep-hook`:
