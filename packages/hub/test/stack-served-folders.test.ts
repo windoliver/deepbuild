@@ -35,7 +35,7 @@ async function exited(cwd: string): Promise<{ pid: number; start: string }> {
 }
 
 async function zombie(cwd: string): Promise<{ pid: number; start: string }> {
-  const parent = spawn('/bin/sh', ['-c', 'true & echo $!; exec sleep 30'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  const parent = spawn('/usr/bin/perl', ['-e', 'my $p = fork // die; exit 0 unless $p; $| = 1; print "$p\\n"; sleep 30'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
   ending.push(async () => { parent.kill('SIGKILL'); });
   const pid = Number(String((await once(parent.stdout!, 'data'))[0]).trim());
   await expect.poll(async () => (await table([pid])).has(pid) && !(await workingFolders([{ pid, start: (await table([pid])).get(pid)!.start }])).get(pid), { timeout: ZOMBIE_SHOWN_MS }).toBe(true);
