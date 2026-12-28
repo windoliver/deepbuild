@@ -143,7 +143,6 @@ export class GateRunner {
   private readonly pinned = new Map<string, { run: string; outcome: string; base: string | null; baseFrom?: Source }>();
   private readonly audits: Audits; private readonly readings: CarryReadings;
   private readonly idleOver = new Map<string, () => number | null>();
-  private readonly made = new Map<string, string>();
   constructor(private readonly o: GateOptions) { this.audits = new Audits(o.audit ?? { rate: 0, seed: 0 }); this.readings = new CarryReadings(o); }
   private begun(e: Entry, run: string): string {
     const over = e.check.timing && this.o.idle?.();
@@ -396,7 +395,7 @@ export class GateRunner {
     const shared = !this.onStack(e, dir) && !e.check.timing && !e.check.seeded;
     const own = (async () => {
       // Each run admitted on its key's history as it stands then: a spec check's later runs read its earlier ones (#3220).
-      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir), ...(lane === 'slow' ? { wanted: async () => !(await this.outdated(c, e)) } : {}) }));
+      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir), ...(lane === 'slow' ? { wanted: async () => !this.outdated(e) } : {}) }));
       let id: string | undefined;
       // What this claim's own runs ended as, each counted here whether or not its record was kept, so the runs always end.
       const mine: RunOutcome[] = [];
@@ -640,11 +639,8 @@ export class GateRunner {
   private expectedMs(check: string): Promise<number | null> {
     return expectedMs((query, params) => this.o.raw(query, params), check);
   }
-  private async outdated(c: Claim, e: Entry): Promise<boolean> {
-    if (e.runs.length) return false;
-    if ((this.made.get(`${c.session}\0${c.task}`) ?? '') > e.claim) return true;
-    const [row] = (await (async () => this.o.raw(`SELECT MAX(id) AS newest_claim FROM events WHERE kind = 'claim.made' AND session_id = ? AND json_extract(data, '$.task_ref') = ?`, [c.session, c.task]))().catch(() => [])) as { newest_claim?: unknown }[];
-    return typeof row?.newest_claim === 'string' && `claim:${row.newest_claim}` > e.claim;
+  private outdated(e: Entry): boolean {
+    return !e.runs.length && e.newer !== undefined;
   }
   private goingElsewhere(c: Claim, check: string): boolean {
     return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
@@ -659,7 +655,6 @@ export class GateRunner {
    * the slow lane. Resolves once the fast lane has ended or the hold has, with the claim's checks as they stand.
    */
   async stop(r: StopRequest): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
-    if (r.claim > (this.made.get(`${r.session}\0${r.task}`) ?? '')) this.made.set(`${r.session}\0${r.task}`, r.claim);
     if (r.host) return stopOnHost({ claims: this.claims, definition: (c, d, s) => this.definitionEntry(c, d, s), cantStart: (e, error) => this.cantStart(e, error), o: this.o, readMs: Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2) }, { ...r, host: r.host });
     // The snapshot and the checkout share one budget (#31): past it the claim is INCONCLUSIVE, naming the reason and
     // the count of untracked files, and none of its checks runs, in the live worktree or anywhere.
@@ -1329,7 +1324,7 @@ export class GateRunner {
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
         try {
-          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check), wanted: async () => !(await this.outdated(c, e)) }));
+          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check), wanted: async () => !this.outdated(e) }));
           const id = await start();
           e.runs.push(id);
           this.pump();
@@ -1339,8 +1334,8 @@ export class GateRunner {
           await this.o.checkouts().ended(pinned, token).catch(() => undefined);
         }
       })() : this.runOwn(c, e, cwd, 'slow', expected, () => this.pump());
-      void own.catch(async (error: unknown) => {
-        if (await this.outdated(c, e)) {
+      void own.catch((error: unknown) => {
+        if (this.outdated(e)) {
           e.stale = true;
           return;
         }
@@ -1484,7 +1479,6 @@ export class GateRunner {
   }
   /** The core forgot the session (#1866), or its landing ended: its claims go, each once it can't change. */
   forget(session: string): void {
-    for (const key of this.made.keys()) if (key.startsWith(`${session}\0`)) this.made.delete(key);
     this.caps.delete(session);
     this.graces.delete(session);
     // A turn's end still waiting on a fast lane that has ended places nothing any more.
