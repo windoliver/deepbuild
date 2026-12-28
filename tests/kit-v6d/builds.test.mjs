@@ -464,8 +464,8 @@ test('a vitest that printed its totals and does not exit is stopped, and is no P
 
 test('a vitest that is still at work is not stopped, whatever totals its tests print', async () => {
   const run = await withVitest(), quiet = await does(run, vitest('quiet', 'quiet'));
-  assert.match(readFileSync(join(run.out, 'quiet.log'), 'utf8'), /Tests +1 passed \(1\)[^]*takes its time[^]*Tests +3 passed \(3\)[^]*prints another, and[^]*Tests +3 passed \(3\)/, 'the totals of three are in its log');
   assert.deepEqual([quiet.state, quiet.says], ['PASS', 'exit 0, Tests 3 passed (3)'], 'it ends by itself, with its own totals');
+  assert.match(readFileSync(join(run.out, 'quiet.log'), 'utf8'), /Tests +1 passed \(1\)[^]*takes its time[^]*Tests +3 passed \(3\)[^]*prints another, and[^]*Tests +3 passed \(3\)/, 'the totals of three are in its log');
   assert.ok(quiet.ran >= 25, `it ran to its end, in ${quiet.ran} s`);
 });
 
@@ -486,16 +486,21 @@ test('a run has the recordings of its own issue, and needs none', async () => {
   said('git', ['clone', '-q', source, join(home, 'deepbuild')], scratch);
   const tip = git('rev-parse', 'HEAD');
   for (const branch of ['main', 'work']) git('update-ref', `refs/heads/${branch}`, tip);
-  const [first, second] = [1, 2].map((issue) => {
-    const id = git('commit-tree', `${tip}^{tree}`, '-m', `recordings of ${issue}`);
-    git('update-ref', `refs/evidence/${issue}`, id);
+  const lost = commit({ 'docs/film.txt': 'a film' }), tree = git('rev-parse', `${lost}^{tree}`);
+  git('reset', '-q', '--hard', tip);
+  git('update-ref', 'refs/evidence/4', lost);
+  rmSync(join(source, '.git/objects', tree.slice(0, 2), tree.slice(2)));
+  const recorded = ['1', '1-redraft-a', '11', '2'].map((folder) => {
+    const id = git('commit-tree', `${tip}^{tree}`, '-m', `recordings of ${folder}`);
+    git('update-ref', `refs/evidence/${folder}`, id);
     return id;
   });
   const set = async (issue) => {
     const run = new Run(`recordings${issue}`, { session: 'a test', issue, pr: null, landing: false, steps: [], diskGB: 0, branch: 'work', head: tip, main: tip }, '0', '0');
     mkdirSync(run.folder, { recursive: true });
-    return { refused: await run.prepare(), has: [first, second].map((id) => run.git(['cat-file', '-e', `${id}^{commit}`]).ok) };
+    return { refused: await run.prepare(), has: recorded.map((id) => run.git(['cat-file', '-e', `${id}^{commit}`]).ok) };
   };
-  assert.deepEqual(await set(1), { refused: null, has: [true, false] }, 'the clone holds the recordings of its issue alone');
-  assert.deepEqual(await set(3), { refused: null, has: [false, false] }, 'an issue with no recordings is no reason to refuse');
+  assert.deepEqual(await set(1), { refused: null, has: [true, true, false, false] }, 'the clone holds the recordings of its issue alone');
+  assert.deepEqual(await set(3), { refused: null, has: [false, false, false, false] }, 'an issue with no recordings is no reason to refuse');
+  assert.equal((await set(4)).refused, null, 'recordings that cannot be fetched are no reason to refuse');
 });
