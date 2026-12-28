@@ -673,7 +673,7 @@ fn opened(
         let taken = slowed.as_ref().map_or(k, |s| s.taken(k) as i64);
         let checkpoint =
             json!({"step": taken, "backend": wh["backend"], "state": base64::encode(state)});
-        let mut call = json!({"call": "restore", "scene": scene, "world": id, "checkpoint": checkpoint, "steps": (steps - k).max(0),
+        let mut call = json!({"call": "restore", "scene": scene, "world": id, "checkpoint": checkpoint.clone(), "steps": (steps - k).max(0),
                           "read": bodies, "track": derive::track_of(&kept), "checkpoints": true});
         if let Some(s) = &slowed {
             s.clocked(&mut call, &kept);
@@ -726,10 +726,12 @@ fn opened(
                 .map(|c| json!({"step": c["step"], "deep_hash": c["deep_hash"]})),
         );
         checkpoints.insert(id.clone(), Value::Array(list));
+        let mut at_open = vec![checkpoint];
+        at_open.extend(elements_in(reply.get("checkpoints")).cloned());
         restored.push(Baked {
             id: id.clone(),
             step,
-            checkpoints: reply["checkpoints"].as_array().cloned().unwrap_or_default(),
+            checkpoints: at_open,
             runs: slowed.map(|s| s.runs),
         });
     }
