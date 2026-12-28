@@ -17,7 +17,7 @@ Blind acceptance tests for one of #29's criteria, written from the issue, the de
 
 1. **The hub's own flow** (`journey.test.ts`). A real `deep hub run`, a Claude Code session driven through the real
    deep-hook binary (the 29 harness), the agent's own `deep env up` dev server in its worktree through the CLI, a
-   definition handed for the prompt with one journey requirement (`.deepbuild/checks/cart-journey.sh`, depth
+   definition handed for the prompt with one journey requirement (`.deepbuild/checks/cart-journey.mjs`, run as `node .deepbuild/checks/cart-journey.mjs`, depth
    `journey`, `expected_ms` 60 s, so it goes to the slow lane), a green stop that ends the turn, and the next turn's
    edit of `src/cart.ts` to `$18.01` in the worktree while the journey runs. The record is read back over the hub's
    socket: `stack.served`, `process.starting`, `run.finished` (the journey's runs) and `verdict.made`.
@@ -110,7 +110,7 @@ are the assertions.
 
 ## Waiting on events, not time (round 3)
 
-The journey no longer sleeps. Its script (`.deepbuild/checks/cart-journey.mjs`, run by `cart-journey.sh`) polls the
+The journey no longer sleeps. Its script (`.deepbuild/checks/cart-journey.mjs`) polls the
 stack app's `/ready` and reads `/total` once the app says `go`, within 90 s. The test POSTs `/go` to each stack named
 by a `stack.served` after the stop, at the port that event records. It does this only after the next turn's edit to
 `$18.01`, and after the worktree's dev server has shown the new total. So each journey run reads its stack after the
@@ -118,6 +118,23 @@ worktree has changed.
 
 The test's waits are bounded polls, each marked `// deadline:`. `node scripts/wait-ratchet.mjs` and
 `node scripts/comment-ratchet.mjs` pass. What the deleted header comments said is in this README.
+
+## The project is trusted (round 4)
+
+The i29x reading got as far as the claim. The stop's reply was "1 check running". The journey's verdict was then
+BLOCKED with this reason: "couldn't start: untrusted project: you haven't trusted <repo>, so nothing of it leaves the
+sandbox". The cause is in `StopJudging.runApproved` (stop-judging.ts:1394): a run that needs a stack is refused for
+an untrusted project, through `LandingJudge.refuseUntrusted`. Trust is read by `projectTrusted`
+(packages/hub/src/project-trust.ts). One source it reads is Claude Code's own trust record, where
+`~/.claude.json`'s `projects[<folder>].hasTrustDialogAccepted` is `true`.
+
+So the test now writes that record into the test home for the worktree. It does this before the hub starts, and
+again after `deep env up`, keeping whatever else the file holds. This plays the person who has trusted the project
+in Claude Code. A stack run is what the issue's journey needs, and the core refuses it otherwise.
+
+Note 1 (untraced runs): the check is now a Node program, `node .deepbuild/checks/cart-journey.mjs`, set as the
+requirement's `command`. No shell script stands between the run and its reads. The app's own `up` command is a
+stack step, not the check, so it doesn't affect whether the check's run is traced.
 
 ## Before round 3 (Spark i29t, round 2)
 

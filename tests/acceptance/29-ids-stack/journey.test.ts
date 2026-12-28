@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   allEvents, childEnv, cleanup, CLI, draftFor, expectTask, lockedFor, makeWorld, NODE, own, parseObject, REPO, req, run, Session, settle, shown, sleep, stopHub,
@@ -11,6 +11,13 @@ import { commitFiles } from '../29/helpers.ts';
 afterAll(cleanup);
 
 const SORTER = JSON.stringify({ rule: 'answers-nothing', proceed: [] });
+
+function trustInClaudeCode(w: World): void {
+  const file = join(w.home, '.claude.json');
+  const held = existsSync(file) ? (parseObject(readFileSync(file, 'utf8')) ?? {}) : {};
+  const projects = typeof held.projects === 'object' && held.projects !== null ? held.projects : {};
+  writeFileSync(file, `${JSON.stringify({ ...held, projects: { ...projects, [w.repo]: { ...(projects[w.repo] ?? {}), hasTrustDialogAccepted: true } } }, null, 2)}\n`);
+}
 
 async function startHub(w: World): Promise<Hub> {
   const env = childEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_SORTER: SORTER });
@@ -36,8 +43,7 @@ async function startHub(w: World): Promise<Hub> {
 
 const ASK = 'Show the cart total on the checkout page.';
 const NEXT = 'Round the cart total up to the next cent.';
-const JOURNEY = '.deepbuild/checks/cart-journey.sh';
-const JOURNEY_STEPS = '.deepbuild/checks/cart-journey.mjs';
+const JOURNEY = '.deepbuild/checks/cart-journey.mjs';
 
 type Planted = 'none' | 'worktree-always' | 'worktree-first';
 
@@ -56,13 +62,6 @@ const SERVER = [
 ].join('\n');
 
 const JOURNEY_BYTES = [
-  '#!/bin/sh',
-  '# Journey: the checkout page shows the cart total $18.00, read once the session has changed its worktree.',
-  `exec node ${JOURNEY_STEPS}`,
-  '',
-].join('\n');
-
-const JOURNEY_STEPS_BYTES = [
   'const base = `http://127.0.0.1:${process.env.APP_PORT}`;',
   'const end = Date.now() + 90_000;',
   "while (Date.now() < end && (await fetch(`${base}/ready`).then((r) => r.text(), () => '')) !== 'go') await new Promise((done) => setTimeout(done, 100));",
@@ -92,7 +91,7 @@ const doneYaml = (up: string): string => [
 
 const drafts = (): Draft[] => [
   draftFor(ASK, {
-    requirements: [{ ...req('R1', 'the checkout page shows the cart total $18.00', { check: JOURNEY, depth: 'journey', on_base: 'passes' }), expected_ms: 60_000, deadline_ms: 120_000 } as Requirement],
+    requirements: [{ ...req('R1', 'the checkout page shows the cart total $18.00', { check: JOURNEY, depth: 'journey', on_base: 'passes' }), command: `node ${JOURNEY}`, expected_ms: 60_000, deadline_ms: 120_000 } as Requirement],
     deliverables: ['src/cart.ts'],
   }),
   draftFor(NEXT, { requirements: [req('R1', 'the cart total is rounded up to the next cent')], deliverables: ['src/cart.ts'] }),
@@ -134,8 +133,8 @@ async function scene(planted: Planted, runsWanted: number): Promise<Scene> {
     'server.cjs': SERVER,
     '.deepbuild/done.yaml': doneYaml(upCommand(planted, w)),
     [JOURNEY]: JOURNEY_BYTES,
-    [JOURNEY_STEPS]: JOURNEY_STEPS_BYTES,
   }, 'the checkout page');
+  trustInClaudeCode(w);
   const hub: Hub = await startHub(w);
   const env = childEnv(w.home);
   try {
@@ -144,6 +143,7 @@ async function scene(planted: Planted, runsWanted: number): Promise<Scene> {
     const up = await run(NODE, [CLI, 'env', 'up', '--json'], { cwd: w.repo, env, timeoutMs: 120_000 });
     const port = Number(parseObject(up.stdout.trim().split('\n').at(-1) ?? '')?.ports?.APP_PORT);
     if (up.code !== 0 || !Number.isInteger(port)) throw Error(`BLOCKED: the worktree's deep env up must come up: ${shown(up)}`);
+    trustInClaudeCode(w);
     const devBefore = await total(port);
     if (devBefore !== '$18.00') throw Error(`BLOCKED: the worktree's dev server must show $18.00 before the edit, not ${devBefore}`);
 
