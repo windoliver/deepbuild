@@ -9,6 +9,7 @@
 //! written as a new save bound to this build and opened, with one notice; otherwise the notice
 //! says the game replays differently, naming the first array that differs, and nothing opens.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -420,10 +421,11 @@ pub(crate) fn open(hub: &mut Hub, l: &LogicCall, slot: i64) -> Value {
             Vec::new(),
             &viewer,
             l.steps,
+            &l.bodies,
         );
     }
     rederive(
-        hub, &l.doc, &form, &piece, &dir, &save, &viewer, l.steps, started,
+        hub, &l.doc, &form, &piece, &dir, &save, &viewer, l.steps, &l.bodies, started,
     )
 }
 
@@ -486,6 +488,7 @@ fn rederive(
     save: &Kept,
     viewer: &[Value],
     steps: i64,
+    bodies: &BTreeSet<String>,
     started: std::time::Instant,
 ) -> Value {
     let h = &save.header;
@@ -553,7 +556,7 @@ fn rederive(
         };
         let via = json!({"hash": hash, "file": file, "via": "rederived", "from": save.hash});
         let mut out = opened(
-            hub, doc, form, piece, dir, &new, via, notices, viewer, steps,
+            hub, doc, form, piece, dir, &new, via, notices, viewer, steps, bodies,
         );
         out["rederive_ns"] = json!(rederive_ns);
         return out;
@@ -589,6 +592,7 @@ fn opened(
     notices: Vec<Value>,
     viewer: &[Value],
     steps: i64,
+    bodies: &BTreeSet<String>,
 ) -> Value {
     let h = &save.header;
     let k = h["step"].as_i64().unwrap_or(0);
@@ -624,6 +628,8 @@ fn opened(
     let mut checkpoints = Map::new();
     let mut deep = Map::new();
     let mut restored = Vec::new();
+    let mut rows = Map::new();
+    let mut asked = 0;
     let names = world_names(piece);
     for (id, wh) in h["worlds"].as_object().cloned().unwrap_or_default() {
         let n = wh["len"].as_u64().unwrap_or(0) as usize;
@@ -647,6 +653,15 @@ fn opened(
                 .to_json()
             }
         };
+        let named: Vec<&str> = bodies
+            .iter()
+            .filter_map(|n| n.split_once('.'))
+            .filter_map(|(world, b)| (world == id).then_some(b))
+            .collect();
+        if named.iter().any(|b| !w.bodies.contains_key(*b)) {
+            return bad("bodies");
+        }
+        asked += named.len();
         let step = step_flicks(&w);
         let slowed = deep_play::slowed::Slowed::of(scene, &id, &w, step, steps, planted);
         let entries = if slowed.is_some() { &core[..] } else { viewer };
@@ -696,6 +711,12 @@ fn opened(
             })
             .collect();
         worlds_out.insert(id.clone(), Value::Object(poses));
+        let pose = |s: &Value| json!({"pos": s["pos"], "rot": s["rot"]});
+        let each = |b: &&str| {
+            let all = reply["bodies"][*b].as_array().into_iter().flatten();
+            (b.to_string(), all.map(pose).collect::<Value>())
+        };
+        rows.insert(id.clone(), Value::Object(named.iter().map(each).collect()));
         let deep_at = golden::deep_hash(state);
         deep.insert(id.clone(), json!(deep_at));
         let mut list = vec![json!({"step": taken, "deep_hash": deep_at})];
@@ -711,6 +732,9 @@ fn opened(
             checkpoints: reply["checkpoints"].as_array().cloned().unwrap_or_default(),
             runs: slowed.map(|s| s.runs),
         });
+    }
+    if asked != bodies.len() {
+        return bad("bodies");
     }
     // The logic items restored from their own save and played on, reading those readings.
     let mut entries: Vec<Entry> = viewer.iter().filter_map(Entry::parse).collect();
@@ -730,6 +754,11 @@ fn opened(
     // Later saves the opened run asks for, with the save's own track before the viewer's entries.
     let held = w.held.take().unwrap_or_default();
     let saves = hub.write_saves(dir, doc, piece, held, &restored, &read, &core);
-    json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
-           "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves})
+    let mut out = json!({"ok": true, "opened": via, "notices": notices, "deep_hash": deep, "checkpoints": checkpoints,
+           "worlds": worlds_out, "steps": rec.steps_json(piece, None), "saves": saves});
+    if !bodies.is_empty() {
+        rows.retain(|_, of| of.as_object().is_some_and(|o| !o.is_empty()));
+        out["bodies"] = Value::Object(rows);
+    }
+    out
 }

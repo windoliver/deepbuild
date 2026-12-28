@@ -186,6 +186,7 @@ pub struct LogicCall {
     /// viewer opens (physics/saves.rs).
     pub saves_dir: Option<std::path::PathBuf>,
     pub open: Option<i64>,
+    pub bodies: std::collections::BTreeSet<String>,
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
     pub inputs: Inputs,
@@ -208,6 +209,7 @@ fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
         track: None,
         saves_dir: None,
         open: None,
+        bodies: Default::default(),
         web: None,
         inputs: Inputs::new(),
         size: None,
@@ -275,6 +277,13 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         open: match c.get("call").and_then(Value::as_str) {
             Some("open_save") => Some(c.get("slot")?.as_i64()?),
             _ => None,
+        },
+        bodies: match c.get("bodies") {
+            None => Default::default(),
+            Some(b) if c.get("call")? == "open_save" => {
+                crate::query::names(b)?.into_iter().collect()
+            }
+            Some(_) => return None,
         },
         web,
         inputs: crate::optional(c.get("inputs"), inputs_of)?.unwrap_or_default(),
