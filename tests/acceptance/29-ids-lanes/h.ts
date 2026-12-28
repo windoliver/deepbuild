@@ -17,10 +17,23 @@ export interface CheckSpec {
   depth?: 'unit' | 'journey';
   passWhen?: { file: string; text: string; why: string };
   fails?: string;
+  nodeTest?: boolean;
 }
 export const checkPath = (c: Pick<CheckSpec, 'name'>): string => `.deepbuild/checks/${c.name}.mjs`;
 const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+function nodeTestScript(c: CheckSpec & { passWhen: NonNullable<CheckSpec['passWhen']> }): string {
+  return `${[
+    "import { test } from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "import { readFileSync } from 'node:fs';",
+    `test(${JSON.stringify(c.text)}, async () => {`,
+    `  await new Promise((done) => setTimeout(done, ${Math.round(c.sleep_s * 1000)}));`,
+    `  assert.ok(readFileSync(${JSON.stringify(c.passWhen.file)}, 'utf8').includes(${JSON.stringify(c.passWhen.text)}), ${JSON.stringify(c.passWhen.why)});`,
+    '});',
+  ].join('\n')}\n`;
+}
 function script(c: CheckSpec): string {
+  if (c.nodeTest && c.passWhen) return nodeTestScript({ ...c, passWhen: c.passWhen });
   const lines = [
     "import { readFileSync } from 'node:fs';",
     `const requirement = ${JSON.stringify(c.text)};`,
@@ -35,7 +48,7 @@ export function draft(ask: string, checks: CheckSpec[], deliverables: string[] =
   return {
     ask, deliverables, budget: null,
     requirements: checks.map((c, i) => ({
-      id: `R${i + 1}`, text: c.text, source_line: 'ask#L1', refuted_by: `a run where ${c.text} does not hold`, check: checkPath(c), command: `node ${checkPath(c)}`,
+      id: `R${i + 1}`, text: c.text, source_line: 'ask#L1', refuted_by: `a run where ${c.text} does not hold`, check: checkPath(c), command: `node ${c.nodeTest ? '--test ' : ''}${checkPath(c)}`,
       on_base: c.on_base ?? 'passes', asserts: [], depth: c.depth ?? 'unit', oracle: 'code', near_misses: [],
       ...(c.expected_ms !== undefined ? { expected_ms: c.expected_ms } : {}),
     })),

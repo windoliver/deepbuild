@@ -139,6 +139,20 @@ i29y ran round 3 at 18c44c970b (main d42bedcf10): AC20 and AC26's red twin passe
   record, and the tail of the hub's stderr. The next run can then tell a stop that was never held from a hold the hub
   didn't record.
 
+## Redraft: the green #42 twin's base failure names its assertion
+
+A dispute from the Spark run (i29p6): the green twin's reply read "not verified: R5 · INVALID 2/5". I agree with it, on
+the design's Fail before, pass after: a fix's check proves the fix "only when the test IDs the claim's run passed
+were collected on the base and at least one of them failed there on an assertion its check names". Under Failing on
+an assertion, a check with no `asserts` list names "any expect or assert line in its own test files". The round-4
+receipt check was a bare program that exited 1. It had no test IDs and no assertion, so its base run proved nothing,
+the check was INVALID, and a fast lane that isn't green queues no slow run (#29's Scope).
+
+Only the green twin changes. Its receipt check (same path, `.deepbuild/checks/receipt.mjs`, same 7 s, same text) is
+now a node:test file, run as `node --test`. Its one test asserts with `assert.ok` that `src/receipt.ts` shows
+`$18.01`. So on the base (`$18.00`) it fails at that `AssertionError`, a line in its own file, and on the claim's
+commit it passes. The red twin and every other test are as they were.
+
 ## What is not proven
 
 - No test was run here. They need the built CLI (`packages/cli/dist/main.js`) and `target/debug/deep-hook`; the
