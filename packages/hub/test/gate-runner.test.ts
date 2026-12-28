@@ -410,6 +410,11 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 
+  it('runs a seeded check, read on a held-out seed, again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ seeded: true });
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
   it('runs a journey check on its warm stack again on an unchanged tree', async () => {
     const { asked } = await failedOnce({ depth: 'journey' }, {}, '', { stacked: () => true });
     expect((await asked('npm test')).status).not.toBe('reused');
