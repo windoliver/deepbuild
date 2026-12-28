@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,8 @@ const SESSION = '6f1c2b9e-1111-4222-8333-444455556666';
 const SETTLE_MS = 60_000;
 const WINDOW_MS = 7_500;
 const WINDOWS = 4;
+const REPLY_WITHIN_MS = 5_000;
+const STOP_WITHIN_MS = 10_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const made: string[] = [];
 const scratch = (name: string) => {
@@ -63,6 +65,10 @@ function hookRoundTripMs(socket: string, request: object): Promise<number> {
     const sock = net.connect(socket);
     let buffer = '', sent = 0;
     sock.setEncoding('utf8');
+    sock.setTimeout(REPLY_WITHIN_MS, () => {
+      sock.destroy();
+      reject(Error(`the hub sent no reply within ${REPLY_WITHIN_MS} ms`));
+    });
     sock.on('error', reject);
     sock.on('close', () => reject(Error('the hub closed the connection before its reply')));
     sock.on('data', (chunk: string) => {
@@ -76,7 +82,8 @@ function hookRoundTripMs(socket: string, request: object): Promise<number> {
         } else if ('exit' in line) {
           const ms = performance.now() - sent;
           sock.destroy();
-          resolve(ms);
+          if (line.exit === 0) resolve(ms);
+          else reject(Error(`the hub answered a hook request with exit ${line.exit}: ${JSON.stringify(line)}`));
         } else if ('error' in line) {
           sock.destroy();
           reject(Error(`the hub refused a hook request: ${JSON.stringify(line.error)}`));
@@ -89,18 +96,24 @@ function hookRoundTripMs(socket: string, request: object): Promise<number> {
 async function startHub(root: string, home: string): Promise<{ hub: ChildProcess; socket: string; coldMs: number }> {
   const socket = join(home, '.deepbuild', 'hub.sock');
   const t0 = performance.now();
-  const hub = spawn(process.execPath, [join(root, 'packages', 'cli', 'dist', 'main.js'), 'hub', 'run'], { env: { ...process.env, HOME: home, MallocSpaceEfficient: '1' }, stdio: 'ignore' });
-  for (;;) {
-    if (hub.exitCode !== null || hub.signalCode !== null) throw Error(`deep hub run in ${root} exited ${hub.exitCode ?? hub.signalCode} before answering a hook`);
-    try {
-      await hookRoundTripMs(socket, hookRequest(home, 0));
-      return { hub, socket, coldMs: performance.now() - t0 };
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'ENOENT' && code !== 'ECONNREFUSED') throw error;
-      if (performance.now() - t0 > 10_000) throw Error(`deep hub run in ${root} answered no hook within 10 s`);
-      await sleep(1);
+  const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, TMPDIR: tmpdir(), MallocSpaceEfficient: '1' };
+  const hub = spawn(process.execPath, [join(root, 'packages', 'cli', 'dist', 'main.js'), 'hub', 'run'], { env, stdio: 'ignore' });
+  try {
+    for (;;) {
+      if (hub.exitCode !== null || hub.signalCode !== null) throw Error(`deep hub run in ${root} exited ${hub.exitCode ?? hub.signalCode} before answering a hook`);
+      try {
+        await hookRoundTripMs(socket, hookRequest(home, 0));
+        return { hub, socket, coldMs: performance.now() - t0 };
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== 'ENOENT' && code !== 'ECONNREFUSED') throw error;
+        if (performance.now() - t0 > 10_000) throw Error(`deep hub run in ${root} answered no hook within 10 s`);
+        await sleep(1);
+      }
     }
+  } catch (error) {
+    await stopHub(hub);
+    throw error;
   }
 }
 
@@ -108,7 +121,11 @@ async function stopHub(hub: ChildProcess): Promise<void> {
   if (hub.exitCode !== null || hub.signalCode !== null) return;
   const exited = new Promise((resolve) => hub.once('exit', resolve));
   hub.kill('SIGTERM');
+  const stopped = await Promise.race([exited.then(() => true), sleep(STOP_WITHIN_MS).then(() => false)]);
+  if (stopped) return;
+  hub.kill('SIGKILL');
   await exited;
+  throw Error(`the hub ${hub.pid} did not stop within ${STOP_WITHIN_MS / 1000} s of SIGTERM, so it was killed`);
 }
 
 function treeOf(pid: number): number[] {
@@ -119,7 +136,9 @@ function treeOf(pid: number): number[] {
 }
 
 function treeReading(pid: number): { cpuMs: Map<number, number>; residentBytes: number } {
-  const rows = run('ps', ['-o', 'pid=,time=,rss=', '-p', treeOf(pid).join(',')], repo).trim().split('\n').map((row) => row.trim().split(/\s+/));
+  const listed = spawnSync('ps', ['-o', 'pid=,time=,rss=', '-p', treeOf(pid).join(',')], { encoding: 'utf8' });
+  const rows = listed.stdout.trim().split('\n').filter(Boolean).map((row) => row.trim().split(/\s+/));
+  if (!rows.some(([each]) => Number(each) === pid)) throw Error(`ps read no row for the hub ${pid}: ${listed.stderr}`);
   const cpuMs = new Map<number, number>();
   let residentBytes = 0;
   for (const [each, time = '0', rss = '0'] of rows) {
@@ -131,7 +150,7 @@ function treeReading(pid: number): { cpuMs: Map<number, number>; residentBytes: 
 
 const cpuSince = (before: Map<number, number>, after: Map<number, number>) => [...after].reduce((sum, [pid, ms]) => sum + ms - (before.get(pid) ?? 0), 0);
 
-export async function startRun(root: string): Promise<{ coldMs: number; p95Ms: number; idle: number | null }> {
+export async function startRun(root: string): Promise<{ coldMs: number; p50Ms: number; p95Ms: number; idle: number | null }> {
   const home = emptyHome();
   const mark = idleMark();
   const { hub, socket, coldMs } = await startHub(root, home);
@@ -140,7 +159,7 @@ export async function startRun(root: string): Promise<{ coldMs: number; p95Ms: n
     const samples: number[] = [];
     for (let i = 21; i <= 1020; i++) samples.push(await hookRoundTripMs(socket, hookRequest(home, i)));
     samples.sort((a, b) => a - b);
-    return { coldMs, p95Ms: samples[949]!, idle: idleSince(mark) };
+    return { coldMs, p50Ms: samples[499]!, p95Ms: samples[949]!, idle: idleSince(mark) };
   } finally {
     await stopHub(hub);
   }

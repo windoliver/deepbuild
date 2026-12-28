@@ -57,10 +57,10 @@ test('#16.6034dec3 cold start: deep hub run answers its first hook in under 500 
   expect(() => compare({ id: 'hub cold start', margin: 0.5, limits: {} }, cold(sides.change), cold(sides.base), ['p50Ms'])).not.toThrow();
 });
 
-test('#16.6034dec3 socket round trip: a hook request on the hub socket is answered in under 2 ms at p95 on a reference Mac, and the p50 of those readings is no more than 50% above the merge base\'s', (ctx) => {
+test('#16.6034dec3 socket round trip: a hook request on the hub socket is answered in under 2 ms at p95 on a reference Mac, and its p50 is no more than 50% above the merge base\'s', (ctx) => {
   onReferenceMac(ctx);
   judged(ctx, judgeLimit({ limit: 2, runs: limitRuns.starts.map((run) => run.p95Ms), fingerprint: measuredOn, idle: limitRuns.starts.map((run) => run.idle) }));
-  const roundTrip = (side: Side) => ({ p50Ms: p50(side.starts.map((run) => run.p95Ms)) });
+  const roundTrip = (side: Side) => ({ p50Ms: p50(side.starts.map((run) => run.p50Ms)) });
   expect(() => compare({ id: 'hub socket round trip', margin: 0.5, limits: {} }, roundTrip(sides.change), roundTrip(sides.base), ['p50Ms'])).not.toThrow();
 });
 
