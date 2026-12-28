@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { statedIn } from './events.mjs';
 import { counterOf, pathsOf } from './plan.mjs';
 
 const ORDER = ['PASS', 'RED', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
@@ -23,25 +24,29 @@ function reported({ report, step }) {
   const { tests, lost, files } = JSON.parse(report), [passed, failed, left] = ['passed', 'failed', 'left'].map((state) => tests.filter((one) => one.state === state));
   const absent = files ? pathsOf(step).slice(1).filter((places) => !files.some((file) => places.some((place) => file === place || (place.endsWith('/') && file.startsWith(place))))) : [];
   return {
-    passed: passed.length, failed: failed.length, unrun: left.length, names: failed.map(({ name }) => name), asserted: failed.flatMap(({ asserted }) => asserted ?? []), threw: failed.flatMap(({ threw }) => threw ?? []).join('\n'),
+    passed: passed.length, failed: failed.length, unrun: left.length, names: failed.map(({ name }) => name), asserted: failed.flatMap(({ asserted }) => asserted ?? []), stated: failed.flatMap(({ stated }) => stated ?? []), threw: failed.flatMap(({ threw }) => threw ?? []).join('\n'),
     lost: [...lost, ...absent.map(([path]) => `no test of ${path} ran`)].join(', '), says: `${passed.length} passed, ${failed.length} failed, ${left.length} skipped or todo`,
   };
 }
 const linesOf = (text, pattern) => text.match(pattern) ?? [], resultsOf = (text) => linesOf(text, /^test result: .*$/gm);
 const countOf = (line, what) => Number(line.match(new RegExp(`(\\d+) ${what}`))?.[1] ?? 0);
 function cargoCount({ text, step }) {
-  const binaries = text.split(/^ +(?:Running .+\(.+\)|Doc-tests .+)$/m).filter((part, at) => at || resultsOf(part).length), lines = binaries.flatMap(resultsOf);
+  const [before, ...parts] = text.split(/^ +(Running .+\(.+\)|Doc-tests .+)$/m), targets = parts.filter((_, at) => at % 2 === 0), printed = parts.filter((_, at) => at % 2);
+  const binaries = [...resultsOf(before).length ? [before] : [], ...printed], lines = binaries.flatMap(resultsOf);
   if (!lines.length) return null;
   const [passed, failed, ignored, filtered] = ['passed', 'failed', 'ignored', 'filtered out'].map((what) => lines.reduce((sum, line) => sum + countOf(line, what), 0));
   const uncounted = binaries.filter((part) => !resultsOf(part).length || linesOf(part, /^running \d+ tests?$/gm).length > resultsOf(part).length || resultsOf(part).some((line) => !/ \d+ passed; \d+ failed/.test(line))).length;
+  const absent = targets.filter((target, at) => /^Running (?!unittests )/.test(target) && resultsOf(printed[at]).length && resultsOf(printed[at]).every((line) => !/[1-9]\d* (passed|failed|ignored|filtered out)/.test(line))).map((target) => target.split(' ')[1]);
   const unheld = lines.some((line) => countOf(line, 'failed') && !/ \d+ measured; /.test(line));
   const listed = [...text.matchAll(/^failures:\n((?: {4}.+\n)+)/gm)].flatMap(([, names]) => names.trim().split(/\n */));
   const names = [...new Set([...listed, ...[...text.matchAll(/^test (.+?)(?: - should panic)? \.\.\. FAILED$/gm)].map(([, name]) => name)])];
   const blocks = text.split(/^---- (.+) stdout ----$/m), held = blocks.slice(1).filter((_, at) => at % 2 && names.includes(blocks[at])).map((block) => block.split(/^failures:$/m)[0]);
   const own = blocks.length > 1 || step.fails !== undefined ? held : [text];
+  const said = own.map((block) => block.split(/^thread .* panicked at .*$/m).slice(1).map((message) => message.split(/^note: /m)[0])), panics = own === held ? said : said.flat().map((message) => [message]);
+  const stated = panics.flatMap((messages) => messages.map(statedIn).find(Boolean) ?? []);
   return {
-    passed, failed, unrun: ignored, names, threw: own.join('\n'), asserted: own.flatMap((block) => block.split(/^thread .* panicked at .*$/m).slice(1)).map((message) => message.split(/^note: /m)[0]),
-    lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests'].filter(Boolean).join(', '),
+    passed, failed, unrun: ignored, names, threw: own.join('\n'), stated, asserted: panics.filter((messages) => !messages.some(statedIn)).flat(),
+    lost: [uncounted && `${uncounted} of ${binaries.length} test binaries gave no count of all their tests`, unheld && 'a test binary with no harness failed, and cargo holds no output of its tests', absent.length && `${absent.join(' ')} has no test on this machine`].filter(Boolean).join(', '),
     says: `${passed} passed, ${failed} failed, ${ignored} ignored${filtered ? `, ${filtered} filtered out` : ''}`,
   };
 }
@@ -61,11 +66,13 @@ function counted(step, code, seen) {
   const beside = outside(tests.threw);
   if (step.fails !== undefined) {
     if (tests.lost || beside) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside ${tests.lost || beside}`];
+    if (tests.stated.length) return ['INCONCLUSIVE', `UNEXPECTED: ${tests.says}, beside a failure that says it is ${worst(tests.stated)}${namesOf(tests)}`];
     if (code === 0 || !tests.failed) return ['FAIL', `UNEXPECTED: it passes where it was to fail; ${tests.says}`];
     if (![1, 101].includes(code) || !tests.asserted.some((message) => message.includes(step.fails))) return ['FAIL', `UNEXPECTED: not the failure the plan names; ${tests.says}${namesOf(tests)}`];
     return ['RED', `fails as the plan expects; ${tests.says}`];
   }
   const shown = `${tests.says}${namesOf(tests)}${lost}`;
+  if (tests.failed && tests.stated.length >= tests.failed && !tests.asserted.length) return [worst(tests.stated), `each failure says so itself; ${shown}`];
   if (tests.failed && beside) return ['INCONCLUSIVE', `failures beside ${beside}; ${shown}`];
   if (tests.failed) return tests.asserted.length ? ['FAIL', shown] : ['INCONCLUSIVE', `failures with no assertion among them; ${shown}`];
   if (code !== 0) return load ? ['BLOCKED', `${load}; ${shown}`] : ['INCONCLUSIVE', `no test failed, yet it exited ${code}; ${shown}`];

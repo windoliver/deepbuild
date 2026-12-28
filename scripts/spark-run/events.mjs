@@ -4,10 +4,14 @@ import { inspect } from 'node:util';
 const printed = (text) => ({ name: text.match(/^\w*Error/)?.[0], message: text.split(/\n +at /)[0] });
 const asserts = ({ name = '', code, message, stack = '' }) => code === 'ERR_ASSERTION' || /AssertionError|JestExtendError/.test(name) || (name !== 'TypeError' && /__VITEST_(EXTEND_ASSERTION|RESOLVES|REJECTS)__/.test(stack)) || (name === 'Error' && /^Snapshot .* mismatched/.test(message));
 
+const STATED = /^(?:\w*Error: )?(BLOCKED|INCONCLUSIVE|INVALID)\b/;
+export const statedIn = (message) => message?.trimStart().match(STATED)?.[1];
+
 export function failureOf(...errors) {
   const chain = [];
   for (const error of errors) for (let at = error, deep = 0; at && deep < 8; at = at.cause, deep++) chain.push(typeof at.message === 'string' ? at : printed(typeof at === 'string' ? at : inspect(at)));
-  const said = (some) => some.map(({ message }) => message).join('\n'), asserting = chain.filter(asserts);
+  const said = (some) => some.map(({ message }) => message).join('\n'), asserting = chain.filter(asserts), stated = statedIn(chain[0]?.message);
+  if (stated) return { stated };
   return asserting.length ? { asserted: said(asserting) } : { threw: said(chain) };
 }
 
