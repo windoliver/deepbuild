@@ -227,9 +227,10 @@ export class Run {
     if (free < floor) return `free ${free}G is under the ${floor}G this run needs (${plan.diskGB}G to write above the ${LIMITS.diskGuardGB}G guard)`;
     if (plan.steps.some(isProof) && !existsSync(this.issueFile())) return `~/runs/${this.name}/issues/${plan.issue}.md is missing, and the proof reads the issue from it`;
 
-    const listed = this.git(['ls-remote', URL_OF_REPO, 'refs/heads/main', `refs/heads/${plan.branch}`]);
-    const remote = (ref) => listed.text.split('\n').find((line) => line.endsWith(`\trefs/heads/${ref}`))?.slice(0, 40);
-    const main = remote('main'), head = remote(plan.branch);
+    const recordings = `refs/evidence/${plan.issue}`;
+    const listed = this.git(['ls-remote', URL_OF_REPO, 'refs/heads/main', `refs/heads/${plan.branch}`, recordings]);
+    const remote = (ref) => listed.text.split('\n').find((line) => line.endsWith(`\t${ref}`))?.slice(0, 40);
+    const main = remote('refs/heads/main'), head = remote(`refs/heads/${plan.branch}`);
     if (!listed.ok || !main) return 'GitHub gave no main by ls-remote';
     if (head !== plan.head) return `the branch ${plan.branch} is at ${head?.slice(0, 10) ?? 'no commit'} on GitHub, not at the plan's ${plan.head.slice(0, 10)}`;
 
@@ -240,7 +241,7 @@ export class Run {
     if (!pointed) return 'the clone could not be pointed at GitHub (_setup.log)';
     const player = await this.longGit(['fetch', '-q', join(HOME, 'deepbuild'), '+refs/player/*:refs/player/*'], 600);
     if (player.outer !== 0) return this.halted ?? 'the player refs could not be read from ~/deepbuild (_setup.log)';
-    const fetched = await this.longGit(['fetch', '-q', 'origin', `+${main}:refs/remotes/origin/main`, `+${head}:refs/remotes/origin/${plan.branch}`, '+refs/tags/deep/approved/*:refs/tags/deep/approved/*', '+refs/player/*:refs/player/*'], 600);
+    const fetched = await this.longGit(['fetch', '-q', 'origin', `+${main}:refs/remotes/origin/main`, `+${head}:refs/remotes/origin/${plan.branch}`, '+refs/tags/deep/approved/*:refs/tags/deep/approved/*', '+refs/player/*:refs/player/*', ...remote(recordings) ? [`+${recordings}:${recordings}`] : []], 600);
     if (fetched.outer !== 0) return this.halted ?? 'the fetch failed (_setup.log)';
     if (this.git(['rev-parse', 'refs/remotes/origin/main']).text !== main) return 'origin/main in the clone is not the main ls-remote read';
     if (!this.git(['merge-base', '--is-ancestor', plan.main, main]).ok) return `main ${main.slice(0, 10)} does not hold the plan's main ${plan.main.slice(0, 10)}`;

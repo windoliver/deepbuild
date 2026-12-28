@@ -35,7 +35,12 @@ export const WRONG = {
   "hangs-on": { test: "a vitest that printed its totals and does not exit is stopped, and is no PASS", edit: ["run.mjs", "counterOf(step) === 'vitest' ? LIMITS.exitSeconds : 0", "0"] },
   "hang-unsaid": { test: "a vitest that printed its totals and does not exit is stopped, and is no PASS", edit: ["verdict.mjs", "  if (record.lingered) return", "  if (false) return"] },
   "hang-passes": { test: "a vitest that printed its totals and does not exit is stopped, and is no PASS", edit: ["verdict.mjs", "  if (record.lingered) return ['INCONCLUSIVE'", "  if (record.lingered) return ['PASS'"] },
-  "any-totals": { test: "a vitest that is still at work is not stopped, whatever totals its tests print", edit: ["verdict.mjs", "return total === [...text.matchAll(/^ *[\\u2713\\u00d7\\u2193] /gm)].length ? total : 0;", "return total;"] },
+  "any-totals": { test: "a vitest that is still at work is not stopped, whatever totals its tests print", edit: ["verdict.mjs", "marks.length === Number(totals?.[1]) && marks.at(-1)?.index < totals.index ? marks.length : 0;", "Number(totals?.[1] ?? 0);"] },
+  "any-place": { test: "a vitest that is still at work is not stopped, whatever totals its tests print", edit: ["verdict.mjs", " && marks.at(-1)?.index < totals.index ?", " ?"] },
+  "any-count": { test: "a vitest that is still at work is not stopped, whatever totals its tests print", edit: ["verdict.mjs", "return marks.length === Number(totals?.[1]) && ", "return "] },
+  "any-mark": { test: "a vitest that is still at work is not stopped, whatever totals its tests print", edit: ["verdict.mjs", "\\u2193] .* > /gm;", "\\u2193] /gm;"] },
+  "no-recordings": { test: "a run has the recordings of its own issue, and needs none", edit: ["run.mjs", "...remote(recordings) ? [`+${recordings}:${recordings}`] : []", "...[]"] },
+  "must-have-recordings": { test: "a run has the recordings of its own issue, and needs none", edit: ["run.mjs", "...remote(recordings) ? [`+${recordings}:${recordings}`] : []", "`+${recordings}:${recordings}`"] },
   "proof-four": { test: "a proof compiles with two jobs, whatever the run gives its other steps", edit: ["run.mjs", "CARGO_BUILD_JOBS: String(LIMITS.proofJobs), ", ""] },
   "kept-unsaid": { test: "the same packages are built once, and the next run says whose build it took", edit: ["run.mjs", "        return add(`kept as ${key.slice(0, 12)}`);\n", "        return;\n"] },
 };

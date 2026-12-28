@@ -18,10 +18,11 @@ function vitestCount(text) {
   if (!line) return null;
   return { passed: count(line, 'passed'), failed: count(line, 'failed'), unrun: count(line, 'skipped') + count(line, 'todo') + (/^ *↓/m.test(text) ? 1 : 0), says: `Tests ${brief(line)}` };
 }
-/** The number of tests in vitest's totals when it has printed the line of each, or else 0: the totals of a vitest that a test runs do not count the lines of this one. */
+const MARK = /^ *[\u2713\u00d7\u2193] .* > /gm;
+/** The number of tests in vitest's totals once they stand after the line of each, or else 0. A vitest that a test runs prints totals too: they stand before the lines still to come, or count other lines. */
 export function printedTotals(output) {
-  const text = plain(output), total = Number(lastOf(text, /^ *Tests +\d.*\((\d+)\)$/gm)?.[1] ?? 0);
-  return total === [...text.matchAll(/^ *[\u2713\u00d7\u2193] /gm)].length ? total : 0;
+  const text = plain(output), totals = lastOf(text, /^ *Tests +\d.*\((\d+)\)$/gm), marks = [...text.matchAll(MARK)];
+  return marks.length === Number(totals?.[1]) && marks.at(-1)?.index < totals.index ? marks.length : 0;
 }
 function nodeCount(text) {
   const read = (word) => Number(lastOf(text, new RegExp(`^(?:\\u2139|#) ${word} (\\d+)$`, 'gm'))?.[1] ?? NaN);
@@ -103,9 +104,9 @@ export function judge(step, record, output) {
   }
   if (record.spawnError) return ['BLOCKED', `could not be run: ${record.spawnError}`];
   if (record.stopped) return ['INCONCLUSIVE', `stopped: ${record.stopped}`];
-  if (record.lingered) return ['INCONCLUSIVE', `it printed its totals and did not exit in ${LIMITS.exitSeconds} s more, so it was stopped; ${vitestCount(text).says}`];
   if (record.timedOut) return ['INCONCLUSIVE', `did not finish in its ${step.bound} s bound`];
   if (record.outOfMemory) return ['INCONCLUSIVE', `${record.outOfMemory} of its processes were killed for memory`];
+  if (record.lingered) return ['INCONCLUSIVE', `it printed its totals and did not exit in ${LIMITS.exitSeconds} s more, so it was stopped; ${vitestCount(text).says}`];
   if (record.signalled || signal || code === undefined) return ['INCONCLUSIVE', `ended by ${record.signalled ?? signal ?? 'a kill'}, not by its bound`];
   if ([124, 137, 143].includes(code)) return ['INCONCLUSIVE', `exit ${code}: a time limit or a signal inside it`];
   if ([126, 127].includes(code)) return ['BLOCKED', `exit ${code}: a command inside it could not be run`];

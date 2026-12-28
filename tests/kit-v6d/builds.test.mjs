@@ -16,6 +16,7 @@ const change = (name, right, wrong) => {
 };
 change('run.mjs', 'const HOME = userInfo().homedir;', `const HOME = ${JSON.stringify(home)};`);
 change('plan.mjs', 'exitSeconds: 120', 'exitSeconds: 3');
+change('run.mjs', "const URL_OF_REPO = 'https://github.com/windoliver/deepbuild';", `const URL_OF_REPO = ${JSON.stringify(join(scratch, 'source'))};`);
 const wrong = WRONG[process.env.WRONG_KIT];
 if (wrong) change(...wrong.edit);
 const test = (name, body) => (!wrong || wrong.test === name) && register(name, body);
@@ -63,7 +64,7 @@ put(source, {
   'hangs.mjs': "export const teardown = () => new Promise(() => setInterval(() => console.log('still here'), 700));\n",
   'tests/one.vitest.test.mjs': "import { expect, test } from 'vitest';\ntest('one', () => expect(1).toBe(1));\n",
   'tests/bad.vitest.test.mjs': "import { expect, test } from 'vitest';\ntest('bad', () => expect(1).toBe(2));\n",
-  'tests/quiet.vitest.test.mjs': "import { expect, test } from 'vitest';\ntest('prints what another vitest printed', () => { console.log('\\n Test Files  1 passed (1)\\n      Tests  7 passed (7)\\n   Duration  1.00s\\n'); });\ntest('takes its time', async () => { await new Promise((done) => setTimeout(done, 14_000)); expect(1).toBe(1); }, 60_000);\n",
+  'tests/quiet.vitest.test.mjs': "import { expect, test } from 'vitest';\nconst pass = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));\ntest('prints what another vitest printed', async () => { console.log('\\n      Tests  1 passed (1)\\n   Duration  1.00s'); await pass(1); expect(1).toBe(1); });\ntest('takes its time', async () => { await pass(12); expect(1).toBe(1); }, 60_000);\ntest('prints another, and takes its time', async () => { console.log('\\n \u2713 nested.test.js (3 tests) 5ms\\n      Tests  3 passed (3)\\n   Duration  1.00s'); await pass(12); expect(1).toBe(1); }, 60_000);\n",
   'tests/passes.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('passes', () => assert.ok(process.env.HOME));\ntest('sees its settings', () => assert.equal([process.env.TLA2TOOLS, process.env.JAVA].filter(Boolean).length % 2, 0));\n",
   'tests/settings.test.mjs': "import assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport test from 'node:test';\ntest('reads both', () => assert.equal(readFileSync(process.env.TLA2TOOLS, 'utf8') + readFileSync(process.env.JAVA, 'utf8'), 'a jara program'));\n",
   'tests/fails.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('counts', () => assert.equal(1, 2, 'one is not two'));\n",
@@ -82,7 +83,7 @@ async function begin(plan = {}, head = FIRST) {
   Object.assign(run, { folder, repo: join(folder, 'repo'), out: join(folder, 'out'), treesFolder: join(folder, 'trees'), told: (kind, text) => told.push(`${kind} ${text}`), lines: told, made: true });
   mkdirSync(run.out, { recursive: true });
   writeFileSync(built, '');
-  run.env = { HOME: home, PATH, TMPDIR: tmpdir(), LANG: 'C.UTF-8', OUTSIDE: outside, BUILT: built, RUSTUP_HOME: join(homedir(), '.rustup'), CARGO_HOME: join(homedir(), '.cargo') };
+  run.env = { HOME: home, PATH, TMPDIR: tmpdir(), LANG: 'C.UTF-8', NO_COLOR: '1', OUTSIDE: outside, BUILT: built, RUSTUP_HOME: join(homedir(), '.rustup'), CARGO_HOME: join(homedir(), '.cargo') };
   run.trees = { head, main: FIRST, base: FIRST };
   run.count = () => readFileSync(built, 'utf8').split('\n').length - 1;
   const { command } = run;
@@ -463,9 +464,9 @@ test('a vitest that printed its totals and does not exit is stopped, and is no P
 
 test('a vitest that is still at work is not stopped, whatever totals its tests print', async () => {
   const run = await withVitest(), quiet = await does(run, vitest('quiet', 'quiet'));
-  assert.match(readFileSync(join(run.out, 'quiet.log'), 'utf8'), /Tests +7 passed \(7\)[^]*Tests +2 passed \(2\)/, 'both totals are in its log');
-  assert.deepEqual([quiet.state, quiet.says], ['PASS', 'exit 0, Tests 2 passed (2)'], 'it ends by itself, with its own totals');
-  assert.ok(quiet.ran >= 14, `it ran to its end, in ${quiet.ran} s`);
+  assert.match(readFileSync(join(run.out, 'quiet.log'), 'utf8'), /Tests +1 passed \(1\)[^]*takes its time[^]*Tests +3 passed \(3\)[^]*prints another, and[^]*Tests +3 passed \(3\)/, 'the totals of three are in its log');
+  assert.deepEqual([quiet.state, quiet.says], ['PASS', 'exit 0, Tests 3 passed (3)'], 'it ends by itself, with its own totals');
+  assert.ok(quiet.ran >= 25, `it ran to its end, in ${quiet.ran} s`);
 });
 
 test('a proof compiles with two jobs, whatever the run gives its other steps', async () => {
@@ -478,4 +479,23 @@ test('a proof compiles with two jobs, whatever the run gives its other steps', a
   };
   assert.equal(await told('proof', 'scripts/proof.mjs', 'before', '1'), 'PASS a proof with 2 jobs', 'a proof has two jobs');
   assert.equal(await told('other', 'scripts/other.mjs'), 'PASS a script with 9 jobs', 'a script keeps the jobs of the run');
+});
+
+test('a run has the recordings of its own issue, and needs none', async () => {
+  put(home, { '.config/sccache/config': '[cache.disk]\nsize = 5000000\n', '.cargo/bin/sccache': 'a program' });
+  said('git', ['clone', '-q', source, join(home, 'deepbuild')], scratch);
+  const tip = git('rev-parse', 'HEAD');
+  for (const branch of ['main', 'work']) git('update-ref', `refs/heads/${branch}`, tip);
+  const [first, second] = [1, 2].map((issue) => {
+    const id = git('commit-tree', `${tip}^{tree}`, '-m', `recordings of ${issue}`);
+    git('update-ref', `refs/evidence/${issue}`, id);
+    return id;
+  });
+  const set = async (issue) => {
+    const run = new Run(`recordings${issue}`, { session: 'a test', issue, pr: null, landing: false, steps: [], diskGB: 0, branch: 'work', head: tip, main: tip }, '0', '0');
+    mkdirSync(run.folder, { recursive: true });
+    return { refused: await run.prepare(), has: [first, second].map((id) => run.git(['cat-file', '-e', `${id}^{commit}`]).ok) };
+  };
+  assert.deepEqual(await set(1), { refused: null, has: [true, false] }, 'the clone holds the recordings of its issue alone');
+  assert.deepEqual(await set(3), { refused: null, has: [false, false] }, 'an issue with no recordings is no reason to refuse');
 });
