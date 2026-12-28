@@ -32,7 +32,11 @@ describe("an unheld stop's turn end (#29)", () => {
   it("ends no turn when a newer stop's hook, queued ahead of its judging, claims first", async () => {
     const ended: (string | null)[] = [];
     let chain: Promise<unknown> = Promise.resolve();
-    const queue = <T>(f: () => Promise<T>): Promise<T> => { const run = chain.then(f); chain = run.catch(() => undefined); return run; };
+    const queue = <T>(f: () => Promise<T>): Promise<T> => {
+      const run = chain.then(f);
+      chain = run.catch(() => undefined);
+      return run;
+    };
     const reply = new StopReply({
       settings: {},
       services: { now: () => Date.now(), gate: { turnEnded: async (claim: string | null) => { ended.push(claim); } } },
@@ -43,7 +47,13 @@ describe("an unheld stop's turn end (#29)", () => {
     const meta = (id: string) => ({ id, session: SESSION, agent: 'claude-code', event: 'Stop' }) as unknown as Parameters<StopReply['unheld']>[0];
     let hook!: () => void;
     const hookRunning = new Promise<void>((running) => {
-      void queue(() => new Promise<void>((done) => { hook = () => { reply.claimedAt(meta(NEWER)); done(); }; running(); }));
+      void queue(() => new Promise<void>((done) => {
+        hook = () => {
+          reply.claimedAt(meta(NEWER));
+          done();
+        };
+        running();
+      }));
     });
     const newerHook = chain;
     const older = reply.unheld(meta(OLDER), () => 0);

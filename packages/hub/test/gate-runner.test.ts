@@ -137,7 +137,12 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
 
   it("withdraws an older snapshot's slow run that has yet to start once a newer claim of the ask is made", async () => {
     const asked: Parameters<GateOptions['start']>[0][] = [];
-    const { dir, gate, stop } = gateOn([check], { start: async (r) => { asked.push(r); return `run${asked.length}`; } });
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        asked.push(r);
+        return `run${asked.length}`;
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => asked.length > 0);
@@ -152,7 +157,13 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     const asked: Parameters<GateOptions['start']>[0][] = [];
     let newest: string | undefined;
     const raw = async (sql: string) => (sql.includes("'claim.made'") ? [{ newest_claim: newest ?? null }] : [{ ms: 60_000 }]);
-    const { gate, stop } = gateOn([check], { raw, start: async (r) => { asked.push(r); return `run${asked.length}`; } });
+    const { gate, stop } = gateOn([check], {
+      raw,
+      start: async (r) => {
+        asked.push(r);
+        return `run${asked.length}`;
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     await until(() => asked.length > 0);
@@ -164,7 +175,13 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
   it("leaves a withdrawn start's check never started for the newer claim, not missing", async () => {
     let release!: () => void;
     const admitted = new Promise<void>((done) => { release = done; });
-    const { dir, gate, stop } = gateOn([check], { start: async (r) => { await admitted; if (await r.wanted?.() === false) throw Error('withdrawn'); return 'run1'; } });
+    const { dir, gate, stop } = gateOn([check], {
+      start: async (r) => {
+        await admitted;
+        if (await r.wanted?.() === false) throw Error('withdrawn');
+        return 'run1';
+      },
+    });
     await stop('claim:A');
     await gate.turnEnded('claim:A');
     writeFileSync(join(dir, 'a.txt'), 'two\n');
