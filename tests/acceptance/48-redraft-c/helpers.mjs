@@ -13,6 +13,7 @@ export const factsPathOf = (agent) => join(repoRoot, 'adapters', agent === 'clau
 export const factsOf = (agent) => JSON.parse(readFileSync(factsPathOf(agent), 'utf8'));
 export const readOnlyArgsOf = (agent) => factsOf(agent).launch.readOnlyJob.args;
 export const acceptedVersionOf = (agent) => factsOf(agent).versions.at(-1);
+export const signInArgsOf = (agent) => factsOf(agent).signIn.args;
 
 export const canonical = (path) => {
   const full = resolve(path);
@@ -44,7 +45,7 @@ export const makeScratch = ({ claudeCostUsd = 0.0123, hang = false } = {}) => {
   for (const name of ['claude', 'codex']) writeExecutable(join(tripwires, name), `#!/bin/sh\necho "${name} $*" >> ${shellQuote(tripped)}\nexit 97\n`);
   const fakes = {};
   for (const agent of ['claude', 'codex']) {
-    const config = { agent, version: acceptedVersionOf(agent), model: agent === 'claude' ? 'claude-haiku-4-5-20251001' : 'gpt-fake-model', costUsd: claudeCostUsd, hang };
+    const config = { agent, version: acceptedVersionOf(agent), model: agent === 'claude' ? 'claude-haiku-4-5-20251001' : 'gpt-fake-model', costUsd: claudeCostUsd, hang, signIn: signInArgsOf(agent) };
     const encoded = Buffer.from(JSON.stringify(config)).toString('base64');
     const path = join(bin, agent);
     writeExecutable(path, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(fakeAgentScript)} ${encoded} "$@"\n`);

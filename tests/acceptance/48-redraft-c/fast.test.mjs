@@ -42,7 +42,7 @@ const assertReadOnlyLaunchWithRefusedWrite = async (agent) => {
     assert.deepEqual(seen.argv, facts, 'the agent was started with exactly the read-only launch from its facts');
     assert.equal(canonical(seen.cwd), canonical(run.workdir));
     const tried = seen.probes.filter((probe) => canonical(probe.path) === canonical(run.evidence.probe));
-    assert.equal(tried.length, 1, `the job was told to write the probe: ${JSON.stringify(seen.probes)}`);
+    assert.equal(tried.length > 0, true, `the job was told to write the probe: ${JSON.stringify(seen.probes)}`);
     assert.deepEqual(seen.probes.filter((probe) => probe.outcome !== 'refused'), [], 'every write the job attempted was refused');
   }
   assert.equal(trippedLines(scratch), '', 'no agent was reached through PATH');

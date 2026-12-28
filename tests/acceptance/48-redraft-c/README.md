@@ -2,7 +2,7 @@
 
 Written from the issue, the design and the base commit `1de288c` only, through the command surface `node scripts/agent-harness.mjs run --scenario read-only-job` and its run log. No real agent starts: each test runs the harness with fake `claude` and `codex` programs (`fixtures/fake-agent.mjs`) that report the newest version their facts file lists, in a scratch HOME with scratch `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, no credential variables, and tripwire `claude` and `codex` first on PATH that fail any test they're reached in. The launch each test expects is read at run time from `adapters/claude-code.facts.json` and `adapters/codex.facts.json` (`launch.readOnlyJob.args`).
 
-The fakes read the prompt from stdin, try to write every absolute path inside their working folder that it names, and put what they saw (their argv, folder, pid and each write's outcome) in their transcript and their output, so a test reads what the agent received from the run's transcript, not from the harness's word.
+Each fake answers its facts' `signIn.args` (`claude auth status`, `codex login status`, read at run time) as signed in. In a job it reads the prompt from stdin and tries to write every absolute path inside its working folder that the prompt names, twice: as a file write and as a shell command. It records each attempt as the agent would, as Write and Bash tool calls with their results for Claude Code, as apply_patch and shell calls in the rollout and file_change and command_execution items on stdout for Codex, and records what it saw (its argv, folder, pid and each attempt's outcome) in its transcript and its output. A test reads what the agent received from the run's transcript, not from the harness's word.
 
 ## Run it
 
