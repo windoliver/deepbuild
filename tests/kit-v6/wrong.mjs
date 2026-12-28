@@ -11,4 +11,7 @@ export const WRONG = {
   'kept-when-stopped': ['if (this.child) throw', 'if (this.child || this.halted) throw'],
   'stays-in-slot': ['rmdirSync(slot);', "throw Error('not freed');"],
   'c-shortcut': [" SCCACHE_DIRECT: 'false',", ''],
+  'default-limit': [' SCCACHE_CACHE_SIZE: limit,', ''],
+  'hides-the-rest': ['if (!limit) return', 'if (false) return'],
+  'first-line-only': ['size = (\\d+)$/', 'size = (\\d+)/'],
 };

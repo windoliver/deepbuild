@@ -20,7 +20,7 @@ const { Run } = await import(join(kit, 'run.mjs'));
 const said = (program, args, options = {}) => {
   const { status, stdout, stderr } = spawnSync(program, args, { encoding: 'utf8', ...options });
   assert.equal(status, 0, `${program} ${args.join(' ')}: ${stderr}`);
-  return stdout.trim();
+  return stdout?.trim();
 };
 const source = join(scratch, 'source');
 const lay = (files) => {
@@ -190,6 +190,42 @@ test('a stopped run gives its slot back too', async () => {
   end(run);
   assert.ok(existsSync(join(run.folder, 'trees/head/Cargo.toml')), 'its tree is in its own folder');
   assert.equal(await entered(begin('after-stopped')), where, 'the next run has its path');
+});
+
+const config = '.config/sccache/config';
+const home = (name, text) => {
+  const folder = join(scratch, name);
+  mkdirSync(join(folder, dirname(config)), { recursive: true });
+  if (text) writeFileSync(join(folder, config), text);
+  return folder;
+};
+
+test('the cache has the folder and the limit that the config file gives it', async () => {
+  const run = laid('limit', { diskGB: 1e9 });
+  assert.match(await run.prepare(), /^free \d+G is under/, 'the run is refused once its environment is made');
+  const HOME = home('limit-home', readFileSync(join(homedir(), config), 'utf8'));
+  const { SCCACHE_DIRECT, SCCACHE_CACHE_SIZE, ...plain } = run.env;
+  const [file, kits] = [plain, run.env].map((from, number) => {
+    const env = { ...from, HOME, SCCACHE_SERVER_UDS: join(scratch, `limit-${number}.sock`), SCCACHE_IDLE_TIMEOUT: '120' };
+    servers.push(env);
+    said(sccache, ['--start-server'], { env, stdio: 'ignore' });
+    return JSON.parse(said(sccache, ['--show-stats', '--stats-format', 'json'], { env }));
+  });
+  for (const { cache_location: folder } of [file, kits]) assert.ok(folder.includes(join(HOME, '.cache/sccache')), `a cache of the test's own, not ${folder}`);
+  console.log(`limit by the config file ${file.max_cache_size}, in a step ${kits.max_cache_size}; in ${kits.cache_location}`);
+  assert.equal(kits.max_cache_size, file.max_cache_size, 'a step has the limit of the config file');
+  assert.equal(kits.cache_location, file.cache_location, 'a step has the folder of the config file');
+  assert.equal(kits.use_preprocessor_cache_mode, false, 'the shortcut for C files is off');
+});
+
+test('a config file that sets more than the limit is refused, not hidden', () => {
+  const prepare = `const { Run } = await import(${JSON.stringify(join(kit, 'run.mjs'))}); const { mkdirSync } = await import('node:fs'); const run = new Run('config', { session: 'a test', issue: 1, steps: [], diskGB: 1e9 }, '0', '0'); mkdirSync(run.folder, { recursive: true }); console.log(await run.prepare());`;
+  const refusal = (name, text) => said(process.execPath, ['--input-type=module', '-e', prepare], { env: { HOME: home(name, text), PATH } });
+  const hidden = /^~\/\.config\/sccache\/config is not just a cache limit/;
+  assert.doesNotMatch(refusal('just-a-limit', '# a note\n[cache.disk]\nsize = 5000000\n'), hidden, 'a limit alone is taken');
+  assert.match(refusal('a-folder-too', '[cache.disk]\ndir = "/elsewhere"\nsize = 5000000\n'), hidden, 'a folder beside the limit is refused');
+  assert.match(refusal('a-mode-too', '[cache.disk]\nsize = 5000000\nrw_mode = "READ_ONLY"\n'), hidden, 'a mode after the limit is refused');
+  assert.match(refusal('no-config'), hidden, 'no config file is refused');
 });
 
 test('a header that is found first now is not passed over for a cached object', async () => {
