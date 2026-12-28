@@ -152,29 +152,46 @@ fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
     entries.nth(seq as usize).map(|(at, _)| at)
 }
 
-fn named(with: &Value, world: &Value, target: &str) -> bool {
-    let holds = |(section, items): (&String, &Value)| {
-        !["inputs", "capacity"].contains(&section.as_str()) && items.get(target).is_some()
+fn bodies_of(with: &Value, world: &Value, target: &str) -> Vec<String> {
+    let ran = |body: &String| with["bodies"].get(body).is_some();
+    if ran(&target.to_string()) {
+        return vec![target.to_string()];
+    }
+    let described = world["bodies"].as_object();
+    let in_group = |group: &str| {
+        let member = |shape: &Value| match shape["member"].as_array() {
+            Some(groups) => groups.iter().any(|g| g == group),
+            None => true,
+        };
+        let bodies = described.into_iter().flatten();
+        let shaped = |b: &Value| b["shapes"].as_array().is_some_and(|s| s.iter().any(member));
+        let members = bodies.filter(|(_, b)| shaped(b));
+        members.map(|(id, _)| id.clone()).collect::<Vec<_>>()
     };
-    with["bodies"].get(target).is_some() || world.as_object().is_some_and(|w| w.iter().any(holds))
+    let listed = world["forces"][target]["applies_to"].as_array();
+    let listed = listed.into_iter().flatten().filter_map(Value::as_str);
+    let pushed = listed.flat_map(
+        |name| match described.is_some_and(|d| d.contains_key(name)) {
+            true => vec![name.to_string()],
+            false => in_group(name),
+        },
+    );
+    let bones = with["bodies"].as_object().into_iter().flatten();
+    let bones = bones.filter(|_| world["ragdolls"].get(target).is_some());
+    let bones = bones.filter(|(id, _)| id.starts_with(&format!("{target}#")));
+    pushed
+        .chain(bones.map(|(id, _)| id.clone()))
+        .filter(ran)
+        .collect()
+}
+
+fn named(with: &Value, world: &Value, target: &str) -> bool {
+    !bodies_of(with, world, target).is_empty()
 }
 
 fn moved(with: &Value, without: &Value, world: &Value, target: &str) -> bool {
-    let differs = |body: &str| with["bodies"][body] != without["bodies"][body];
-    if with["bodies"].get(target).is_some() {
-        return differs(target);
-    }
-    let listed = world["forces"][target]["applies_to"].as_array();
-    let listed: Vec<&str> = listed
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let bodies = !listed.is_empty() && listed.iter().all(|b| with["bodies"].get(b).is_some());
-    match bodies {
-        true => listed.into_iter().any(differs),
-        false => named(with, world, target) && with["bodies"] != without["bodies"],
-    }
+    let differs = |body: &String| with["bodies"][body] != without["bodies"][body];
+    bodies_of(with, world, target).iter().any(differs)
 }
 
 fn replaces(world: &Value, control: &str) -> bool {
@@ -186,8 +203,9 @@ fn replaces(world: &Value, control: &str) -> bool {
     })
 }
 
-fn only_on_change(_world: &Value, _row: &Value) -> bool {
-    false
+fn only_on_change(world: &Value, row: &Value) -> bool {
+    let input = row["input"].as_str().unwrap_or_default();
+    world["inputs"][input]["on"]["each"] == "change"
 }
 
 fn slot(row: &Value) -> [&Value; 4] {
