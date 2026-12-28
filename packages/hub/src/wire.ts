@@ -372,8 +372,8 @@ export class PayloadDrifts {
     if (meta.drift.watched) meta.watchOnly = true;
   }
 
-  drifted(meta: HookMeta): boolean {
-    if (meta.event === 'SessionStart' && meta.session) {
+  drifted(meta: HookMeta, replayed: boolean): boolean {
+    if (meta.event === 'SessionStart' && meta.session && !replayed) {
       this.judged.delete(meta.session);
       for (const key of this.marked) if (key.startsWith(`${meta.session}\0`)) this.marked.delete(key);
     }
