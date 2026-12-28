@@ -66,6 +66,7 @@ const ENCODE = {
 };
 const COMPRESS = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt', 'draco'], default: 'meshopt' }, quantize: { type: 'boolean', default: false } }, additionalProperties: false };
 const GLTFPACK = { type: 'object', properties: { mesh: { type: 'string', enum: ['none', 'meshopt'] }, quantize: { type: 'boolean' } }, additionalProperties: false };
+const HEIGHTS = { type: 'object', properties: { source: { type: 'string', enum: ['heightmap'] }, range: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, spacing: { type: 'number', exclusiveMinimum: 0 } }, required: ['source', 'range', 'spacing'], additionalProperties: false };
 const DRACO = { type: 'object', properties: { mesh: { type: 'string', enum: ['draco'] }, quantize: { const: false } }, additionalProperties: false };
 
 const fixture = (name: string) => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });
@@ -125,6 +126,8 @@ export default async function (deep: any): Promise<void> {
         { name: 'grid', params: {}, inputs: { mesh: fixture('grid.glb') }, expect: { receipt: expected('compress.receipt.json') } },
         { name: 'grid-draco', params: { mesh: 'draco' }, inputs: { mesh: fixture('grid.glb') }, expect: {} },
       ] },
+    { kind: 'chunks.build', params: HEIGHTS, inputs: { heightmap: { media: 'image/png', by_file: true } }, outputs: { tree: JSON_OUT, 'chunk.*': { media: 'application/octet-stream' } }, checks: [], tools: [{ tool: 'deep-chunks@1.0.0', dir: 'chunks', limits: { timeout_s: 3600, out_mb: 4096 } }],
+      fixtures: [{ name: 'ramp', params: { source: 'heightmap', range: [0, 100], spacing: 1 }, inputs: { heightmap: fixture('ramp.png') }, expect: { tree: expected('chunks.tree.json') } }] },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, {
@@ -135,6 +138,6 @@ export default async function (deep: any): Promise<void> {
       qualification: { fixtures: k.fixtures },
       ...('delta' in k ? { delta: k.delta } : {}),
     });
-    for (const t of k.tools) await deep.registerJobTool(k.kind, { tool: t.tool, params: 'params' in t ? t.params : k.params, run: { dir: t.dir, entry: 'run.mjs' }, qualification: { same_bytes: false } });
+    for (const t of k.tools) await deep.registerJobTool(k.kind, { tool: t.tool, params: 'params' in t ? t.params : k.params, run: { dir: t.dir, entry: 'run.mjs' }, qualification: { same_bytes: false }, ...('limits' in t ? t.limits : {}) });
   }
 }

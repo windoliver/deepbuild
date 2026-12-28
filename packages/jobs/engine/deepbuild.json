@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:8c895602d9b31dbefed497c3adebbb8d5dbb0f0ec309bb2582c10339c9d194f4",
+  "digest": "d1:1281986bd03e173cec969142d14ad36eccf6efa82a5ac3ab41a4cf46ccd384f5",
   "checks": [
     "simplify.textures",
     "simplify.shading",
@@ -22,7 +22,8 @@
     "tangents",
     "pack",
     "texture.encode",
-    "compress"
+    "compress",
+    "chunks.build"
   ],
   "job_tools": [
     {
@@ -48,6 +49,10 @@
     {
       "kind": "compress",
       "tool": "draco3d@1.5.9"
+    },
+    {
+      "kind": "chunks.build",
+      "tool": "deep-chunks@1.0.0"
     }
   ],
   "requires": {
