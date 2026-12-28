@@ -152,6 +152,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
       await send(socket, e.elsewhere());
       await until(() => calls().length === 2);
       expect(calls().at(-1), 'a call naming a transcript outside the agent\'s own folder is recorded unverified').toBe(1);
+      await until(() => payloads().length > 1);
       expect(payloads(), 'an unverified hook writes no off, though its payload reads clean').toEqual([1]);
       await send(socket, e.call());
       await until(() => payloads().length === 2);
