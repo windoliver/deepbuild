@@ -263,4 +263,24 @@ describe('which open tasks a stop claims', () => {
     expect(made).toContain(standing);
     expect(host.ran).not.toContain(standing);
   });
+
+  it("a deep_claim no stop judges, after a turn from another task changed a file its task's definition names, leaves its task claimed at the stop", async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    write(host.repo, 'src/receipt.ts', 'two\n');
+    await deepClaim(host);
+    const standing = await deepClaim(host, host.second);
+    const { claimed } = await host.stop({ task: host.second, standing });
+    await host.record.close();
+    expect(claimed, `src/receipt.ts, which ${host.first}'s definition names, changed in a turn from ${host.second}`).toContain(host.first);
+  });
+
+  it('a deep_claim with work after it, in a turn from another task, leaves its task claimed at the stop', async () => {
+    const host = await twoTasks();
+    await host.stop({ task: host.first });
+    await deepClaim(host);
+    const { claimed } = await host.stop({ task: host.second });
+    await host.record.close();
+    expect(claimed, `the turn worked after deep_claim on ${host.first}`).toContain(host.first);
+  });
 });
