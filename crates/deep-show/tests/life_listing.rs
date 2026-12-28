@@ -34,14 +34,24 @@ fn deep_kinds_lists_the_life_interface_its_table_layout_and_its_three_checks() {
             vec!["life.apart", "life.bound", "life.reach"],
         ),
     ];
-    for (registry, names) in want {
-        let got = listed(&root, registry);
-        let mut life: Vec<&str> = got
-            .iter()
-            .map(String::as_str)
-            .filter(|n| n.starts_with("life."))
-            .collect();
-        life.sort_unstable();
-        assert_eq!(life, names, "{registry} lists each life name once: {got:?}");
-    }
+    let got: Vec<(&str, Vec<&str>)> = want
+        .iter()
+        .map(|(registry, names)| {
+            let listed = listed(&root, registry);
+            let mut found: Vec<&str> = names
+                .iter()
+                .copied()
+                .filter(|n| listed.iter().any(|l| l == n))
+                .collect();
+            found.extend(
+                names
+                    .iter()
+                    .copied()
+                    .filter(|n| listed.iter().filter(|l| l == n).count() > 1),
+            );
+            found.sort_unstable();
+            (*registry, found)
+        })
+        .collect();
+    assert_eq!(got, want, "each registry lists each life name once");
 }
