@@ -19,7 +19,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const runs = (x: Entry): boolean => g.ended(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
-  if (!c || !e || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;
+  if (!c || !e || c.cwd !== cwd || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;
   const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
   const same = now?.tree === c.tree && now.commit === c.snapshot && await installsOf(cwd) === await c.installs;
   const [v] = same ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
