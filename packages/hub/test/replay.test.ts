@@ -136,6 +136,32 @@ describe('a running hub', () => {
     }, 5);
   }, 180_000);
 
+  it('replays a call spooled while a replay runs before the hook that comes after it', async () => {
+    await withHub(async (root) => {
+      const spool = join(root, 'spool');
+      const early = ['01K74FKZVKZGATTBZAEGPRETA0', '01K74FKZVKZGATTBZAEGPRETA1', '01K74FKZVKZGATTBZAEGPRETA2', '01K74FKZVKZGATTBZAEGPRETA3', '01K74FKZVKZGATTBZAEGPRETA4'];
+      const [first, spooled, next] = ['01K74FKZVKZGATTBZAEGPRETB0', '01K74FKZVKZGATTBZAEGPRETC0', '01K74FKZVKZGATTBZAEGPRETD0'];
+      const replaying = () => readdirSync(spool).some((f) => f.startsWith('replay-'));
+      mkdirSync(spool, { recursive: true, mode: 0o700 });
+      writeFileSync(join(spool, 'spool.jsonl'), early.map((id) => request(id, 'ls early', { late: true })).join(''), { mode: 0o600 });
+      expect(await send(join(root, 'hub.sock'), request(first, 'ls first'))).toContain('"ack"');
+      for (const until = Date.now() + 5000; Date.now() < until && !replaying(); await new Promise((r) => setTimeout(r, 5)));
+      writeFileSync(join(spool, 'spool.jsonl'), request(spooled, 'ls spooled', { late: true }), { mode: 0o600 });
+      expect(replaying(), 'the replay of the five early calls, 300 ms each, still runs when the call spools').toBe(true);
+      expect(await send(join(root, 'hub.sock'), request(next, 'ls next'))).toContain('"ack"');
+      const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+      let order: string[] = [];
+      try {
+        for (const until = Date.now() + 15_000; Date.now() < until && !(order.includes(spooled) && order.includes(next)); await new Promise((r) => setTimeout(r, 50))) {
+          order = (db.prepare("SELECT id FROM events WHERE kind = 'tool.before' ORDER BY log_pos").all() as { id: string }[]).map((r) => r.id);
+        }
+      } finally {
+        db.close();
+      }
+      expect(order.filter((id) => id === spooled || id === next), 'the call spooled during the replay is recorded before the hook that reached the hub after it').toEqual([spooled, next]);
+    }, { DEEP_HUB_TEST_CRASH: 'slow:tool.before' });
+  }, 30_000);
+
   it('replays a kept file before the spool after it, whatever the clock says', async () => {
     await withHub(async (root) => {
       // A replay kept a file named in 2100, then the clock stepped back; a call spooled since comes after it.
