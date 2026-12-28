@@ -82,9 +82,10 @@ function exited(step, code, text) {
   return ['FAIL', [tally, `${errors.length} error lines`, ...errors.slice(0, 2).map(brief)].filter(Boolean).join(': ')];
 }
 
-/** The first line of a log that says why a test failed: the assertion's own, and for a panic the line after it too. */
+const THROWN = /^\s*(Uncaught )?\w*Error( \[\w+\])?: \S/;
+/** The first line of a log that says why a test failed: the assertion's own, for a panic with the line after it, or else the first error thrown. */
 export function firstFailure(output) {
-  const lines = plain(output).split('\n'), at = lines.findIndex((line) => ASSERTION.test(line));
+  const lines = plain(output).split('\n'), at = [ASSERTION, THROWN].map((says) => lines.findIndex((line) => says.test(line))).find((found) => found >= 0) ?? -1;
   return at < 0 ? '' : brief(/panicked at/.test(lines[at]) ? `${lines[at]} ${lines[at + 1] ?? ''}` : lines[at]);
 }
 

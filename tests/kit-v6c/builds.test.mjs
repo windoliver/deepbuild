@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test as register } from 'node:test';
@@ -59,6 +59,7 @@ put(source, {
   'tests/passes.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('passes', () => assert.ok(process.env.HOME));\ntest('sees its settings', () => assert.equal([process.env.TLA2TOOLS, process.env.JAVA].filter(Boolean).length % 2, 0));\n",
   'tests/settings.test.mjs': "import assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport test from 'node:test';\ntest('reads both', () => assert.equal(readFileSync(process.env.TLA2TOOLS, 'utf8') + readFileSync(process.env.JAVA, 'utf8'), 'a jara program'));\n",
   'tests/fails.test.mjs': "import assert from 'node:assert/strict';\nimport test from 'node:test';\ntest('counts', () => assert.equal(1, 2, 'one is not two'));\n",
+  'tests/throws.test.mjs': "import test from 'node:test';\ntest('looks', () => { throw new TypeError('no such thing'); });\n",
 });
 said('npm', ['install', '--package-lock-only', '--no-audit', '--no-fund', '--offline'], source);
 const FIRST = commit({});
@@ -66,9 +67,9 @@ writeFileSync(outside, '');
 
 const BUILD = { name: 'packages', kind: 'build', bound: 300, needs: ['npm-ci'], run: ['npm', 'run', 'build', '--workspaces', '--if-present'] };
 const CI = { name: 'npm-ci', kind: 'build', bound: 300, run: ['npm', 'ci', '--no-audit', '--no-fund'] };
-let runs = 0;
+let begun = 0;
 async function begin(plan = {}, head = FIRST) {
-  const name = `small${++runs}`, run = new Run(name, { session: 'a test', issue: 1, pr: null, landing: false, steps: [CI, BUILD], ...plan }, '0'.repeat(8), 'a kit of the test');
+  const name = `small${++begun}`, run = new Run(name, { session: 'a test', issue: 1, pr: null, landing: false, steps: [CI, BUILD], ...plan }, '0'.repeat(8), 'a kit of the test');
   const folder = join(scratch, 'runs', name), told = [], built = join(folder, 'built');
   Object.assign(run, { folder, repo: join(folder, 'repo'), out: join(folder, 'out'), treesFolder: join(folder, 'trees'), told: (kind, text) => told.push(`${kind} ${text}`), lines: told, made: true });
   mkdirSync(run.out, { recursive: true });
@@ -115,20 +116,40 @@ test('the same packages are built once, and the next run says whose build it too
   assert.equal(second.reading.exit, undefined, 'no exit is given for what did not run');
   assert.equal(holds(second.run), 'first', 'the file is there');
   assert.equal(statSync(join(second.run.folderAt('head'), 'packages/supervisor/dist/helper/program')).mode & 0o777, 0o755, 'a program can still be run');
+  const one = 'packages/one/dist/deep/one.js';
+  for (const file of [join(store, kept()[0], 'files', one), join(first.run.folderAt('head'), one), join(second.run.folderAt('head'), one)]) assert.equal(statSync(file).nlink, 1, 'the store and each tree hold files of their own');
 });
 
 test('a change of what a build reads is built, and a change elsewhere is not', async () => {
   afresh();
   await builds();
   const lock = JSON.parse(readFileSync(join(source, 'package-lock.json'), 'utf8'));
-  for (const [path, text] of [['packages/one/src/one.txt', 'second'], ['packages/one/kept.json', '{}'], ['adapters/index.mjs', 'export const all = 2;\n'], ['crates/deep-supervisor/src/lib.rs', 'pub fn two() {}\n'], ['package-lock.json', `${JSON.stringify(lock)}\n`], ['a-new-folder/read.txt', 'new']]) {
+  for (const [path, text] of [['packages/one/src/one.txt', 'second'], ['packages/one/kept.json', '{}'], ['adapters/index.mjs', 'export const all = 2;\n'], ['crates/deep-supervisor/src/lib.rs', 'pub fn two() {}\n'], ['crates/deep-other/Cargo.toml', '[package]\nname = "deep-other"\n'], ['crates/deep-other/src/lib.rs', 'pub fn other() {}\n'], ['package-lock.json', `${JSON.stringify(lock)}\n`], ['a-new-folder/read.txt', 'new']]) {
     assert.equal((await builds({}, commit({ [path]: text }))).run.count(), 1, `${path} counts`);
   }
-  for (const path of ['docs/a.md', 'tests/another.test.mjs', 'packages/one/test/a.test.ts', 'crates/deep-other/src/lib.rs']) {
+  for (const path of ['docs/a.md', 'tests/another.test.mjs', 'packages/one/test/a.test.ts']) {
     assert.equal((await builds({}, commit({ [path]: 'new' }))).run.count(), 0, `${path} does not count`);
   }
-  assert.equal((await builds({}, commit({ 'crates/deep-supervisor/Cargo.toml': '[dependencies]\ndeep-other = { path = "../deep-other" }\n' }))).run.count(), 1, 'a helper crate that takes another crate is built');
-  assert.equal((await builds({}, git('rev-parse', 'HEAD'))).run.count(), 1, 'each time');
+  git('checkout', '-q', '--detach', FIRST);
+});
+
+test('the settings of the user and a file git ignores are not passed over', async () => {
+  afresh();
+  await builds();
+  try {
+    put(home, { '.cargo/config.toml': '[net]\nretry = 3\n' });
+    assert.equal((await builds()).run.count(), 1, 'the settings of cargo count');
+  } finally {
+    rmSync(join(home, '.cargo'), { recursive: true });
+  }
+  const head = commit({ '.gitignore': 'dist\nnode_modules\n*.local\n' });
+  await builds({}, head);
+  const run = await begin({}, head);
+  await does(run, CI);
+  put(run.folderAt('head'), { 'packages/one/made.local': 'ignored' });
+  const { note } = await does(run, BUILD);
+  assert.equal(run.count(), 1, 'the packages are built beside a file git ignores');
+  assert.match(note, /^built here, since git ignores packages\/one\/made.local, which no key holds$/);
   git('checkout', '-q', '--detach', FIRST);
 });
 
@@ -139,6 +160,10 @@ test('a landing, and a plan that says so, always build', async () => {
   await builds();
   assert.equal((await builds({ landing: true })).run.count(), 1, 'a landing takes no build of another run');
   assert.equal((await builds({ reuse: 'off' })).run.count(), 1, 'a plan with reuse off takes none');
+  const bare = await begin();
+  await does(bare, CI);
+  await does(bare, { ...BUILD, bare: 'built without the cache' });
+  assert.equal(bare.count(), 1, 'a bare build takes none');
 });
 
 test('what stood in dist before the build is part of what it is known by', async () => {
@@ -170,12 +195,32 @@ test('a kept build that is not whole is not used', async () => {
   writeFileSync(join(store, key, 'files/packages/one/dist/deep/one.js'), 'spoilt');
   const spoilt = await builds();
   assert.deepEqual([spoilt.run.count(), holds(spoilt.run)], [1, 'first'], 'a file that changed in the store is built again');
-  assert.match(spoilt.reading.note, /the build of small\d+ was not used: packages\/one\/dist\/deep\/one.js is not as it was built/, 'and the step says why');
+  assert.match(spoilt.reading.note, /^built here, since the build of small\d+ was not used: packages\/one\/dist\/deep\/one.js is not as it was built$/, 'and the step says why');
+  assert.equal((await builds()).run.count(), 0, 'the new build is kept in its place');
+  put(join(store, key, 'files'), { 'packages/one/dist/more.js': 'more' });
   edited(key, (entry) => entry.files.push({ path: 'packages/one/dist/more.js', mode: 0o644, bytes: 4, sha256: '0' }));
-  put(join(store, key, 'files'), { 'packages/one/dist/deep/one.js': 'first', 'packages/one/dist/more.js': 'more' });
   const more = await builds();
   assert.equal(more.run.count(), 1, 'a list that does not hold is built again');
   assert.ok(!existsSync(join(more.run.folderAt('head'), 'packages/one/dist/more.js')), 'no file of a refused build stays in the tree');
+  edited(key, (entry) => entry.files.push({ path: 'packages/one/dist/../../../out.js', mode: 0o644, bytes: 4, sha256: '0' }));
+  const out = await builds();
+  assert.deepEqual([out.run.count(), out.reading.state, out.reading.note], [1, 'PASS', undefined], 'an entry that names a path elsewhere is no entry');
+});
+
+test('what stood in dist is there again when a kept build is not used', async () => {
+  afresh();
+  const generated = async () => {
+    const run = await begin();
+    await does(run, CI);
+    put(run.folderAt('head'), { 'packages/one/dist/generated.js': 'by an earlier step' });
+    await does(run, BUILD);
+    return run;
+  };
+  await generated();
+  writeFileSync(join(store, kept()[0], 'files/packages/one/dist/deep/one.js'), 'spoilt');
+  const run = await generated(), file = join(run.folderAt('head'), 'packages/one/dist/generated.js');
+  assert.equal(run.count(), 1, 'the packages are built');
+  assert.ok(existsSync(file) && readFileSync(file, 'utf8') === 'by an earlier step', 'what an earlier step made is still there');
 });
 
 test('a kept build over a day old is not used', async () => {
@@ -194,7 +239,7 @@ test('every tenth hit is built all the same and compared', async () => {
   const tenth = await builds();
   assert.equal(tenth.run.count(), 1, 'the tenth is built');
   assert.equal(tenth.reading.state, 'PASS');
-  assert.match(tenth.reading.note, /^built here to be compared, and equal to the kept build of small\d+ in all 2 files$/);
+  assert.match(tenth.reading.note, /^built here, and equal to the kept build of small\d+ in all 2 files$/);
   assert.equal((await builds()).run.count(), 0, 'the eleventh is taken');
 });
 
@@ -205,10 +250,61 @@ test('a compared build that differs reads INVALID and ends all reuse', async () 
   appendFileSync(join(store, 'hits.log'), 'an earlier hit\n'.repeat(9));
   const { reading } = await builds();
   assert.equal(reading.state, 'INVALID', 'other files from the same inputs are no PASS');
-  assert.match(reading.says, /the same inputs built other files here than in small\d+: packages\/one\/dist\/deep\/one.js, key [0-9a-f]{12}; no run reuses a build from now on/);
+  assert.match(reading.says, /^exit 0; the same inputs built other files here than in small\d+: packages\/one\/dist\/deep\/one.js$/);
+  assert.equal(reading.note, 'no run reuses a build from now on');
+  assert.equal(readdirSync(store).filter((name) => name.startsWith('refused-')).length, 1, 'the build it differs from is put aside');
   const next = await builds();
   assert.equal(next.run.count(), 1, 'no later run takes a build');
   assert.match(next.reading.note, /^built here, since reuse is stopped: /);
+});
+
+test('a compared build that fails ends all reuse', async () => {
+  afresh();
+  await builds();
+  rmSync(outside);
+  appendFileSync(join(store, 'hits.log'), 'an earlier hit\n'.repeat(9));
+  const { reading } = await builds();
+  assert.equal(reading.state, 'FAIL');
+  assert.match(reading.says, /; it fails here, though small\d+ built it from the same inputs$/, 'the step says that another run built it');
+  writeFileSync(outside, '');
+  assert.equal((await builds()).run.count(), 1, 'after a failure no later run takes a build');
+});
+
+test('a difference is no PASS where the stop cannot be written either', async () => {
+  afresh();
+  await builds();
+  writeFileSync(outside, ', and a thing no key knows');
+  appendFileSync(join(store, 'hits.log'), 'an earlier hit\n'.repeat(9));
+  chmodSync(store, 0o555);
+  try {
+    const { reading } = await builds();
+    assert.equal(reading.state, 'INVALID');
+    assert.match(reading.note, /the stop of all reuse could not be written/, 'the step says that nothing was stopped');
+  } finally {
+    chmodSync(store, 0o755);
+  }
+});
+
+test('a comparison that could not be made is made at the next hit', async () => {
+  afresh();
+  await builds();
+  appendFileSync(join(store, 'hits.log'), 'an earlier hit\n'.repeat(9));
+  const run = await begin();
+  await does(run, CI);
+  run.sweep = async () => 1;
+  const { note } = await does(run, BUILD);
+  assert.match(note, /; not compared with the kept build of small\d+, so the next hit is$/, 'the step says that it was not compared');
+  assert.match((await builds()).reading.note, /^built here, and equal to /);
+});
+
+test('two runs that build the same at once compare what they built', async () => {
+  afresh();
+  const runs = [await begin(), await begin()];
+  for (const run of runs) await does(run, CI);
+  const readings = await Promise.all(runs.map((run) => does(run, BUILD)));
+  assert.deepEqual(runs.map((run, at) => [run.count(), readings[at].state]), [[1, 'PASS'], [1, 'PASS']]);
+  assert.deepEqual(readings.map((reading) => /^built here, and equal to /.test(reading.note ?? '')).sort(), [false, true], 'the later one is compared with the first');
+  assert.equal(kept().length, 1);
 });
 
 test('the store stays under its size, and the oldest build goes first', async () => {
@@ -219,6 +315,13 @@ test('the store stays under its size, and the oldest build goes first', async ()
     for (const letter of letters) await builds({}, commit({ 'packages/one/src/one.txt': letter.repeat(400) }));
     const left = kept().map((key) => readFileSync(join(store, key, 'files/packages/one/dist/deep/one.js'), 'utf8')[0]).sort();
     assert.deepEqual(left, letters.slice(1), 'four builds of 404 bytes fit in 1700, and the first is gone');
+    afresh();
+    put(store, { 'part-1-1/files/half.js': 'h'.repeat(900), 'part-2-2/files/old.js': 'o'.repeat(900), 'not-of-the-kit/a.txt': 'a' });
+    const yesterday = Date.now() / 1000 - 25 * 3600;
+    utimesSync(join(store, 'part-2-2'), yesterday, yesterday);
+    for (const letter of ['f', 'g']) await builds({}, commit({ 'packages/one/src/one.txt': letter.repeat(400) }));
+    assert.deepEqual(readdirSync(store).filter((name) => /^part|^not/.test(name)).sort(), ['not-of-the-kit', 'part-1-1'], 'what died half written goes after a day, and nothing else');
+    assert.equal(kept().length, 1, 'a build that is half written counts');
   } finally {
     STORE.bytes = bytes;
     git('checkout', '-q', '--detach', FIRST);
@@ -256,25 +359,28 @@ test('a step finds the programs its plan names, and a run without them is blocke
 test('RESULT is short, and names every step that is more or less than a plain PASS', async () => {
   afresh();
   await builds();
-  const steps = [CI, BUILD, tested('plain-pass', 'passes'), tested('with-tools', 'settings', { env: BOTH }), tested('found-bad', 'fails'), tested('named-red', 'fails', { fails: 'one is not two' }), tested('wrong-red', 'fails', { fails: 'some other words' }), tested('absent', 'none')];
+  const steps = [CI, BUILD, tested('plain-pass', 'passes'), tested('with-tools', 'settings', { env: BOTH }), tested('found-bad', 'fails'), tested('named-red', 'fails', { fails: 'one is not two' }), tested('wrong-red', 'fails', { fails: 'some other words' }), tested('throws', 'throws'), tested('absent', 'none')];
   const run = await begin({ steps: [...steps, tested('never-read', 'passes')] });
   run.ids = 'head 1, main 2, trial tree 3';
   for (const step of steps) await does(run, step);
+  run.readings.push({ name: 'a-crate', kind: 'test', at: 'head', waited: 0, ran: 1, state: 'PASS', says: 'exit 0, 5 passed, 0 failed, 3 ignored and not run' });
   run.cgroup = join(run.folder, 'unit');
   put(run.cgroup, { 'cgroup.procs': String(process.pid) });
   run.finish('PASS', '');
   const [result] = run.lines, whole = readFileSync(join(run.out, '_result.txt'), 'utf8');
-  assert.match(result, /^RESULT FAIL, PR not open for issue 1, .*; head 1, main 2, trial tree 3; 4 of 9 steps PASS; /, 'the verdict and the commits come first');
+  assert.match(result, /^RESULT FAIL, PR not open for issue 1, .*; head 1, main 2, trial tree 3; 5 of 10 steps PASS; /, 'the verdict and the commits come first');
   assert.match(result, /; packages PASS \(reused, not built here: built by small\d+ /, 'a build that was taken is named');
   assert.match(result, /; with-tools PASS \(exit 0, .*; with TLA2TOOLS=/, 'so is a step with settings');
   assert.match(result, /; found-bad FAIL \(exit 1, 0 passed, 1 failed, .*: counts; first: AssertionError.*one is not two\)/, 'a failure has its exit and its first message');
   assert.match(result, /; named-red RED \(exit 1, fails as the plan expects/, 'an expected failure is named');
   assert.match(result, /; wrong-red FAIL \(exit 1, UNEXPECTED/, 'one that failed otherwise is named');
+  assert.match(result, /; throws INCONCLUSIVE \(exit 1, .*; first: TypeError.*no such thing\)/, 'an error that is no assertion is named');
+  assert.match(result, /; a-crate PASS \(exit 0, 5 passed, 0 failed, 3 ignored and not run\)/, 'ignored tests are named');
   assert.match(result, /; absent BLOCKED \(not run: tests\/none.test.mjs is not in the tree\)/);
   assert.match(result, /; BLOCKED, not run: never-read; /);
   assert.doesNotMatch(result, /npm-ci PASS|plain-pass/, 'a plain PASS is only counted');
   for (const { name } of steps) assert.match(whole, new RegExp(`; ${name} [A-Z]+ .*waited \\d+ s, ran \\d+ s`), `${name} is in the whole result`);
-  assert.deepEqual(run.readings.map(({ exit }) => exit), [0, undefined, 0, 0, 1, 1, 1, undefined], 'the readings hold each exit');
+  assert.deepEqual(run.readings.map(({ exit }) => exit), [0, undefined, 0, 0, 1, 1, 1, 1, undefined, undefined], 'the readings hold each exit');
 });
 
 test('a RESULT that could not be written whole in the run folder is whole in the queue', async () => {
@@ -283,4 +389,12 @@ test('a RESULT that could not be written whole in the run folder is whole in the
   mkdirSync(join(run.out, '_result.txt'));
   run.finish('PASS', '');
   assert.match(run.lines[0], /; npm-ci PASS \(exit 0; waited \d+ s, ran \d+ s\)/);
+});
+
+test('a run that is refused leaves the result of an earlier one as it was', async () => {
+  const run = await begin(), file = join(run.out, '_result.txt');
+  writeFileSync(file, 'an earlier result');
+  run.env = undefined;
+  run.finish('BLOCKED', 'holds an earlier run; no step ran');
+  assert.equal(readFileSync(file, 'utf8'), 'an earlier result', 'nothing is written over it');
 });

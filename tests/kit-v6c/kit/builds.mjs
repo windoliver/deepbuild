@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-export const STORE = { bytes: 2 * 2 ** 30, hours: 24, every: 10 };
+export const STORE = { bytes: 2 * 2 ** 30, one: 100 * 2 ** 20, hours: 24, every: 10 };
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const hoursSince = (time) => (Date.now() - time) / 3_600_000;
 
-/** What the build of the packages does not read. Everything else of the tree is in the key, so a new input counts by itself. */
-const UNREAD = /^(tests|docs|benchmarks|evidence|\.github|\.claude)\/|^crates\/(?!deep-supervisor\/)|^packages\/[^/]+\/test\//;
+/** What the build of the packages does not read. Everything else of the tree is in the key, so a new input counts by itself. All crates are: the build compiles one of them, and cargo reads the manifests of all. */
+const UNREAD = /^(tests|docs|benchmarks|evidence|\.github|\.claude)\/|^packages\/[^/]+\/test\//;
+const DIST = /^packages\/[^/]+\/dist\//;
 
 export const buildsPackages = ({ kind, run, bare }) => kind === 'build' && bare === undefined && run.join(' ') === 'npm run build --workspaces --if-present';
 
@@ -37,11 +38,21 @@ export function differing(ours, theirs) {
   return [...new Set([...ours.filter((file) => !other.has(line(file))), ...theirs.filter((file) => !one.has(line(file)))].map(({ path }) => path))].sort();
 }
 
+const sizeOf = (folder) => {
+  const sizes = (path) => readdirSync(path, { withFileTypes: true }).map((item) => (item.isDirectory() ? sizes(join(path, item.name)) : statSync(join(path, item.name)).size)).reduce((sum, size) => sum + size, 0);
+  try {
+    return sizes(folder);
+  } catch {
+    return 0;
+  }
+};
+
 /** The kept builds of the packages, one folder a key, outside every run's folder. Whatever goes wrong here, the packages are built as if it were not there. */
 export class Builds {
   constructor(root) {
     this.root = root;
     this.stop = join(root, 'STOPPED');
+    this.dropped = 0;
     mkdirSync(root, { recursive: true });
   }
 
@@ -54,18 +65,20 @@ export class Builds {
     }
   }
 
+  /** An error when packages/ holds a file git ignores that is neither built nor installed: the build may read it or have written it, and no key or kept list would show it. */
+  refuseStrays({ tree, git }) {
+    const { ok, text } = git(['ls-files', '-o', '-i', '--exclude-standard', '--directory', '--', 'packages'], tree);
+    if (!ok) throw Error('git ls-files failed');
+    const stray = text.split('\n').filter(Boolean).find((path) => !/^packages\/[^/]+\/(dist|node_modules)(\/|$)/.test(path));
+    if (stray) throw Error(`git ignores ${stray}, which no key holds`);
+  }
+
   /** The key of a build: every file of the tree it can read, what the dist folders hold before it, the tools and the machine's settings. */
   keyOf({ tree, git, env, more }) {
-    const read = (...args) => {
-      const { ok, text } = git(args, tree);
-      if (!ok) throw Error(`git ${args[0]} failed`);
-      return text.split('\n').filter(Boolean);
-    };
-    const [stray] = read('ls-files', '-o', '-i', '--exclude-standard', '--directory', '--', 'packages').filter((path) => !/^packages\/[^/]+\/(dist|node_modules)(\/|$)/.test(path));
-    if (stray) throw Error(`git ignores ${stray}, which the build may read`);
-    const helper = readFileSync(join(tree, 'crates/deep-supervisor/Cargo.toml'), 'utf8').replace(/^path *= *"src\/[\w/]+\.rs"$/gm, '');
-    if (/\bpath\b|\bworkspace\b/.test(helper)) throw Error('the helper crate may take another crate of the tree');
-    const sources = read('ls-tree', '-r', 'HEAD').filter((line) => !UNREAD.test(line.slice(line.indexOf('\t') + 1)));
+    this.refuseStrays({ tree, git });
+    const { ok, text } = git(['ls-tree', '-r', 'HEAD'], tree);
+    if (!ok) throw Error('git ls-tree failed');
+    const sources = text.split('\n').filter((line) => line && !UNREAD.test(line.slice(line.indexOf('\t') + 1)));
     const tools = [['npm', '--version'], ['rustc', '-vV'], ['cargo', '-V'], ['cc', '--version']].map(([program, flag]) => {
       const { status, stdout } = spawnSync(program, [flag], { cwd: tree, env, encoding: 'utf8', timeout: 60_000 });
       if (status !== 0) throw Error(`${program} ${flag} failed`);
@@ -79,43 +92,49 @@ export class Builds {
   entry(key) {
     try {
       const entry = JSON.parse(readFileSync(join(this.root, key, 'entry.json'), 'utf8')), age = hoursSince(entry.made);
-      return entry.key === key && age >= 0 && age < STORE.hours && entry.files.length && Number.isSafeInteger(entry.bytes) ? entry : null;
+      const whole = entry.files.length && entry.files.every(({ path }) => DIST.test(path) && !path.split('/').includes('..')) && Number.isSafeInteger(entry.bytes);
+      return whole && entry.key === key && age >= 0 && age < STORE.hours ? entry : null;
     } catch {
       return null;
     }
   }
 
-  /** Counts a hit, and says whether it is one that is built anyway, to be compared. */
-  isCompared(by) {
-    const file = join(this.root, 'hits.log'), line = `${new Date().toISOString()} ${by}`;
-    appendFileSync(file, `${line}\n`);
-    return (readFileSync(file, 'utf8').split('\n').lastIndexOf(line) + 1) % STORE.every === 0;
+  /** Counts a hit, and says whether it is to be built all the same and compared: the tenth since the last comparison. */
+  isDue(by) {
+    const file = join(this.root, 'hits.log');
+    appendFileSync(file, `${new Date().toISOString()} ${by}\n`);
+    return readFileSync(file, 'utf8').split('\n').length > STORE.every;
+  }
+  compared() {
+    writeFileSync(join(this.root, 'hits.log'), '');
   }
 
-  /** Copies a kept build into a tree. What stands there afterwards is read back and must be the kept list, nothing else; if not, what was copied is taken out again. */
-  lay(entry, tree) {
-    const laid = [];
-    try {
-      for (const { path, mode } of entry.files) {
-        const bytes = readFileSync(join(this.root, entry.key, 'files', path)), to = join(tree, path);
-        mkdirSync(dirname(to), { recursive: true });
-        laid.push(to);
-        writeFileSync(to, bytes);
-        chmodSync(to, mode);
-      }
-      const [off] = differing(outputsOf(tree), entry.files);
-      if (off) throw Error(`${off} is not as it was built`);
-    } catch (error) {
-      for (const path of laid) rmSync(path, { force: true });
-      throw error;
-    }
+  /** How to copy a kept build into a tree, and how to put back what stood there. What stands there after the copying is read back and must be the kept list, nothing else. */
+  laying(entry, tree) {
+    const before = entry.files.map(({ path }) => join(tree, path)).map((to) => ({ to, held: existsSync(to) && { bytes: readFileSync(to), mode: statSync(to).mode & 0o777 } }));
+    const put = (to, { bytes, mode }) => {
+      mkdirSync(dirname(to), { recursive: true });
+      writeFileSync(to, bytes);
+      chmodSync(to, mode);
+    };
+    return {
+      lay: () => {
+        for (const { path, mode } of entry.files) put(join(tree, path), { bytes: readFileSync(join(this.root, entry.key, 'files', path)), mode });
+        const [off] = differing(outputsOf(tree), entry.files);
+        if (off) throw Error(`${off} is not as it was built`);
+      },
+      undo: () => {
+        for (const { to, held } of before) held ? put(to, held) : rmSync(to, { force: true });
+      },
+    };
   }
 
   /** Keeps what a build wrote, whole or not at all. */
-  keep(key, tree, by) {
+  keep({ key, tree, git, by }) {
+    this.refuseStrays({ tree, git });
     const files = outputsOf(tree), bytes = files.reduce((sum, file) => sum + file.bytes, 0);
     if (!files.length) throw Error('it wrote nothing');
-    if (bytes > STORE.bytes / 4) throw Error(`it wrote ${Math.round(bytes / 2 ** 20)} MiB`);
+    if (bytes > STORE.one) throw Error(`it wrote ${Math.round(bytes / 2 ** 20)} MiB`);
     this.trim(bytes);
     const part = join(this.root, `part-${process.pid}-${Date.now()}`);
     try {
@@ -126,23 +145,40 @@ export class Builds {
         writeFileSync(to, read);
       }
       writeFileSync(join(part, 'entry.json'), JSON.stringify({ key, ...by, made: Date.now(), bytes, files }));
-      if (!this.entry(key)) renameSync(part, join(this.root, key));
+      renameSync(part, join(this.root, key));
     } finally {
       rmSync(part, { recursive: true, force: true });
     }
+    this.trim(0);
   }
 
-  /** Holds the store under its size with what is coming, the oldest build out first. It touches only folders with names it gives itself. */
+  /** Ends all reuse with a reason, and puts the kept build aside for whoever looks into it. Says whether the end was written. */
+  refuse(key, reason) {
+    for (const write of [() => writeFileSync(this.stop, `${reason}\n`), () => renameSync(join(this.root, key), join(this.root, `refused-${key}-${Date.now()}`))]) {
+      try {
+        write();
+      } catch {}
+    }
+    return this.stopped() !== null;
+  }
+
+  drop(name) {
+    rmSync(join(this.root, name), { recursive: true, force: true });
+    this.dropped++;
+  }
+
+  /** Holds the store under its size with what is coming, the oldest build out first. What is half written or put aside counts too, and goes after a day. It touches only folders with names it gives itself. */
   trim(coming) {
-    const names = readdirSync(this.root), drop = (name) => rmSync(join(this.root, name), { recursive: true, force: true });
-    for (const name of names) if (/^part-\d+-\d+$/.test(name) && hoursSince(statSync(join(this.root, name), { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > STORE.hours) drop(name);
-    const kept = names.filter((name) => /^[0-9a-f]{64}$/.test(name)).map((name) => ({ name, entry: this.entry(name) }));
-    for (const { name } of kept.filter(({ entry }) => !entry)) drop(name);
+    const names = readdirSync(this.root), folder = (name) => join(this.root, name);
+    const aside = names.filter((name) => /^(part-\d+|refused-[0-9a-f]{64})-\d+$/.test(name)), kept = names.filter((name) => /^[0-9a-f]{64}$/.test(name)).map((name) => ({ name, entry: this.entry(name) }));
+    const old = aside.filter((name) => hoursSince(statSync(folder(name), { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > STORE.hours);
+    for (const name of [...old, ...kept.filter(({ entry }) => !entry).map(({ name }) => name)]) this.drop(name);
     const live = kept.filter(({ entry }) => entry).sort((a, b) => a.entry.made - b.entry.made);
-    for (let total = coming + live.reduce((sum, { entry }) => sum + entry.bytes, 0); total > STORE.bytes && live.length; ) {
+    let total = coming + live.reduce((sum, { entry }) => sum + entry.bytes, 0) + aside.filter((name) => !old.includes(name)).reduce((sum, name) => sum + sizeOf(folder(name)), 0);
+    while (total > STORE.bytes && live.length) {
       const { name, entry } = live.shift();
       total -= entry.bytes;
-      drop(name);
+      this.drop(name);
     }
   }
 }

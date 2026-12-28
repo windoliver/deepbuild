@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, statfsSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statfsSync, writeFileSync } from 'node:fs';
 import { loadavg, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { Builds, buildsPackages, differing, outputsOf } from './builds.mjs';
@@ -127,6 +127,7 @@ export class Run {
     this.testing = 0;
     this.halted = null;
     this.child = null;
+    this.builds = null;
     this.ended = false;
     const cgroup = readFileSync('/proc/self/cgroup', 'utf8').match(/^0::(.+)$/m)?.[1] ?? '';
     this.cgroup = basename(cgroup) === `${name}.service` ? join('/sys/fs/cgroup', cgroup) : null;
@@ -425,7 +426,7 @@ export class Run {
     if (settings.length) reading.note = `with ${settings.map((setting) => setting.join('=')).join(' ')}`;
 
     const shelf = this.shelf(step, at);
-    const taken = shelf.entry && !shelf.compared && this.takeBuild(step, at, shelf);
+    const taken = shelf.entry && !shelf.due && this.takeBuild(step, at, shelf);
     if (taken) return Object.assign(unread('PASS', taken), { ran: Math.round((Date.now() - asked) / 1000) });
 
     const offline = isProof(step) || (step.run[0] === 'cargo' && step.run[1] === 'fetch') ? {} : { CARGO_NET_OFFLINE: 'true' };
@@ -457,66 +458,81 @@ export class Run {
     const [state, says] = judge(step, record, readFileSync(log, 'utf8'));
     unread(state, says);
     if (record.code !== undefined) reading.exit = record.code;
-    if (step.kind === 'test' && state !== 'PASS') reading.first = firstFailure(readFileSync(log, 'utf8'));
+    if (step.kind === 'test' && state !== 'PASS') reading.first = firstFailure(redact(readFileSync(log, 'utf8')));
     const swept = await this.sweep(step);
     if (step.kind === 'build' && step.run[0] === 'cargo' && !['fetch', 'fmt'].includes(step.run[1]) && !step.bare && !existsSync(this.env.SCCACHE_SERVER_UDS)) unread(worst([state, 'INVALID']), `${reading.says}; this run's own sccache server never started, so what compiled is not known to have kept to its CPUs and memory`);
-    const add = (words) => { reading.note = [reading.note, words].filter(Boolean).join('; '); };
+    const add = (words) => { reading.note = [reading.note, cut(redact(words), 300)].filter(Boolean).join('; '); };
     if (swept) add(`${swept} processes it left were stopped by PID`);
     const wrote = this.keep(step, at);
     if (wrote) unread(worst([reading.state, 'INVALID']), `${reading.says}; ${wrote}`);
     if (step.bare) add(`built without sccache: ${step.bare}`);
-    if (reading.state === 'PASS' && !swept) this.shelve(step, at, shelf, unread, add);
+    this.shelve(step, at, shelf, swept, reading, add);
     writeFileSync(join(this.out, `${step.name}.redacted.log`), redact(readFileSync(log, 'utf8')));
     return reading;
   }
 
-  /** What the kept builds hold for a step that builds the packages: its key, and the build to take or compare. Empty for every other step, in a landing, and where the plan or an earlier difference turned reuse off. */
+  /** What the kept builds hold for a step that builds the packages: its key, and the build to take or compare. Empty for every other step, in a landing, and where the plan turned reuse off. */
   shelf(step, at) {
     if (!buildsPackages(step) || this.plan.landing || this.plan.reuse === 'off') return {};
     try {
-      const builds = new Builds(KEPT_BUILDS), stopped = builds.stopped();
+      this.builds ??= new Builds(KEPT_BUILDS);
+      const stopped = this.builds.stopped();
       if (stopped) return { why: `reuse is stopped: ${stopped}` };
-      const installed = this.readings.some(({ name, at: tree, state }) => tree === at && state === 'PASS' && this.plan.steps.find((other) => other.name === name).run.slice(0, 2).join(' ') === 'npm ci');
-      if (!installed) return { why: 'npm ci did not pass at this tree' };
-      const key = builds.keyOf({ tree: this.folderAt(at), git: (args, cwd) => this.git(args, cwd), env: this.env, more: [this.kitMd5, step.run] });
-      const entry = builds.entry(key);
-      return { builds, key, entry, compared: entry ? builds.isCompared(`${this.name}/${step.name}`) : false };
+      const installed = this.readings.findLast(({ name, at: tree }) => tree === at && this.plan.steps.find((other) => other.name === name).run.slice(0, 2).join(' ') === 'npm ci');
+      if (installed?.state !== 'PASS') return { why: 'npm ci did not pass at this tree' };
+      const key = this.builds.keyOf({ tree: this.folderAt(at), git: (args, cwd) => this.git(args, cwd), env: this.env, more: [this.kitMd5, step.run] });
+      const entry = this.builds.entry(key);
+      return { key, entry, due: entry ? this.builds.isDue(`${this.name}/${step.name}`) : false };
     } catch (error) {
       return { why: error.message };
     }
   }
 
-  /** Copies a kept build into the tree in place of building it, and says so; nothing when it could not be used, and then the packages are built. */
+  /** Copies a kept build into the tree in place of building it, and says so; nothing when it could not be used, and then the tree is as it was, and the packages are built and kept anew. */
   takeBuild(step, at, shelf) {
-    const { builds, entry } = shelf, log = join(this.out, `${step.name}.log`);
+    const { entry } = shelf, log = join(this.out, `${step.name}.log`), laying = this.builds.laying(entry, this.folderAt(at));
     try {
-      builds.lay(entry, this.folderAt(at));
+      laying.lay();
       const wrote = this.keep(step, at);
       if (wrote) throw Error(wrote);
       const says = `reused, not built here: built by ${entry.run} (${entry.step} at ${entry.sha.slice(0, 10)}, ${now(entry.made)}), ${entry.files.length} files, each hash checked, key ${entry.key.slice(0, 12)}`;
-      for (const file of [log, join(this.out, `${step.name}.redacted.log`)]) writeFileSync(file, `${says}\n`);
+      for (const file of [`${step.name}.redacted.log`, `${step.name}.log`]) writeFileSync(join(this.out, file), `${says}\n`);
       return says;
     } catch (error) {
-      Object.assign(shelf, { entry: null, key: null, why: `the build of ${entry.run} was not used: ${error.message}` });
+      laying.undo();
+      rmSync(log, { force: true });
+      this.builds.drop(entry.key);
+      Object.assign(shelf, { entry: null, why: `the build of ${entry.run} was not used: ${error.message}` });
       return null;
     }
   }
 
-  /** After a build of the packages that passed: compares it with the kept one when that is due, and else keeps it. */
-  shelve(step, at, { builds, key, entry, why }, unread, add) {
-    if (why) return add(`built here, since ${why}`);
+  /** After a build of the packages: compares it with a kept one of the same key, or keeps it. A difference, a failure where another run's build passed, and a comparison that could not be made whole are no PASS, and end all reuse. */
+  shelve(step, at, { key, entry, why }, swept, reading, add) {
+    if (why) add(`built here, since ${why}`);
     if (!key) return;
-    try {
-      const tree = this.folderAt(at);
-      if (!entry) return builds.keep(key, tree, { run: this.name, step: step.name, sha: this.trees[at] });
-      const off = differing(outputsOf(tree), entry.files);
-      if (!off.length) return add(`built here to be compared, and equal to the kept build of ${entry.run} in all ${entry.files.length} files`);
-      const says = `the same inputs built other files here than in ${entry.run}: ${off.slice(0, 3).join(' ')}${off.length > 3 ? ` and ${off.length - 3} more` : ''}, key ${key.slice(0, 12)}`;
-      writeFileSync(builds.stop, `${now()} ${this.name}: ${says}\n`);
-      unread('INVALID', `${says}; no run reuses a build from now on`);
-    } catch (error) {
-      add(`not kept for other runs: ${error.message}`);
+    const { builds } = this, tree = this.folderAt(at), other = entry ?? builds.entry(key), passed = reading.state === 'PASS' && !swept;
+    const refuse = (says) => {
+      Object.assign(reading, { state: worst([reading.state, 'INVALID']), says: `${reading.says}; ${says}` });
+      add(builds.refuse(key, `${now()} ${this.name}/${step.name}, key ${key}: ${says}`) ? 'no run reuses a build from now on' : 'and the stop of all reuse could not be written, so say it in the queue');
+    };
+    if (other && reading.state === 'FAIL') return refuse(`it fails here, though ${other.run} built it from the same inputs`);
+    if (!passed) return other && add(`not compared with the kept build of ${other.run}, so the next hit is`);
+    if (!other) {
+      try {
+        return builds.keep({ key, tree, git: (args, cwd) => this.git(args, cwd), by: { run: this.name, step: step.name, sha: this.trees[at] } });
+      } catch (error) {
+        return add(`not kept for other runs: ${error.message}`);
+      }
     }
+    try {
+      const off = differing(outputsOf(tree), other.files);
+      if (off.length) return refuse(`the same inputs built other files here than in ${other.run}: ${off.slice(0, 3).join(' ')}${off.length > 3 ? ` and ${off.length - 3} more` : ''}`);
+    } catch (error) {
+      return refuse(`it could not be compared with the kept build of ${other.run}: ${error.message}`);
+    }
+    orElse(() => builds.compared());
+    add(`built here, and equal to the kept build of ${other.run} in all ${other.files.length} files`);
   }
 
   async work() {
@@ -557,8 +573,8 @@ export class Run {
     const found = worst([state, ...readings.map((reading) => reading.state)]), overall = found === 'RED' ? 'PASS' : found;
     const place = (at) => (at === 'head' ? '' : ` at ${at.slice(0, 10)}`), seconds = (kind) => readings.filter((reading) => (kind === 'build') === (reading.kind === 'build')).reduce((sum, { ran }) => sum + ran, 0);
     const whole = ({ name, at, state: read, says, first, note, waited, ran }) => `${name} ${read}${place(at)} (${[says, first && `first: ${first}`, note].filter(Boolean).join('; ')}; waited ${waited} s, ran ${ran} s)`;
-    const short = ({ name, at, state: read, says, first, note }) => `${name} ${read}${place(at)} (${[cut(says, 260), first && `first: ${first}`, note && cut(note, 260)].filter(Boolean).join('; ')})`;
-    const plain = ({ state: read, says, note }) => read === 'PASS' && !note && !says.startsWith('reused');
+    const short = ({ name, at, state: read, says, exit, first, note }) => `${name} ${read}${place(at)} (${[exit !== undefined && !/^exit /.test(says) && `exit ${exit}`, cut(redact(says), 260), first && `first: ${first}`, note].filter(Boolean).join('; ')})`;
+    const plain = ({ state: read, says, note }) => read === 'PASS' && !note && !says.startsWith('reused') && !says.includes('ignored and not run');
     const passed = readings.filter(({ state: read }) => read === 'PASS').length;
     const top = [
       `${overall}, PR ${plan.pr ?? 'not open'} for issue ${plan.issue}, ${plan.landing ? 'the landing run' : 'not a landing run, so no before or trace'}`,
@@ -572,7 +588,7 @@ export class Run {
       `builds ran ${seconds('build')} s, tests and lanes ${seconds('test')} s, ${Math.round(this.testing)} s of the testing hour used with waits`,
       `${kit}, load ${loadavg()[0].toFixed(1)}, logs ~/runs/${this.name}/out`,
     ].filter(Boolean).join('; ');
-    const listed = orElse(() => (writeFileSync(join(this.out, '_result.txt'), `${redact(all)}\n`), true), false);
+    const listed = this.env && orElse(() => (writeFileSync(join(this.out, '_result.txt'), `${redact(all)}\n`), true), false);
     const parts = [...top, `${passed} of ${plan.steps.length} steps PASS`, ...readings.filter((reading) => !plain(reading)).map(short), rest, kit, listed && readings.length > 0 && `every step in ~/runs/${this.name}/out/_readings.json and _result.txt`].filter(Boolean);
     const code = overall === 'PASS' ? 0 : this.halted ? 143 : 1;
     const told = this.told('RESULT', listed ? parts.join('; ') : all);
@@ -582,7 +598,7 @@ export class Run {
       return `${basename(this.folderAt(at))} at ${this.git(['rev-parse', '--short=10', 'HEAD'], this.folderAt(at)).text || 'no readable HEAD'} ${changed ? `with ${changed} paths changed` : 'clean'}`;
     }, `${at.slice(0, 10)} unread`));
     const clone = this.made ? `clone kept at ~/runs/${this.name}/repo, its trees ${moved}: ${standing.join(', ') || 'none'}` : 'no clone made';
-    const ended = this.told('END', `exit ${told ? code : 1}; ${clone}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted, nothing pushed; free ${orElse(freeGB, '?')}G`);
+    const ended = this.told('END', `exit ${told ? code : 1}; ${clone}${this.kept.length ? `; kept in it: ${this.kept.join(' ')}` : ''}; nothing deleted${this.builds?.dropped ? ` but ${this.builds.dropped} folders of the kit's own store of builds` : ''}, nothing pushed; free ${orElse(freeGB, '?')}G`);
     if (told && ended) this.code = code;
     if (this.env) for (const name of ['_setup', '_left-running']) if (existsSync(join(this.out, `${name}.log`))) writeFileSync(join(this.out, `${name}.redacted.log`), redact(readFileSync(join(this.out, `${name}.log`), 'utf8')));
   }
