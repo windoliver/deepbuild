@@ -39,7 +39,7 @@ function panicsIn(text) {
 }
 function ownPanic({ name, block }) {
   if (/^note: (the test returned a termination value|test did not panic as expected)/m.test(block)) return [];
-  const last = panicsIn(block).findLast(({ thread }) => thread === name || (thread === 'main' && / \(line \d+\)$/.test(name)));
+  const last = panicsIn(block).at(-1);
   return last ? [last.message] : [];
 }
 function cargoCount({ text, step }) {
