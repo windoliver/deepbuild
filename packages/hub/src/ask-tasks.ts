@@ -748,7 +748,7 @@ export class AskTasks {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (!(await this.changedSince(task_ref, files))) {
           const newest = touching(task_ref).pop();
-          if (!newest) continue;
+          if (!newest || ownClaim(newest, task_ref)) continue;
         }
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
@@ -853,7 +853,6 @@ export class AskTasks {
     return this.judge(session, agent, from, task_ref, claim, false);
   }
   private async judge(session: string, agent: string, from: string, task_ref: string, existing?: string, joins = existing !== undefined): Promise<string> {
-    if (existing && !joins && !this.o.begins(existing)) return existing;
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
