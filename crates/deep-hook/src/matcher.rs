@@ -216,7 +216,7 @@ impl Call {
             let path = Path::new(p);
             if let Some(rest) = p.strip_prefix("~/") {
                 // Joined as text, as pi joins it: a further `/` doesn't leave home.
-                Some(home.join(rest))
+                Some(home.join(rest.strip_prefix('/').unwrap_or(rest)))
             } else if path.is_absolute() {
                 Some(path.to_path_buf())
             } else {
