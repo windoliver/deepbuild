@@ -27,6 +27,7 @@ import { priceIn } from './price-table.js';
 import { plantedKeeps, plantedStatusVerdict } from './plant.js';
 import { isAnswer, stopRule } from './stop-rule.js';
 import { specRan } from './spec-ran.js';
+import { standingOf } from './stop-claim.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
 import { ApprovedRepos, approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { projectTrusted } from './project-trust.js';
@@ -950,7 +951,7 @@ export class StopJudging {
   async judgeEnded(session: string): Promise<void> {
     const live = this.options.state().live.get(session);
     if (!live?.judged || live.state === 'working' || watching(live).length) return;
-    live.claiming ??= (live.deferred?.claim ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
+    live.claiming ??= (live.deferred?.claim ?? (async () => this.options.services.tasks.claim(session, live.agent, live.cwd, { ...standingOf(live, this.lanes), task: await this.turnTaskOf(session, live) })))().catch((): string[] => []);
     live.deferred = undefined;
     const judged = await this.options.schedule.queue(() => this.judging({ session, cwd: live.cwd, agent: live.agent } as HookMeta)).catch(() => undefined);
     // Judged here once: a later wake's stop with no work in it doesn't judge it again.

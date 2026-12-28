@@ -3,10 +3,14 @@ import type { StopJudgingPort } from './hub-ports.js';
 import type { Live } from './session-types.js';
 import type { HookMeta } from './wire.js';
 
+export function standingOf(live: Live, lanes: Pick<Map<string, unknown>, 'has'>): { standing: string | undefined; early: boolean } {
+  const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
+  return { standing, early: !standing || !lanes.has(standing) };
+}
+
 export function claimAtStop(o: { meta: HookMeta; live: Live; settled: Promise<unknown>; watched: boolean; judging: Pick<StopJudgingPort, 'lanes' | 'turnTaskOf'>; tasks: Pick<AskTasks, 'claim'> }): void {
   const { meta, live } = o;
-  const standing = live.claim && live.claimTurn === live.turn && !live.workedSinceClaim ? live.claim : undefined;
-  const early = !standing || !o.judging.lanes.has(standing);
+  const { standing, early } = standingOf(live, o.judging.lanes);
   const task = o.judging.turnTaskOf(meta.session, live);
   const earlier = live.deferred?.tasks ?? [];
   const claim = async () => o.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, earlier: await Promise.all(earlier), standing });

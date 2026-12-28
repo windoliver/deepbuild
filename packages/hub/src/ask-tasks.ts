@@ -761,7 +761,7 @@ export class AskTasks {
     const last = this.lastClaimed.get(task_ref);
     const [newest] = (await this.o.raw(`SELECT id FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ? ORDER BY log_pos DESC LIMIT 1`, [task_ref])) as { id: string }[];
     if (!last || last.claim !== `claim:${newest?.id}`) return true;
-    return [...files].some(([file, digest]) => digest === null || last.files.get(file) !== digest);
+    return [...files].some(([file, digest]) => last.files.get(file) !== digest);
   }
   /**
    * A change's claim on its merge with the default branch's head (#1331): the issue's task, opened once from its
