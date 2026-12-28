@@ -342,6 +342,30 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
     });
   }, 120_000);
 
+  it('writes a drifted session\'s payload watch off once it starts again in a process whose version is not checked, its well-formed push held', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-unchecked-start';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const hanging = await probeOpens(codex.dir);
+      try {
+        expect(await readingWith(root, id, 'not checked'), 'past its deadline the version reads not checked').toHaveLength(1);
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input in a not-checked process is watch-only').toBeNull();
+        await recorded(root, id, 'holds.watch', 1);
+        await send(socket, s.hook('SessionStart'));
+        expect(await holdOf(socket, s.push()), 'after the session starts again, a well-formed push is held').not.toBeNull();
+        await recorded(root, id, 'holds.watch', 2);
+        const watches = rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+        expect(watches.at(-1), `its newest payload watch is written off: ${JSON.stringify(watches)}`).toBe(0);
+      } finally {
+        await hanging.close();
+      }
+    });
+  }, 120_000);
+
   it(`files only a hook that lacks a field under the rollout's ${CODEX_HEAD} while the process's read of ${CODEX_COVERED} is pending, and holds a well-formed push`, async () => {
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
