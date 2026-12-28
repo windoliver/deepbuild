@@ -25,7 +25,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const assigns = words.some((w) => /^[A-Za-z_]\w*=/.test(w));
   const bare = !assigns && words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
   const script = bare ? await g.o.packageScript?.(command, cwd) : null;
-  const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['deadline'].includes(g.record(run)?.cause?.cause ?? ''));
+  const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['memory', 'deadline'].includes(g.record(run)?.cause?.cause ?? ''));
   const standsForOwnRun = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.seeded && !x.check.timing && !g.onStack(x) && !imposed(x);
   const runs = (x: Entry): boolean => g.ended(x) && standsForOwnRun(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
