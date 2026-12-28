@@ -1374,6 +1374,7 @@ pub fn first_party_interfaces(sealed: &Sealed) -> Vec<SealedEntry> {
     let since = "R6".to_string();
     deep_logic::first_party::interfaces()
         .into_iter()
+        .filter(|(_, name, _)| !name.starts_with("life."))
         .map(|(pack, name, value)| SealedEntry {
             kit: reg.def.run_kit(&name, &value),
             registry: reg.def.name.clone(),
