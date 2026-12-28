@@ -208,7 +208,7 @@ export function modelCallOf(agent: string | undefined, entry: Record<string, unk
 
 /** Loads the adapters' facts ahead of the first request. */
 export function warm(): void {
-  for (const name of new Set(Object.values(ADAPTERS))) newest(name);
+  for (const name of new Set(Object.values(ADAPTERS))) if (registry().names().includes(name)) newest(name);
   // One request mapped ahead of the first, so the first hook's acknowledgement doesn't wait on compiling its checks.
   const payload = { session_id: 'warm', cwd: '/', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'true' }, tool_use_id: 'warm' };
   warming = true;
