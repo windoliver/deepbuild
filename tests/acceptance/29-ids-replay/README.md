@@ -41,7 +41,8 @@ from seeded shapes (mulberry32, seed `AC29_REPLAY_SEED`, default 2924). Each ses
 
 - starts at an offset of 0 to 19 s and stops 6 times, 20 s apart. Each stop's turn edits `src/a.ts` (60%),
   `docs/a.md` (20%) or both (20%). The first stop always edits `src/a.ts`.
-- has five checks, each a file `.deepbuild/checks/<session>-<kind>.sh` in the base commit, which the definition names
+- has five checks, each a Node program `.deepbuild/checks/<session>-<kind>.mjs` in the base commit, run as `node <file>` (the
+  requirement's `command`), so the run's reads are traced and the run counts. The definition names it
   with its expected time: lint 5–12 s, typecheck 8–30 s, unit 10–40 s, integration 40–90 s (each reads `src/a.ts`),
   docs 20–60 s (reads `docs/a.md`). Unit is `on_base: fails`; the others are `on_base: passes`. Each check sleeps its time and fails when the file it reads names it
   (`fail:<session>-<kind>`). About 12% of stops plant a typecheck failure and about 5% a lint failure.
@@ -131,3 +132,20 @@ hold and the "proceed".
 No `.ts` file here has a comment line other than `// deadline:` markers. Each wait is a bounded poll marked with its
 deadline (the hub's start, the clock's steps, a stop's time, the queue's drain, the idle window). `node
 scripts/comment-ratchet.mjs` and `node scripts/wait-ratchet.mjs` both PASS at this commit.
+
+## Round 3 (after the early reading i29x at 80f0a841c0, main d56098cc92)
+
+- **`#29.0ce6a434` (AC32): a test fault, fixed.** Every slow run read as "no stop's of the replay" because
+  `claimStops` matched `stop.held`'s `session` against the Claude Code session's UUID. The hub names a session its
+  own way, so nothing matched. Now a claim goes to its replay session by the check its runs name
+  (`.deepbuild/checks/R<n>-…`). Within that session, a `stop.held` goes to the n-th Stop the test fired: its `stop`
+  is matched to the hub's n-th `agent.stop` of the session, or, failing that, taken in order. The expected values
+  are unchanged.
+- **`#29.3073a840` (AC41): a test fault, fixed.** The test read BLOCKED: no merge-base run. The check files were
+  `/bin/sh` scripts using `$(…)`, which the command kind's tracer can't see into (`untraced`: "shell substitution
+  $("), so every run was uncounted. An uncounted unit run never passes, so it never goes to the merge base. The checks
+  are now Node programs. Once merge-base runs occur, the expected reading on main is a failure at AC41's own
+  `expected_ms` assertion, naming a merge-base run: `onBase` starts it with `expected_ms: null`. That is a product
+  gap, not a test fault. The expected values are unchanged.
+- **`#29.cfd7f948` (AC24):** skipped off a reference Mac, as it should be. Unchanged except that its checks are now
+  the same Node programs.

@@ -34,14 +34,14 @@ export function shapes(seed: number): SessionShape[] {
     return { id: `R${i + 1}`, offset: int(0, 19) * 1000, ms, stops };
   });
 }
-export const checkPath = (session: string, kind: Kind): string => `.deepbuild/checks/${session}-${kind}.sh`;
+export const checkPath = (session: string, kind: Kind): string => `.deepbuild/checks/${session}-${kind}.mjs`;
 export const promptOf = (session: string): string => `make the ${session} cart total include tax`;
 
-const RUNNER = `import { readFileSync } from 'node:fs';
-const [, , check, ms, input, scale] = process.argv;
+const checkProgram = (session: string, kind: Kind, ms: number, scale: number): string => `#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
 let text = '';
-try { text = readFileSync(input, 'utf8'); } catch { text = ''; }
-setTimeout(() => process.exit(text.split(/\\s+/).includes('fail:' + check) ? 1 : 0), Number(ms) / Number(scale));
+try { text = readFileSync(new URL('../../${INPUT[kind]}', import.meta.url), 'utf8'); } catch { text = ''; }
+setTimeout(() => process.exit(text.split(/\\s+/).includes('fail:${session}-${kind}') ? 1 : 0), ${ms} / ${scale});
 `;
 
 export interface ReplayWorld extends World { worktrees: Map<string, string>; sorter: string; shapes: SessionShape[] }
@@ -61,9 +61,8 @@ export function makeReplayWorld(sh: SessionShape[], scale: number): ReplayWorld 
   put('src/a.ts', BASE_SRC(sh));
   put('docs/a.md', '# a\n');
   put('package.json', `${JSON.stringify({ name: 'shop', version: '1.0.0' }, null, 2)}\n`);
-  put('.deepbuild/checks/run.mjs', RUNNER);
   for (const s of sh) for (const k of KINDS) {
-    put(checkPath(s.id, k), `#!/bin/sh\n# ${s.id}'s ${k}: reads ${INPUT[k]}.\nhere="$(cd "$(dirname "$0")" && pwd)"\nexec '${NODE}' "$here/run.mjs" ${s.id}-${k} ${s.ms[k]} "$here/../../${INPUT[k]}" ${scale}\n`, 0o755);
+    put(checkPath(s.id, k), checkProgram(s.id, k, s.ms[k], scale), 0o755);
   }
   git(tmp, repo, ['init', '-q', '-b', 'main']);
   git(tmp, repo, ['add', '.']);
@@ -79,7 +78,7 @@ export function makeReplayWorld(sh: SessionShape[], scale: number): ReplayWorld 
   writeFileSync(drafts, `${JSON.stringify({ drafts: sh.map((s) => ({
     ask: promptOf(s.id), deliverables: ['src/a.ts'], budget: null,
     requirements: KINDS.map((k, i) => ({
-      id: `R${i + 1}`, text: `${promptOf(s.id)}: ${k} holds`, source_line: 'ask#L1', refuted_by: `a run where ${k} fails`, check: checkPath(s.id, k), on_base: k === 'unit' ? 'fails' : 'passes',
+      id: `R${i + 1}`, text: `${promptOf(s.id)}: ${k} holds`, source_line: 'ask#L1', refuted_by: `a run where ${k} fails`, check: checkPath(s.id, k), command: `node ${checkPath(s.id, k)}`, on_base: k === 'unit' ? 'fails' : 'passes',
       asserts: [], depth: k === 'integration' ? 'integration' : 'unit', oracle: 'code', near_misses: [], expected_ms: s.ms[k],
     })),
   })) }, null, 2)}\n`);
@@ -213,16 +212,33 @@ export function runsIn(events: readonly Ev[]): RunRow[] {
 }
 export interface ClaimStop { claim: string; fired: Fired; replyAt: number }
 export function claimStops(r: Replay): Map<string, ClaimStop> {
+  const replaySessionOfClaim = new Map<string, string>();
+  for (const run of runsIn(r.events)) { const k = kindOf(run.check); if (k) replaySessionOfClaim.set(run.claim, k.session); }
+  const held = r.events.filter((e) => e.kind === 'stop.held' && typeof e.data.claim === 'string');
+  const replaySessionOfHub = new Map<string, string>();
+  for (const e of held) { const s = replaySessionOfClaim.get(String(e.data.claim)); if (s) replaySessionOfHub.set(String(e.data.session), s); }
+  const stopIndex = new Map<string, number>();
+  const seen = new Map<string, number>();
+  for (const e of r.events.filter((x) => x.kind === 'agent.stop' && typeof x.session === 'string').sort((a, b) => a.log_pos - b.log_pos)) {
+    const hub = sessionKey(String(e.session));
+    const n = (seen.get(hub) ?? 0) + 1;
+    seen.set(hub, n);
+    stopIndex.set(e.id, n);
+  }
   const out = new Map<string, ClaimStop>();
-  const held = r.events.filter((e) => e.kind === 'stop.held' && typeof e.data.claim === 'string').sort((a, b) => a.ts - b.ts || a.log_pos - b.log_pos);
-  for (const s of r.sh) {
-    const mine = r.fired.filter((f) => f.session === s.id).sort((a, b) => a.n - b.n);
-    const key = mine[0] ? sessionKey(mine[0].uuid) : '';
-    held.filter((e) => e.data.session === key).forEach((e, i) => { const f = mine[i]; if (f) out.set(String(e.data.claim), { claim: String(e.data.claim), fired: f, replyAt: e.ts }); });
+  const ordinal = new Map<string, number>();
+  for (const e of held.sort((a, b) => a.ts - b.ts || a.log_pos - b.log_pos)) {
+    const session = replaySessionOfHub.get(String(e.data.session));
+    if (!session) continue;
+    const nth = (ordinal.get(session) ?? 0) + 1;
+    ordinal.set(session, nth);
+    const n = stopIndex.get(String(e.data.stop)) ?? nth;
+    const fired = r.fired.find((f) => f.session === session && f.n === n);
+    if (fired) out.set(String(e.data.claim), { claim: String(e.data.claim), fired, replyAt: e.ts });
   }
   return out;
 }
 export function kindOf(check: string): { session: string; kind: Kind } | undefined {
-  const m = /\.deepbuild\/checks\/(R\d+)-(\w+)\.sh$/.exec(check);
+  const m = /\.deepbuild\/checks\/(R\d+)-(\w+)\.mjs$/.exec(check);
   return m && (KINDS as readonly string[]).includes(m[2]!) ? { session: m[1]!, kind: m[2] as Kind } : undefined;
 }

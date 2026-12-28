@@ -1,7 +1,7 @@
 import { availableParallelism, loadavg } from 'node:os';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanup, sleep } from '../29/h-d.ts';
-import { HOLD_MS, INPUT, KINDS, STOP_TIMEOUT_MS, claimStops, kindOf, replay, replyText, runsIn, type Replay, type RunRow } from './replay.ts';
+import { HOLD_MS, INPUT, KINDS, checkPath, STOP_TIMEOUT_MS, claimStops, kindOf, replay, replyText, runsIn, type Replay, type RunRow } from './replay.ts';
 
 const SEED = Number(process.env.AC29_REPLAY_SEED ?? 2924);
 const SCALE = 20;
@@ -110,7 +110,7 @@ describe('#29.3073a840 in the replay of 30 recorded sessions, every run records 
   it('#29.3073a840 every run.started records host local and its needs, with the expected time its check declares; else it names the run', async () => {
     const r = await stepped();
     const runs = runsIn(r.events);
-    const declared = new Map<string, number>(r.sh.flatMap((s) => KINDS.map((k) => [`.deepbuild/checks/${s.id}-${k}.sh`, s.ms[k]] as const)));
+    const declared = new Map<string, number>(r.sh.flatMap((s) => KINDS.map((k) => [checkPath(s.id, k), s.ms[k]] as const)));
     if (!runs.length) throw Error('BLOCKED: the replay started no run');
     if (!runs.some((x) => x.commit === r.w.base)) throw Error('BLOCKED: the replay made no run on the merge base, so its unit checks (on_base: fails) never proved their fix there');
     const bad: string[] = [];
