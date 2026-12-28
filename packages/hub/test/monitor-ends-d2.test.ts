@@ -33,7 +33,7 @@ async function armed(hub: Hub, s: Watching, command: string, timeoutMs: number):
   await s.stop('I armed a monitor on the build log.');
   const events = await settle(hub, (e) => e.some((x) => x.kind === 'session.reading' && String(x.data.reading).startsWith('Waiting on its monitor')), 30_000);
   const row = await rowOf(hub, s.id);
-  const dump = waiting(row) ? '' : JSON.stringify({ settledHad: events.some((x) => x.kind === 'session.reading' && String(x.data.reading).startsWith('Waiting on its monitor')), row, rowAgain: await rowOf(hub, s.id), events: (await allEvents(hub)).filter((e) => e.session === s.id || !e.session).map((e) => [e.log_pos, e.ts, e.kind, JSON.stringify(e.data).slice(0, 240)]) });
+  const dump = waiting(row) ? '' : JSON.stringify({ settledHad: events.some((x) => x.kind === 'session.reading' && String(x.data.reading).startsWith('Waiting on its monitor')), row, rowAgain: await rowOf(hub, s.id), hubTrace: hub.stderr().split('\n').filter((l) => l.startsWith('T6428 ')).map((l) => l.slice(6)), hooks: s.hooks.map((h) => [h.event, Math.round(h.ran.ms), h.ran.ended, h.ran.code, h.ran.stderr.slice(0, 200)]), events: (await allEvents(hub)).filter((e) => e.session === s.id || !e.session).map((e) => [e.log_pos, e.ts, e.kind, JSON.stringify(e.data).slice(0, 240)]) });
   expect(waiting(row), `the row reads waiting on its monitor while the watch runs DIAG6428 ${dump}`).toBe(true);
   expect(claims(events, s), 'the stop is not judged while the watch runs').toEqual([]);
 }

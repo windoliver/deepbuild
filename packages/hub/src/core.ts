@@ -1220,6 +1220,7 @@ export class Core {
   }
 
   async replayed(drafts: Draft[], meta: HookMeta, starting = false): Promise<boolean> {
+    process.stderr.write(`T6428 ${JSON.stringify({ t: performance.now().toFixed(1), at: 'replayed', ev: meta.event, id: meta.id, late: Boolean(meta.late), starting })}\n`);
     if (meta.late) { this.memory.wentLate(meta); this.untold({ session: meta.session, id: meta.id, event: meta.event }); }
     if (!starting) this.delivery.track(meta);
     if (this.opened) await this.promptItems.settling.get(meta.id);
@@ -1247,6 +1248,7 @@ export class Core {
     this.replayLate();
     const own = behind ? this.spooledDuringReplay() : this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
     const replayed = own || this.replayWaits.has(meta.session) ? this.afterEarlier(meta.session, own) : undefined;
+    process.stderr.write(`T6428 ${JSON.stringify({ t: performance.now().toFixed(1), at: 'hook', ev: meta.event, id: meta.id, late: Boolean(meta.late), behind, own: Boolean(own), waits: Boolean(replayed), replaying: this.replaying !== undefined, run: this.replayRun !== undefined, prior: this.promptItems.ordering.has(meta.session) })}\n`);
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
@@ -1429,6 +1431,7 @@ export class Core {
     return undefined;
   }
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
+    process.stderr.write(`T6428 ${JSON.stringify({ t: performance.now().toFixed(1), at: 'handle', ev: meta.event, id: meta.id, replayed, waited, placing })}\n`);
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
     const verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));

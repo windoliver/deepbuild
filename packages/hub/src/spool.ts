@@ -38,6 +38,7 @@ export class Spool {
   constructor(private readonly o: SpoolOptions) {}
 
   keep(drafts: Draft[], meta: HookMeta, replay: () => void): void {
+    process.stderr.write(`T6428 ${JSON.stringify({ t: performance.now().toFixed(1), at: 'keep', ev: meta.event, id: meta.id })}\n`);
     const late = { matched: meta.matched };
     const marked = drafts.map((d) => (d.kind === 'tool.before' ? { ...d, data: { ...d.data, late: true, ...late } } : d));
     const copy = { drafts: marked, meta: { ...meta, late }, due: false };
@@ -62,6 +63,7 @@ export class Spool {
   }
 
   run(): { lines: Promise<void>; done: Promise<void> } {
+    process.stderr.write(`T6428 ${JSON.stringify({ t: performance.now().toFixed(1), at: 'run' })}\n`);
     let lined!: () => void;
     const lines = new Promise<void>((resolve) => { lined = resolve; });
     const done = this.replay(lined)
