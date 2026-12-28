@@ -146,23 +146,43 @@ fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out
 }
 
 fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
-    track.iter().position(|e| {
-        e["control"].is_string()
-            && stamped(e["t"].as_i64().unwrap_or(0), h) == step
-            && e["seq"].as_u64() == Some(seq)
-    })
+    let of_step =
+        |e: &Value| e["control"].is_string() && stamped(e["t"].as_i64().unwrap_or(0), h) == step;
+    let mut entries = track.iter().enumerate().filter(|(_, e)| of_step(e));
+    entries.nth(seq as usize).map(|(at, _)| at)
 }
 
-fn named(with: &Value, _world: &Value, target: &str) -> bool {
-    with["bodies"].get(target).is_some()
+fn named(with: &Value, world: &Value, target: &str) -> bool {
+    with["bodies"].get(target).is_some() || world["forces"].get(target).is_some()
 }
 
 fn moved(with: &Value, without: &Value, target: &str) -> bool {
-    with["bodies"][target] != without["bodies"][target]
+    match with["bodies"].get(target) {
+        Some(series) => *series != without["bodies"][target],
+        None => with["bodies"] != without["bodies"],
+    }
 }
 
-fn replaced_sets(_world: &Value, _track: &[Value], _at: usize, _h: i64) -> Vec<Value> {
-    Vec::new()
+fn replaced_sets(world: &Value, track: &[Value], at: usize, h: i64) -> Vec<Value> {
+    let when = |e: &Value| (e["t"].as_i64().unwrap_or(0), e["seq"].as_u64());
+    let entry = &track[at];
+    let step = stamped(when(entry).0, h);
+    let later = track.iter().any(|e| {
+        e["control"] == entry["control"] && stamped(when(e).0, h) == step && when(e) > when(entry)
+    });
+    let inputs = world["inputs"].as_object().into_iter().flatten();
+    let sets = inputs.filter(|(_, i)| {
+        later && i["kind"] == "set" && i.pointer("/on/control") == Some(&entry["control"])
+    });
+    sets.flat_map(|(id, i)| {
+        let targets = i["targets"].as_array().cloned().unwrap_or_default();
+        targets.into_iter().map(move |target| {
+            let why =
+                json!({"kind": "not_applied", "why": "replaced", "step": step, "body": target});
+            json!({"input": id, "target": target, "step": step, "applied": false, "why": why})
+        })
+    })
+    .collect()
 }
 
 impl Hub<'_> {
