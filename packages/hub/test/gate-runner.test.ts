@@ -2,10 +2,11 @@
 // inputs; a newer claim with the same tree, a question answered and the same words stopped again, carries the run and
 // writes no run.stale.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { packageScriptOf } from '@deepbuild/checks-command';
 import type { Added, RecordedRun } from '@deepbuild/gate';
 import { openLeases, SLOW_SLOT } from '@deepbuild/leases';
 import { openRecord, type Connection, type EventInput } from '@deepbuild/record';
@@ -247,8 +248,31 @@ describe("the hub's timing rerun sets a run aside by the gate package's rule, se
 });
 
 describe("an agent's heavy command on its last claim's unchanged tree (#29)", () => {
-  it("is answered with the carried verdict and its last run's own exit code, 3, and never takes a place in the queue or a lease", async () => {
-    const { ends, gate, stop, dir } = gateOn([{ ...check, command: 'npm test' }], { raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]) });
+  function headCheckoutsOf(dir: string): ReturnType<GateOptions['checkouts']> {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_INDEX_FILE: join(dir, '.git', 'snapshot-index') } }).toString().trim();
+    return {
+      budget: () => ({ since: Date.now() }),
+      snapshot: async () => {
+        git('add', '-A');
+        const tree = git('write-tree');
+        return { commit: `${git('rev-parse', 'HEAD')}:${tree}`, wrote: true, tree };
+      },
+      checkout: async () => ({ dir, commit: 'snap' }),
+      ended: async () => undefined,
+    } as unknown as ReturnType<GateOptions['checkouts']>;
+  }
+  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}) {
+    let at = '';
+    const { ends, gate, stop, dir } = gateOn([{ ...check, command: 'npm test', ...own }], {
+      raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]),
+      checkouts: () => headCheckoutsOf(at),
+      packageScript: async (command, cwd) => packageScriptOf(command, cwd),
+    });
+    at = dir;
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
     await stop('claim:A');
     gate.turnEnded('claim:A');
     await until(() => ends.has('run1'));
@@ -263,11 +287,30 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     const now = () => Date.now();
     const table = await openLeases({ record: await openRecord({ path: join(held, 'record.db'), now }), now, cores: 4 });
     const q = new HeavyQueue({ table, now, slow: SLOW_SLOT, worktreeOf: () => undefined, agentOf: () => undefined, append: async () => 'e', reused: (session, command, cwd) => gate.reusedBy(session, command, cwd) });
-    const reply = await q.wait({ command: 'npm test', cwd: dir, jobs: 'none' }, { pid: process.pid, start: '' }, async () => 'S');
+    const asked = (command: string, cwd = dir) => q.wait({ command, cwd, jobs: 'none' }, { pid: process.pid, start: '' }, async () => 'S');
+    return { dir, asked, q, table };
+  }
+  const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' });
+
+  it("is answered with the carried verdict and its last run's own exit code, 3, and never takes a place in the queue or a lease", async () => {
+    const { asked, q, table } = await failedOnce({});
+    const reply = await asked('npm test');
     expect(reply.status, JSON.stringify(reply)).toBe('reused');
     expect(reply.exit, "the last run's own exit code, not one made from the verdict's outcome").toBe(3);
     expect(String(reply.line)).toContain('verdict:V');
     expect(q.waits('S')).toBe(false);
     expect(await table.leases()).toEqual([]);
+  }, 30_000);
+
+  it('runs again once a file of the tree changed', async () => {
+    const { dir, asked } = await failedOnce({});
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs again on the same tree under a new HEAD', async () => {
+    const { dir, asked } = await failedOnce({});
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'two');
+    expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 });
