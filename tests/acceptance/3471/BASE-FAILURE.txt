@@ -1,0 +1,45 @@
+Base: 9d6e8b1d142c120bbf15821c0928294838b64801 (origin/main), detached, npm ci done, workspace TypeScript packages built.
+Machine: Mac18,1, Darwin 27.2.0, node v22.22.1, 1-minute load 9.44 on 12 cores, 2026-12-26T09:40Z.
+
+NO TEST FILE OF THIS SUITE WAS RUN HERE. Every file starts real hubs and drives Claude Code's hooks through
+target/debug/deep-hook, which is not built at this base checkout, and the job's machine rules forbid cargo builds
+and timed suites on this Mac. #83's setup() would stop each test with 'BLOCKED: DeepBuild's entry runs
+.../target/debug/deep-hook, which doesn't exist' before any assertion. Still to run elsewhere, with deep-hook built:
+  npx vitest run --root tests/acceptance/3471 --no-file-parallelism   (next, receipt, unchanged, nothing: any machine;
+  budgets.test.ts: its timed test on a reference Mac, quiet, in the timed lane)
+
+Expected failure of each test on the base, read from the base's code (README: What the base does), NOT observed:
+  next.test.ts AC1 #3471.a3ea914a  at 'the answer names none; it must name #24, #22, #21 ...' (the base's status answer)
+  next.test.ts AC2 #3471.7db857c2  at 'the answer names none; ... ready issues are #21, #23, #25'
+  next.test.ts AC3 #3471.c331ccb4  at 'the answer names #25's blocked-by link' (false)
+  receipt.test.ts AC4 #3471.daddfb02  at 'the receipt's next issue is #11; the reading's first is #24'
+  unchanged.test.ts AC5 #3471.96e2f939  comparison equal (the merge base is this code); fails at 'the hub runs with
+    DEEP_HUB_PLANT=reading-answers-at-work' (plantOf refuses an unknown plant)
+  nothing.test.ts AC6 #3471.92602bfd  at 'each of the ten answers is the reading: it names none'
+  budgets.test.ts AC7 #3471.d90bd51a (timed)  at 'every answer is the reading' on the warm-up
+  budgets.test.ts AC7 #3471.d90bd51a (counts)  at 'the reading is held: "what's next?" names none'
+
+What was run here:
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/3471/tsconfig.json
+exit 0
+$ node scripts/comment-ratchet.mjs | grep -c tests/acceptance/3471   (the base's own findings elsewhere are pre-existing)
+0
+$ node scripts/wait-ratchet.mjs | grep -c tests/acceptance/3471
+0
+$ node scripts/twins-lint.mjs --listed
+PASS twins: 728 whole-file twins left, each named in scripts/whole-file-twins.json
+$ node scripts/alone-lint.mjs
+PASS alone: 2630 entries each name their reason
+$ node scripts/licenses.mjs
+exit 0
+$ lanes: timed / slow / alone entries for this suite (scripts/lanes.mjs)
+[["tests/acceptance/3471/budgets.test.ts"],["tests/acceptance/3471/unchanged.test.ts"],["tests/acceptance/3471/"]]
+$ the tag each test name carries, read statically by scripts/proof-change.mjs spans()
+next.test.ts #3471.a3ea914a
+next.test.ts #3471.7db857c2
+next.test.ts #3471.c331ccb4
+receipt.test.ts #3471.daddfb02
+unchanged.test.ts #3471.96e2f939
+nothing.test.ts #3471.92602bfd
+budgets.test.ts #3471.d90bd51a
+budgets.test.ts #3471.d90bd51a

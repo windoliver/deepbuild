@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the hardware video encoder: each export draws the 3D scene on the Metal GPU and encodes HEVC through VideoToolbox, and the file runs the merge base's deep-show beside the one under test; a run without DEEP_BIN_DIR builds deep-show with cargo, which a sibling's build would rewrite under it", "slow": ["ac2-sdr-sky-base.test.ts"] }

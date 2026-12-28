@@ -1,0 +1,41 @@
+Blind redraft 5335-redraft-5771d of #5335.c99400df at the base a956785ca14fd8b3b11385f73b20a0a7e81abeff
+(claude/issue-5771-loads: main b46c5d447e plus #5771's load units, ADR 0113, every store at one unit), on the Spark
+(Linux, 20 cores), Dec 21, 2026, run r5771d (systemd user unit, 24G cap). Loads are the 1-, 5- and 15-minute load
+(/proc/loadavg) when each step began (a test step includes its wait for the test grant). Other builds and test runs shared the machine.
+
+The base lacks the [[test]] entry (README: Wiring). For these runs an untracked one-line file
+crates/deep-logic/tests/acceptance_5335_redraft_5771d_unchanged.rs include!-d unchanged.rs; it was deleted afterwards.
+
+Build (one for this folder and its two siblings): node scripts/throttle.mjs build --stall 720 -- cargo test --locked
+-j 1 -p deep-logic --test acceptance_5335_redraft_5771d_unchanged --test acceptance_5367_redraft_5771d_unchanged
+--test acceptance_5408_redraft_5771d_unchanged --no-run (CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0,
+CARGO_PROFILE_DEV_DEBUG=0, RUSTC_WRAPPER= empty, the worktree's own cold target/, CPUs 0-3). Started 16:15:28Z (load
+22.95 22.50 21.40), exit 0 at 16:34:35Z (load 13.95 16.39 18.75), "Finished `test` profile [unoptimized] target(s)
+in 19m 05s". No warning.
+
+1. The recording run.
+   DEEP_5771d_RECORD=1 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5335_redraft_5771d_unchanged -- --nocapture
+   16:34:35Z (load 13.95 16.39 18.75). BLOCKED, as it must be with no recording yet, after it printed the recording:
+
+    BLOCKED: #5335.c99400df: the recording at the base ~/…/tests/acceptance/5335-redraft-5771d/base.json reads: No such file or directory (os error 2)
+
+   base.json is that RECORDING line with "commit": "a956785ca14fd8b3b11385f73b20a0a7e81abeff" added, one program a
+   line: 300 programs, provider fuel from 79 to 329,795 a run.
+
+2. The run at the base, against base.json.
+   node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5335_redraft_5771d_unchanged
+   16:34:41Z (load 12.97 16.10 18.63). PASS:
+
+    test criterion_c99400df_every_seeded_program_with_loads_and_stores_and_without_a_float_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel ... ok
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+3. The twin loads-one-unit: its line laid after rewrite_as's signature in crates/deep-canvas-sandbox/src/rewrite.rs
+   by sed (git diff: 1 file, 1 insertion), the same build rebuilt (16:34:43Z load 12.97 16.10 18.63 to 16:37:38Z
+   load 10.71 13.61 17.22, exit 0, "Finished ... in 2m 54s", no warning), then:
+   node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test acceptance_5335_redraft_5771d_unchanged
+   16:37:38Z (load 10.71 13.61 17.22). FAIL on every seed, as it must:
+
+    #5335.c99400df: 300 of 300 programs without a float instruction rewrite to other bytes or are charged other fuel than at the base ("a956785ca14fd8b3b11385f73b20a0a7e81abeff"):
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.46s
+
+   rewrite.rs was restored with git checkout afterwards, and the worktree's cargo target removed.
