@@ -140,6 +140,12 @@ impl Row {
         self.0.insert(key.into(), v.into());
     }
 
+    pub(crate) fn chunks(&mut self, call: &Value, doc: &Value, scene: &Scene) {
+        if call["chunks"] == true {
+            self.put("chunks", deep_canvas_scene3d::chunks::rows(doc, scene));
+        }
+    }
+
     pub(crate) fn operator_notices(&mut self, c: &Counts, functions: Option<&Value>) {
         for (op, t) in &c.light_response_range {
             self.notice(Notice::LightResponseRange(op.clone(), *t));

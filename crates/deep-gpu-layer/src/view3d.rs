@@ -216,13 +216,13 @@ pub(crate) fn play(
         app.planted == Some(Planted::LoadsEverything),
     );
     // An asset's bytes by hash, and a JSON glTF's external files as `<sha>/<uri>` (#423).
-    let (assets, uris) = (args.assets.clone(), args.uris.clone());
+    let (assets, uris, store) = (args.assets.clone(), args.uris.clone(), args.store.clone());
     let read = move |key: &str| -> Option<Vec<u8>> {
         let sha = match key.split_once('/') {
             Some((gltf, uri)) => uris.get(gltf)?.get(uri)?.as_str(),
             None => key,
         };
-        std::fs::read(assets.get(sha)?).ok()
+        crate::mesh_probe::stored(&assets, store.as_deref(), sha)
     };
     let plant = crate::axes::plant_name(app.planted);
     let fn_rows = deep_effects_render::light_fn::rows(&args.doc, &args.call, &read, plant)?;
@@ -1592,9 +1592,8 @@ pub(crate) fn play(
                     edges: edge_rows,
                 });
             }
-            if let Some(lods) = lods {
-                row.put("lod", lods);
-            }
+            lods.into_iter().for_each(|l| row.put("lod", l));
+            row.chunks(&args.call, &args.doc, &scene);
             passes_before = deep_gpu::counted::compute_passes();
             view3d_reply::ground_reports(
                 &mut row,

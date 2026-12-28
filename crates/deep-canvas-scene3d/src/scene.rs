@@ -2279,7 +2279,7 @@ fn evaluate_one(
     let camera = crate::leaves_out::camera(map, cam_params, size, bounded, &cam_path)?;
     items.holds.see(camera_id.unwrap_or_default(), &camera);
     let items = items;
-    chunked::cull(&mut layers, &camera);
+    chunked::cull(&mut layers, &camera, (map, &items, stored))?;
     units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
     crate::icons::draw(map, &mut layers, &mut units, &camera, look);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.

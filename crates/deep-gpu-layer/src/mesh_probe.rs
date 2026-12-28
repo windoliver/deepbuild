@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
-use deep_canvas_scene3d::gltf;
+use deep_canvas_scene3d::{chunks, gltf};
 use serde_json::{json, Map, Value};
 
 use crate::{refused, textures, App};
@@ -17,13 +18,29 @@ pub fn call(app: &mut App, call: &Value) -> Value {
     };
     let mut probes = Vec::with_capacity(files.len());
     for (sha, path) in files {
-        let job = json!({"op": "mesh.probe", "path": path, "sha256": sha});
+        let job = json!({"op": "mesh.probe", "path": path, "sha256": sha, "store": call["store"]});
         match worker.ask(&job) {
             Ok(entry) => probes.push(entry),
             Err(e) => return refused("no_decoder", e),
         }
     }
     json!({"probes": probes, "worker": {"pid": worker.pid}})
+}
+
+fn in_store(store: &Path, sha: &str) -> Option<PathBuf> {
+    let named = sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit());
+    named.then(|| store.join(&sha[..2]).join(&sha[2..]))
+}
+
+pub(crate) fn stored(
+    assets: &BTreeMap<String, PathBuf>,
+    store: Option<&Path>,
+    sha: &str,
+) -> Option<Vec<u8>> {
+    match assets.get(sha) {
+        Some(path) => std::fs::read(path).ok(),
+        None => std::fs::read(in_store(store?, sha)?).ok(),
+    }
 }
 
 fn bounded(path: &Path) -> Option<Vec<u8>> {
@@ -53,6 +70,12 @@ fn probe(job: &Map<String, Value>, image: &dyn Fn(&[u8]) -> Result<(), String>) 
     let Some(bytes) = bounded(path) else {
         return refusal("asset_missing", format!("{} can't be read", path.display()));
     };
+    if chunks::is_tree(&bytes) {
+        let store = job.get("store").and_then(Value::as_str).map(Path::new);
+        let payload = |sha: &str| bounded(&in_store(store?, sha)?);
+        return catch_unwind(AssertUnwindSafe(|| chunks::probe(&bytes, sha, &payload)))
+            .unwrap_or_else(|_| refusal("out_of_range", "the probe failed on the tree".into()));
+    }
     let beside = path.parent().unwrap_or(Path::new(""));
     let read = |key: &str| -> Option<Vec<u8>> {
         let uri = unescaped(key.split_once('/')?.1)?;

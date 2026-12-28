@@ -12,6 +12,8 @@ pub(super) fn mesh_asset() -> Spec {
         params: vec![
             without_default("sha256", "sha256", "", G, json!(a), json!(b))
                 .takes("sha256 | {gen: <pack>.<provider>, params}"),
+            from_default("chunks", "sha256", "", G, Value::Null, json!(b))
+                .takes("the SHA-256 of a chunks@1 tree of mesh payloads, in place of sha256"),
             from_default("node", "index | name", "", G, 0, 1)
                 .takes("index | name | {scene: index}"),
             overrides(),

@@ -26,6 +26,8 @@ const TABLE_BYTES: u64 = (crate::ies::WIDTH * crate::ies::HEIGHT * 16) as u64;
 static SCENES: Gauge = Gauge::new("Files::scenes", Place::Heap, 1_024, 128 << 20);
 // cache: entries 1_024, bytes 134_217_728
 static MESHES: Gauge = Gauge::new("Files::meshes", Place::Heap, 1_024, 128 << 20);
+// cache: entries 64, bytes 67_108_864
+static TREES: Gauge = Gauge::new("Files::trees", Place::Heap, 64, 64 << 20);
 // cache: entries 4_096, bytes 1_048_576
 static SHADED: Gauge = Gauge::new("Files::shaded", Place::Heap, 4_096, 1 << 20);
 
@@ -72,6 +74,8 @@ pub struct Files {
     meshes: Mutex<Option<Kept<String, Arc<Mesh>>>>,
     // cache: entries 4_096, bytes 1_048_576
     shaded: Mutex<Option<Kept<(String, String), bool>>>,
+    // cache: entries 64, bytes 67_108_864
+    trees: Mutex<Option<Kept<String, Arc<crate::chunks::Tree>>>>,
 }
 
 impl Files {
@@ -102,6 +106,19 @@ impl Files {
         })
     }
 
+    pub(crate) fn tree<E>(
+        &self,
+        sha: String,
+        read: impl FnOnce() -> Result<crate::chunks::Tree, E>,
+    ) -> Result<Arc<crate::chunks::Tree>, E> {
+        once((&self.trees, &TREES), sha, || {
+            let tree = read()?;
+            let mut chunks = 0u64;
+            tree.root.each(&mut |_| chunks += 1);
+            Ok((Arc::new(tree), chunks * 160))
+        })
+    }
+
     pub(crate) fn shaded(
         &self,
         key: (String, String),
@@ -129,12 +146,10 @@ fn rounded_as_one_whole(parts: &mut [Primitive]) -> usize {
 }
 
 fn bytes_of(mesh: &Mesh) -> usize {
-    let points = [&mesh.positions, &mesh.normals].map(|v| size_of_val(&v[..]));
-    let maps = [&mesh.uv0, &mesh.uv1].map(|v| size_of_val(&v[..]));
-    let columns = mesh.attributes.values().map(|v| size_of_val(&v[..]));
-    let levels = mesh.lods.iter().map(|(indices, _)| &indices[..]);
-    let indices = levels.chain([&mesh.indices[..], &mesh.faces[..]]);
-    let indices = indices.map(size_of_val::<[u32]>);
-    let held = points.into_iter().chain(maps).chain(columns).chain(indices);
-    held.sum::<usize>() + size_of_val(&mesh.tangents[..])
+    let points = 3 * (mesh.positions.len() + mesh.normals.len());
+    let maps = 2 * (mesh.uv0.len() + mesh.uv1.len());
+    let columns = mesh.attributes.values().map(Vec::len).sum::<usize>();
+    let levels = mesh.lods.iter().map(|(indices, _)| indices.len());
+    let indices = levels.sum::<usize>() + mesh.indices.len() + mesh.faces.len();
+    8 * (points + maps + columns + 4 * mesh.tangents.len()) + 4 * indices
 }
