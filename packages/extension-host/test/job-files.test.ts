@@ -70,7 +70,8 @@ it('refuses a named file that is a link when its files are stored by path, handi
 });
 
 it('moves no file out of a folder a tool put in place of its outputs\' folder', async () => {
-  const theirs = mkdtempSync(join(tmpdir(), 'job-files-theirs-'));
+  const theirs = join(folder, 'theirs');
+  mkdirSync(theirs);
   writeFileSync(join(theirs, 'notes.txt'), 'not the tool\'s');
   const handed: Handed = {};
   const tools = toolThat((out) => { rmSync(out, { recursive: true }); symlinkSync(theirs, out); }, { files: ['notes.txt'] });
