@@ -696,7 +696,7 @@ function twinOverlay(root, folder, own, all) {
 /**
  * Every run the before, trace and mutation lanes read: the tagged tests (those of the change's issue,
  * and with no issue those in files the change touches), on the change, on the merge base, and on the
- * twins of each criterion a test didn't already prove on the merge base.
+ * twins of each criterion while a test that names them is proven by neither the merge base nor an earlier twin.
  */
 export function prepareRuns({ root, change, issue }, { coverage = false } = {}) {
   const touched = new Set(change.whole.map(({ path }) => path));
@@ -789,14 +789,15 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   runs.only = runnable.filter((path) => path.endsWith('.ts') && sourceSpans.get(path).some(({ only }) => only)
     && sourceSpans.get(path).some(({ name, leaf, only, skipped }) => leaf && !only && !skipped && (name === null ? tagsWithImports(root, null, path) : tagsIn(name)).some((tag) => counts(tag, path))));
 
-  // The twins each unproven test's criteria name, one checkout per twin.
-  const needs = new Map();
+  // The twins each unproven test's criteria name, in the order twins.json lists them, one checkout per twin built (#6460).
+  const needs = new Map(), listed = new Map();
   for (const test of runs.tests) {
     const { folder, twins, error } = twinsOf(root, test.path);
     test.twinsError = error;
     test.twins = test.tags.flatMap((tag) => (twins[tag] ?? []).map((twin) => ({ tag, twin, key: `${folder}/twins/${twin}` })));
     if (failedAtAssertion(runs.base.results.get(test.key))) continue;
-    for (const { key } of test.twins) needs.set(key, [...new Set([...(needs.get(key) ?? []), test.path])]);
+    listed.set(folder, Object.values(twins).flat());
+    for (const { key } of test.twins) needs.set(key, [...(needs.get(key) ?? []), test]);
   }
   const all = listFiles(root);
   const fold = (path) => {
@@ -807,7 +808,10 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     }
   };
   const configured = needs.size ? new Set([...namedByConfig(root, null, all)].map(fold)) : new Set();
-  for (const [folder, twinFiles] of needs) {
+  const applying = [];
+  for (const folder of new Set([...listed].flatMap(([suite, names]) => names.map((name) => `${suite}/twins/${name}`)))) {
+    if (!needs.has(folder)) continue;
+    const twinFiles = [...new Set(needs.get(folder).map(({ path }) => path))];
     const own = all.filter((path) => path.startsWith(`${folder}/`));
     // A twin is a wrong program: it replaces code under test, never a test's own files, or a test that asserts nothing
     // could fail on a twin that rewrites what it compares; code its tests run but don't import is code under test, and a failure through it is none (#3689).
@@ -828,6 +832,14 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
     const planted = new Set(paths.filter(underTestPaths).map(fold));
     if (stale) {
       runs.twins.set(folder, { stale, ...empty() });
+      continue;
+    }
+    applying.push({ folder, twinFiles, overlay, planted });
+  }
+  runs.unbuilt = [];
+  for (const { folder, twinFiles, overlay, planted } of applying) {
+    if (needs.get(folder).every((test) => wrongProgram(runs, test))) {
+      runs.unbuilt.push(folder);
       continue;
     }
     // In the change bay, the twin is a use of its own, laid before the build as in a temporary copy.
@@ -880,6 +892,7 @@ export function before(runs, kills, say, print) {
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
   for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
+  for (const folder of runs.unbuilt ?? []) print(`before: ${folder}: not built, each test that names it was already proven, so it proves nothing here`);
   for (const [path, cause] of runs.head.fileErrors) say('FAIL', 'before', `${path}: fails on the change outside its tests (${cause})`, BEFORE_FIX);
   const unrunState = (cause) => cause.startsWith('INCONCLUSIVE no grant:') ? 'INCONCLUSIVE' : 'BLOCKED';
   for (const [path, cause] of runs.head.unrunnable) say(unrunState(cause), 'before', `${path}: cannot run on the change: ${cause}`, BEFORE_FIX);
