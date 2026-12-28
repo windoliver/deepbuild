@@ -13,7 +13,9 @@ Blind acceptance tests for five of #29's criteria, written from the issue, the d
   `late-failures.ts`, `hub-shared.ts`, `server.ts`, `packages/verdicts/src/line.ts` and `record.ts`,
   `packages/env-local/src/stack.ts` and `warm.ts`, `packages/checks-command/src/index.ts`. No test of another folder,
   no PR, branch, issue comment or git log message was read. No test was run on this machine (brief); `tsc --noEmit`
-  on this folder (with the main checkout's `node_modules`, this worktree having none) reports no error in its files.
+  on this folder (with the main checkout's `node_modules`, this worktree having none) reports no error in its files, and
+  `scripts/comment-ratchet.mjs` and `scripts/wait-ratchet.mjs` pass (round 2: no comment lines in the `.ts` files; the
+  one poll's pause and the hub-start timer carry `// deadline:`).
 
 ## The surface under test
 
@@ -22,6 +24,19 @@ the check scripts under `.deepbuild/checks/` and, for journeys, an `environment:
 `deep hub run` with `DEEP_HUB_TEST_DRAFTS` (the definition the kernel locks for the prompt: one requirement per check,
 with its `on_base`, depth and, where given, `expected_ms`, the time it took when drafted) and `DEEP_HUB_TEST_CORES=4`,
 and plays Claude Code: a typed prompt, an Edit, and a Stop, each hook fired through the real deep-hook binary.
+
+**The one test switch, `DEEP_HUB_TEST_SORTER={"rule":"answers-nothing","proceed":[]}` (round 2).** At the base,
+`server.ts` `holdFor` holds a Claude Code stop only when its repo's `.deepbuild/done.yaml` is an approved revision
+(`ApprovedRepos`: a core `decision.created` for the repo, made when you approve the spec), the session has an open ask,
+the last message may break form, or `DEEP_HUB_TEST_SORTER` is set. A test repo has no approved spec, so without the
+switch the hub replies to the stop at once, records no `stop.held` and never makes the gate's results a reply (round 1:
+every test BLOCKED). The switch changes exactly two things: (1) `holdFor`'s last check (server.ts line 906) holds the
+stop, as an approved repo's stop is held; (2) `Holds.planted` (holds.ts) is asked for a planted "proceed", and with
+`answer` absent and `proceed` empty `sorted()` returns none for every message, so no stop is answered "proceed" and
+the sorter's text reaches the core only through `Holds` (core.ts line 414). The held stop then takes
+`coreReply` → `StopReply.stopReply`, the path an approved repo's stop takes in production; nothing in the gate runner
+reads the switch. Approving the spec through its ask would avoid it, but needs an answered ask per repo, and the
+journeys' `done.yaml` is the only spec these repos have.
 
 The production caller is the hub's own: `Stop` → `StopReply.stopReply` → `StopJudging` → `GateRunner.stop`
 (`packages/hub/src/gate-runner.ts`), which `core.ts` constructs with `budget_ms: 10_000`, `hold_ms: STOP_HOLD_MS` (60 s),

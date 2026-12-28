@@ -1,32 +1,21 @@
-// Helpers for #29's lane tests (README): a world whose repo holds the tests' check scripts (and, for journeys, an
-// environment the first-party env-local starts), the hub started with two check slots, a stop's reply text, and the
-// record's runs, holds and verdicts read back through the hub's socket. Nothing here stands in for the gate runner:
-// every reading is the real hub's, through deep-hook and `events.read`. The world, hub and session plumbing come from
-// tests/acceptance/29/h-d.ts (imported as harness); this file adds only what these tests need besides.
 import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { allEvents, CLI, childEnv, DEFAULT_RULES, NODE, own, parseObject, REPO, SETTINGS, sleep, tempDir, type Ev, type Hub, type Ran, type Session, type World } from '../29/h-d.ts';
 
 export const SECOND = 1000;
-/** The design's fast-lane budget and hold, which the hub's production construction sets (core.ts). */
+export const SORTER = JSON.stringify({ rule: 'answers-nothing', proceed: [] });
 export const BUDGET_MS = 10_000;
 export const HOLD_MS = 60_000;
 
-/** One check of a definition: a shell script under `.deepbuild/checks/`, which sleeps, then passes or fails. */
 export interface CheckSpec {
   name: string;
-  /** The requirement's words. */
   text: string;
-  /** How long a run sleeps before it decides, in seconds. */
   sleep_s: number;
-  /** The time the requirement says its check took when drafted (`expected_ms`), the expected time before any run. */
   expected_ms?: number;
   on_base?: 'fails' | 'passes';
   depth?: 'unit' | 'journey';
-  /** Passes only when this file of the checkout holds this text; otherwise fails, printing `why`. */
   passWhen?: { file: string; text: string; why: string };
-  /** Always fails, printing this. */
   fails?: string;
 }
 export const checkPath = (c: Pick<CheckSpec, 'name'>): string => `.deepbuild/checks/${c.name}.sh`;
@@ -38,7 +27,6 @@ function script(c: CheckSpec): string {
   lines.push('exit 0');
   return `${lines.join('\n')}\n`;
 }
-/** A definition handed to the kernel for a prompt: one requirement per check, in the order given. */
 export function draft(ask: string, checks: CheckSpec[], deliverables: string[] = ['src/cart.ts']): Record<string, unknown> {
   return {
     ask, deliverables, budget: null,
@@ -50,11 +38,9 @@ export function draft(ask: string, checks: CheckSpec[], deliverables: string[] =
   };
 }
 
-/** The sample app: a health route on the leased port, as env-local reads it. */
 const APP = `const http = require('node:http');
 http.createServer((req, res) => { res.writeHead(req.url === '/health' ? 200 : 404); res.end('ok'); }).listen(Number(process.env.web), '127.0.0.1');
 `;
-/** The environment block of done.yaml (written as JSON, which YAML reads): the app, and start steps that take the times given. */
 export interface EnvSpec { app_sleep_s: number; install_s?: number; migrate_s?: number; seed_s?: number }
 function environment(e: EnvSpec): Record<string, unknown> {
   const env: Record<string, unknown> = {
@@ -77,11 +63,6 @@ function git(cwd: string, home: string, args: string[]): string {
   }).trim();
 }
 
-/**
- * A world as h-d's makeWorld makes one (a home with the shipped guards and your ask settings, the OS-confirmation stub,
- * the drafts and the test work source), whose repo holds the sample cart, the given check scripts and, with `env`, an
- * environment in `.deepbuild/done.yaml`. Claude Code's own trust record trusts the repo, as it would after its dialog.
- */
 export function laneWorld(o: { checks: CheckSpec[]; drafts: Record<string, unknown>[]; env?: EnvSpec }): World {
   const tmp = tempDir();
   const home = join(tmp, 'h');
@@ -121,13 +102,8 @@ export function laneWorld(o: { checks: CheckSpec[]; drafts: Record<string, unkno
   return { tmp, home, root, repo: real, confirm, drafts, work, base };
 }
 
-/**
- * `deep hub run` as h-d's startHub starts it, with DEEP_HUB_TEST_CORES=4: the hub's own check slots are half the cores
- * (core.ts), so 2, as the criteria's "2 check slots". Everything else is the production construction: the 10 s budget
- * and the 60 s hold. A hub that doesn't start is BLOCKED.
- */
 export async function startLaneHub(w: World): Promise<Hub> {
-  const env = childEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_CORES: '4' });
+  const env = childEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_CORES: '4', DEEP_HUB_TEST_SORTER: SORTER });
   const child = spawn(NODE, [CLI, 'hub', 'run'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   own(child.pid);
   let out = '';
@@ -142,13 +118,12 @@ export async function startLaneHub(w: World): Promise<Hub> {
       });
     }),
     exit.then(() => undefined),
-    sleep(120_000).then(() => undefined),
+    new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), 120_000).unref(); }), // deadline: a hub that never prints its ready line is BLOCKED, never waited on for ever
   ]);
   if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub did not start: ${err.slice(-1500)}`);
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), home: w.home, root: w.root, child, exit, readyAt: Date.now(), clock: undefined, plant: undefined, stderr: () => err };
 }
 
-/** What the agent is shown by a hook's reply: the chat's line (systemMessage), a block's reason and any added context. */
 export function replyText(r: Ran): string {
   const o = parseObject(r.stdout.trim());
   if (!o) return `${r.stdout}\n${r.stderr}`.trim();
@@ -156,9 +131,7 @@ export function replyText(r: Ran): string {
   return [o.systemMessage, o.reason, specific?.additionalContext].filter((x): x is string => typeof x === 'string').join('\n');
 }
 
-/** The session's handle as the gate records it in stop.held (`session:<id, letters and digits only>`). */
 export const sessionKey = (s: Session): string => `session:${s.id.replace(/[^0-9A-Za-z]/g, '')}`;
-/** A stop's record of its hold, `stop.held`: the claim it held for, its total from deep-hook's stamp to the reply, and its split. */
 export interface Held { claim: string; total: number; snapshot_start: number; fast: number; budget_cost: string[]; ts: number }
 export function heldOf(events: readonly Ev[], s: Session): Held[] {
   return events.filter((e) => e.kind === 'stop.held' && e.data?.session === sessionKey(s)).map((e) => ({
@@ -166,18 +139,17 @@ export function heldOf(events: readonly Ev[], s: Session): Held[] {
     budget_cost: Array.isArray(e.data.budget_cost) ? (e.data.budget_cost as unknown[]).map(String) : [], ts: e.ts,
   }));
 }
-/** Waits for the session's n-th stop.held; BLOCKED when none comes, since nothing else can be read without it. */
 export async function heldAt(hub: Hub, s: Session, n = 1, timeoutMs = 30_000): Promise<Held> {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const held = heldOf(await allEvents(hub), s);
-    if (held.length >= n) return held[n - 1]!;
-    if (Date.now() > deadline) throw Error(`BLOCKED: the session's stop ${n} recorded no stop.held within ${timeoutMs} ms (it has ${held.length}), so its hold can't be read`);
-    await sleep(250);
+  let held = heldOf(await allEvents(hub), s);
+  while (held.length < n && Date.now() < deadline) {
+    await sleep(250); // deadline: paces the poll for the stop's record, bounded by the deadline above
+    held = heldOf(await allEvents(hub), s);
   }
+  if (held.length < n) throw Error(`BLOCKED: the session's stop ${n} recorded no stop.held within ${timeoutMs} ms (it has ${held.length}), so its hold can't be read`);
+  return held[n - 1]!;
 }
 
-/** One run of a claim, from its run.started and run.finished. */
 export interface RunSeen { run: string; check: string; lane: string; commit: string; started: number; ended: number | null; outcome: string | null }
 export function runsFor(events: readonly Ev[], claim: string): RunSeen[] {
   const finished = new Map(events.filter((e) => e.kind === 'run.finished').map((e) => [String(e.data.run), e] as const));
@@ -186,9 +158,7 @@ export function runsFor(events: readonly Ev[], claim: string): RunSeen[] {
     return { run: String(e.data.run), check: String(e.data.check), lane: String(e.data.lane), commit: String(e.data.commit), started: e.ts, ended: f ? f.ts : null, outcome: f ? String(f.data.outcome) : null };
   });
 }
-/** The checks a claim ran in the fast lane on its snapshot (its runs on the merge base left out). */
 export const fastChecks = (runs: readonly RunSeen[], base: string): string[] => [...new Set(runs.filter((r) => r.lane === 'fast' && r.commit !== base).map((r) => r.check))].sort();
-/** The claim's verdicts as the record has them, oldest first: outcome, each requirement's check and outcome. */
 export interface VerdictSeen { outcome: string; ts: number; requirements: { req: string; check: string; outcome: string }[] }
 export function verdictsFor(events: readonly Ev[], claim: string): VerdictSeen[] {
   return events.filter((e) => e.kind === 'verdict.made' && (e.subject === claim || e.data?.claim === claim)).map((e) => ({

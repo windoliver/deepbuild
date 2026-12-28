@@ -1,9 +1,3 @@
-// #29's fast lane inside the per-stop budget and the slow lane, through a running hub (README): each test types a
-// prompt whose handed definition lists the checks, the agent edits the repo through Claude Code's hooks, and its Stop
-// goes through the real deep-hook to the hub, whose gate runner (packages/hub/src/gate-runner.ts, constructed in
-// core.ts with the 10 s budget and the 60 s hold) admits the checks and holds the stop. Everything is read back from
-// the reply deep-hook gives Claude Code and from the hub's record: run.started (each run's lane), run.finished,
-// stop.held (the hold from deep-hook's stamp to the reply) and verdict.made.
 import { afterEach, describe, expect, it } from 'vitest';
 import { allEvents, cleanup, Inconclusive, Session, settle, stopHub, verdict, type Hub } from '../29/h-d.ts';
 import { BUDGET_MS, checkPath, draft, fastChecks, heldAt, laneWorld, replyText, runsFor, SECOND, shownRuns, startLaneHub, verdictsFor, type CheckSpec, type EnvSpec } from './h.ts';
@@ -15,7 +9,6 @@ afterEach(async () => {
   await cleanup();
 });
 
-/** One session: the prompt, an edit to each file given, and the stop. Returns the session, the stop's run and the hub's reading of it. */
 async function oneStop(o: { prompt: string; checks: CheckSpec[]; edits: [string, string, string][]; env?: EnvSpec }) {
   const w = laneWorld({ checks: o.checks, drafts: [draft(o.prompt, o.checks)], ...(o.env ? { env: o.env } : {}) });
   hub = await startLaneHub(w);
@@ -29,7 +22,6 @@ async function oneStop(o: { prompt: string; checks: CheckSpec[]; edits: [string,
 }
 
 describe('#29.15a8ada5 a slow check leaves the claim pending and delivers its verdict when done', () => {
-  // lint fits the 10 s budget; the 15 s check whose drafted time is 15 s doesn't, so it runs in the slow lane.
   const lint: CheckSpec = { name: 'lint', text: 'the cart module lints clean', sleep_s: 1, expected_ms: 1000 };
   const total: CheckSpec = { name: 'cart-total', text: 'the cart total counts every line', sleep_s: 15, expected_ms: 15_000, fails: 'cart total: expected 1800, got 1700' };
 
@@ -39,14 +31,12 @@ describe('#29.15a8ada5 a slow check leaves the claim pending and delivers its ve
       if (held.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${held.snapshot_start} ms, past the 2 s this scenario needs for lint to fit the budget`);
       let events = await allEvents(hub!);
       const at = runsFor(events, held.claim);
-      // Pending at the reply: the slow check's run hadn't ended, the line says done with checks still to come, and no verdict was sent back.
       expect(held.total, `the stop must reply once lint ends, well before the 15 s check could; it held ${held.total} ms (${shownRuns(at)})`).toBeLessThan(BUDGET_MS);
       expect(at.filter((r) => r.check === checkPath(total) && r.lane === 'fast').map((r) => r.run), `${checkPath(total)} doesn't fit the budget, so it must not run in the fast lane: ${shownRuns(at)}`).toEqual([]);
       const endedBefore = at.find((r) => r.check === checkPath(total) && r.ended !== null && r.ended <= held.ts);
       expect(endedBefore, `the claim must still be pending at the reply, yet ${checkPath(total)} had ended: ${shownRuns(at)}`).toBeUndefined();
       expect(reply, `the stop's reply must leave the claim pending ("says done"), not carry a verdict: ${JSON.stringify(reply)}`).toMatch(/says done/);
       expect(reply, `the stop's reply must not send the claim back before its slow check ends: ${JSON.stringify(reply)}`).not.toMatch(/sent back|FAIL/);
-      // Delivered when done: the slow check runs, its FAIL is the claim's verdict, made after the run ended.
       events = await settle(hub!, (ev) => verdictsFor(ev, held.claim).some((v) => v.outcome === 'FAIL'), 90_000);
       const runs = runsFor(events, held.claim).filter((r) => r.check === checkPath(total));
       const failed = verdictsFor(events, held.claim).find((v) => v.outcome === 'FAIL');
@@ -55,7 +45,6 @@ describe('#29.15a8ada5 a slow check leaves the claim pending and delivers its ve
       const end = Math.max(...runs.filter((r) => r.ended !== null).map((r) => r.ended!));
       expect(failed!.ts, `the FAIL is the slow check's, so it is made once that run ended (${end}), not before`).toBeGreaterThanOrEqual(end);
       expect(failed!.requirements.find((r) => r.check === checkPath(total))?.outcome, `the verdict must count the slow check's requirement as failed: ${JSON.stringify(failed)}`).toBe('FAIL');
-      // ...and it reaches the session: at its next prompt the agent is told the claim's verdict, naming the slow check.
       const next = await s.typed('why does the cart total skip a line?');
       const told = replyText(next);
       expect(told, `the session's next prompt must carry the slow check's verdict, naming ${checkPath(total)}: ${JSON.stringify(told)}`).toContain(checkPath(total));
@@ -66,7 +55,6 @@ describe('#29.15a8ada5 a slow check leaves the claim pending and delivers its ve
 });
 
 describe('#29.4cf8cbdb one hold reply, after both fast-lane checks end, carrying the verdict as it stands then', () => {
-  // Both fit the 10 s budget on their own slot: one fails at 2 s, the other passes at 8 s.
   const expiry: CheckSpec = { name: 'expiry', text: 'an expired token is rejected', sleep_s: 2, expected_ms: 2000, on_base: 'fails', fails: 'expired token accepted with status 200' };
   const format: CheckSpec = { name: 'format', text: 'the token check keeps its error format', sleep_s: 8, expected_ms: 8000 };
 
@@ -78,11 +66,9 @@ describe('#29.4cf8cbdb one hold reply, after both fast-lane checks end, carrying
       const runs = runsFor(events, held.claim);
       expect(fastChecks(runs, w.base), `both checks fit the budget, so both run in the fast lane: ${shownRuns(runs)}`).toEqual([checkPath(expiry), checkPath(format)].sort());
       const second = runs.find((r) => r.check === checkPath(format) && r.lane === 'fast');
-      // One reply: deep-hook's Stop returned once, and the stop recorded one hold.
       expect(events.filter((e) => e.kind === 'stop.held' && e.data?.claim === held.claim).length, 'the stop gets one hold reply').toBe(1);
       expect(held.total, `the hold must reply after the second check ends at 8 s, not when the first verdict is made at 2 s: it replied at ${held.total} ms (${shownRuns(runs)})`).toBeGreaterThanOrEqual(8 * SECOND);
       expect(second?.ended !== null && second!.ended! <= held.ts, `the 8 s check must have ended by the reply: ${shownRuns(runs)}, reply at ${held.ts}`).toBe(true);
-      // The verdict as it stands then: the newest verdict by the reply counts both checks, the FAIL and the pass.
       const standing = verdictsFor(events, held.claim).filter((v) => v.ts <= held.ts + SECOND).at(-1);
       const byCheck = Object.fromEntries((standing?.requirements ?? []).map((r) => [r.check, r.outcome]));
       expect(byCheck, `the verdict the reply carries must count both checks: ${JSON.stringify(standing)}`).toEqual({ [checkPath(expiry)]: 'FAIL', [checkPath(format)]: 'PASS' });
@@ -111,7 +97,6 @@ describe('#29.56a1a6f6 a check whose last clean runs took 70 s runs in the slow 
 });
 
 describe('#29.3d25250a the five-check stop on #42: the on_base: fails check first, then lint and typecheck', () => {
-  // The definition's order, with the on_base: fails check last, as the criterion lists them.
   const lint: CheckSpec = { name: 'lint', text: 'the receipt module lints clean', sleep_s: 2, expected_ms: 2000 };
   const typecheck: CheckSpec = { name: 'typecheck', text: 'the receipt module typechecks', sleep_s: 3, expected_ms: 3000 };
   const unit: CheckSpec = { name: 'unit', text: 'the receipt unit tests pass', sleep_s: 5, expected_ms: 5000 };
@@ -127,7 +112,6 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
 
   it('#29.3d25250a admits the on_base: fails check, lint and typecheck; its FAIL is in the reply at about 8 s; unit and the journey go to the slow lane', async (ctx) => {
     await verdict(ctx, async () => {
-      // The agent's change leaves the receipt at $18.00, so the on_base: fails check fails.
       const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, edits: [['src/cart.ts', 'a + b, 0', 'a + b, 0 + 0']] });
       if (held.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${held.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       const runs = runsFor(await allEvents(hub!), held.claim);
@@ -163,7 +147,6 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
           expect(r.started, `${checkPath(c)} starts once the hold replies (${held.ts}), never beside the fast lane: ${shownRuns(runs)}`).toBeGreaterThanOrEqual(held.ts);
         }
       }
-      // Once every check has ended, the verdict is the one every order gives: each requirement passes.
       const last = verdictsFor(events, held.claim).at(-1);
       expect(last?.outcome, `once every check has ended the claim is PASS: ${JSON.stringify(last)}`).toBe('PASS');
       expect(Object.fromEntries(last!.requirements.map((r) => [r.check, r.outcome])), `every requirement passes once every check has ended: ${JSON.stringify(last)}`).toEqual(Object.fromEntries(checks.map((c) => [checkPath(c), 'PASS'])));
