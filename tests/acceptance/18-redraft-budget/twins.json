@@ -9,6 +9,7 @@
     "backfill-reads-first-lines",
     "backfill-keeps-half",
     "bench-map-times-nothing",
-    "backfill-slow-bench-hollow"
+    "backfill-slow-bench-hollow",
+    "backfill-drops-turn-ends"
   ]
 }

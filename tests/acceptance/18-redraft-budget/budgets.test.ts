@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,27 +20,34 @@ const CORPUS = join(REPO, 'adapters/corpus/claude-code');
 
 interface Entry { type?: unknown; message?: unknown }
 
-function promptsInASession(): { prompts: number; from: string } {
-  const newer = (a: string, b: string): number => {
-    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
-    for (let k = 0; k < Math.max(x!.length, y!.length); k++) if ((x![k] ?? 0) !== (y![k] ?? 0)) return (x![k] ?? 0) - (y![k] ?? 0);
-    return 0;
-  };
-  const versions = existsSync(CORPUS) ? readdirSync(CORPUS).filter((v) => /^\d+(?:\.\d+)*$/.test(v) && existsSync(join(CORPUS, v, 'tools', 'transcript.jsonl'))).sort(newer) : [];
-  const version = versions.at(-1);
-  if (!version) return expect.fail(`BLOCKED: no recorded tools transcript under ${CORPUS}/<version>/tools/transcript.jsonl to count the backfill's input from`);
-  const from = join(CORPUS, version, 'tools', 'transcript.jsonl');
+function recordedInASession(): { prompts: number; turnEnds: number; from: string } {
+  const factsFile = join(REPO, 'adapters/claude-code.facts.json');
+  let version: string | undefined;
+  try {
+    const facts = JSON.parse(readFileSync(factsFile, 'utf8')) as { events?: { versions?: Record<string, unknown> } };
+    version = Object.keys(facts.events?.versions ?? {}).at(-1);
+  } catch (error) {
+    return expect.fail(`BLOCKED: ${factsFile} can't be read for the newest version its facts cover: ${(error as Error).message}`);
+  }
+  const from = join(CORPUS, String(version), 'tools', 'transcript.jsonl');
+  if (!version || !existsSync(from)) return expect.fail(`BLOCKED: no recorded tools transcript at ${from}, for the newest version ${String(version)} ${factsFile} covers, to count the backfill's input from`);
   const recorded = readFileSync(from, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Entry);
   let prompts = 0;
+  let turnEnds = 0;
+  let ending = false;
   for (let k = 0; k < LINES_EACH; k++) {
     const entry = recorded[k % recorded.length]!;
-    if (entry.type !== 'user' || !entry.message || typeof entry.message !== 'object') continue;
+    if ((entry.type !== 'user' && entry.type !== 'assistant') || !entry.message || typeof entry.message !== 'object') continue;
     const content = (entry.message as { content?: unknown }).content;
     const parts = Array.isArray(content) ? content.filter((part): part is Record<string, unknown> => !!part && typeof part === 'object') : [];
+    const ends = entry.type === 'assistant' && !parts.some((part) => part.type === 'tool_use');
+    if (ends && !ending) turnEnds++;
+    ending = ends;
+    if (entry.type !== 'user') continue;
     const text = typeof content === 'string' ? content : parts.map((part) => (typeof part.text === 'string' ? part.text : '')).join('');
     if (text && !parts.some((part) => part.type === 'tool_result')) prompts++;
   }
-  return { prompts, from };
+  return { prompts, turnEnds, from };
 }
 
 interface Load { start: number; end: number }
@@ -181,15 +188,16 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
 
   it('#18.42323f56 backfilling 30 days of transcripts for 100 sessions takes under 2 minutes: five runs of the claude-code-backfill task after a warm-up, each 100 sessions of 2,000 transcript lines over 30 days backfilled through the hub, judged by judgeLimit on the cores left idle', async (ctx) => {
     const command = await taskCommand(BACKFILL);
-    const { prompts, from } = promptsInASession();
-    expect(prompts, `typed prompts in a session's ${LINES_EACH} lines of ${from}`).toBeGreaterThan(0);
+    const { prompts, turnEnds, from } = recordedInASession();
+    expect({ prompts: prompts > 0, turnEnds: turnEnds > 0 }, `typed prompts (${prompts}) and turn ends (${turnEnds}) in a session's ${LINES_EACH} lines of ${from}`).toEqual({ prompts: true, turnEnds: true });
+    const floor = SESSIONS * (prompts + turnEnds);
     const readings = await benchRuns(ctx, command, 600_000, (report, run) => {
       expect(reading(report, 'sessions', run), `${run}: sessions backfilled`).toBe(SESSIONS);
       expect(reading(report, 'days', run), `${run}: days the transcripts span`).toBe(DAYS);
       const lines = reading(report, 'lines', run);
       expect(lines, `${run}: transcript lines backfilled`).toBeGreaterThanOrEqual(SESSIONS * LINES_EACH);
       const events = reading(report, 'events', run);
-      expect(events, `${run}: events the record holds from the backfill, at least the ${prompts} typed prompts in each session's ${LINES_EACH} lines of ${from}, ${SESSIONS * prompts} in all`).toBeGreaterThanOrEqual(SESSIONS * prompts);
+      expect(events, `${run}: events the record holds from the backfill, at least the ${prompts} typed prompts and ${turnEnds} turn ends in each session's ${LINES_EACH} lines of ${from}, ${floor} in all`).toBeGreaterThanOrEqual(floor);
       const ms = reading(report, 'elapsedMs', run);
       return { value: ms, shown: `${lines} lines, ${events} events in ${(ms / 1000).toFixed(2)} s` };
     });
