@@ -31,10 +31,10 @@ export const givenTwice = (usage: readonly string[], args: readonly string[]): s
   const own = args.slice(1);
   for (let at = 0; at < own.length; at++) {
     const flag = own[at]!;
-    if (flag === '--') at++;
     if (!flags.has(flag)) continue;
     if (seen.has(flag) && !flags.get(flag)) return flag;
     seen.add(flag);
+    if (!optional.has(flag) || !(own[at + 1] ?? '-').startsWith('-')) at++;
   }
   return undefined;
 };
