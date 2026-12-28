@@ -881,6 +881,14 @@
       "retired": true
     },
     {
+      "id": "tests/acceptance/3471/redraft-r1/starts-nothing.test.ts › #3471.92602bfd The reading starts nothing: answered ten times with no run approved, no session starts, no ask opens and no notification posts › #3471.92602bfd (wrong program) a planted reading that starts the first ready issue (DEEP_HUB_PLANT=next-starts-first-ready) fails this check, naming the session it started",
+      "note": "",
+      "reason": "retired by #3471: AC6 is held by the blind redraft tests/acceptance/3471/redraft-r2/, which passes on the work and whose planted test fails on its planted wrong program at its assertion. With r1's main test retired above, this wrong-program test of the same redraft no longer proves anything on its own: Spark run i3471q's proof before read it as failing on neither the merge base nor its planted wrong program. The file is kept unedited and disclosed in PR 6385.",
+      "approval": "the owner, typed in the session that opened #3471 (local_29aef527), 2026-12-28, answering \"Does 'Yes, retire r1' also cover r1's '(wrong program)' test?\": \"Yes, retire r1's wrong-program test for #3471\".",
+      "redraft": "tests/acceptance/3471/redraft-r2/",
+      "retired": true
+    },
+    {
       "id": "tests/acceptance/3915/role.test.ts › #3915.d5894817 a process inside a live session's process tree is refused the six CLI-only calls with role, and no merge lands › #3915.d5894817 naming its own process, naming none, or naming another process in its cli hello, a process the session started is refused land.round, land.judge, work.once, workspace.revert, record.backup and acceptance.start with role, and no merge lands",
       "note": "",
       "reason": "retired by #3915's two blind redrafts of criterion 2 (#3915.d5894817), tests/acceptance/3915-redraft-a/ and tests/acceptance/3915-redraft-b/: the first draft's landable() runs `deep land judge` from your terminal, which appends landing.made with step judged (packages/hub/src/landing.ts), and its merged() counts every landing.made whatever its step, so \"no merge lands\" fails on every program, at the merge base and at the fix alike (Spark runs i3915p and i3915r, PR 6402); both redrafts pass on the work and fail on their planted twins at their assertions (i3915r's proof before, 3 PASS). It still runs and reads as LISTED.",
