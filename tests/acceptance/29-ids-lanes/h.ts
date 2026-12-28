@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { allEvents, CLI, childEnv, DEFAULT_RULES, NODE, own, parseObject, REPO, SETTINGS, sleep, tempDir, type Ev, type Hub, type Ran, type Session, type World } from '../29/h-d.ts';
 
@@ -18,20 +18,24 @@ export interface CheckSpec {
   passWhen?: { file: string; text: string; why: string };
   fails?: string;
 }
-export const checkPath = (c: Pick<CheckSpec, 'name'>): string => `.deepbuild/checks/${c.name}.sh`;
+export const checkPath = (c: Pick<CheckSpec, 'name'>): string => `.deepbuild/checks/${c.name}.mjs`;
 const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 function script(c: CheckSpec): string {
-  const lines = ['#!/bin/sh', `# ${c.text}`, `sleep ${c.sleep_s}`];
-  if (c.passWhen) lines.push(`grep -qF ${quote(c.passWhen.text)} ${quote(c.passWhen.file)} || { echo ${quote(c.passWhen.why)} >&2; exit 1; }`);
-  if (c.fails) lines.push(`echo ${quote(c.fails)} >&2`, 'exit 1');
-  lines.push('exit 0');
+  const lines = [
+    "import { readFileSync } from 'node:fs';",
+    `const requirement = ${JSON.stringify(c.text)};`,
+    `await new Promise((done) => setTimeout(done, ${Math.round(c.sleep_s * 1000)}));`,
+  ];
+  if (c.passWhen) lines.push(`if (!readFileSync(${JSON.stringify(c.passWhen.file)}, 'utf8').includes(${JSON.stringify(c.passWhen.text)})) { console.error(${JSON.stringify(c.passWhen.why)}); process.exit(1); }`);
+  if (c.fails) lines.push(`console.error(${JSON.stringify(c.fails)});`, 'process.exit(1);');
+  lines.push('console.log(`${requirement}: holds`);');
   return `${lines.join('\n')}\n`;
 }
 export function draft(ask: string, checks: CheckSpec[], deliverables: string[] = ['src/cart.ts']): Record<string, unknown> {
   return {
     ask, deliverables, budget: null,
     requirements: checks.map((c, i) => ({
-      id: `R${i + 1}`, text: c.text, source_line: 'ask#L1', refuted_by: `a run where ${c.text} does not hold`, check: checkPath(c),
+      id: `R${i + 1}`, text: c.text, source_line: 'ask#L1', refuted_by: `a run where ${c.text} does not hold`, check: checkPath(c), command: `node ${checkPath(c)}`,
       on_base: c.on_base ?? 'passes', asserts: [], depth: c.depth ?? 'unit', oracle: 'code', near_misses: [],
       ...(c.expected_ms !== undefined ? { expected_ms: c.expected_ms } : {}),
     })),
@@ -87,7 +91,6 @@ export function laneWorld(o: { checks: CheckSpec[]; drafts: Record<string, unkno
   for (const [path, bytes] of Object.entries(files)) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     writeFileSync(join(repo, path), bytes);
-    if (path.endsWith('.sh')) chmodSync(join(repo, path), 0o755);
   }
   git(repo, tmp, ['init', '-q', '-b', 'main']);
   git(repo, tmp, ['add', '-A']);
@@ -139,7 +142,7 @@ export function heldOf(events: readonly Ev[], s: Session): Held[] {
     budget_cost: Array.isArray(e.data.budget_cost) ? (e.data.budget_cost as unknown[]).map(String) : [], ts: e.ts,
   }));
 }
-export async function heldAt(hub: Hub, s: Session, n = 1, timeoutMs = 30_000): Promise<Held> {
+export async function heldAt(hub: Hub, s: Session, n = 1, timeoutMs = 90_000): Promise<Held> {
   const deadline = Date.now() + timeoutMs;
   let held = heldOf(await allEvents(hub), s);
   while (held.length < n && Date.now() < deadline) {

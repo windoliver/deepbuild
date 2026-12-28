@@ -20,7 +20,7 @@ Blind acceptance tests for five of #29's criteria, written from the issue, the d
 ## The surface under test
 
 A running hub, end to end. Each test makes a world (h-d's home, guards and ask settings; a repo with the sample cart,
-the check scripts under `.deepbuild/checks/` and, for journeys, an `environment:` in `.deepbuild/done.yaml`), starts
+the check programs under `.deepbuild/checks/` and, for journeys, an `environment:` in `.deepbuild/done.yaml`), starts
 `deep hub run` with `DEEP_HUB_TEST_DRAFTS` (the definition the kernel locks for the prompt: one requirement per check,
 with its `on_base`, depth and, where given, `expected_ms`, the time it took when drafted) and `DEEP_HUB_TEST_CORES=4`,
 and plays Claude Code: a typed prompt, an Edit, and a Stop, each hook fired through the real deep-hook binary.
@@ -42,12 +42,30 @@ The production caller is the hub's own: `Stop` → `StopReply.stopReply` → `St
 (`packages/hub/src/gate-runner.ts`), which `core.ts` constructs with `budget_ms: 10_000`, `hold_ms: STOP_HOLD_MS` (60 s),
 check slots of half the cores, and `stackStart` from the hub's `Stacks.expectedStart`. No `@deepbuild/gate` scheduler
 entry (`simulate` and the like) is used. The clock is the hub's real one: these criteria give times in seconds, so the
-check scripts sleep those seconds; no controlled clock is needed, and none is used.
+check programs wait those seconds; no controlled clock is needed, and none is used.
 
 What is read: deep-hook's reply to the Stop (its `systemMessage` line, a block's reason, any context), and the
 hub's record through `events.read`: `run.started` (each run's `lane`, check, claim, commit), `run.finished`,
 `stop.held` (the hold's total from deep-hook's stamp to the reply, its `snapshot_start` and `budget_cost`),
 `verdict.made`, `stack.served`.
+
+## The checks are Node programs (round 3)
+
+Each check is `.deepbuild/checks/<name>.mjs`, run by the requirement's `command`, `node .deepbuild/checks/<name>.mjs`:
+it waits the criterion's seconds, then passes, or fails printing why. Round 2's `.sh` scripts ran `sleep` and `grep`,
+programs the run tracer can't see into (`packages/checks-command/src/shell.ts`, `untraced`), so every run ended
+`uncounted` within about 50 ms. In the round-3 reading (i29x at 80f0a841c0) all six failures were that fault, none a
+product gap yet:
+
+- `#29.15a8ada5`: no `stop.held` within 30 s (BLOCKED). The wait for a stop's record is now 90 s, past the 60 s hold,
+  so a hold that runs long fails at the test's own hold assertion.
+- `#29.4cf8cbdb`: held 877 ms, both runs `uncounted` at about 50 ms.
+- `#29.56a1a6f6`: the line read "not verified: R1 · INVALID 0/2", from the uncounted runs.
+- `#29.3d25250a` red: held 720 ms, the runs uncounted. Green twin: no slow run of unit, the fast runs uncounted.
+- `#29.49f59aaa`: the warm-up journey ran on its stack for 91 s and ended `uncounted`, so the setup BLOCKED.
+
+Whether the "1 check running · about N min" lines (AC25, AC34) hold is still unread: the product gaps named under
+"What is not proven" are unconfirmed until a run with counted checks.
 
 ## Criteria
 
@@ -67,7 +85,7 @@ the file type-correct under `noUnusedLocals`.
 - **Expected time.** The design's expected time is "the median of its last clean runs or, before it has run, the time
   it took when drafted". A fresh hub has no runs, so for the checks of AC2, AC20, AC25 and AC26 the time is given as the
   drafted time, the requirement's `expected_ms`, which the hub carries to the gate runner. "A check whose last clean
-  runs took 70 s" (AC25) is read so: its time is 70 s and its script sleeps 70 s. AC34's journey has no drafted time:
+  runs took 70 s" (AC25) is read so: its time is 70 s and its program waits 70 s. AC34's journey has no drafted time:
   its expected time is its own recorded run's, as the criterion says ("whose last clean runs took 4 s from its
   stack's health check to its end"). Note: `gate-runner.ts` prefers a check's `expected_ms` over its recorded runs
   (`c.expected_ms ?? expectedMs(...)`), the reverse of the design's order once a check has run; no test here depends
