@@ -1,0 +1,1 @@
+{ "alone": true, "why": "process: each test starts a hub process with deep hub run, agent stand-in processes and deep inbox answer commands, and holds Claude Code stops for answers inside the hub's 60 s stop hold; the two tests share one hub, so the file runs with no file parallelism", "slow": ["cap.test.ts"] }

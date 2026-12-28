@@ -1,0 +1,24 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    if (meta.event === 'PreToolUse') {",
+        "      if (this.options.settings.plant !== 'stop-count-never-resets') r.continued = 0;"
+      ],
+      "wrong": [
+        "    if (meta.event === 'PreToolUse') {"
+      ]
+    }
+  ],
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "      if (!prompt.includes('<task-notification>')) {",
+        "        r.continued = 0;"
+      ],
+      "wrong": [
+        "      if (!prompt.includes('<task-notification>')) {"
+      ]
+    }
+  ]
+}
