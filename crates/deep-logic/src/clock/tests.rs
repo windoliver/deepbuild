@@ -169,10 +169,10 @@ fn a_probe_reads_its_calls_script_and_is_refused_without_one() {
     };
     let refused = probe(&line).expect_err("no script");
     assert_eq!(refused["source"], "clock", "{refused}");
-    line["clock"] = json!({"start": 1000, "rate": 0, "jumps": [{"at": 10, "by": 500}]});
+    line["clock"] = json!({"start": 1000, "rate": 0, "jumps": [{"at": 12, "by": 500}]});
     let answer = probe(&line).expect("a probe on the script");
     let first = &answer["tests"][0]["out_of_range"][0];
-    let jumped = json!([10, 1500.0]);
+    let jumped = json!([12, 1500.0]);
     assert_eq!(json!([first["step"], first["value"]]), jumped, "{answer}");
 }
 
