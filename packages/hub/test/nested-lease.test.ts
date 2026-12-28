@@ -17,6 +17,15 @@ rmSync(at('in-' + name));
 writeFileSync(at('done-' + name), '');
 `;
 
+const AGAIN = `import { spawnSync } from 'node:child_process';
+const [shim] = process.argv.slice(2);
+const leased = (code, env = process.env) => spawnSync(shim, ['lease', 'gpu:exclusive', '--', process.execPath, '-e', code], { stdio: 'inherit', timeout: 20_000, env }).status;
+const failed = leased('process.exit(3)');
+const killed = leased("process.kill(process.pid, 'SIGKILL')");
+const other = leased('', { ...process.env, DEEP_LEASED: '' });
+console.log(JSON.stringify({ failed, killed, other }));
+`;
+
 function deepOnDisk(home: string): string {
   const shim = join(home, 'deep');
   writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`);
@@ -35,4 +44,22 @@ describe("a deep lease naming kinds under another deep lease, as this repo's scr
       expect(existsSync(join(home, 'overlap')), 'one reading ran while the other held the exclusive GPU lease').toBe(false);
     });
   }, 60_000);
+
+  it('one naming a kind its outer lease already holds runs at once under it and keeps its exit', async () => {
+    await withHub(async (_root, home) => {
+      const shim = deepOnDisk(home);
+      const r = await deep(home, home, ['lease', 'gpu:exclusive', '--', shim, 'lease', 'gpu:exclusive', '--', process.execPath, '-e', 'process.exit(5)']);
+      expect(r.code, r.stderr).toBe(5);
+    });
+  }, 60_000);
+
+  it("gives its kind back when its command fails or is killed, while its outer lease's command runs on", async () => {
+    await withHub(async (_root, home) => {
+      const shim = deepOnDisk(home);
+      writeFileSync(join(home, 'again.mjs'), AGAIN);
+      const r = await deep(home, home, ['lease', '--', process.execPath, join(home, 'again.mjs'), shim]);
+      expect(r.code, r.stderr).toBe(0);
+      expect(JSON.parse(r.stdout), r.stderr).toEqual({ failed: 3, killed: 137, other: 0 });
+    });
+  }, 90_000);
 });
