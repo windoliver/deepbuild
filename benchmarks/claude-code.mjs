@@ -106,7 +106,8 @@ const modes = {
       const elapsedMs = performance.now() - t0;
       const byKind = {};
       const latest = new Map();
-      const { n } = await count(app, end, ({ kind, ts, session }) => {
+      const { n } = await count(app, end, ({ kind, ts, session, writer }) => {
+        if (writer !== 'hook') return;
         byKind[kind] = (byKind[kind] ?? 0) + 1;
         latest.set(session, Math.max(latest.get(session) ?? -1, ts));
       });
