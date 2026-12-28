@@ -149,3 +149,15 @@ scripts/comment-ratchet.mjs` and `node scripts/wait-ratchet.mjs` both PASS at th
   gap, not a test fault. The expected values are unchanged.
 - **`#29.cfd7f948` (AC24):** skipped off a reference Mac, as it should be. Unchanged except that its checks are now
   the same Node programs.
+
+## Round 4 (after i29y at 18c44c970b, main d42bedcf10)
+
+- **`#29.0ce6a434` (AC32): a test fault, fixed.** Twelve runs, from four claims (R7, R8, R14, R16), still fit no stop.
+  The round-3 mapping went through `stop.held` alone: a claim with no `stop.held`, or a session whose `agent.stop`
+  count didn't line up with the stops the test fired, was left out. Every claim the record makes (`claim.made`) is now
+  placed. Its session comes from the checks its runs name. Its stop is the session's latest fired stop at or before
+  the claim was made, on the hub's clock, with 2 s of slack for the test's reading of the stepped clock. AC32's words
+  cover every run in the replay, so no run is excluded. A claim's own "changed its inputs" moment is its stop's
+  `stop.held` reply when there is one, else the claim's `claim.made` time. The expected values are unchanged.
+- **`#29.3073a840` (AC41)** fails at its own assertion on main, naming merge-base runs whose `needs.expected_ms` is
+  null: a product gap.

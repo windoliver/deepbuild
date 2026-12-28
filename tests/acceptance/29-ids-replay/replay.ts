@@ -198,7 +198,6 @@ export async function replay(seed: number, scale: number, drain: boolean): Promi
   }
 }
 
-export const sessionKey = (uuid: string): string => `session:${uuid.replace(/[^0-9A-Za-z]/g, '')}`;
 export interface RunRow { run: string; check: string; claim: string; commit: string; lane: string; host: unknown; needs: Line | undefined; started: number; ended: number | null; outcome: string | null }
 export function runsIn(events: readonly Ev[]): RunRow[] {
   const finished = new Map(events.filter((e) => e.kind === 'run.finished').map((e) => [String(e.data.run), e]));
@@ -214,30 +213,19 @@ export interface ClaimStop { claim: string; fired: Fired; replyAt: number }
 export function claimStops(r: Replay): Map<string, ClaimStop> {
   const replaySessionOfClaim = new Map<string, string>();
   for (const run of runsIn(r.events)) { const k = kindOf(run.check); if (k) replaySessionOfClaim.set(run.claim, k.session); }
-  const held = r.events.filter((e) => e.kind === 'stop.held' && typeof e.data.claim === 'string');
-  const replaySessionOfHub = new Map<string, string>();
-  for (const e of held) { const s = replaySessionOfClaim.get(String(e.data.claim)); if (s) replaySessionOfHub.set(String(e.data.session), s); }
-  const stopIndex = new Map<string, number>();
-  const seen = new Map<string, number>();
-  for (const e of r.events.filter((x) => x.kind === 'agent.stop' && typeof x.session === 'string').sort((a, b) => a.log_pos - b.log_pos)) {
-    const hub = sessionKey(String(e.session));
-    const n = (seen.get(hub) ?? 0) + 1;
-    seen.set(hub, n);
-    stopIndex.set(e.id, n);
-  }
+  const heldAt = new Map<string, number>();
+  for (const e of r.events) if (e.kind === 'stop.held' && typeof e.data.claim === 'string' && !heldAt.has(String(e.data.claim))) heldAt.set(String(e.data.claim), e.ts);
   const out = new Map<string, ClaimStop>();
-  const ordinal = new Map<string, number>();
-  for (const e of held.sort((a, b) => a.ts - b.ts || a.log_pos - b.log_pos)) {
-    const session = replaySessionOfHub.get(String(e.data.session));
+  for (const e of r.events.filter((x) => x.kind === 'claim.made')) {
+    const claim = `claim:${e.id}`;
+    const session = replaySessionOfClaim.get(claim);
     if (!session) continue;
-    const nth = (ordinal.get(session) ?? 0) + 1;
-    ordinal.set(session, nth);
-    const n = stopIndex.get(String(e.data.stop)) ?? nth;
-    const fired = r.fired.find((f) => f.session === session && f.n === n);
-    if (fired) out.set(String(e.data.claim), { claim: String(e.data.claim), fired, replyAt: e.ts });
+    const fired = r.fired.filter((f) => f.session === session && f.at <= e.ts + CLAIM_SLACK_MS).sort((x, y) => y.at - x.at)[0];
+    if (fired) out.set(claim, { claim, fired, replyAt: heldAt.get(claim) ?? e.ts });
   }
   return out;
 }
+const CLAIM_SLACK_MS = 2000;
 export function kindOf(check: string): { session: string; kind: Kind } | undefined {
   const m = /\.deepbuild\/checks\/(R\d+)-(\w+)\.mjs$/.exec(check);
   return m && (KINDS as readonly string[]).includes(m[2]!) ? { session: m[1]!, kind: m[2] as Kind } : undefined;
