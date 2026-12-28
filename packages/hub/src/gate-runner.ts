@@ -35,6 +35,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
+import { carriedVerdict, type CarriedVerdict } from './heavy-carry.js';
 import { bareOf, foundIn, knownFailures, listed, unsilence } from './unsilenced.js';
 
 export type { ClaimCheck, DefinitionState, StatePin } from './claim-types.js';
@@ -620,15 +621,8 @@ export class GateRunner {
   }
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
-  async reusedBy(session: string, command: string, cwd: string): Promise<{ verdict: string; outcome: string; exit: number } | undefined> {
-    const script = (await import('@deepbuild/checks-command')).packageScriptOf(command, cwd);
-    const runs = (x: Entry): boolean => ended(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
-    const c = [...this.claims.get(session) ?? []].reverse().find((x) => [...x.entries.values()].some(runs));
-    const e = c && [...c.entries.values()].find(runs);
-    if (!c || !e || c.tree === undefined || c.state !== undefined || !(await this.keptAll(e.runs.map((run) => ({ run }))))) return undefined;
-    const now = await this.o.checkouts().snapshot(cwd).catch(() => undefined);
-    const [v] = now?.tree === c.tree ? (await this.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
-    return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome, exit: this.records.get(e.runs.at(-1)!)?.exit?.code ?? 1 } : undefined;
+  reusedBy(session: string, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
+    return carriedVerdict({ claims: this.claims.get(session) ?? [], ended, record: (run) => this.records.get(run), kept: (runs) => this.keptAll(runs.map((run) => ({ run }))), o: this.o }, command, cwd);
   }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`

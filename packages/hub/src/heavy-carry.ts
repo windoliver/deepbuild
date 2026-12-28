@@ -1,0 +1,23 @@
+import type { RecordedRun } from '@deepbuild/gate';
+import type { Claim, Entry } from './claim-types.js';
+import type { GateOptions } from './gate-options.js';
+
+export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
+export interface HeavyCarry {
+  claims: readonly Claim[];
+  ended(e: Entry): boolean;
+  record(run: string): RecordedRun | undefined;
+  kept(runs: string[]): Promise<boolean>;
+  o: Pick<GateOptions, 'checkouts' | 'raw'>;
+}
+
+export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
+  const script = (await import('@deepbuild/checks-command')).packageScriptOf(command, cwd);
+  const runs = (x: Entry): boolean => g.ended(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
+  const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
+  const e = c && [...c.entries.values()].find(runs);
+  if (!c || !e || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;
+  const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
+  const [v] = now?.tree === c.tree ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
+  return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome, exit: g.record(e.runs.at(-1)!)?.exit?.code ?? 1 } : undefined;
+}
