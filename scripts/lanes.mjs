@@ -45,6 +45,8 @@ Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acc
 byHand.push('tests/acceptance/3243/provisional.test.ts');
 byHand.push('tests/acceptance/2067/release.test.ts', 'tests/acceptance/2067/twins.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2067/release.test.ts': 'tests/acceptance/2067-redraft-6214/', 'tests/acceptance/2067/twins.test.ts': 'tests/acceptance/2067-redraft-6214/' });
+byHand.push('tests/acceptance/2067-redraft-ac1/trunk.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/2067-redraft-ac1/trunk.test.ts': 'tests/acceptance/2067-redraft2-acf4/' });
 byHand.push('tests/acceptance/3915/role.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3915/role.test.ts': 'tests/acceptance/3915-redraft-a/' });
 
