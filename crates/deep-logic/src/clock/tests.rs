@@ -109,7 +109,7 @@ fn a_reader_with_no_first_reading_a_misspelt_script_or_a_misshapen_reading_is_re
 #[test]
 fn a_document_check_reads_its_inputs_script_and_is_blocked_without_one() {
     let piece = reader(json!({}));
-    let doc = json!({"items": piece["items"], "transport": {"span": 1}});
+    let doc = json!({"items": piece["items"], "transport": {"span": "1s"}});
     let mut input = json!({"assets": piece["assets"]});
     let blocked = crate::module::baked(&doc, &input).map(|_| ());
     assert_eq!(blocked.expect_err("no clock")["source"], "clock");
@@ -175,10 +175,10 @@ fn a_probe_reads_its_calls_script_and_is_refused_without_one() {
 
 #[test]
 fn a_piece_that_rewinds_and_reads_the_clock_is_deterministic() {
-    let mut piece = reader(json!({}));
+    let mut piece = reader(json!({"checkpoint": {"every": 60}}));
     piece["rewind"] = json!({"stops": "r.stop", "depth": 4});
-    let checked = call(json!({"call": "determinism", "piece": piece, "steps": 50,
-        "at_times": [0.5], "clock": {"start": 1000, "rate": 60},
+    let checked = call(json!({"call": "determinism", "piece": piece, "steps": 130,
+        "at_times": [1.25], "clock": {"start": 1000, "rate": 60},
         "track": [{"t": 40 * STEP, "rewind": {"to": {"step": 10}}}]}));
     assert_eq!(checked["verdict"], "PASS", "{checked}");
 }

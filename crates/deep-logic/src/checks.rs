@@ -384,8 +384,7 @@ fn branches(
         }
         let on = |e: &&Entry| {
             let left = |c: &crate::world::Branch| c.stop * len < e.t && e.t < c.t;
-            e.control == crate::clock::READING
-                || (e.control != REWIND && !closed[..=n].iter().any(left))
+            e.control != REWIND && !closed[..=n].iter().any(left)
         };
         let kept: Vec<Entry> = entries.iter().filter(on).cloned().collect();
         let mut fresh_rec = Record {

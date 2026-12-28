@@ -198,7 +198,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   // the replica refuses, naming both layouts, when the save doesn't pass. The check then counts no run and is INVALID.
   if (input.from) {
     try {
-      at = startOf(await play(input.piece, { seed: input.seed, span: { steps: 0 }, from: input.from, values: [], frames: [], ...(input.clock ? { clock: input.clock } : {}) }));
+      at = startOf(await play(input.piece, { seed: input.seed, span: { steps: 0 }, from: input.from, values: [], frames: [] }));
     } catch (e) {
       return { ...ended([failure('from', `refused before any run: ${said(e)}`, false)]), outcome: 'ran_nothing', runs: [] };
     }
