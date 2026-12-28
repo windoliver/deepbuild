@@ -638,8 +638,8 @@ export class GateRunner {
   private expectedMs(check: string): Promise<number | null> {
     return expectedMs((query, params) => this.o.raw(query, params), check);
   }
-  private goingElsewhere(session: string, check: string, claim: string): boolean {
-    return (this.claims.get(session) ?? []).some((c) => c.claim !== claim && c.entries.get(check)?.running === true);
+  private goingElsewhere(c: Claim, check: string): boolean {
+    return (this.claims.get(c.session) ?? []).some((o) => o.claim !== c.claim && o.task === c.task && o.entries.get(check)?.running === true);
   }
   private async expectedOf(c: Claim, e: Entry, dir: string): Promise<number | null> {
     const ms = e.check.expected_ms ?? await this.expectedMs(e.check.check);
@@ -798,7 +798,7 @@ export class GateRunner {
         else slow.push(t.c);
         continue;
       }
-      if (this.goingElsewhere(r.session, t.c.check, r.claim)) { slow.push(t.c); continue; }
+      if (this.goingElsewhere(claim, t.c.check)) { slow.push(t.c); continue; }
       free.sort((a, b) => a - b);
       holdFree.sort((a, b) => a - b);
       const start = free[0] ?? Infinity;
@@ -1259,7 +1259,7 @@ export class GateRunner {
    */
   private pump(writes: Promise<void>[] = []): void {
     for (const [key, e] of this.queue.inStartOrder()) {
-      if (this.goingElsewhere(this.claimOf(e.claim)!.session, e.check.check, e.claim)) continue;
+      if (this.goingElsewhere(this.claimOf(e.claim)!, e.check.check)) continue;
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
