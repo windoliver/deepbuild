@@ -257,4 +257,17 @@ describe('the expected time each run of a check records (#29)', () => {
     await until(() => starts.length > 1);
     expect(starts.map((r) => [r.commit, r.expected_ms]), 'the slow run and its run on the merge base each carry the declared 34 s').toEqual([['snap1', 34_000], ['base', 34_000]]);
   }, 30_000);
+
+  it("gives a journey's slow run its stack's start as well, and counts it so while the run is still to start", async () => {
+    const starts: Parameters<GateOptions['start']>[0][] = [];
+    const journey = { ...check, check: 'journey', depth: 'journey' as const, expected_ms: 4_000 };
+    let started = (): void => undefined;
+    const { gate, stop } = gateOn([journey], { raw: async () => [], stackStart: async () => 90_000, start: (r) => new Promise((done) => { starts.push(r); started = () => done('run1'); }) });
+    expect((await stop('claim:A')).slow).toEqual(['journey']);
+    await gate.turnEnded('claim:A');
+    await until(() => starts.length > 0);
+    expect(gate.slowStarting('claim:A'), 'about to start, it is counted with its 94 s').toEqual([{ check: 'journey', about_s: 94 }]);
+    started();
+    expect(starts.map((r) => r.expected_ms), 'its run records the 4 s it takes and the 90 s its stack needs to start').toEqual([94_000]);
+  }, 30_000);
 });

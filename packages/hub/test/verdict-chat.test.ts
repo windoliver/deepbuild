@@ -93,12 +93,22 @@ describe('claimState', () => {
     await place('63', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT });
     await place('64', { check: '.deepbuild/checks/health.sh' });
     await place('65', { check: '.deepbuild/checks/old.sh', snapshot: 'older', reason: SLOT_WAIT, replaced_by: held.data.snapshot! });
-    const state = await claimState((q) => r.raw(q), claim, new Map(), ['.deepbuild/checks/e2e.sh']);
+    const state = await claimState((q) => r.raw(q), claim, new Map(), [{ check: '.deepbuild/checks/e2e.sh', about_s: null }]);
     expect(state?.state.queued).toEqual([{ check: '.deepbuild/checks/seq-number.sh', about_s: 1.2 }]);
     expect(state?.state.held).toEqual([{ check: '.deepbuild/checks/health.sh', reason: 'wake-up' }]);
     expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/e2e.sh', about_s: null }]);
     // Once the place has its slot it is queued no more.
     await place('66', { check: '.deepbuild/checks/seq-number.sh', reason: SLOT_WAIT, started_at: T, started_by: 'slot' });
     expect((await claimState((q) => r.raw(q), claim, new Map()))?.state.queued).toBeUndefined();
+  });
+
+  it('a run still going reads running with the expected time its run.started records, and a check about to start with the time the gate gives it (#29)', async () => {
+    await r.append(core, at(fixture('definition.locked@4'), '01K74FKZVK8Q2X5R7M3N9P4T60'));
+    const claim = '01K74FKZVK8Q2X5R7M3N9P4T62';
+    await r.append(core, at(fixture('claim.made@3'), claim));
+    const run = 'run:01K74FKZVK8Q2X5R7M3N9P4T70';
+    await r.append(core, { ...at(fixture('run.started@2'), '01K74FKZVK8Q2X5R7M3N9P4T71', { run, check: '.deepbuild/checks/slow.mjs', claim: `claim:${claim}` }), subject: run });
+    const state = await claimState((q) => r.raw(q), claim, new Map(), [{ check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
+    expect(state?.state.running).toEqual([{ check: '.deepbuild/checks/slow.mjs', about_s: 4.2 }, { check: '.deepbuild/checks/journey.mjs', about_s: 94 }]);
   });
 });
