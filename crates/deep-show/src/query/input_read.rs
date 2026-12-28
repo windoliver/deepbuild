@@ -145,6 +145,26 @@ fn body_changes(world: &str, with: &Value, without: &Value, steps: [u64; 2], out
     }
 }
 
+fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
+    track.iter().position(|e| {
+        e["control"].is_string()
+            && stamped(e["t"].as_i64().unwrap_or(0), h) == step
+            && e["seq"].as_u64() == Some(seq)
+    })
+}
+
+fn named(with: &Value, _world: &Value, target: &str) -> bool {
+    with["bodies"].get(target).is_some()
+}
+
+fn moved(with: &Value, without: &Value, target: &str) -> bool {
+    with["bodies"][target] != without["bodies"][target]
+}
+
+fn replaced_sets(_world: &Value, _track: &[Value], _at: usize, _h: i64) -> Vec<Value> {
+    Vec::new()
+}
+
 impl Hub<'_> {
     fn stamped_as_read(&self, doc: &str, step: u64, h: i64) -> u64 {
         match self.scenario.planted {
@@ -191,18 +211,13 @@ impl Hub<'_> {
             return json!({"rev": rev, "code": "track_unknown", "of": asked.of, "held": hash});
         }
         let h = grid(form);
-        let found = track.iter().position(|e| {
-            e["control"].is_string()
-                && stamped(e["t"].as_i64().unwrap_or(0), h) == asked.step
-                && e["seq"].as_u64() == Some(asked.seq)
-        });
-        let Some(at) = found else {
+        let Some(index) = entry_at(&track, h, asked.step, asked.seq) else {
             return json!({"rev": rev, "code": "no_entry", "entry": {"step": asked.step, "seq": asked.seq}});
         };
-        let entry = track[at].clone();
+        let entry = track[index].clone();
         let control = entry["control"].as_str().unwrap_or_default().to_string();
         let mut without = track.clone();
-        without.remove(at);
+        without.remove(index);
         let mut inputs = Vec::new();
         let mut changed = Vec::new();
         for world in worlds_on(form, &control) {
@@ -211,10 +226,9 @@ impl Hub<'_> {
             if let Some(r) = [&with, &wo].into_iter().find(|r| r["ok"] == false) {
                 return json!({"rev": rev, "code": r.get("code").cloned().unwrap_or(json!("physics_refused")), "world": world, "issues": r["issues"]});
             }
-            let at = stamped(
-                entry["t"].as_i64().unwrap_or(0),
-                world_step(&form["worlds"][&world]),
-            );
+            let described = &form["worlds"][&world];
+            let world_h = world_step(described);
+            let at = stamped(entry["t"].as_i64().unwrap_or(0), world_h);
             let from = format!("control:{control}");
             let ours = |r: &Value| -> Vec<Value> {
                 let rows = r["inputs"].as_array().into_iter().flatten();
@@ -241,14 +255,9 @@ impl Hub<'_> {
             for d in derived {
                 let target = d["target"].as_str().unwrap_or_default();
                 let step = d["step"].as_u64().unwrap_or(asked.step);
-                let moved = with["bodies"][target] != wo["bodies"][target];
-                let applied = moved
+                let applied = moved(&with, &wo, target)
                     || self.scenario.planted == Some(Planted::InputRead(Twin::AppliesEveryEntry));
-                let why = match (
-                    applied,
-                    with["bodies"].get(target).is_some(),
-                    d["kind"].as_str(),
-                ) {
+                let why = match (applied, named(&with, described, target), d["kind"].as_str()) {
                     (true, _, _) => Value::Null,
                     (false, false, _) => {
                         json!({"kind": "not_applied", "why": "no_target", "step": step, "body": target})
@@ -261,6 +270,12 @@ impl Hub<'_> {
                     }
                 };
                 inputs.push(json!({"input": d["input"], "target": target, "step": step, "applied": applied, "why": why}));
+            }
+            for set in replaced_sets(described, &track, index, world_h) {
+                let listed = |i: &Value| i["input"] == set["input"] && i["target"] == set["target"];
+                if !inputs.iter().any(listed) {
+                    inputs.push(set);
+                }
             }
             body_changes(&world, &with, &wo, [at, at + 1], &mut changed);
         }
@@ -316,5 +331,69 @@ impl Hub<'_> {
             reply["cursor"] = json!(n.to_string());
         }
         reply
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_second_entry_of_a_step_is_its_seq_one_though_its_flick_differs() {
+        let track = [
+            json!({"control": "gas", "t": 1, "seq": 0, "value": 1}),
+            json!({"control": "gas", "t": 5, "seq": 0, "value": 2}),
+            json!({"control": "gas", "t": 15, "seq": 0, "value": 3}),
+        ];
+        assert_eq!(
+            [(1, 0), (1, 1), (2, 0), (1, 2)].map(|(step, seq)| entry_at(&track, 10, step, seq)),
+            [Some(0), Some(1), Some(2), None]
+        );
+    }
+
+    #[test]
+    fn a_set_on_a_force_that_moved_a_body_is_named_and_applied() {
+        let world = json!({"bodies": {"puck": {}}, "forces": {"push": {}}});
+        let rest = json!({"linear": [0, 0, 0]});
+        let with = json!({"bodies": {"puck": [rest, {"linear": [1, 0, 0]}]}});
+        let without = json!({"bodies": {"puck": [rest, rest]}});
+        assert_eq!(
+            [
+                named(&with, &world, "push"),
+                moved(&with, &without, "push"),
+                moved(&with, &with, "push"),
+                named(&with, &world, "nothing"),
+                named(&with, &world, "puck"),
+                moved(&with, &without, "puck"),
+            ],
+            [true, true, false, false, true, true]
+        );
+    }
+
+    #[test]
+    fn a_set_a_later_entry_of_its_step_replaces_reads_replaced() {
+        let world = json!({"inputs": {
+            "throttle": {"kind": "set", "targets": ["push"], "on": {"control": "gas"}},
+            "hop": {"kind": "jump", "targets": ["puck"], "on": {"control": "gas"}},
+            "brake": {"kind": "set", "targets": ["drag"], "on": {"control": "stop"}},
+        }});
+        let track = [
+            json!({"control": "gas", "t": 1, "seq": 0, "value": 1}),
+            json!({"control": "stop", "t": 2, "seq": 0, "value": 1}),
+            json!({"control": "gas", "t": 5, "seq": 0, "value": 2}),
+            json!({"control": "gas", "t": 15, "seq": 0, "value": 3}),
+        ];
+        let why = json!({"kind": "not_applied", "why": "replaced", "step": 1, "body": "push"});
+        assert_eq!(
+            [0, 1, 2, 3].map(|at| replaced_sets(&world, &track, at, 10)),
+            [
+                vec![
+                    json!({"input": "throttle", "target": "push", "step": 1, "applied": false, "why": why})
+                ],
+                vec![],
+                vec![],
+                vec![],
+            ]
+        );
     }
 }
