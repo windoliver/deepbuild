@@ -329,6 +329,13 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test -- -u')).status).not.toBe('reused');
   }, 30_000);
 
+  it('runs again when the package script is run with an environment assignment before it', async () => {
+    const { asked } = await failedOnce({ command: 'node suite.mjs' }, { 'package.json': '{"scripts":{"test":"node suite.mjs"}}' });
+    expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
+    expect((await asked('CI= npm test')).status).not.toBe('reused');
+    expect((await asked('UPDATE_SNAPSHOTS=1 npm test')).status).not.toBe('reused');
+  }, 30_000);
+
   it('runs again from a folder below the worktree the check ran from', async () => {
     const { dir, asked } = await failedOnce({}, { 'sub/b.txt': 'b\n' });
     expect((await asked('npm test')).status, 'the worktree itself carries').toBe('reused');
