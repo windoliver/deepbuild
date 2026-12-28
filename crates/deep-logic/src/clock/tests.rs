@@ -10,7 +10,7 @@ use crate::{Logic, Planted, F};
 
 const STEP: i64 = F / 60;
 
-fn reader(params: Value) -> Value {
+pub(crate) fn reader(params: Value) -> Value {
     let bytes = wat::parse_str(include_str!("tests.wat")).expect("the program assembles");
     let sha = crate::rewrite::hash(&bytes);
     let mut item = json!({"kind": "logic@1", "params": {
@@ -162,7 +162,8 @@ fn a_probe_reads_its_calls_script_and_is_refused_without_one() {
     let piece = reader(json!({}));
     let stored = |sha: &str| B64.decode(piece["assets"][sha].as_str()?).ok();
     let mut line = json!({"seed": 1, "track": [], "play": {"values": {"now": "r.now"}},
-        "probe": {"at": [{"step": 3, "tests": [{"entries": []}]}], "settle": 9}});
+        "probe": {"at": [{"step": 3, "tests": [{"entries": []}]}], "settle": 9,
+            "ranges": {"r.now": [0, 1200]}}});
     let probe = |line: &Value| {
         crate::probe::probe(&piece, &stored, line, &|_| Vec::new(), Default::default())
     };
@@ -170,7 +171,9 @@ fn a_probe_reads_its_calls_script_and_is_refused_without_one() {
     assert_eq!(refused["source"], "clock", "{refused}");
     line["clock"] = json!({"start": 1000, "rate": 0, "jumps": [{"at": 10, "by": 500}]});
     let answer = probe(&line).expect("a probe on the script");
-    assert_eq!(answer["tests"][0]["step"], 3, "{answer}");
+    let first = &answer["tests"][0]["out_of_range"][0];
+    let jumped = json!([10, 1500.0]);
+    assert_eq!(json!([first["step"], first["value"]]), jumped, "{answer}");
 }
 
 #[test]

@@ -169,4 +169,4 @@ fn wall() -> Option<([f64; 2], i64)> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

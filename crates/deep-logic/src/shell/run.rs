@@ -24,6 +24,8 @@ use crate::world::{Failed, Record, World};
 use crate::Planted;
 
 mod replaying;
+#[cfg(test)]
+mod tests;
 pub use super::input::{inputs_of, Input, Inputs};
 pub use replaying::Replaying;
 
