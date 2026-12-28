@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -12,7 +12,7 @@ const run = (command, args, cwd, env) => {
 };
 const cgroup = readFileSync('/proc/self/cgroup', 'utf8').match(/^0::(.+)$/m)[1];
 const cpu = () => Number(readFileSync(join('/sys/fs/cgroup', cgroup, 'cpu.stat'), 'utf8').match(/^usage_usec (\d+)$/m)[1]) / 1e6;
-const modes = Object.entries({ dropped: {}, kept: { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0' } }).map(([name, own]) => {
+const modes = Object.entries({ today: {}, 'no-debug': { CARGO_PROFILE_DEV_DEBUG: '0' } }).map(([name, own]) => {
   const bay = join(tmpdir(), `${name}-${program}`);
   const env = { ...rest, ...own, SCCACHE_DIR: join(tmpdir(), `cache-${name}-${program}`), SCCACHE_SERVER_UDS: join(tmpdir(), `${name}-${program}.sock`) };
   run('git', ['clone', '-q', '--shared', process.cwd(), bay], process.cwd(), env);
@@ -36,4 +36,5 @@ const median = (all) => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)
 for (const { name, bay, env, warm } of modes) {
   console.log(`${program}, settings ${name}, median of ${warm.length} warm builds: ${median(warm.map(({ seconds }) => seconds)).toFixed(1)} s, ${median(warm.map(({ spent }) => spent)).toFixed(1)} s of CPU; target ${run('du', ['-sm', 'target'], bay, env).stdout.split('\t')[0]} MB`);
   run('sccache', ['--stop-server'], bay, env);
+  for (const own of [bay, env.SCCACHE_DIR]) rmSync(own, { recursive: true });
 }
