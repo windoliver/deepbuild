@@ -146,12 +146,10 @@ fn rounded_as_one_whole(parts: &mut [Primitive]) -> usize {
 }
 
 fn bytes_of(mesh: &Mesh) -> usize {
-    let points = [&mesh.positions, &mesh.normals].map(|v| size_of_val(&v[..]));
-    let maps = [&mesh.uv0, &mesh.uv1].map(|v| size_of_val(&v[..]));
-    let columns = mesh.attributes.values().map(|v| size_of_val(&v[..]));
-    let levels = mesh.lods.iter().map(|(indices, _)| &indices[..]);
-    let indices = levels.chain([&mesh.indices[..], &mesh.faces[..]]);
-    let indices = indices.map(size_of_val::<[u32]>);
-    let held = points.into_iter().chain(maps).chain(columns).chain(indices);
-    held.sum::<usize>() + size_of_val(&mesh.tangents[..])
+    let points = 3 * (mesh.positions.len() + mesh.normals.len());
+    let maps = 2 * (mesh.uv0.len() + mesh.uv1.len());
+    let columns = mesh.attributes.values().map(Vec::len).sum::<usize>();
+    let levels = mesh.lods.iter().map(|(indices, _)| indices.len());
+    let indices = levels.sum::<usize>() + mesh.indices.len() + mesh.faces.len();
+    8 * (points + maps + columns + 4 * mesh.tangents.len()) + 4 * indices
 }
