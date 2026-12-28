@@ -1,0 +1,12 @@
+{
+  "benchmarks/tasks/0009-corpus-replay.json": [
+    {
+      "find": [
+        "  \"margin\": 0.5,"
+      ],
+      "wrong": [
+        "  \"margin\": 0.6,"
+      ]
+    }
+  ]
+}
