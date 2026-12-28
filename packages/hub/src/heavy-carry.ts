@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { realpath } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Claim, Entry } from './claim-types.js';
@@ -25,12 +26,12 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const bare = !assigns && words.length === (words[1] === 'test' || words[1] === 't' ? 2 : 3);
   const script = bare ? await g.o.packageScript?.(command, cwd) : null;
   const imposed = (x: Entry): boolean => x.outcome === 'overran' || x.runs.some((run) => ['memory', 'deadline'].includes(g.record(run)?.cause?.cause ?? ''));
-  const standsForOwnRun = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.seeded && !x.check.timing && !g.onStack(x) && !imposed(x);
+  const standsForOwnRun = (x: Entry): boolean => carriesOn(x, undefined) && !x.check.fresh && !x.check.seeded && !x.check.timing && !imposed(x);
   const runs = (x: Entry): boolean => g.ended(x) && standsForOwnRun(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.tree === undefined || c.state !== undefined) return undefined;
-  if (!(await g.kept(e.runs))) return undefined;
+  if ((await realpath(cwd).catch(() => cwd)) !== (await topOf(c.cwd)) || !(await g.kept(e.runs))) return undefined;
   const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
   const same = now?.commit === c.snapshot && c.rootInstalls !== undefined && await rootInstallsOf(c.cwd) === await c.rootInstalls;
   const [v] = same ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
