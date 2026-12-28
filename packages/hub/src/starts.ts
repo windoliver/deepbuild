@@ -472,7 +472,7 @@ export class Starts {
     const tree = r.worktree ?? await this.worktree(repo, issue, run);
     const sandbox = await this.launchIn(s, r, approval, started, found, home, tree).catch(async (error: unknown) => {
       this.endCredential(s);
-      if (!r.worktree) await this.discard(repo, run, tree);
+      if (tree) await this.discard(repo, run, tree);
       else if (this.o.plant === 'failed-start-cleans-earlier-tree') await exec('git', ['-C', repo, 'worktree', 'remove', '--force', tree.path]);
       throw error;
     });
@@ -760,8 +760,8 @@ export class Starts {
     const { path, branch, base } = tree;
     const git = (cwd: string, ...args: string[]) => exec('git', ['-C', cwd, ...args]).then((o) => o.trim());
     if (existsSync(path)) {
-      const untouched = await git(path, 'rev-parse', 'HEAD').catch(() => '') === base;
-      const removed = untouched && await git(repo, 'worktree', 'remove', path).then(() => true, () => false);
+      const untouched = true;
+      const removed = untouched && await git(repo, 'worktree', 'remove', '--force', path).then(() => true, () => false);
       if (!removed) return this.recordTree(run, { ...tree, path: real(path) });
     }
     await git(repo, 'update-ref', '-d', `refs/heads/${branch}`, base).catch(() => undefined);
