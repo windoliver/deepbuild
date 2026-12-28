@@ -38,6 +38,7 @@ import type { CallContext } from './session-types.js';
 import { letters, LATER_BEFORE_MS, signInCommands, type Obj, asRefused } from "./hub-shared.js";
 import type { HumanControlPort } from './human-control-port.js';
 import { about, sinceView } from './receipts.js';
+import { diag } from './diag.js';
 
 /** The events that close or open an ask itself, as its table names them (ask.machine@1): what an undo from a view can't go past. */
 const REACHED = new Set(['shown', 'later', 'folded']);
@@ -376,6 +377,7 @@ export class HumanAnswers {
         const task_ref = await this.options.judging().turnTaskOf(session, live);
         const [before] = (await this.options.services.record.raw(`SELECT COUNT(*) AS n FROM claims WHERE session_id = ? AND subject_ref = ?`, [session, task_ref])) as { n: number }[];
         await this.options.events.append(this.options.events.connection('core', { session, agent }), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: (before?.n ?? 0) + 1, commit, scope: 'session', predictions: [] } });
+        diag('claim.made', session, { id, site: 'human-answers' });
       }
       const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
       const { run } = await this.options.services.runs.start({ check: name, claim: `claim:${id}`, commit, argv: ['/bin/sh', '-c', check.run], command: check.run, cwd: checkout.dir, ...(resource?.key === undefined ? {} : { env: { DEEP_RESOURCE_KEY: resource.key } }) }, deadline);

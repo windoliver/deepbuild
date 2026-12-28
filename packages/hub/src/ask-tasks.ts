@@ -50,6 +50,7 @@ import { approvedChecks } from './spec-checks.js';
 import type { WorkspaceService, WorkspacesProvider } from './workspaces-port.js';
 import { derivedId, type Plant } from './wire.js';
 import { goalCheckOf, goalHolds, goalRequirement } from './goal.js';
+import { diag } from './diag.js';
 
 type Obj = Record<string, unknown>;
 /** One read, including credentials and every page, fits inside the prompt's 2 s context hold. */
@@ -720,6 +721,7 @@ export class AskTasks {
       try {
         made.push(await this.judge(session, agent, cwd, task_ref));
       } catch (error) {
+        diag('task.claim.threw', session, { task_ref, error: error instanceof Error ? error.message : String(error) });
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
@@ -729,6 +731,7 @@ export class AskTasks {
       try {
         made.push(await this.claimEarly(session, agent, cwd, task_ref, o.standing));
       } catch (error) {
+        diag('task.claim.threw', session, { task_ref, error: error instanceof Error ? error.message : String(error) });
         process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
@@ -777,6 +780,7 @@ export class AskTasks {
     if (!standing) {
       const [{ n } = { n: 0 }] = await this.o.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref]) as { n: number }[];
       await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
+      diag('claim.made', session, { id, task_ref, site: 'claimEarly' });
     }
     const claim = standing ?? `claim:${id}`;
     const why = helperBuilt() ? this.waitingWhy(task_ref) : "deep-evidence isn't built, so this task's prompt couldn't be scrubbed and its definition can't be drafted; run cargo build -p deep-evidence";
@@ -834,6 +838,7 @@ export class AskTasks {
         v: 3, id, kind: 'claim.made', ts,
         data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [], hash },
       });
+      diag('claim.made', session, { id, task_ref, site: 'judge' });
     }
     // The core's floor (#29): a recomputed hash that differs from the locked one makes the claim INVALID, naming what
     // changed, whatever done gate is installed and in safe mode.

@@ -50,6 +50,7 @@ import { ulid, type HookMeta } from './wire.js';
 import type { Live, Counter, LandsOn, Routes } from './session-types.js';
 import { DAY, sql, letters, COMPLETION_PROMPTS, unseenTools, type Obj, misjudged, watching, waitingOn, READS, OWN_TURN, writeApproved } from "./hub-shared.js";
 import type { StopJudgingOptions } from './stop-judging-options.js';
+import { diag } from './diag.js';
 export type { StopJudgingOptions } from './stop-judging-options.js';
 
 /** StopJudging: owns its domain state; services are resolved only when used. */
@@ -841,9 +842,9 @@ export class StopJudging {
    */
   async judging(meta: HookMeta): Promise<Live | undefined> {
     const live = this.options.state().live.get(meta.session);
-    if (!live?.judged) return undefined;
+    if (!live?.judged) { diag('judging.none', meta.session, { id: meta.id, why: live ? 'not judged' : 'no live session' }); return undefined; }
     // A stop while a monitor's watch runs isn't final (#997): the turn is judged at the first stop after the watch ends.
-    if (watching(live).length) return undefined;
+    if (watching(live).length) { diag('judging.none', meta.session, { id: meta.id, why: 'watching' }); return undefined; }
     // The claims the rule made at this stop, for the locked ask-tasks (#303): the newest is the one the line reads.
     const made = (await live.claiming) ?? [];
     live.claiming = undefined;
@@ -868,6 +869,7 @@ export class StopJudging {
     const [before] = (await this.options.services.record.raw(`SELECT COUNT(*) AS n FROM claims WHERE session_id = ? AND subject_ref = ?`, [meta.session, task_ref])) as { n: number }[];
     await this.options.events.append(this.options.events.connection('core', { session: meta.session, agent: live.agent }), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: (before?.n ?? 0) + 1, commit, scope: 'session', predictions: [] } });
     this.claimed(meta.session, `claim:${id}`);
+    diag('claim.made', meta.session, { id, task_ref, site: 'stop-judging' });
     // The claim (and any reading taken with it) lands behind the stop that ended the session's turn: its end is
     // recorded again after them, or an unclean restart would read the idle session as active and its claim as lost.
     if (live.state === 'finished' || live.state === 'failed') await this.options.state().attention(meta.session, live.agent, live.state);

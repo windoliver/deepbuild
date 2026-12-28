@@ -12,6 +12,7 @@ import { GateRunner } from './gate-runner.js';
 import { type CoreOptions, type HookMeta } from './wire.js';
 import type { Routes } from './session-types.js';
 import type { StopJudgingPort } from './hub-ports.js';
+import { diag } from './diag.js';
 interface StopReplyOptions {
  settings: CoreOptions;
  services: {
@@ -39,6 +40,7 @@ export class StopReply {
     let block: string | undefined;
     // A judged stop's claim is made, and its pull request recorded, before the hold, behind this stop's own hook (#83).
     const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(async (e: unknown) => {
+      diag('judging.threw', meta.session, { id: meta.id, error: e instanceof Error ? e.message : String(e) });
       await this.options.events.appendReading(meta.session, meta.agent, `This stop's claim could not be recorded: ${e instanceof Error ? e.message : String(e)}`).catch(() => undefined);
       return undefined;
     });
@@ -201,7 +203,7 @@ export class StopReply {
     return { ...(block ? { block } : {}), ...(line ? { message: line } : {}) };
   }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
-    const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
+    const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch((e: unknown) => { diag('judging.threw', meta.session, { id: meta.id, unheld: true, error: e instanceof Error ? e.message : String(e) }); return undefined; });
     if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
   private async olderFailures(meta: HookMeta, claims: readonly string[], until: number, told: Set<string>): Promise<string | undefined> {

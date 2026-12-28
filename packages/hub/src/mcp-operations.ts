@@ -64,6 +64,7 @@ import { headOf, uncommittedIn } from './session-facts.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
 
 import { sql, letters, noWake, threadSql, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
+import { diag } from './diag.js';
 
 const FAST_LANE_MS = 10_000;
 /** How long deep_kinds asks an agent to wait before it asks again while plug-ins load (#1415). */
@@ -901,6 +902,7 @@ export class McpOperations {
       const unnamed = typeof args.task_ref === 'string' && args.task_ref.startsWith('session:') ? await this.unnamedBesides(session, args.task_ref) : undefined;
       try {
         await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: { ...defaulted, predictions } as JsonValue });
+        diag('claim.made', session, { id, site: 'deep_claim' });
       } catch (error) {
         throw this.refusedAppend(error, 'deep_claim');
       }

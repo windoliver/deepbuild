@@ -131,6 +131,7 @@ import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
 import { HubControl } from './hub-control.js';
 import { loopAt, loopsOfTurn, promptTurnOf, turnFrom } from './turn-loops.js';
+import { diag } from './diag.js';
 export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
@@ -1243,6 +1244,7 @@ export class Core {
     // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
     this.replayLate();
     const replayed = this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
+    if (meta.event === 'Stop' || meta.event === 'PostToolUse') diag('hook.in', meta.session, { id: meta.id, event: meta.event, behindReplay: Boolean(this.replayRun) });
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
@@ -1302,8 +1304,10 @@ export class Core {
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.
+    diag('replay.start', undefined, { kept });
     this.replaying = (this.replayRun = this.ready.then(() => this.spool.run(), () => undefined)).then((run) => run?.done)
       .finally(() => {
+        diag('replay.end', undefined, { lateStops: [...this.lateStops] });
         this.replaying = undefined;
         this.replayRun = undefined;
         // The turns that waited on the replay are judged now, after the hooks queued before.
@@ -1315,7 +1319,7 @@ export class Core {
           }
         }).catch(() => undefined);
         // A stop that missed its acknowledgement has no reply to wait for: the turn it ended is judged now.
-        for (const session of this.lateStops.splice(0)) void this.judging.judgeEnded(session).catch(() => undefined);
+        for (const session of this.lateStops.splice(0)) void this.judging.judgeEnded(session).catch((error: unknown) => { diag('late.stop.swallowed', session, { error: error instanceof Error ? error.message : String(error) }); return undefined; });
         this.judgeLateClaims();
         // What was spooled during the replay, and the files it kept if appends came back, are taken now.
         const kept = this.retake;
@@ -1531,7 +1535,7 @@ export class Core {
     // A stop the rule reads as a claim recomputes its tasks' definitions' hashes once the stop is in the record; the
     // agent's final message is what the claim cites, for the validity gate (#29).
     if (claimed) this.judging.lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
-    if (claimed && replayed) this.lateStops.push(meta.session);
+    if (claimed && replayed) { this.lateStops.push(meta.session); diag('late.stop.queued', meta.session, { id: meta.id, replaying: Boolean(this.replaying) }); }
     else if (replayed && verified && meta.event === 'Stop' && unseenTools(meta.agent)) this.lateClaims.push(meta.session);
     // A stop while a monitor's watch runs isn't final (#997): its claims are made once the watch ends, as this stop
     // reads them now, and its row reads waiting on the watch at every stop, held or not, since its events are the
@@ -1542,7 +1546,7 @@ export class Core {
       const task = this.judging.turnTaskOf(meta.session, live);
       const claim = async () => this.tasks.claim(meta.session, meta.agent, meta.cwd, { early, task: await task, standing });
       if (watching(live).length) live.deferred = claim;
-      else live.claiming = settled.then(claim).catch((error: unknown): string[] => { process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
+      else live.claiming = settled.then(claim).catch((error: unknown): string[] => { diag('claiming.swallowed', meta.session, { id: meta.id, error: error instanceof Error ? error.message : String(error) }); process.stderr.write(`deep hub: the claim at ${meta.id} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); return []; });
     }
     // A call reaches the hub once its hook's event is durable, never before: a restart trusts the cursors kept.
     // Its turn is judged once the append settles, however long past the grace that is.
@@ -1641,6 +1645,7 @@ export class Core {
         // The stop is judged as the rule reads it (#83): a turn's claim stands until a prompt opens the next turn,
         // and a stop with work the rule reads as no claim (an answer) is not judged, whatever was told ahead.
         if (verified && count.worked) live.judged = Boolean(data.claim);
+        if (meta.event === 'Stop') diag('stop.rule', meta.session, { id: meta.id, verified, worked: count.worked, claim: data.claim, judged: live.judged, writer });
         // A stop with no work that isn't an answer, nor right after a start: an ask it leaves open gets one send-back (#82).
         // A turn a reply of DeepBuild's kept going wasn't begun by your prompt, so its stop is no answer.
         live.idle = verified && !count.worked && !count.fresh && (live.sentOn === true || !this.judging.isAnswer(count));
