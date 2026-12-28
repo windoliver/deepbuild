@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,33 @@ const BACKFILL = { id: 'claude-code-backfill', command: ['node', 'benchmarks/cla
 const SESSIONS = 100;
 const DAYS = 30;
 const LINES_EACH = 2000;
-const EVENTS_A_LINE = 0.2;
+const MAP_FLOOR_MS = 0.002;
+const CORPUS = join(REPO, 'adapters/corpus/claude-code');
+
+interface Entry { type?: unknown; message?: unknown }
+
+function promptsInASession(): { prompts: number; from: string } {
+  const newer = (a: string, b: string): number => {
+    const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+    for (let k = 0; k < Math.max(x!.length, y!.length); k++) if ((x![k] ?? 0) !== (y![k] ?? 0)) return (x![k] ?? 0) - (y![k] ?? 0);
+    return 0;
+  };
+  const versions = existsSync(CORPUS) ? readdirSync(CORPUS).filter((v) => /^\d+(?:\.\d+)*$/.test(v) && existsSync(join(CORPUS, v, 'tools', 'transcript.jsonl'))).sort(newer) : [];
+  const version = versions.at(-1);
+  if (!version) return expect.fail(`BLOCKED: no recorded tools transcript under ${CORPUS}/<version>/tools/transcript.jsonl to count the backfill's input from`);
+  const from = join(CORPUS, version, 'tools', 'transcript.jsonl');
+  const recorded = readFileSync(from, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Entry);
+  let prompts = 0;
+  for (let k = 0; k < LINES_EACH; k++) {
+    const entry = recorded[k % recorded.length]!;
+    if (entry.type !== 'user' || !entry.message || typeof entry.message !== 'object') continue;
+    const content = (entry.message as { content?: unknown }).content;
+    const parts = Array.isArray(content) ? content.filter((part): part is Record<string, unknown> => !!part && typeof part === 'object') : [];
+    const text = typeof content === 'string' ? content : parts.map((part) => (typeof part.text === 'string' ? part.text : '')).join('');
+    if (text && !parts.some((part) => part.type === 'tool_result')) prompts++;
+  }
+  return { prompts, from };
+}
 
 interface Load { start: number; end: number }
 interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string; runs: number[]; limit: number; margin?: number }
@@ -64,11 +91,11 @@ const reading = (report: Report, key: string, what: string): number => {
   return value as number;
 };
 
-interface Readings { values: number[]; idle: (number | null)[]; loads: Load[]; shown: string[] }
+interface Readings { values: number[]; walls: number[]; idle: (number | null)[]; loads: Load[]; shown: string[] }
 
 async function benchRuns(ctx: TestContext, command: string[], timeoutMs: number, read: (report: Report, run: string) => { value: number; shown: string }): Promise<Readings> {
   const { measureOnce, fingerprint, judgeMachine } = await benchmark();
-  const readings: Readings = { values: [], idle: [], loads: [], shown: [] };
+  const readings: Readings = { values: [], walls: [], idle: [], loads: [], shown: [] };
   for (let index = 0; index < WARM + RUNS; index++) {
     const run = index < WARM ? 'the warm-up run' : `run ${index}`;
     const once = measureOnce(command, REPO, false, timeoutMs, false);
@@ -86,6 +113,7 @@ async function benchRuns(ctx: TestContext, command: string[], timeoutMs: number,
       continue;
     }
     readings.values.push(value);
+    readings.walls.push(once.elapsedMs);
     readings.idle.push(once.idle);
     readings.loads.push({ start: once.loadStart, end: once.loadEnd });
     readings.shown.push(shown);
@@ -93,15 +121,20 @@ async function benchRuns(ctx: TestContext, command: string[], timeoutMs: number,
   return readings;
 }
 
-async function settle(ctx: TestContext, what: string, limit: number, readings: Readings): Promise<void> {
+async function settle(ctx: TestContext, readings: Readings, limits: { what: string; limit: number; runs: number[] }[]): Promise<void> {
   const { fingerprint, judgeLimit } = await benchmark();
   const machine = fingerprint();
-  const result = judgeLimit({ limit, runs: readings.values, fingerprint: machine, loads: readings.loads, idle: readings.idle });
-  const shown = `${what}, limit ${limit}: ${readings.shown.join('; ')}; idle ${JSON.stringify(readings.idle)} thousandths of a core; one-minute load ${readings.loads.map(({ start, end }) => `${start.toFixed(1)}→${end.toFixed(1)}`).join(', ')} on ${cpus().length} cores; ${String(machine.model)} ${String(machine.chip)} macOS ${String(machine.macosBuild)}: ${result.status}${result.reason ? ` (${result.reason})` : ''}`;
+  const results = limits.map(({ what, limit, runs }) => {
+    const result = judgeLimit({ limit, runs, fingerprint: machine, loads: readings.loads, idle: readings.idle });
+    return { result, shown: `${what}, limit ${limit}, runs ${runs.map((run) => run.toFixed(4)).join(', ')}: ${result.status}${result.reason ? ` (${result.reason})` : ''}` };
+  });
+  const shown = `${readings.shown.join('; ')}; idle ${JSON.stringify(readings.idle)} thousandths of a core; one-minute load ${readings.loads.map(({ start, end }) => `${start.toFixed(1)}→${end.toFixed(1)}`).join(', ')} on ${cpus().length} cores; ${String(machine.model)} ${String(machine.chip)} macOS ${String(machine.macosBuild)}; ${results.map((judged) => judged.shown).join('; ')}`;
   console.log(`${ID} ${shown}`);
-  if (result.status === 'BLOCKED') expect.fail(`BLOCKED: ${shown}`);
-  if (result.status === 'INCONCLUSIVE') ctx.skip(`INCONCLUSIVE: ${shown}`);
-  expect(result.status, `FAIL: ${shown}`).toBe('PASS');
+  const statuses = results.map(({ result }) => result.status);
+  if (statuses.includes('BLOCKED')) expect.fail(`BLOCKED: ${shown}`);
+  expect(statuses.filter((status) => status === 'FAIL'), `FAIL: ${shown}`).toEqual([]);
+  if (statuses.includes('INCONCLUSIVE')) ctx.skip(`INCONCLUSIVE: ${shown}`);
+  expect(statuses, shown).toEqual(limits.map(() => 'PASS'));
 }
 
 describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, compared with the merge base: mapping a hook payload to events adds under 1 ms at p95 in the hub; backfilling 30 days of transcripts for 100 sessions takes under 2 minutes', () => {
@@ -138,26 +171,29 @@ describe('#18.42323f56 Budgets, on the reference Mac in the local preflight, com
       const unmapped = HOOKS.filter((hook) => !(typeof byHook[hook] === 'number' && (byHook[hook] as number) > 0));
       expect(unmapped, `${run}: hooks the issue maps whose payloads mapped to no event (${JSON.stringify(report.byHook)})`).toEqual([]);
       const p95 = reading(report, 'p95Ms', run);
+      expect(p95, `${run}: a p95 under ${MAP_FLOOR_MS} ms is no mapping of a hook payload, only the clock read twice`).toBeGreaterThanOrEqual(MAP_FLOOR_MS);
       return { value: p95, shown: `${hooks} payloads, p95 ${p95.toFixed(4)} ms` };
     });
-    await settle(ctx, 'mapping one hook payload to its events, p95 (ms)', 1, readings);
+    await settle(ctx, readings, [{ what: 'mapping one hook payload to its events, p95 (ms)', limit: 1, runs: readings.values }]);
   },
   // deadline: six runs of the map bench, each bounded by measureOnce's own timeout, on a loaded machine
   900_000);
 
   it('#18.42323f56 backfilling 30 days of transcripts for 100 sessions takes under 2 minutes: five runs of the claude-code-backfill task after a warm-up, each 100 sessions of 2,000 transcript lines over 30 days backfilled through the hub, judged by judgeLimit on the cores left idle', async (ctx) => {
     const command = await taskCommand(BACKFILL);
+    const { prompts, from } = promptsInASession();
+    expect(prompts, `typed prompts in a session's ${LINES_EACH} lines of ${from}`).toBeGreaterThan(0);
     const readings = await benchRuns(ctx, command, 600_000, (report, run) => {
       expect(reading(report, 'sessions', run), `${run}: sessions backfilled`).toBe(SESSIONS);
       expect(reading(report, 'days', run), `${run}: days the transcripts span`).toBe(DAYS);
       const lines = reading(report, 'lines', run);
       expect(lines, `${run}: transcript lines backfilled`).toBeGreaterThanOrEqual(SESSIONS * LINES_EACH);
       const events = reading(report, 'events', run);
-      expect(events, `${run}: events the record holds from the backfill of ${lines} transcript lines, at least ${EVENTS_A_LINE} a line`).toBeGreaterThanOrEqual(EVENTS_A_LINE * lines);
+      expect(events, `${run}: events the record holds from the backfill, at least the ${prompts} typed prompts in each session's ${LINES_EACH} lines of ${from}, ${SESSIONS * prompts} in all`).toBeGreaterThanOrEqual(SESSIONS * prompts);
       const ms = reading(report, 'elapsedMs', run);
       return { value: ms, shown: `${lines} lines, ${events} events in ${(ms / 1000).toFixed(2)} s` };
     });
-    await settle(ctx, 'backfilling 100 sessions over 30 days (ms)', 120_000, readings);
+    await settle(ctx, readings, [{ what: 'backfilling 100 sessions over 30 days, as the bench reports it (ms)', limit: 120_000, runs: readings.values }, { what: 'the whole backfill bench process, writing the transcripts and starting the hub included (ms)', limit: 120_000, runs: readings.walls }]);
   },
   // deadline: six runs of the backfill bench, each bounded by measureOnce's own 10-minute timeout
   3_900_000);

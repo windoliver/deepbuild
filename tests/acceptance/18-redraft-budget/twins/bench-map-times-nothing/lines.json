@@ -1,0 +1,16 @@
+{
+  "benchmarks/claude-code.mjs": [
+    {
+      "find": [
+        "      const t0 = performance.now();",
+        "      const parsed = parse(line);",
+        "      samples.push(performance.now() - t0);"
+      ],
+      "wrong": [
+        "      const parsed = parse(line);",
+        "      const t0 = performance.now();",
+        "      samples.push(performance.now() - t0);"
+      ]
+    }
+  ]
+}
