@@ -675,8 +675,9 @@ export class GateRunner {
     // whether results already ended on this tree can carry without a checkout (#82).
     // The result a check carries (#82): the newest that ended on an older claim of the same tree, pinned to the same
     // commit, and not a prerequisite's. Asked before the checkout and again by the carry itself.
+    const pruned = new Set<Entry>();
     const carriedFrom = (from: Claim[], t: string | undefined, c: ClaimCheck): Entry | undefined => t === undefined || c.fresh || this.o.plant === 'empty-commit-run-alone' ? undefined
-      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
+      : from.filter((o) => o.tree === t).reverse().map((o) => o.entries.get(c.check)).find((e) => ended(e) && !pruned.has(e!) && e?.check.commit === c.commit && e?.check.prerequisite === undefined);
     // What a workspace's checks read is one of their inputs: another reading on the same tree is new work (#67).
     const stated = (t: string | undefined): string | undefined => (t !== undefined && r.state?.digests.length ? sha256Hex(new TextEncoder().encode(`${t}\n${r.state.digests.join('\n')}`)) : t);
     // A claim with no check to run yet, its definition still to come, takes no snapshot: nothing would run on it.
@@ -687,6 +688,7 @@ export class GateRunner {
         const [taken] = await Promise.all([this.o.checkouts().snapshot(r.cwd, budget), installs]);
         ({ commit: snapshot, tree } = taken);
         tree = stated(tree);
+        for (const o of (this.claims.get(r.session) ?? []).filter((x) => x.claim !== r.claim && x.tree === tree)) for (const e of o.entries.values()) if (ended(e) && !(await this.keptAll(e.runs.map((run) => ({ run }))))) pruned.add(e);
         // The snapshot's deterministic commit pins both tree and HEAD; tree alone would reuse the wrong parent.
         const others = () => (this.claims.get(r.session) ?? []).filter((c) => c.claim !== r.claim);
         // Whatever tool calls the turn made, no checkout is made when the carry below would run nothing (#2699): the last
