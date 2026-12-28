@@ -767,7 +767,7 @@ export class Core {
       agentOf: (s) => { const x = this.state.sessions.get(s); return x ? { pid: x.pid, start: x.start } : undefined; },
       // The supervisor opens after the queue: a command it can't follow yet records no use, never 0 (#3220).
       supervisor: { follow: (run, pgid) => this.supervisor?.follow(run, pgid), unfollow: async (run) => this.supervisor?.unfollow(run) },
-      entryMemory, memory: { free: () => memFree(leases), available: availableMb },
+      entryMemory, memory: { free: () => memFree(leases), available: availableMb }, reused: (session, command, cwd) => this.gate.reusedBy(session, command, cwd),
     });
     await this.heavy.recover(this.raw);
     await this.heavy.tick();

@@ -392,6 +392,7 @@ export interface HeavyOptions {
    * never from the call's params; undefined, or no `unitsOf`, is 1. Asked as it joins, for each kind it names (#3218).
    */
   unitsOf?: (need: { kind: string; command: string; cwd: string }) => number | undefined;
+  reused?: (session: string, command: string, cwd: string) => Promise<{ verdict: string; outcome: string } | undefined>;
 }
 
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
@@ -428,6 +429,8 @@ export class HeavyQueue {
       if (!peer) throw Error('deep lease names no process, so whose session it runs for is unknown; run the deep command itself');
       const id = await session();
       const [command, cwd] = [String(params.command ?? '').slice(0, 2000), String(params.cwd ?? '')];
+      const reused = id ? await this.o.reused?.(id, command, cwd).catch(() => undefined) : undefined;
+      if (reused) return { status: 'reused', exit: reused.outcome === 'PASS' ? 0 : 1, line: `deep lease: \`${command}\` didn't run again: its inputs haven't changed since ${reused.verdict}, ${reused.outcome}` };
       // Its entry's number, looked up here, never taken from the call (#3220); the planted wrong program for AC7 takes
       // the same command's last run's peak instead.
       const last = this.o.plant === 'admits-heavy-on-last-peak' ? this.lastPeak.get(command) : undefined;
@@ -936,6 +939,10 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
     }
     const r = reply.result;
     if (r.status === 'granted') break;
+    if (r.status === 'reused') {
+      process.stderr.write(`${String(r.line)}\n`);
+      return Number(r.exit);
+    }
     if (Date.now() - shown >= LINE_EVERY_MS) {
       process.stderr.write(`${String(r.line)}\n`);
       shown = Date.now();

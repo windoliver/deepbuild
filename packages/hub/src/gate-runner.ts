@@ -361,7 +361,7 @@ export class GateRunner {
     }
   }
   /** Whether every run's output is still kept: a result is pruned with its evidence (#1018, under #31's retention). */
-  private async keptAll(runs: Source[]): Promise<boolean> {
+  private async keptAll(runs: Pick<Source, 'run'>[]): Promise<boolean> {
     if (!this.o.kept) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
     return this.o.kept(evidence);
@@ -620,6 +620,14 @@ export class GateRunner {
   }
   /** The commit a claim's checks run on: its snapshot, once taken (#1537: what its review reads the diff to). */
   snapshotOf(claim: string): string | undefined { return this.claimOf(claim)?.snapshot; }
+  async reusedBy(session: string, command: string, cwd: string): Promise<{ verdict: string; outcome: string } | undefined> {
+    const c = [...this.claims.get(session) ?? []].reverse().find((x) => [...x.entries.values()].some((e) => e.check.command === command && ended(e)));
+    const e = c && [...c.entries.values()].find((x) => x.check.command === command && ended(x));
+    if (!c || !e || c.tree === undefined || c.state !== undefined || !(await this.keptAll(e.runs.map((run) => ({ run }))))) return undefined;
+    const now = await this.o.checkouts().snapshot(cwd).catch(() => undefined);
+    const [v] = now?.tree === c.tree ? (await this.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
+    return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome } : undefined;
+  }
   /**
    * The call that asks you a requirement whose oracle is you (#1345), and once it closes your answer, or `unanswered`
    * when it took its default: the claim's verdict reads them from now on. Whether the claim and the requirement were found.
