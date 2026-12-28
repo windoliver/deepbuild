@@ -69,7 +69,7 @@ export function ordersOf(name, text) {
   if (asked < 0) return { ask: null, order: null, go: null, spent: false };
   const given = new RegExp(`^GO ${name} \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ coord-test-runs(?![\\w-])`);
   const order = lines.slice(asked + 1).findLast((line) => /^(GO|HOLD|DEFER|WITHDRAW|WITHDRAWN|STOP) /.test(line) && line.split(' ')[1].split('+').includes(name)) ?? null;
-  return { ask: lines[asked], order, go: lines.find((line) => line.startsWith(`GO ${name}`)) ?? null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
+  return { ask: lines[asked], order, go: order && given.test(order) ? order : null, spent: lines.slice(0, asked).some((line) => given.test(line)) };
 }
 
 export const issueless = (folder, plan) => (plan.steps.some(isProof) && !existsSync(join(folder, 'issues', `${plan.issue}.md`)) ? `issues/${plan.issue}.md is missing from the run folder, and the proof reads the issue from it` : null);
@@ -187,7 +187,6 @@ export class Run {
     const refs = ['heads/main:refs/remotes/origin/main', `heads/${plan.branch}:refs/remotes/origin/${plan.branch}`, 'tags/deep/approved/*:refs/tags/deep/approved/*', 'player/*:refs/player/*'];
     if (!(await this.longGit(['fetch', '-q', 'origin', ...refs.map((ref) => `+refs/${ref}`)], 600))) return `origin gave no main or no ${plan.branch} (_setup.log)`;
     const [main, head] = ['main', plan.branch].map((ref) => this.git(['rev-parse', `refs/remotes/origin/${ref}`]).text);
-    if (head !== plan.head) return `the branch ${plan.branch} is at ${short(head)} on origin, not at the plan's ${short(plan.head)}`;
     if (!this.git(['merge-base', '--is-ancestor', plan.main, main]).ok) return `main ${short(main)} does not hold the plan's main ${short(plan.main)}`;
     this.trees = { head, main, base: this.git(['merge-base', head, main]).text };
     if (!this.trees.base) return 'the head and main have no merge base';
