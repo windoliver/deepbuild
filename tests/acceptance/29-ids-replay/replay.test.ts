@@ -108,6 +108,16 @@ describe('#29.0ce6a434 in the replay of 30 recorded sessions, no run in flight i
       if (newer) bad.push(`${name}: a slow run started after stop ${newer.fired.n}'s claim ${newer.claim} changed its input ${INPUT[k.kind]}; record: ${[...r.events.filter((e) => e.kind === 'run.started' && e.data.run === x.run), newer.made, ...newer.held ? [newer.held] : []].map(recordLine).join(' | ')}`);
     }
     if (bad.length) console.log(`#29.0ce6a434 the replay's record:\n${r.events.filter((e) => RECORD_KINDS.includes(e.kind)).map(recordLine).join('\n')}`);
+    if (bad.length) {
+      const named = new Set(bad.flatMap((line) => [...line.matchAll(/\bof (R\d+) on stop\b|checks\/(R\d+)-|^(R\d+) /g)].map((m) => m[1] ?? m[2] ?? m[3]!)));
+      for (const f of r.fired.filter((x) => named.has(x.session)).sort((a, b) => a.session.localeCompare(b.session) || a.n - b.n)) {
+        const text = replyText(f.ran);
+        const decision = !f.kept ? 'turn end' : /DeepBuild: proceed/.test(text) ? 'proceeded' : 'block';
+        const readings = r.events.filter((e) => e.session === f.uuid && !RECORD_KINDS.includes(e.kind) && !e.kind.startsWith('run.') && !e.kind.startsWith('tool.'));
+        console.log(`#29.0ce6a434 diagnostic ${f.session} stop ${f.n} (shape ${JSON.stringify(f.shape)}) at ${f.at}: exit ${String(f.ran.code)}, ${f.ran.ms.toFixed(0)} ms, timed out ${String(f.ran.timedOut)}, decision as its reply shows: ${decision}\n  reply: ${JSON.stringify(text.slice(0, 1500))}\n  stderr: ${JSON.stringify(f.ran.stderr.slice(0, 600))}`);
+        if (f.n === 1) console.log(`#29.0ce6a434 diagnostic ${f.session} session readings and other events:\n${readings.map((e) => `  #${e.log_pos} ${e.ts} ${e.kind} ${JSON.stringify(e.data).slice(0, 800)}`).join('\n')}`);
+      }
+    }
     expect(bad, `first: ${bad[0] ?? ''}`).toEqual([]);
   }, 40 * 60_000);
 });
