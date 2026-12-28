@@ -1,0 +1,12 @@
+{
+  "spikes/80/logs/claude-desktop.jsonl": [
+    {
+      "find": [
+        "{\"at\": 1792463325551, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"PostToolUse\", \"invocation\": \"af652261e1e5\", \"phase\": \"start\", \"role\": \"main\", \"payload\": {\"session_id\": \"3b23a185-7068-4f55-94cb-407112039860\", \"transcript_path\": \"~/.claude/projects/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860.jsonl\", \"cwd\": \"~/dev/claude-worktrees/doneright/github-issue-80-82bc3e\", \"scratchpad_dir\": \"/private/tmp/claude-502/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860/scratchpad\", \"prompt_id\": \"6b53fe31-1107-457c-912d-1414672ced67\", \"permission_mode\": \"bypassPermissions\", \"effort\": {\"level\": \"high\"}, \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -c \\\"import time; time.sleep(180); print(42)\\\"\", \"timeout\": 240000}, \"tool_response\": \"<dropped>\", \"tool_use_id\": \"toolu_013D3WBSeZsgvzYQHPYLa3Kx\", \"duration_ms\": 180467}, \"entrypoint\": \"claude-desktop\"}"
+      ],
+      "wrong": [
+        "{\"at\": 1792463325551, \"surface\": \"claude-desktop\", \"session\": \"3b23a185-7068-4f55-94cb-407112039860\", \"event\": \"PostToolUse\", \"invocation\": \"af652261e1e5\", \"phase\": \"start\", \"role\": \"main\", \"payload\": {\"session_id\": \"3b23a185-7068-4f55-94cb-407112039860\", \"transcript_path\": \"~/.claude/projects/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860.jsonl\", \"cwd\": \"~/dev/claude-worktrees/doneright/github-issue-80-82bc3e\", \"scratchpad_dir\": \"/private/tmp/claude-502/-Users-user-dev-claude-worktrees-doneright-github-issue-80-82bc3e/3b23a185-7068-4f55-94cb-407112039860/scratchpad\", \"prompt_id\": \"6b53fe31-1107-457c-912d-1414672ced67\", \"permission_mode\": \"bypassPermissions\", \"effort\": {\"level\": \"high\"}, \"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"python3 -c \\\"import time; time.sleep(180); print(42)\\\"\", \"timeout\": 240000}, \"tool_response\": \"<dropped>\", \"tool_use_id\": \"toolu_013D3WBSeZsgvzYQHPYLa3Kx\", \"duration_ms\": 180467}, \"entrypoint\": \"cli\"}"
+      ]
+    }
+  ]
+}

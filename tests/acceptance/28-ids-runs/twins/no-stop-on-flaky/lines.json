@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/runs.ts": [
+    {"find": ["  if (passes && fails) return 0;"], "wrong": []}
+  ]
+}

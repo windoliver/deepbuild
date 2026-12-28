@@ -1,0 +1,414 @@
+{
+  "name": "life",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Needs for simulated residents (#6005): life.lib@1, needs that drift 0 to 100 by game time, which comes from steps alone; urgency weighed by temperament and a mood that moves in slow waves of the closed function list's noise; offers on the navigation graph chosen by score over a least-cost search from each unit's home, their slots held through behave.claim; pairwise affinity that decays toward 0; and a day's schedule. Its reference library is life.ref; its fixtures are worked here from the rules, and every planted library fails one. The table is life.table@1. Written by scripts/life-pack.mjs; the library is src/life.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "life.lib@1": {
+      "exports": [
+        {
+          "name": "life_init",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "life_step",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "choice",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "need",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "f64"
+          ]
+        },
+        {
+          "name": "affinity_add",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "f64"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "affinity",
+          "params": [
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "f64"
+          ]
+        },
+        {
+          "name": "hour",
+          "params": [
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "f64"
+          ]
+        }
+      ],
+      "layout": "life.state@1",
+      "fixtures": [
+        "e180ab148c422cd0ca3a50146d112ee1914a444b1428ef6aa1b7a05b7d8bc998",
+        "3986fd97cba85d467dfb1c2cf66076b0560e2211b236bc6bfdb03bed38660208",
+        "5927724fd13c902f29e84fb0a3c4dd066e8da658c937ede43c4ded5c7660e890",
+        "2ac151b7fe9b6e5e4cc72208fcc8311d0e2eab83569d92af4ccb888003c566ca"
+      ],
+      "planted": [
+        "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+        "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+        "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+        "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95"
+      ],
+      "plants": {
+        "life_drifts_by_steps": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+        "life_drops_weights": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+        "life_no_clamp": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+        "life_hash_order": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95"
+      },
+      "digest": "d21e0bbdf9233acaa1ef0ea3f438960fcd4553107afef1f853f5b8693189d221"
+    }
+  },
+  "layouts": {
+    "life.table@1": {
+      "validator": "567c88adfa30653d2dbec861ce9fd5b4e73b5ce1625788382c68f6788d2f1c4b",
+      "max_bytes": 93632,
+      "twins": [
+        "fc1925474c1bbf6a166376ffb453b3e85c9ddb47d3b8572e0fae74c7432e121a",
+        "82ee2075cacd4f0223321a07b97e62614230b555da46f871e60e017c2ea0cc31"
+      ],
+      "doc": "The data a life.lib@1 library reads (#6005), little-endian. Header (64 bytes): magic `LIFT` at 0, version u32 = 1 at 4, day.length f64 at 8 (s, above 0), day.start f64 at 16 (h, 0 to below 24), affinity.decay f64 at 24 (per game h, 0 or more), affinity.reach f64 at 32 (m, 0 or more), counts u32 at 40 (needs, 1 to 16), 44 (temperaments, 1 to 16), 48 (offers, 1 to 1,024) and 52 (schedule blocks, 0 to 32), 8 bytes 0 at 56. Then needs[i] of 24 bytes (drift per game h, 0 or more; low and met, 0 to 100, f64), temperaments[i] of 144 bytes (16 weights f64, 0 or more, one a need; mood.amplitude f64 at 128, 0 to 1; mood.period f64 at 136, game h above 0), offers[i] of 80 bytes (node u32; slots u32 at 4, 1 to 255; need count u32 at 8, 1 to 4; u32 0 at 12; then 4 × {need u32 below the need count, u32 0, gain f64 per game h, 0 or more} from 16) and schedule[i] of 280 bytes (temperament u32 below the count or 0xFFFFFFFF for all; offer count u32 at 4, at most 64; from and to f64 at 8 and 16, hours 0 to 24; then 64 u32 offer indices from 24, each of the first count below the offer count). The bytes end there: exactly 64 + 24 needs + 144 temperaments + 80 offers + 280 blocks long."
+    }
+  },
+  "libs": {
+    "life.ref@1.0.0": {
+      "asset": "7d448e7600d9ee53513ff7970b950b8eb1b468bc204deae77840253ae36f1ff6",
+      "exports": [
+        "life_init",
+        "life_step",
+        "choice",
+        "need",
+        "affinity_add",
+        "affinity",
+        "hour"
+      ],
+      "fixtures": [
+        "dcf5f225b988c422fa9fa2340d818b85670349b18f2bcf073eeadd35082d68f5"
+      ],
+      "needs": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ],
+      "implements": [
+        "life.lib@1"
+      ]
+    },
+    "life_drifts_by_steps@1.0.0": {
+      "asset": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+      "exports": [
+        "life_init",
+        "life_step",
+        "choice",
+        "need",
+        "affinity_add",
+        "affinity",
+        "hour"
+      ],
+      "fixtures": [
+        "4bd8605c828ddf9db7ac58476296fa3104107c4802a4df4bc5a97fe4e9a299cf"
+      ],
+      "needs": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ]
+    },
+    "life_drops_weights@1.0.0": {
+      "asset": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+      "exports": [
+        "life_init",
+        "life_step",
+        "choice",
+        "need",
+        "affinity_add",
+        "affinity",
+        "hour"
+      ],
+      "fixtures": [
+        "21ba4af3ce8391495408ea277cedfaaab6b338afa5f8c862d170b80d45f696ca"
+      ],
+      "needs": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ]
+    },
+    "life_no_clamp@1.0.0": {
+      "asset": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+      "exports": [
+        "life_init",
+        "life_step",
+        "choice",
+        "need",
+        "affinity_add",
+        "affinity",
+        "hour"
+      ],
+      "fixtures": [
+        "42ef5304fb81792d946c7f987a15bebb8f5531edd7ad43a968478f6269deac4d"
+      ],
+      "needs": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ]
+    },
+    "life_hash_order@1.0.0": {
+      "asset": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95",
+      "exports": [
+        "life_init",
+        "life_step",
+        "choice",
+        "need",
+        "affinity_add",
+        "affinity",
+        "hour"
+      ],
+      "fixtures": [
+        "5dfc3513e17a62cacd34ef449cd8595e1021ec0b1228f4425d8f023b9370a648"
+      ],
+      "needs": [
+        {
+          "name": "behave.claim@1.0.0",
+          "asset": "b88317e479597351658ebffc39c00e9d863382b372c42e03c22ed117fea22cfd"
+        }
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/life_ref.wasm",
+      "sha256": "7d448e7600d9ee53513ff7970b950b8eb1b468bc204deae77840253ae36f1ff6",
+      "size": 12618
+    },
+    {
+      "path": "objects/life_drifts_by_steps.wasm",
+      "sha256": "8444d815c0112101e7a90031b0894a53fbd08c223339c94644b42ab7a1188b85",
+      "size": 12654
+    },
+    {
+      "path": "objects/life_drops_weights.wasm",
+      "sha256": "89cb2bad8b6fcc1cae705731438f9a167e3f9250e1c4e48ca7825abd513ea089",
+      "size": 12570
+    },
+    {
+      "path": "objects/life_no_clamp.wasm",
+      "sha256": "4f593fa4892f0eb39c1a552410b7654fb0b75fa09402e6cf80bd9f7de0108387",
+      "size": 12558
+    },
+    {
+      "path": "objects/life_hash_order.wasm",
+      "sha256": "4dd474f719dbbaa4554bd9a36bec0b78d2f51c66bda6eefbc41439e87b47ff95",
+      "size": 12814
+    },
+    {
+      "path": "data/weights.table",
+      "sha256": "a80ae14dbb9fa9158a72439e7ff09d435d41dc8fbb65b6fffe65f53861c8bdfe",
+      "size": 560
+    },
+    {
+      "path": "data/weights.navg",
+      "sha256": "5c273e28f177c23ca279688e90cec48c039162ad7447a466a26e7741ac550a6f",
+      "size": 524
+    },
+    {
+      "path": "data/weights.units",
+      "sha256": "641623724e1ac25067b1fa77a0446f35dfa290c8d79cd67894501c74cfbe2839",
+      "size": 296
+    },
+    {
+      "path": "objects/weights.wasm",
+      "sha256": "3861d4e06d0d704b56b7eb2cb2624392308fbdf349d059f7974fd2f2630997d9",
+      "size": 834
+    },
+    {
+      "path": "fixtures/weights.json",
+      "sha256": "3986fd97cba85d467dfb1c2cf66076b0560e2211b236bc6bfdb03bed38660208",
+      "size": 1399
+    },
+    {
+      "path": "data/pairs.table",
+      "sha256": "138a711b35ac17dad7ce8a9d12b3a8d50771203050178a9f7fcfc10d738c911a",
+      "size": 312
+    },
+    {
+      "path": "data/pairs.navg",
+      "sha256": "1cba2c4459d9f1c5cb6252f231ddf6d7c3f6f69b34fc2da7e52f0b863621ede9",
+      "size": 172
+    },
+    {
+      "path": "data/pairs.units",
+      "sha256": "8f176a1f5a029c24586764653926d57179c2c2aea24d4d84b44305e967f1ef71",
+      "size": 440
+    },
+    {
+      "path": "objects/affinity.wasm",
+      "sha256": "27f6b4f4cb9ad104ba0d6ba346b0d80792b1ab902ea9706c3dce17e2a6fb2cc8",
+      "size": 1431
+    },
+    {
+      "path": "fixtures/affinity.json",
+      "sha256": "5927724fd13c902f29e84fb0a3c4dd066e8da658c937ede43c4ded5c7660e890",
+      "size": 1624
+    },
+    {
+      "path": "data/order.units",
+      "sha256": "a35141566d2afa55faf88ae1a724f2418e3467e47cbae8b83bf28ab60a769069",
+      "size": 1160
+    },
+    {
+      "path": "objects/order.wasm",
+      "sha256": "ebd3bc966da8e5ae16206ddcd7c04a9aedf586cb984e93d8003040c084232b3d",
+      "size": 834
+    },
+    {
+      "path": "fixtures/order.json",
+      "sha256": "2ac151b7fe9b6e5e4cc72208fcc8311d0e2eab83569d92af4ccb888003c566ca",
+      "size": 1498
+    },
+    {
+      "path": "data/hunger30.table",
+      "sha256": "534911e1d46206fa474addaeffa9b2f267003aac8d32cc0c54ea1ed865b8579f",
+      "size": 496
+    },
+    {
+      "path": "data/hunger30.units",
+      "sha256": "adbcd1dbfbcf9842a2ac596bcee8790f4fba44aea4353ba02fefdaff579367f9",
+      "size": 152
+    },
+    {
+      "path": "objects/hunger.wasm",
+      "sha256": "dca0d118dd5e59f8b92c2063a5c9572e8c1d8aec7a4e521b9160057d12cb848b",
+      "size": 834
+    },
+    {
+      "path": "fixtures/hunger.json",
+      "sha256": "e180ab148c422cd0ca3a50146d112ee1914a444b1428ef6aa1b7a05b7d8bc998",
+      "size": 1732
+    },
+    {
+      "path": "objects/life_ref_own.wasm",
+      "sha256": "27ebb3169974b937d708c04c6d8e626e2cc33b05b1646a7b3b8545a06f22299c",
+      "size": 820
+    },
+    {
+      "path": "fixtures/life_ref_own.json",
+      "sha256": "dcf5f225b988c422fa9fa2340d818b85670349b18f2bcf073eeadd35082d68f5",
+      "size": 1906
+    },
+    {
+      "path": "objects/life_drifts_by_steps_own.wasm",
+      "sha256": "0edd89c7ad9a4baa726091a4f1b0c109eb166a69673d53666fe143d5f5115c27",
+      "size": 904
+    },
+    {
+      "path": "fixtures/life_drifts_by_steps_own.json",
+      "sha256": "4bd8605c828ddf9db7ac58476296fa3104107c4802a4df4bc5a97fe4e9a299cf",
+      "size": 1930
+    },
+    {
+      "path": "objects/life_drops_weights_own.wasm",
+      "sha256": "c53861161b8e99cfd533f9856fa5c86453449b5cc752d43abd5692df06656bbe",
+      "size": 890
+    },
+    {
+      "path": "fixtures/life_drops_weights_own.json",
+      "sha256": "21ba4af3ce8391495408ea277cedfaaab6b338afa5f8c862d170b80d45f696ca",
+      "size": 1926
+    },
+    {
+      "path": "objects/life_no_clamp_own.wasm",
+      "sha256": "27ca3a0847b4690f2488cace248d35a853334cc55ff05042e514be09570b6ef0",
+      "size": 855
+    },
+    {
+      "path": "fixtures/life_no_clamp_own.json",
+      "sha256": "42ef5304fb81792d946c7f987a15bebb8f5531edd7ad43a968478f6269deac4d",
+      "size": 1916
+    },
+    {
+      "path": "objects/life_hash_order_own.wasm",
+      "sha256": "de09da4057efb78a49b72d82046f207cc7eead66e95c5e07e9b35ca6ec317aa0",
+      "size": 869
+    },
+    {
+      "path": "fixtures/life_hash_order_own.json",
+      "sha256": "5dfc3513e17a62cacd34ef449cd8595e1021ec0b1228f4425d8f023b9370a648",
+      "size": 1920
+    },
+    {
+      "path": "objects/life_table.wasm",
+      "sha256": "567c88adfa30653d2dbec861ce9fd5b4e73b5ce1625788382c68f6788d2f1c4b",
+      "size": 1391
+    },
+    {
+      "path": "data/seventeen_needs.table",
+      "sha256": "fc1925474c1bbf6a166376ffb453b3e85c9ddb47d3b8572e0fae74c7432e121a",
+      "size": 696
+    },
+    {
+      "path": "data/need_past_count.table",
+      "sha256": "82ee2075cacd4f0223321a07b97e62614230b555da46f871e60e017c2ea0cc31",
+      "size": 312
+    }
+  ]
+}

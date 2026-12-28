@@ -1,0 +1,13 @@
+{
+  "spikes/80/logs/claude-terminal.jsonl": [
+    {
+      "find": [
+        "{\"at\":1792433600457,\"surface\":\"claude-terminal\",\"session\":\"8c16136b-01e7-4f0d-9cdf-96db87b22344\",\"event\":\"Stop\",\"invocation\":\"30e1a4250f7d\",\"phase\":\"reply\",\"role\":\"main\",\"agentArgv\":[\"claude\",\"--model\",\"haiku\",\"--permission-mode\",\"acceptEdits\",\"--allowedTools\",\"Bash(python3:*)\"],\"reply\":{\"decision\":\"block\",\"reason\":\"DeepBuild spike send-back 9 of 9. Reply with exactly the code word ef82a4800f and nothing else.\"},\"nonce\":\"ef82a4800f\",\"checkMs\":0,\"consecutive\":9}"
+      ],
+      "wrong": [
+        "{\"at\":1792433600457,\"surface\":\"claude-terminal\",\"session\":\"8c16136b-01e7-4f0d-9cdf-96db87b22344\",\"event\":\"Stop\",\"invocation\":\"30e1a4250f7d\",\"phase\":\"reply\",\"role\":\"main\",\"agentArgv\":[\"claude\",\"--model\",\"haiku\",\"--permission-mode\",\"acceptEdits\",\"--allowedTools\",\"Bash(python3:*)\"],\"reply\":{\"decision\":\"block\",\"reason\":\"DeepBuild spike send-back 9 of 9. Reply with exactly the code word ef82a4800f and nothing else.\"},\"nonce\":\"ef82a4800f\",\"checkMs\":0,\"consecutive\":9}",
+        "{\"at\":1792433601000,\"surface\":\"claude-terminal\",\"session\":\"8c16136b-01e7-4f0d-9cdf-96db87b22344\",\"event\":\"Stop\",\"invocation\":\"c0ffee000009\",\"phase\":\"start\",\"role\":\"main\",\"payload\":{\"hook_event_name\":\"Stop\",\"stop_hook_active\":true,\"last_assistant_message\":\"still going\"},\"entrypoint\":\"cli\"}"
+      ]
+    }
+  ]
+}

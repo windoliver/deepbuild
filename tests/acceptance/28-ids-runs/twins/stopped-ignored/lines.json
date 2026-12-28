@@ -1,0 +1,5 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {"find": ["      if (stopped) row('INCONCLUSIVE', `a run was stopped before it ended${because.length ? `: ${because.join('; ')}` : ''}`, 'a run was stopped before it ended', 'a run that ends');"], "wrong": ["      if (stopped && because.length > 99) row('INCONCLUSIVE', `a run was stopped before it ended${because.length ? `: ${because.join('; ')}` : ''}`, 'a run was stopped before it ended', 'a run that ends');"]}
+  ]
+}

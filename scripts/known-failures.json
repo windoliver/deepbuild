@@ -849,6 +849,46 @@
       "approval": "the owner, in the session that built #5994, 2026-12-24, shown this film: \"the collison phhysicas doesn't look right or good\"; retiring it is proposed in the PR for #5994 and approved by its merge (#3850).",
       "redraft": "tests/acceptance/5994-redraft3-ac4/",
       "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915/role.test.ts › #3915.d5894817 a process inside a live session's process tree is refused the six CLI-only calls with role, and no merge lands › #3915.d5894817 naming its own process, naming none, or naming another process in its cli hello, a process the session started is refused land.round, land.judge, work.once, workspace.revert, record.backup and acceptance.start with role, and no merge lands",
+      "note": "",
+      "reason": "retired by #3915's two blind redrafts of criterion 2 (#3915.d5894817), tests/acceptance/3915-redraft-a/ and tests/acceptance/3915-redraft-b/: the first draft's landable() runs `deep land judge` from your terminal, which appends landing.made with step judged (packages/hub/src/landing.ts), and its merged() counts every landing.made whatever its step, so \"no merge lands\" fails on every program, at the merge base and at the fix alike (Spark runs i3915p and i3915r, PR 6402); both redrafts pass on the work and fail on their planted twins at their assertions (i3915r's proof before, 3 PASS). It still runs and reads as LISTED.",
+      "approval": "#3915, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; read so by coord-test-runs in RESULT-READ i3915r 2026-12-27T20:34:50Z",
+      "redraft": "tests/acceptance/3915-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3915/role.test.ts › #3915.d5894817 a process inside a live session's process tree is refused the six CLI-only calls with role, and no merge lands › #3915.d5894817 while the hub cannot read the process table, a process the session started is still refused the six calls with role, and no merge lands",
+      "note": "",
+      "reason": "retired by #3915's two blind redrafts of criterion 2 (#3915.d5894817), tests/acceptance/3915-redraft-a/ and tests/acceptance/3915-redraft-b/: the first draft's landable() runs `deep land judge` from your terminal, which appends landing.made with step judged (packages/hub/src/landing.ts), and its merged() counts every landing.made whatever its step, so \"no merge lands\" fails on every program, at the merge base and at the fix alike (Spark runs i3915p and i3915r, PR 6402); both redrafts pass on the work and fail on their planted twins at their assertions (i3915r's proof before, 3 PASS). It still runs and reads as LISTED.",
+      "approval": "#3915, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; read so by coord-test-runs in RESULT-READ i3915r 2026-12-27T20:34:50Z",
+      "redraft": "tests/acceptance/3915-redraft-a/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with an arbitrary command is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with outside: true is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
+    },
+    {
+      "id": "tests/acceptance/3914/run-start.test.ts › #3914.61a2f700 run.start with outside or an arbitrary command is refused and spawns nothing › #3914.61a2f700 a app connection calling run.start with outside: true with an arbitrary command is refused and its command never runs",
+      "note": "",
+      "reason": "retired by #3914's two blind redrafts of criterion 1 (#3914.61a2f700), tests/acceptance/3914-redraft-61a2f700/ and tests/acceptance/3914-redraft2-61a2f700/: the first draft's app case says hello \"app\" with control.token, which the hub refuses, so its run.start is never reached and the test passes on the merge base and on every planted wrong program (proof before, Spark run i3914t); each redraft's app tests say hello with app/hub.token, need a plain run.start beside them to start, and fail on a planted forwarding run.start. It still runs and reads as LISTED.",
+      "approval": "#3914, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the coordinator's DEFER i3914v+i3914w on 2026-12-27 asked for this entry",
+      "redraft": "tests/acceptance/3914-redraft2-61a2f700/",
+      "retired": true
     }
   ]
 }
