@@ -172,8 +172,7 @@ pub fn probe(
     }
     let until = at.keys().last().unwrap_or(&0) + 1 + settle;
     let (clock, plain) = (call.get("clock"), Planted::default());
-    crate::clock::scripted(&piece, clock, (0, 4), &plain, &mut entries)?;
-    let _ = until;
+    crate::clock::scripted(&piece, clock, (0, until), &plain, &mut entries)?;
     let mut rec = Record::default();
     let mut world = World::fresh(&piece, &entries, false, Planted::default(), &mut rec)?;
     let mut out: Vec<Value> = Vec::with_capacity(n);
