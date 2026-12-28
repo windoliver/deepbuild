@@ -47,6 +47,7 @@ export function createCore(
     checks: {
       command: async (...args) => (await import('@deepbuild/checks-command')).runCommandCheck(...args),
       programs: async (...args) => (await import('@deepbuild/checks-command')).programReadings(...args),
+      packageScript: async (...args) => (await import('@deepbuild/checks-command')).packageScriptOf(...args),
       kinds: (o) => {
         let kinds: Promise<import('./checks-port.js').CheckKinds> | undefined;
         return () => (kinds ??= openKinds(o));

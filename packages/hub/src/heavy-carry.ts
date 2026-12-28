@@ -8,11 +8,11 @@ export interface HeavyCarry {
   ended(e: Entry): boolean;
   record(run: string): RecordedRun | undefined;
   kept(runs: string[]): Promise<boolean>;
-  o: Pick<GateOptions, 'checkouts' | 'raw'>;
+  o: Pick<GateOptions, 'checkouts' | 'raw' | 'packageScript'>;
 }
 
 export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string): Promise<CarriedVerdict | undefined> {
-  const script = (await import('@deepbuild/checks-command')).packageScriptOf(command, cwd);
+  const script = await g.o.packageScript?.(command, cwd);
   const runs = (x: Entry): boolean => g.ended(x) && (x.check.command === command || (script?.lines.length === 1 && script.lines[0] === x.check.command));
   const c = [...g.claims].reverse().find((x) => [...x.entries.values()].some(runs));
   const e = c && [...c.entries.values()].find(runs);
