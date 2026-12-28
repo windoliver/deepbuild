@@ -42,6 +42,8 @@ slow.push('tests/acceptance/3178/suites.test.ts');
 slow.push('tests/acceptance/27/redraft-3178/waits.test.ts');
 byHand.push('tests/acceptance/25/routes/held.test.ts', 'tests/acceptance/25/routes/one-route.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/25/routes/held.test.ts': 'tests/acceptance/25-redraft-3243/', 'tests/acceptance/25/routes/one-route.test.ts': 'tests/acceptance/25-redraft-3243/' });
+byHand.push('tests/acceptance/25/fallbacks/ended.test.ts', 'tests/acceptance/25/fallbacks/cap.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/25/fallbacks/ended.test.ts': 'tests/acceptance/25-redraft-ended/', 'tests/acceptance/25/fallbacks/cap.test.ts': 'tests/acceptance/25-redraft-cap2/' });
 byHand.push('tests/acceptance/3243/provisional.test.ts');
 byHand.push('tests/acceptance/2067/release.test.ts', 'tests/acceptance/2067/twins.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2067/release.test.ts': 'tests/acceptance/2067-redraft-6214/', 'tests/acceptance/2067/twins.test.ts': 'tests/acceptance/2067-redraft-6214/' });

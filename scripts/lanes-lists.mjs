@@ -1000,10 +1000,6 @@ Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, '
 byHand.push(...redrafted3289);
 Object.assign(redrafted, { 'tests/acceptance/3289/lane.test.ts': 'tests/acceptance/3289-redraft-bound/' });
 byHand.push('tests/acceptance/3289/lane.test.ts');
-Object.assign(redrafted, { 'tests/acceptance/25/fallbacks/ended.test.ts': 'tests/acceptance/25-redraft-ended/' });
-byHand.push('tests/acceptance/25/fallbacks/ended.test.ts');
-Object.assign(redrafted, { 'tests/acceptance/25/fallbacks/cap.test.ts': 'tests/acceptance/25-redraft-cap2/' });
-byHand.push('tests/acceptance/25/fallbacks/cap.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/902/ac10-taste.test.ts': 'tests/acceptance/902-redraft-ac10/' });
 byHand.push('tests/acceptance/902/ac10-taste.test.ts');
 
