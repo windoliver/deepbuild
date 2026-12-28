@@ -1347,7 +1347,7 @@ export class GateRunner {
         e.outcome = 'missing';
         if (!e.runs.length) this.cantStart(e, error);
       }).then(async () => {
-        if (e.runs.length || !e.stale) await this.onBase(c, e);
+        await this.onBase(c, e);
         // Cache only once inheritance is known; another session must not turn an inherited BLOCKED into FAIL.
         if (pinned && (e.outcome === 'passed' || e.outcome === 'failed')) this.pinned.set(`${e.commit}\0${e.check.check}\0${c.base}`, { run: e.runs.at(-1)!, outcome: e.outcome, base: e.base, ...(e.baseFrom ? { baseFrom: e.baseFrom } : {}) });
         e.running = false;
