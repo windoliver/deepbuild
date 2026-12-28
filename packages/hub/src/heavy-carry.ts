@@ -1,6 +1,7 @@
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Claim, Entry } from './claim-types.js';
 import type { GateOptions } from './gate-options.js';
+import { installsOf } from './shared-runs.js';
 
 export interface CarriedVerdict { verdict: string; outcome: string; exit: number }
 export interface HeavyCarry {
@@ -18,6 +19,7 @@ export async function carriedVerdict(g: HeavyCarry, command: string, cwd: string
   const e = c && [...c.entries.values()].find(runs);
   if (!c || !e || c.tree === undefined || c.state !== undefined || !(await g.kept(e.runs))) return undefined;
   const now = await g.o.checkouts().snapshot(cwd).catch(() => undefined);
-  const [v] = now?.tree === c.tree && now.commit === c.snapshot ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
+  const same = now?.tree === c.tree && now.commit === c.snapshot && await installsOf(cwd) === await c.installs;
+  const [v] = same ? (await g.o.raw(`SELECT handle, outcome FROM verdicts WHERE claim_id = ? AND stale = 0 ORDER BY created DESC LIMIT 1`, [c.claim.slice('claim:'.length)])) as { handle: string | null; outcome: string }[] : [];
   return v ? { verdict: v.handle ?? c.claim, outcome: v.outcome, exit: g.record(e.runs.at(-1)!)?.exit?.code ?? 1 } : undefined;
 }
