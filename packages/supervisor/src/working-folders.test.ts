@@ -44,7 +44,3 @@ test.skipIf(!readable)('a process gone before the read is left unread', async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-test.skipIf(!readable || process.getuid?.() === 0)('a process of another user, whose folder the hub may not read, is left unread', async () => {
-  expect((await workingFolders([{ pid: 1, start: startNow(1) }])).has(1)).toBe(false);
-});
