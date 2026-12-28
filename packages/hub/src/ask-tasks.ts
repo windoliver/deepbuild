@@ -748,7 +748,7 @@ export class AskTasks {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (!(await this.changedSince(task_ref, files))) {
           const newest = touching(task_ref).pop();
-          if (!newest || touching(task_ref).some((stop) => ownClaim(stop, task_ref))) continue;
+          if (!newest || ownClaim(newest, task_ref)) continue;
         }
         made.push(await this.judge(session, agent, cwd, task_ref));
         this.lastClaimed.set(task_ref, { claim: made[made.length - 1]!, files });
@@ -757,7 +757,7 @@ export class AskTasks {
       }
     }
     for (const task_ref of await this.unlockedIn(session)) {
-      const newest = touching(task_ref).pop();
+      const newest = touching(task_ref).shift();
       if (!newest) continue;
       const claims = stops.flatMap((stop, i) => (onTask[i] === task_ref && stop.early ? [stop.standing] : []));
       if (!ownClaim(newest, task_ref)) claims.push(undefined);
