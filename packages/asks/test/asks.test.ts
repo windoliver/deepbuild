@@ -32,6 +32,12 @@ const choice = (subject: string, over: Obj = {}): Obj => ({
   options: [{ id: 'sqlite', label: 'SQLite', decision: 'none' }, { id: 'files', label: 'Plain files', decision: 'none' }],
   recommended: 'sqlite', default: 'sqlite', key: sha(`choice:${subject}`), ...over,
 });
+const push = (subject: string): Obj => ({
+  kind: 'authority', may_answer: 'trusted_path', question: `Push ${subject}?`, options: [{ id: 'push', label: 'Push', decision: 'allow' }, { id: 'hold', label: 'Hold', decision: 'deny' }],
+  recommended: null, deadline: T0 + 24 * HOUR, fallback: 'you', default: 'hold', provisional: false, owner: 'you', key: sha(`push:${subject}`), pinned_to: { kind: 'commit', ref: sha(subject).slice(0, 40) },
+});
+const pushPlan = { steps: [{ does: 'Push the branch', changes: ['origin'], undo: 'git push --delete', public: true, cost: 0 }], diff: sha('push') };
+const coreIn = (session: string): Connection => ({ writer: 'core', ...who, session });
 
 let dir: string;
 let now: number;
@@ -457,7 +463,8 @@ describe('the resolver gate reads every decision the record holds, however it wa
   it('closes a gone session\'s ask as unanswerable once the last live session of its thread ends, even by a SessionEnd (#1584)', async () => {
     await start('SGONE', 'TBOTH');
     await start('SLIVE', 'TBOTH');
-    const gone = await asks.raise(agent('SGONE'), 'deep_ask.taste', taste('gone'));
+    const gone = await asks.raise(coreIn('SGONE'), 'effect.push', push('gone'), pushPlan);
+    const tasted = await asks.raise(agent('SGONE'), 'deep_ask.taste', taste('gone'));
     const own = await asks.raise(agent('SLIVE'), 'deep_ask.taste', taste('own'));
     await append({ ...core, session: 'SGONE' }, 'session.gone', { pid: 4242, start: 'Mon Nov  2 23:00:00 2026' }, `session:${letters('SGONE')}`);
     await asks.tick();
@@ -465,8 +472,9 @@ describe('the resolver gate reads every decision the record holds, however it wa
     await append(hook('SLIVE'), 'session.end', { reason: 'other' });
     await asks.tick();
     expect(await outcome(gone)).toBe('unanswerable');
+    expect(await outcome(tasted), 'a taste ask whose session ended stays answerable').toBe('unanswered');
     expect(await outcome(own), 'a SessionEnd alone leaves its own ask as it was').toBe('unanswered');
-    await expect(asks.answer(card, gone, { option: 'green' })).rejects.toThrow(/session SGONE ended at \d{4}-\d\d-\d\d \d\d:\d\d, so/);
+    await expect(asks.answer(card, gone, { option: 'hold' })).rejects.toThrow(/session SGONE ended at \d{4}-\d\d-\d\d \d\d:\d\d, so/);
   });
 
   it("keeps a work run's question open when its attempt is stopped to wait for the answer", async () => {
@@ -478,7 +486,7 @@ describe('the resolver gate reads every decision the record holds, however it wa
     }, run);
     for (const session of ['SWORK', 'SALONE']) await start(session, `T${session}`);
     await append(core, 'start.session', { run, session: 'SWORK', agent: 'codex' }, run);
-    const [inRun, alone] = [await asks.raise(agent('SWORK'), 'deep_ask.taste', taste('button')), await asks.raise(agent('SALONE'), 'deep_ask.taste', taste('banner'))];
+    const [inRun, alone] = [await asks.raise(agent('SWORK'), 'deep_ask.taste', taste('button')), await asks.raise(coreIn('SALONE'), 'effect.push', push('banner'), pushPlan)];
     for (const session of ['SWORK', 'SALONE']) await append({ ...core, session }, 'session.gone', { pid: 4242, start: 'Mon Nov  2 23:00:00 2026' }, `session:${letters(session)}`);
     await asks.tick();
     expect(await outcome(alone), 'nobody is left to take it').toBe('unanswerable');
