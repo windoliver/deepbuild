@@ -239,6 +239,7 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
         expect(await holdOf(socket, drifted), 'a push that lacks tool_input in a not-checked process is watch-only').toBeNull();
         const named = await readingWith(root, id, 'tool_input');
         expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+        expect(await holdOf(socket, s.push()), 'after the drifted push, a well-formed push in the not-checked process is watch-only').toBeNull();
       } finally {
         await hanging.close();
       }
@@ -266,6 +267,24 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       for (let i = 0; i < 3; i++) expect(await holdOf(socket, s.push()), `well-formed push ${i + 1}, the version read as ${CODEX_HEAD}, is watch-only`).toBeNull();
       await recorded(root, id, 'tool.before', 4);
       expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
+    });
+  }, 120_000);
+
+  it('keeps a session watch-only once its own push drifts while the process\'s version read is pending, for a well-formed push before the read returns', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const s = codexSession(home, 'x47-pending-after', codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      try {
+        expect(await holdOf(socket, s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push'])), 'a push that lacks tool_input while the read is pending is watch-only').toBeNull();
+        expect(await holdOf(socket, s.push()), 'the session\'s next well-formed push, the read still pending, is watch-only').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
+      }
     });
   }, 120_000);
 
