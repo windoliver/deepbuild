@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: the file copies this checkout without its deep-hook into /tmp and starts a real hub from that copy, which runs ps and git and binds a socket of its own", "timed": [], "slow": ["peer.test.ts"] }
