@@ -16,6 +16,7 @@ const steps = {
   cargo: { kind: 'test', bound: 600, run: ['cargo', 'test', '--frozen'] },
   build: { kind: 'build', bound: 600, run: ['cargo', 'build', '--frozen'] },
   script: { kind: 'lane', bound: 600, run: ['node', 'scripts/size-ratchet.mjs'] },
+  present: { kind: 'build', bound: 600, run: ['npm', 'run', 'build', '--workspaces', '--if-present'] },
 };
 const cargoLine = (state, counts) => `test result: ${state}. ${counts}; 0 measured; 0 filtered out; finished in 0.1s\n`;
 const passed = cargoLine('ok', '3 passed; 0 failed; 0 ignored'), none = cargoLine('ok', '0 passed; 0 failed; 0 ignored');
@@ -32,6 +33,8 @@ const expected = [
   ['a crate that was never fetched', 'build', 101, 'error: failed to get `x`\n --offline was specified\n', 'BLOCKED'],
   ['a registry that npm cannot find', 'build', 1, 'npm error code ENOTFOUND\nnpm error network request failed\n', 'BLOCKED'],
   ['a registry that refuses npm', 'build', 1, 'npm error code ECONNREFUSED\n', 'BLOCKED'],
+  ['an npm script that no package has', 'present', 0, '', 'INCONCLUSIVE'],
+  ['an npm script that a package has', 'present', 0, '\n> small@1.0.0 build\n> node tools/build.mjs\n\n', 'PASS'],
   ['a check\'s findings', 'script', 1, 'FAIL size: x.rs: 1503 lines\n', 'FAIL'],
   ['a script that throws', 'script', 1, 'Error: no list\n    at file:///x.mjs:3:7\n', 'BLOCKED'],
   ['a nonzero exit that says nothing', 'script', 1, 'something\n', 'INCONCLUSIVE'],
@@ -297,6 +300,12 @@ test('a step that fails and writes in its tree reads INVALID, and still says wha
   const steps = [builds, testStep('spoils')], child = await runThrough(box, 'spoils', steps);
   assert.deepEqual(states(box, 'spoils', steps), { builds: 'PASS', spoils: 'INVALID' }, shown(box, child));
   assert.match(result(box, 'spoils'), /1 failed.*: adds/);
+});
+
+test('a run whose step leaves a tree that cannot be kept runs no further step and exits 1', linux, async (t) => {
+  const box = repository(t, { ...later, 'tests/locks.test.mjs': `import { execFileSync } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport test from 'node:test';\nimport { root } from '../tools/note.mjs';\ntest('locks', () => {\n  writeFileSync(root + 'shared.txt', 'spoilt');\n  writeFileSync(execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: root, encoding: 'utf8' }).trim() + '/index.lock', '');\n});\n` });
+  const steps = [builds, testStep('locks'), testStep('later')], child = await runThrough(box, 'locked', steps);
+  assert.deepEqual([states(box, 'locked', steps), notes(box, 'later').length, child.exitCode], [{ builds: 'PASS', locks: 'INVALID', later: 'INCONCLUSIVE' }, 0, 1], shown(box, child));
 });
 
 test('two waits for one run start it once', linux, async (t) => {
