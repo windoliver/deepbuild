@@ -1,0 +1,42 @@
+Run r5771b on the Spark (Linux aarch64, 20 cores, tests on the test grant's cores 4-15), Dec 21, 2026, at the base
+65b502d6c358588256fb923f37ceb31e716e579b. Loads are the 1-, 5- and 15-minute load (/proc/loadavg); other builds and
+test runs shared the machine. Nothing here is timed, so the load moves no reading.
+
+The base lacks the [[test]] entries (README: Wiring). For these runs untracked one-line files in
+crates/deep-logic/tests/ (r5771b_<name>.rs, each `#[path = ...] mod <file>;`) brought in this job's files; they were
+deleted afterwards, and the worktree's target/ was removed.
+
+Build: node scripts/throttle.mjs build --stall 720 -- cargo test --locked -j 1 -p deep-logic --test <the six> --no-run
+(CARGO_BUILD_JOBS=1, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0, RUSTC_WRAPPER= empty, CPUs 0-3, a systemd user
+unit capped at 24G). 14:11:24Z (load 16.73 18.76 18.84) to 15:11:26Z (load 21.07 21.07 20.02), exit 0, cargo's own
+step 29m 15s after the wait for its grant. No warning.
+
+1. DEEP_5771B_RECORD=1 node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test r5771b_5365 -- --nocapture
+   15:11:30Z (load near 21.0). BLOCKED, as it must be with no recording yet, after it printed the recording:
+
+    BLOCKED: #5365.5c0bb7ec: the base's recording ~/…/tests/acceptance/5365-redraft-5771b/base.json reads: No such file or directory (os error 2)
+    test result: FAILED. 0 passed; 1 failed
+
+   base.json is that RECORDING line with "commit": "65b502d6c358588256fb923f37ceb31e716e579b" added, one program a
+   line: 300 programs, with provider fuel from 59 to 349,193 a run.
+
+2. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test r5771b_5365
+   15:11:37Z (load 20.98 21.05 20.03). PASS at the base against base.json, as it must be:
+
+    test unchanged::criterion_5c0bb7ec_every_seeded_program_with_loads_and_stores_and_without_a_vector_instruction_rewrites_to_the_recorded_bytes_and_is_charged_the_recorded_fuel ... ok
+    test result: ok. 1 passed; 0 failed
+
+Twin loads-one-unit: its line laid after rewrite_as's signature in a temporary edit of
+crates/deep-canvas-sandbox/src/rewrite.rs (twins/loads-one-unit/lines.json; restored afterwards with git checkout),
+rebuilt the same way, 15:11:40Z to 15:35:17Z (load 20.98 21.05 20.03 to 18.83 16.59 16.98), cargo's own step 3m 32s,
+no warning.
+
+3. node scripts/throttle.mjs test --wait 60 -- cargo test --locked -j 1 -p deep-logic --test r5771b_5365
+   15:35:20Z (load near 19). FAIL, as it must, on all 300 seeds:
+
+    #5365.5c0bb7ec: 300 of 300 programs without vector instruction rewrite to other bytes or are charged other fuel than at the base ("65b502d6c358588256fb923f37ceb31e716e579b"):
+      seeded program 0: the base {…}, now {…}
+      …
+    test result: FAILED. 0 passed; 1 failed
+
+   Every program's loop loads and stores a word each iteration, so each one's rewritten bytes and fuel move.
