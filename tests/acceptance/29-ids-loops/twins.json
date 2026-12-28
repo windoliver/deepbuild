@@ -1,0 +1,7 @@
+{
+  "#29.4289e570": ["ignores-loops"],
+  "#29.80e5ab83": ["holds-claim-stop-for-loop", "ignores-loops"],
+  "#29.e9a6e196": ["queued-words-ignored", "ignores-loops"],
+  "#29.e00ab4d9": ["holds-every-loop-check", "grace-never-ends", "session-foreseen", "ignores-loops"],
+  "#29.f791b16c": ["ignores-loops"]
+}
