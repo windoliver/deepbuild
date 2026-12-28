@@ -9,15 +9,15 @@ export class FloorHold {
   constructor(private readonly record: () => { raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]> }) {}
 
   async written(claim: string, append: () => Promise<unknown>): Promise<boolean> {
-    const turn = (this.tails.get(claim) ?? Promise.resolve()).then(async () => {
+    const step = (this.tails.get(claim) ?? Promise.resolve()).then(async () => {
       if (await this.hashInvalid(claim)) return false;
       await append();
       return true;
     });
-    const tail = turn.catch(() => undefined);
+    const tail = step.catch(() => undefined);
     this.tails.set(claim, tail);
     void tail.then(() => { if (this.tails.get(claim) === tail) this.tails.delete(claim); });
-    return turn;
+    return step;
   }
 
   private async hashInvalid(claim: string): Promise<boolean> {

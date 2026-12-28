@@ -1340,7 +1340,10 @@ export class StopJudging {
     const hash = verdictHash(v);
     if (held ? this.verdictsMade.get(claim) === hash : v.outcome === 'PASS') { this.options.services.gate.written(claim, turn); return; }
     try {
-      if (!(await this.floor.written(claim, () => recordVerdict(this.options.services.record, v, this.options.services.now())))) { this.options.services.gate.written(claim, turn); return; }
+      if (!(await this.floor.written(claim, () => recordVerdict(this.options.services.record, v, this.options.services.now())))) {
+        this.options.services.gate.written(claim, turn);
+        return;
+      }
       if (this.kept.has(claim)) this.verdictsMade.set(claim, hash);
       // A claim on a pull request settles when it passes: how each item its review rounds sent back ended is recorded (#1862).
       const pr = v.outcome === 'PASS' ? await this.prOf(owner?.session_id ?? null) : undefined;
