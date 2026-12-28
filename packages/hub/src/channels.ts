@@ -106,7 +106,7 @@ const minuteOf = (text: string): number | undefined => { const m = /^(\d\d):(\d\
  * as its escape, as `deep inbox` writes it (#1583), after the cut and by whole characters, so no escape and no
  * character is cut in half: the card hash, and a paired device's signature over it, covers the text as shown.
  */
-function summaryOf(question: string): string {
+export function summaryOf(question: string): string {
   const line = question.split('\n')[0]!.trim();
   return visible([...scrubText(line).replace(/(sha256:)?[0-9a-f]{16,}/gi, '[hash]')].slice(0, 300).join(''));
 }
