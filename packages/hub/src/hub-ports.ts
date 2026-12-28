@@ -140,6 +140,7 @@ export interface SessionStatePort {
   seenBy(role: string): string;
   agentAbove(peer: CallContext['peer']): Promise<string | undefined>;
   notAnAgent(context: CallContext, method: string): Promise<void>;
+  provePeer(context: CallContext, method: string): Promise<string | undefined>;
 }
 
 /** The mcp capabilities consumed by another hub domain. */
