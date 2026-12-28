@@ -58,6 +58,7 @@ for (const [what, state, fails, name, ...lines] of [
   ['by what it returns, after it caught two panics and printed the words,', 'FAIL', asked, 'adds', panics('one'), panics('two'), asked, returns('others')],
   ['since it did not panic, after it caught a panic with those words,', 'FAIL', asked, 'adds', panics(asked), 'note: test did not panic as expected at tests/adds.rs:2:4'],
   ['with other words, beside a thread of its own that panicked with those,', 'FAIL', asked, 'adds', panics(asked, '<unnamed>'), panics(others)],
+  ['with other words, before a thread of its own panicked with those,', 'FAIL', asked, 'adds', panics(others), panics(asked, 'reader')],
   ['at an assertion, after it caught a panic that names a state,', 'FAIL', undefined, 'adds', panics(cannot), panics(others)],
   ['at an assertion, beside a thread of its own that names a state,', 'FAIL', undefined, 'adds', panics(cannot, 'reader'), panics(others)],
   ['that names its state, after it caught an assertion,', 'BLOCKED', undefined, 'adds', panics(others), panics(cannot)],
