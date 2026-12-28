@@ -161,7 +161,7 @@ export class StopJudging {
   forget(session: string): void {
     this.options.services.gate.forget(session);
     this.letGo(session);
-    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions]) of.delete(session);
+    for (const of of [this.lastMessage, this.counters, this.idleSent, this.completions, this.reply.claimed]) of.delete(session);
     this.nudgeable.delete(session);
     this.toldUntrusted.delete(session);
   }
@@ -1493,4 +1493,5 @@ export class StopJudging {
     return this.reply.stopReply(meta, until, r, stepped);
   }
   unheld(meta: HookMeta, stepped: () => number): Promise<void> { return this.reply.unheld(meta, stepped); }
+  claimedAt(meta: HookMeta): void { this.reply.claimedAt(meta); }
 }

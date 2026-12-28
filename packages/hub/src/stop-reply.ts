@@ -25,7 +25,7 @@ kernel: Pick<HubRuntime, "blocked">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 delivery: () => Pick<AnswerDeliveryPort, "deliver" | "handed" | "offer" | "unwoken" | "answers">;
- judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes">;
+ judging: () => Pick<StopJudgingPort, "late" | "judging" | "laneOf" | "claimRequirements" | "requirementsOf" | "verdictWrites" | "completion" | "prDelivery" | "noWorkOnce" | "stallGate" | "sizedAt" | "idleOrResumed" | "questionHolds" | "slowStop" | "provisionalCarried" | "smallestOf" | "stopHold" | "stillNeeded" | "judgedLine" | "heldLine" | "lanes" | "lastMessage">;
 state: () => Pick<SessionStatePort, "live">;
 }
 
@@ -203,7 +203,14 @@ export class StopReply {
     }
     return { ...(block ? { block } : {}), ...(line ? { message: line } : {}) };
   }
+  readonly claimed = new Map<string, string>();
+  claimedAt(meta: HookMeta): void {
+    this.options.judging().lastMessage.set(meta.session, meta.fields?.last_assistant_message ?? '');
+    this.claimed.set(meta.session, meta.id);
+  }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
+    const newest = this.claimed.get(meta.session);
+    if (newest !== undefined && newest > meta.id) return;
     const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
     if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
