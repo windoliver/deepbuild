@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: helpers.ts starts a real hub from a copy of this checkout's built hub and CLI, with its own copy of target/'s deep-hook, which each test removes while the hub runs", "timed": [], "slow": ["tests/acceptance/3915-a386/missing-hook.test.ts"] }
