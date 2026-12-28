@@ -55,7 +55,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
         const app = await client(socket, readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
         return app('session.note', { session: id, text: 'Also fix the footer', request });
       };
-      const payloads = (id: string) => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS on FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      const payloads = (id: string) => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
       const flagOf = async (id: string): Promise<Flag | undefined> => {
         const call = await client(socket, readFileSync(join(root, 'control.token'), 'utf8').trim());
         return ((await call('rows.read', {})).rows as { session: string; flag?: Flag }[]).find((r) => r.session === id)?.flag;
@@ -112,7 +112,7 @@ describe('the payload cause of a Claude Code session, once its agent and version
       const socket = join(root, 'hub.sock');
       const id = 'p47-off-spool';
       const d = claude(home, id);
-      const payloads = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS on FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
+      const payloads = () => rows<{ on: number }>(root, "SELECT json_extract(data, '$.on') AS [on] FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'payload' ORDER BY log_pos", id).map((r) => r.on);
       await hub.restart({}, () => {
         mkdirSync(join(root, 'spool'), { recursive: true });
         writeFileSync(join(root, 'spool', 'spool.jsonl'), d.drifted() + d.call());
