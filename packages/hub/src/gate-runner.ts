@@ -657,7 +657,6 @@ export class GateRunner {
    * the slow lane. Resolves once the fast lane has ended or the hold has, with the claim's checks as they stand.
    */
   async stop(r: StopRequest): Promise<{ fast: string[]; slow: string[]; snapshot: string; readyAt: number; budgetCost: string[]; changed: boolean }> {
-    if (r.claim > (this.made.get(`${r.session}\0${r.task}`) ?? '')) this.made.set(`${r.session}\0${r.task}`, r.claim);
     if (r.host) return stopOnHost({ claims: this.claims, definition: (c, d, s) => this.definitionEntry(c, d, s), cantStart: (e, error) => this.cantStart(e, error), o: this.o, readMs: Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2) }, { ...r, host: r.host });
     // The snapshot and the checkout share one budget (#31): past it the claim is INCONCLUSIVE, naming the reason and
     // the count of untracked files, and none of its checks runs, in the live worktree or anywhere.
