@@ -74,3 +74,10 @@ it("hands a repo's scripts/lease the bare command when the hub's lease line name
   const repo = repoWithLeaseScript();
   expect(rewrittenCommand(repo, [], 'deep lease -- cargo test --workspace')).toBe('scripts/lease cargo test --workspace');
 });
+
+it("keeps the hub's lease line when the repo's scripts/lease is a folder, not a file", () => {
+  const repo = mkdtempSync(join(tmpdir(), 'dh29-lease-'));
+  mkdirSync(join(repo, '.git'));
+  mkdirSync(join(repo, 'scripts', 'lease'), { recursive: true });
+  expect(rewrittenCommand(repo, [], 'deep lease -- cargo test --workspace')).toBe('deep lease -- cargo test --workspace');
+});
