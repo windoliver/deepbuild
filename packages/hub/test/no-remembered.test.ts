@@ -34,6 +34,7 @@ function startHub(usd = 0.02): void {
   jobs = new Jobs({
     root: dir, now: () => now, triple: 'arm64-darwin', host: () => host as never, raise, keep: async () => 'c'.repeat(64), has: async () => false, licenseOf: async () => undefined,
     read: async () => new Uint8Array(), adopt: async () => {}, send: async () => { throw Error('nothing is sent'); }, row: () => {}, reserve: async ({ run }) => ({ run, status: 'started', reserved: [] }), charge: async () => {}, approve: async () => undefined,
+    files: { keep: async () => 'c'.repeat(64), stored: async () => { throw Error('no file is stored'); }, given: async () => { throw Error('no file is stored'); } },
   });
   hosts = new Hosts({ root: dir, now: () => now, plant: undefined, raise, append: async () => undefined, put: async () => '', raw: async () => [], replay: async () => undefined, unknown: async () => undefined, on: () => undefined });
 }
