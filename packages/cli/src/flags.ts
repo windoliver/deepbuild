@@ -19,7 +19,7 @@ const valueFlags = (usage: readonly string[], args: readonly string[]): [Map<str
       let end = at + 1;
       const value = (upTo: number) => words.slice(at + 1, upTo + 1).join(' ');
       while (end + 1 < words.length && (value(end).match(/</g) ?? []).length > (value(end).match(/>/g) ?? []).length) end++;
-      repeats.set(flag, (repeats.get(flag) ?? false) || /^\.\.\.\]*$/.test(words[end + 1] ?? ''));
+      repeats.set(flag, (repeats.get(flag) ?? false));
       if (words[at + 1]!.startsWith('[')) optional.add(flag);
     });
   }
@@ -31,6 +31,7 @@ export const givenTwice = (usage: readonly string[], args: readonly string[]): s
   const own = args.slice(1);
   for (let at = 0; at < own.length; at++) {
     const flag = own[at]!;
+    if (flag === '--') at++;
     if (!flags.has(flag)) continue;
     if (seen.has(flag) && !flags.get(flag)) return flag;
     seen.add(flag);
