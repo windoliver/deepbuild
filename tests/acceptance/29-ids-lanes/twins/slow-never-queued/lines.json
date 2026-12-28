@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    if (claim) this.turnEnds.set(claim, end);",
+        "    await this.queueSlow(claim, end);"
+      ],
+      "wrong": [
+        "    void end;"
+      ]
+    }
+  ]
+}

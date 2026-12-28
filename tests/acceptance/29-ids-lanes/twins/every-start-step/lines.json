@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/stacks.ts": [
+    {
+      "find": [
+        "    const steps = (['services', 'install', 'migrate', 'seed'] as const).filter((s) => !keys || !last || keys[s] !== last[s]);"
+      ],
+      "wrong": [
+        "    const steps = (['services', 'install', 'migrate', 'seed'] as const).filter(() => keys !== last);"
+      ]
+    }
+  ]
+}
