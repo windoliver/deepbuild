@@ -45,7 +45,7 @@ import { Starts } from './starts.js';
 
 import { Replicas } from './drive.js';
 
-import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead } from './wire.js';
+import { cursorAt, cursorOf, Refused, refusal, refuse, SETTLED_PAGE, ulid, type CoreOptions, type Draft, type HookMeta, type ModeRead, PayloadDrifts } from './wire.js';
 import type { CallContext, KnownSession, Session, Live } from './session-types.js';
 
 import type { LiveTranscriptReader } from '@deepbuild/adapters';
@@ -245,6 +245,7 @@ export class SessionState {
 
   /** Sessions whose caller name the payload contradicted, each read once (#993). */
   readonly miscalled = new Set<string>();
+  readonly drifts = new PayloadDrifts();
 
   /** Each gated paseo session's newest mode reading (#3429), the record's after a restart: null where it holds none. */
   private readonly modes = new Map<string, Promise<ModeRead | null>>();

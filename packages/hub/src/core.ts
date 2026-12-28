@@ -1416,17 +1416,17 @@ export class Core {
   private async handleHook(drafts: Draft[], meta: HookMeta, writer: string, replayed = false, waited = false, placing = false): Promise<{ settled: Promise<void> }> {
     const early = await this.routeHook(drafts, meta, writer, replayed, waited, placing);
     if (early) return early;
-    const verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
+    const drifted = this.state.drifts.watch(meta), verified = meta.watchOnly || meta.unlisted || await this.delivery.tokenTaken(meta) ? false : this.delivery.checked(meta, await this.state.verify(meta));
     // A payload value its facts don't list (#3430): the hook is recorded unverified, with the reading that names it.
-    if (meta.unlisted && meta.session) await this.appendReading(meta.session, meta.agent, meta.unlisted, meta.id).catch(() => undefined);
+    for (const [text, hook, code] of this.state.drifts.readings(meta)) await this.appendReading(meta.session, meta.agent, text, hook, code).catch(() => undefined);
     // A session's first hook from under a run DeepBuild started (#1330): its start.session first, so its first event names the run.
     if (meta.session && !meta.host) await this.sessionStarts.sessionOf(meta.session, meta.ppid, meta.agent, meta.fields?.model).catch(() => undefined);
-    const unread = Boolean(meta.watchOnly && meta.session && !this.state.versioned.has(meta.session));
+    const unread = Boolean(meta.watchOnly && !drifted && meta.session && !this.state.versioned.has(meta.session));
     if (unread) {
       this.state.versioned.add(meta.session);
       await this.appendReading(meta.session, meta.agent, meta.paseo?.lacks ?? `This session runs ${meta.agent} ${meta.version}, not a version its facts cover (${coverage(meta.agent).join(', ')}): it is recorded unverified, and its holds and every block but the floor are watch-only until the live smoke test adds ${meta.version} to its facts. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`, undefined, 'watch_only').catch(() => undefined);
     }
-    await this.flags.versionRead(meta, unread);
+    if (!drifted) await this.flags.versionRead(meta, unread);
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.

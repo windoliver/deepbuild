@@ -157,6 +157,7 @@ export interface HookMeta {
   interrupted?: boolean;
   /** A reading naming a payload value the facts don't list (#3430), for the core to record the hook unverified. */
   unlisted?: string;
+  drift?: { version: string; fields: Record<string, string> };
   /** A caller name the payload's own fields contradict, for the core to append once per session as a reading (#993). */
   caller?: string;
   /** Set by the server on a hook whose agent's hook program the last check found can't run (#993): its gates watch-only. */
@@ -340,4 +341,24 @@ export interface CoreOptions {
   failJob?: string;
   /** A JSON file of release entries `[{ id, version, digest }]` the extension host loads in the hub, from DEEP_HUB_TEST_RELEASE; only tests set it (#2402). */
   release?: string;
+}
+
+export class PayloadDrifts {
+  private readonly lacking = new Map<string, Record<string, string>>();
+  private readonly told = new Set<string>();
+
+  watch(meta: HookMeta): boolean {
+    if (meta.drift) this.lacking.set(`${meta.agent}\0${meta.drift.version}`, { ...this.lacking.get(`${meta.agent}\0${meta.drift.version}`), ...meta.drift.fields });
+    const drifted = meta.version !== undefined && this.lacking.has(`${meta.agent}\0${meta.version}`);
+    if (drifted) meta.watchOnly = true;
+    return drifted;
+  }
+
+  readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {
+    if (!meta.session) return [];
+    const at = `${meta.agent}\0${meta.version}`;
+    const untold = Object.entries((meta.version !== undefined && this.lacking.get(at)) || {}).filter(([field]) => !this.told.has(`${meta.session}\0${at}\0${field}`));
+    for (const [field] of untold) this.told.add(`${meta.session}\0${at}\0${field}`);
+    return [...(meta.unlisted ? [[meta.unlisted, meta.id, 'other'] as const] : []), ...untold.map(([, text]) => [text, undefined, 'watch_only'] as const)];
+  }
 }

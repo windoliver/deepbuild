@@ -19,6 +19,16 @@ const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 
 const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
 const ASKS = ['tool', 'plan', 'question', 'mode'];
 const ATTENTION = ['working', 'waiting', 'finished'];
+const DRIFT_WORDS: Record<string, (field: string, at: string) => string> = {
+  missing_field: (field, at) => `lacks ${field}, which every payload its facts record for ${at} carries`,
+  wrong_type: (field, at) => `carries ${field} as a type no payload its facts record for ${at} has`,
+  unknown_event: (field, at) => `names in ${field} an event its facts don't list for ${at}`,
+};
+function driftOf(meta: HookMeta, event: string, version: string, readings: readonly { code: string; field: string }[]): void {
+  const at = `${meta.agent} ${version}`;
+  const fields = Object.fromEntries(readings.filter((r) => Object.hasOwn(DRIFT_WORDS, r.code)).map((r) => [r.field, `A ${event} hook of this session ${DRIFT_WORDS[r.code]!(r.field, at)}: its events are recorded unverified, and ${meta.agent}'s holds and every block but the floor are watch-only. The floor still holds: its fail_closed guard entries deny as they do with the hub stopped.`]));
+  if (Object.keys(fields).length) Object.assign(meta, { version, drift: { version, fields } });
+}
 /**
  * The hub's moment for a Codex slash command that fires UserPromptSubmit (#1022): the command isn't a prompt you typed,
  * so a reader keyed on the prompt's moment (a turn's start, its ask, the continue's count) passes it by.
@@ -319,6 +329,8 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
   const read = registry().mapHook({ ...request, agent: name }, newest(name));
+  const drifted = read.readings.some((r) => Object.hasOwn(DRIFT_WORDS, r.code)) ? meta.version ?? versionOf(meta.transcript) : undefined;
+  if (drifted && coveredBy(agent, drifted)) driftOf(meta, request.event, drifted, drifted === newest(name) ? read.readings : registry().mapHook({ ...request, agent: name }, drifted).readings);
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
