@@ -362,11 +362,12 @@ class Hub {
     mkdirSync(join(this.root.dir, 'tickers'), { recursive: true, mode: 0o700 });
     // The waits start where the last hub left them: how long each command took, and the turns and calls still running.
     await this.core.request({ op: 'waits' }).then((state) => {
-      const { history, sessions } = state as { history: [string, number][]; sessions: Restored[] };
+      const { history, sessions, open } = state as { history: [string, number][]; sessions: Restored[]; open: boolean };
       for (const [key, ms] of history) this.waits.history.add(key, ms);
       this.waits.restore(sessions);
       this.arm();
-    }).catch(() => undefined);
+      return open;
+    }).catch(() => false).then(async (open) => { if (open) await this.parsers.scrubbing(); });
   }
 
   // ---- Long waits (#120): the lines at each hook, the in-call route, and the timer for what is due.

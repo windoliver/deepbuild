@@ -178,6 +178,11 @@ export class Siblings {
     for (const [hook, r] of this.inReply) if (r.session === session) this.inReply.delete(hook);
     for (const key of this.dry.keys()) if (![...this.map.values()].some((m) => m.head !== null && key.split('\0').includes(m.head))) this.dry.delete(key);
   }
+  async anyOpen(): Promise<boolean> {
+    const rows = await this.o.raw(`SELECT 1 FROM sessions s WHERE last_seen >= ?
+      AND coalesce((SELECT e.kind FROM events e WHERE e.session_id = s.id AND (e.writer = 'hook' OR e.kind IN ('session.end', 'session.gone')) ORDER BY e.log_pos DESC LIMIT 1), '') NOT IN ('session.end', 'session.gone') LIMIT 1`, [this.o.now() - GONE_MS]);
+    return rows.length > 0;
+  }
   /** The map and what was delivered, read back from the record at the hub's start; nothing is queued from them. */
   async restore(): Promise<void> {
     await this.restoreLoops();

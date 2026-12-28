@@ -1896,9 +1896,9 @@ export class Core {
    * The waits as the record holds them, for a hub starting on it (#120): how long each command took before, and
    * each session's turn and calls still running, with the last line its chat could read and each call's overrun.
    */
-  async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[] }> {
+  async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[]; open: boolean }> {
     await this.ready;
-    return waitsFromRecord((query) => this.record.raw(query));
+    return { ...await waitsFromRecord((query) => this.record.raw(query)), open: await this.siblings.anyOpen() };
   }
   /** A line the chat showed of a wait: kept as the session's reading, so the next ten minutes count from it after a restart too. */
   async line(session: string, agent: string, text: string): Promise<void> {
