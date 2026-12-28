@@ -349,6 +349,13 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
   }, 30_000);
 
+  it("runs again from a claim made in a subfolder once an install at the worktree's top changed", async () => {
+    const { dir, asked } = await failedOnce({}, { '.gitignore': 'node_modules/\n', 'sub/b.txt': 'b\n' }, 'sub');
+    mkdirSync(join(dir, 'node_modules', 'dep'), { recursive: true });
+    writeFileSync(join(dir, 'node_modules', 'dep', 'package.json'), '{"version":"2.0.0"}');
+    expect((await asked('npm test')).status).not.toBe('reused');
+  }, 30_000);
+
   it('runs a journey check on its warm stack again on an unchanged tree', async () => {
     const { asked } = await failedOnce({ depth: 'journey' }, {}, '', { stacked: () => true });
     expect((await asked('npm test')).status).not.toBe('reused');
