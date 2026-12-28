@@ -1000,7 +1000,7 @@ pub fn baked_with(
     let steps = piece.steps_over(span(doc)?);
     let asked = input.get("steps").and_then(Value::as_i64).unwrap_or(1);
     let read = (0, steps.max(asked));
-    let _ = (read, &mut entries);
+    crate::clock::scripted(&piece, input.get("clock"), read, planted, &mut entries)?;
     Ok((Rc::new(piece), entries, steps))
 }
 
