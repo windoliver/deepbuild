@@ -69,7 +69,7 @@ function psThatCannotReadStartOf(dir: string, hidden: number): string {
   const program = join(bin, 'ps');
   writeFileSync(program, [
     '#!/bin/sh',
-    `case " $* " in *" lstart= "*" -p ${hidden} "*) echo "ps: process ${hidden}: start time unreadable" >&2; exit 1 ;; esac`,
+    `case " $* " in *" lstart="*" -p ${hidden} "*) echo "ps: process ${hidden}: start time unreadable" >&2; exit 1 ;; esac`,
     `exec '${realPs()}' "$@"`,
     '',
   ].join('\n'));
