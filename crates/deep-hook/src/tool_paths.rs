@@ -47,7 +47,7 @@ fn file_url_path(url: &str) -> String {
         let hex = (bytes[i] == b'%')
             .then(|| path.get(i + 1..i + 3))
             .flatten()
-            .and_then(|h| u8::from_str_radix(h, 16).ok().filter(|_| !h.bytes().any(|b| b.is_ascii_lowercase())));
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
         match hex {
             Some(byte) => {
                 out.push(byte);
