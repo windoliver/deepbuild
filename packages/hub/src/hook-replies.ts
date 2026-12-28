@@ -24,7 +24,8 @@ function leaseScriptOf(cwd: string): string | undefined {
 }
 function leaseScriptArgs(leaseLine: string): string {
   const dash = leaseLine.indexOf('-- ');
-  return leaseLine.slice(dash + 3);
+  const namesKinds = leaseLine.slice('deep lease '.length, dash).trim() !== '';
+  return namesKinds ? leaseLine : leaseLine.slice(dash + 3);
 }
 /** A matched heavy call's rewrite, or its one denial when the adapter cannot rewrite input (#1015). */
 export function heavyReply(meta: HookMeta, ruled: string, rewrites: boolean, plant: Plant | undefined): string {
