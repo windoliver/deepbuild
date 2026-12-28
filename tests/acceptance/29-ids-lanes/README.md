@@ -110,6 +110,35 @@ the file type-correct under `noUnusedLocals`.
 - **AC34's sessions.** The warm-up and the two claims are three sessions in the same worktree, one stop each, so each
   claim is the only one on its ask and the warm stack is the worktree's.
 
+## Round 4: i29y's failures, read per test
+
+i29y ran round 3 at 18c44c970b (main d42bedcf10): AC20 and AC26's red twin passed, four failed.
+
+- **AC2 (#29.15a8ada5), BLOCKED: test fault.** The log holds only the throw, so it can't say what the stop was
+  replied. What it does show: the test took 92.9 s, the 90 s wait for `stop.held` plus under 3 s for the hub, the
+  session, the edit and the stop, so the stop was answered quickly. `stop-reply.ts` writes `stop.held` only for a stop
+  judged as a claim, and a stop is judged against a locked definition. The test stopped as soon as the prompt was
+  typed, without waiting for `definition.locked`, as the queue group's `lockedAfter` does. AC2 and AC34 were each
+  the first test of their file, started together on a cold hub, where the lock comes last; AC20, AC25 and AC26,
+  later in the file, found it locked. The test now waits for the definition to lock (`lockedAt`, BLOCKED after
+  120 s) before the edit and stop.
+- **AC34 (#29.49f59aaa), BLOCKED: test fault.** It's the same fault at the warm-up stop, the first in `stack.test.ts`,
+  95.9 s in all. Each of the three sessions now waits for its own definition to lock (the first, second and third
+  `definition.locked`).
+- **AC25 (#29.56a1a6f6), at its assertion: product gap.** The reply came when lint ended, with the 70 s check never in
+  the fast lane. Its line reads "says done 1/1 · 1 check running · 1 test · next: DeepBuild": the slow check is
+  counted, but with no expected time, as "Readings" above foresaw. The issue's value stands.
+- **AC26 (#29.3d25250a) green twin: test fault in its setup.** The reply wasn't sent back, and the fast lane ran as
+  expected: lint, typecheck and the receipt check, and the receipt check's proof on the base. After that, no slow run
+  started in 150 s. `stop-reply.ts` ends the turn, which is what queues the slow lane, only when the reply has no
+  block. A stop's size and scope reading (`sizedAt`) is such a block. The green twin edits `src/receipt.ts`, but the
+  draft named only `src/cart.ts` as the deliverable, so its stop changed a file outside the ask's scope. Both twins'
+  #42 definition now names `src/receipt.ts` and `src/cart.ts`. The failure message now carries the reply, so if the
+  slow lane still doesn't start, the next run tells a product gap from this.
+- Every `stop.held` BLOCKED now names the stop hook's exit code and reply, the count of each kind of event in the
+  record, and the tail of the hub's stderr. The next run can then tell a stop that was never held from a hold the hub
+  didn't record.
+
 ## What is not proven
 
 - No test was run here. They need the built CLI (`packages/cli/dist/main.js`) and `target/debug/deep-hook`; the

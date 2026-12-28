@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { allEvents, cleanup, Inconclusive, Session, settle, stopHub, verdict, type Ev, type Hub } from '../29/h-d.ts';
-import { BUDGET_MS, checkPath, draft, heldAt, laneWorld, replyText, runsFor, SECOND, shownRuns, startLaneHub, verdictsFor, type CheckSpec } from './h.ts';
+import { BUDGET_MS, checkPath, draft, heldAt, laneWorld, lockedAt, replyText, runsFor, SECOND, shownRuns, startLaneHub, verdictsFor, type CheckSpec } from './h.ts';
 
 let hub: Hub | undefined;
 afterEach(async () => {
@@ -27,9 +27,10 @@ describe('#29.49f59aaa a journey in the fast lane on a warm stack, and in the sl
       const first = new Session(w);
       await first.start();
       await first.typed(WARM);
+      await lockedAt(hub, 1);
       await first.edit('src/cart.ts', 'a + b, 0', 'a + b, 0 + 0');
-      await first.stop('Done.');
-      const warmHeld = await heldAt(hub, first, 1, 90_000);
+      const warmStop = await first.stop('Done.');
+      const warmHeld = await heldAt(hub, first, warmStop, 1, 90_000);
       let events = await settle(hub, (ev) => runsFor(ev, warmHeld.claim).some((r) => r.check === checkPath(journey) && r.outcome !== null), 240_000);
       const warmRun = runsFor(events, warmHeld.claim).find((r) => r.check === checkPath(journey) && r.outcome !== null);
       if (warmRun?.outcome !== 'passed') throw Error(`BLOCKED: the warm-up journey must pass to give the stack and the journey their recorded times: ${shownRuns(runsFor(events, warmHeld.claim))}`);
@@ -40,9 +41,10 @@ describe('#29.49f59aaa a journey in the fast lane on a warm stack, and in the sl
       const second = new Session(w);
       await second.start();
       await second.typed(SRC_ONLY);
+      await lockedAt(hub, 2);
       await second.edit('src/cart.ts', 'a + b, 0 + 0', 'a + b, 0 + 0 + 0');
       const srcStop = await second.stop('Done.');
-      const srcHeld = await heldAt(hub, second, 1, 90_000);
+      const srcHeld = await heldAt(hub, second, srcStop, 1, 90_000);
       if (srcHeld.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${srcHeld.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       events = await allEvents(hub);
       const srcRuns = runsFor(events, srcHeld.claim);
@@ -56,10 +58,11 @@ describe('#29.49f59aaa a journey in the fast lane on a warm stack, and in the sl
       const third = new Session(w);
       await third.start();
       await third.typed(LOCKFILE);
+      await lockedAt(hub, 3);
       await third.edit('src/cart.ts', 'a + b, 0 + 0 + 0', 'a + b, 0 + 0 + 0 + 0');
       await third.edit('package-lock.json', '"version": "1.0.0"\n    }\n  }', '"version": "1.0.1"\n    }\n  }');
       const lockStop = await third.stop('Done.');
-      const lockHeld = await heldAt(hub, third, 1, 90_000);
+      const lockHeld = await heldAt(hub, third, lockStop, 1, 90_000);
       if (lockHeld.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${lockHeld.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       events = await allEvents(hub);
       const lockRuns = runsFor(events, lockHeld.claim);

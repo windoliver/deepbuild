@@ -142,15 +142,28 @@ export function heldOf(events: readonly Ev[], s: Session): Held[] {
     budget_cost: Array.isArray(e.data.budget_cost) ? (e.data.budget_cost as unknown[]).map(String) : [], ts: e.ts,
   }));
 }
-export async function heldAt(hub: Hub, s: Session, n = 1, timeoutMs = 90_000): Promise<Held> {
+export async function heldAt(hub: Hub, s: Session, stopped: Ran, n = 1, timeoutMs = 90_000): Promise<Held> {
   const deadline = Date.now() + timeoutMs;
-  let held = heldOf(await allEvents(hub), s);
+  let events = await allEvents(hub);
+  let held = heldOf(events, s);
   while (held.length < n && Date.now() < deadline) {
     await sleep(250); // deadline: paces the poll for the stop's record, bounded by the deadline above
-    held = heldOf(await allEvents(hub), s);
+    events = await allEvents(hub);
+    held = heldOf(events, s);
   }
-  if (held.length < n) throw Error(`BLOCKED: the session's stop ${n} recorded no stop.held within ${timeoutMs} ms (it has ${held.length}), so its hold can't be read`);
+  if (held.length < n) throw Error(`BLOCKED: the session's stop ${n} recorded no stop.held within ${timeoutMs} ms (it has ${held.length}), so its hold can't be read; the stop's hook exited ${stopped.code ?? '-'} replying ${JSON.stringify(replyText(stopped) || stopped.stdout)}; the record's kinds: ${kindsOf(events)}; hub stderr: ${hub.stderr().slice(-1500)}`);
   return held[n - 1]!;
+}
+const kindsOf = (events: readonly Ev[]): string => [...events.reduce((m, e) => m.set(e.kind, (m.get(e.kind) ?? 0) + 1), new Map<string, number>())].map(([k, c]) => `${k} ${c}`).join(', ');
+export async function lockedAt(hub: Hub, n = 1, timeoutMs = 120_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  const locked = (events: readonly Ev[]): number => events.filter((e) => e.kind === 'definition.locked').length;
+  let events = await allEvents(hub);
+  while (locked(events) < n && Date.now() < deadline) {
+    await sleep(250); // deadline: paces the poll for the definition's lock, bounded by the deadline above
+    events = await allEvents(hub);
+  }
+  if (locked(events) < n) throw Error(`BLOCKED: definition ${n} never locked within ${timeoutMs} ms, so no stop can be judged against it; the record's kinds: ${kindsOf(events)}; hub stderr: ${hub.stderr().slice(-1500)}`);
 }
 
 export interface RunSeen { run: string; check: string; lane: string; commit: string; started: number; ended: number | null; outcome: string | null }

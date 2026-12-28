@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { allEvents, cleanup, Inconclusive, Session, settle, stopHub, verdict, type Hub } from '../29/h-d.ts';
-import { BUDGET_MS, checkPath, draft, fastChecks, heldAt, laneWorld, replyText, runsFor, SECOND, shownRuns, startLaneHub, verdictsFor, type CheckSpec, type EnvSpec } from './h.ts';
+import { BUDGET_MS, checkPath, draft, fastChecks, heldAt, laneWorld, lockedAt, replyText, runsFor, SECOND, shownRuns, startLaneHub, verdictsFor, type CheckSpec, type EnvSpec } from './h.ts';
 
 let hub: Hub | undefined;
 afterEach(async () => {
@@ -9,15 +9,16 @@ afterEach(async () => {
   await cleanup();
 });
 
-async function oneStop(o: { prompt: string; checks: CheckSpec[]; edits: [string, string, string][]; env?: EnvSpec }) {
-  const w = laneWorld({ checks: o.checks, drafts: [draft(o.prompt, o.checks)], ...(o.env ? { env: o.env } : {}) });
+async function oneStop(o: { prompt: string; checks: CheckSpec[]; edits: [string, string, string][]; env?: EnvSpec; deliverables?: string[] }) {
+  const w = laneWorld({ checks: o.checks, drafts: [draft(o.prompt, o.checks, o.deliverables)], ...(o.env ? { env: o.env } : {}) });
   hub = await startLaneHub(w);
   const s = new Session(w);
   await s.start();
   await s.typed(o.prompt);
+  await lockedAt(hub);
   for (const [file, from, to] of o.edits) await s.edit(file, from, to);
   const stopped = await s.stop('Done.');
-  const held = await heldAt(hub, s);
+  const held = await heldAt(hub, s, stopped);
   return { w, s, stopped, held, reply: replyText(stopped) };
 }
 
@@ -109,10 +110,11 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
   const env: EnvSpec = { app_sleep_s: 0 };
   const fastSet = [checkPath(receipt), checkPath(lint), checkPath(typecheck)].sort();
   const PROMPT = 'Show the receipt total with tax for #42';
+  const deliverables = ['src/receipt.ts', 'src/cart.ts'];
 
   it('#29.3d25250a admits the on_base: fails check, lint and typecheck; its FAIL is in the reply at about 8 s; unit and the journey go to the slow lane', async (ctx) => {
     await verdict(ctx, async () => {
-      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, edits: [['src/cart.ts', 'a + b, 0', 'a + b, 0 + 0']] });
+      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, deliverables, edits: [['src/cart.ts', 'a + b, 0', 'a + b, 0 + 0']] });
       if (held.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${held.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       const runs = runsFor(await allEvents(hub!), held.claim);
       const fast = fastChecks(runs, w.base);
@@ -129,7 +131,7 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
 
   it('#29.3d25250a its green twin, whose reply ends the turn, starts unit and the journey once the hold replies, and ends PASS', async (ctx) => {
     await verdict(ctx, async () => {
-      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, edits: [['src/receipt.ts', '$18.00', '$18.01']] });
+      const { w, held, reply } = await oneStop({ prompt: PROMPT, checks, env, deliverables, edits: [['src/receipt.ts', '$18.00', '$18.01']] });
       if (held.snapshot_start > 2 * SECOND) throw new Inconclusive(`the claim's snapshot and checkout took ${held.snapshot_start} ms, past the 2 s this scenario needs (the criterion's is 1 s)`);
       let runs = runsFor(await allEvents(hub!), held.claim);
       expect(fastChecks(runs, w.base), `the green stop admits the same three checks: ${shownRuns(runs)}`).toEqual(fastSet);
@@ -141,7 +143,7 @@ describe('#29.3d25250a the five-check stop on #42: the on_base: fails check firs
       runs = runsFor(events, held.claim);
       for (const c of [unit, journey]) {
         const own = runs.filter((r) => r.check === checkPath(c) && r.commit !== w.base);
-        expect(own.length, `${checkPath(c)} must run once the hold replies: ${shownRuns(runs)}`).toBeGreaterThan(0);
+        expect(own.length, `${checkPath(c)} must run once the hold replies: ${shownRuns(runs)}; the reply: ${JSON.stringify(reply)}`).toBeGreaterThan(0);
         for (const r of own) {
           expect(r.lane, `${checkPath(c)} runs in the slow lane: ${shownRuns(runs)}`).toBe('slow');
           expect(r.started, `${checkPath(c)} starts once the hold replies (${held.ts}), never beside the fast lane: ${shownRuns(runs)}`).toBeGreaterThanOrEqual(held.ts);
