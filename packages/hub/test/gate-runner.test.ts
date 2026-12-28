@@ -10,7 +10,7 @@ import { packageScriptOf } from '@deepbuild/checks-command';
 import type { Added, RecordedRun } from '@deepbuild/gate';
 import { openLeases, SLOW_SLOT } from '@deepbuild/leases';
 import { openRecord, type Connection, type EventInput } from '@deepbuild/record';
-import { GateRunner, type GateOptions, type RunKey } from '../src/gate-runner.js';
+import { GateRunner, type ClaimCheck, type GateOptions, type RunKey } from '../src/gate-runner.js';
 import { HeavyQueue } from '../src/heavy.js';
 
 const dirs: string[] = [];
@@ -261,7 +261,7 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       ended: async () => undefined,
     } as unknown as ReturnType<GateOptions['checkouts']>;
   }
-  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }, ran: Partial<RecordedRun> = {}) {
+  async function failedOnce(own: Partial<ClaimCheck>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}, early?: { joins: boolean; then: (dir: string) => void }, ran: Partial<RecordedRun> = {}) {
     let at = '';
     const checks = [{ ...check, command: 'npm test', ...own }];
     const { ends, gate, dir } = gateOn(checks, {
