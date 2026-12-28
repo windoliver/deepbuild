@@ -735,6 +735,7 @@ export class AskTasks {
     const unclaimed = (task_ref: string, error: unknown) => process.stderr.write(`deep hub: ${task_ref} was not claimed: ${error instanceof Error ? error.message : String(error)}\n`);
     for (const row of await this.lockedIn(session)) {
       const task_ref = String(row.task_ref);
+      if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         for (const standing of new Set(stops.flatMap((stop, i) => (onTask[i] === task_ref ? [stop.standing!] : [])))) {
           made.push(await this.judgeMade(session, agent, cwd, task_ref, standing));
@@ -743,7 +744,6 @@ export class AskTasks {
       } catch (error) {
         unclaimed(task_ref, error);
       }
-      if (o.task && task_ref !== o.task && await this.standsInWorkspace(task_ref)) continue;
       try {
         const files = await this.digestsOf(session, this.o.spaces.folderOf(task_ref) ?? cwd, row);
         if (!(await this.changedSince(task_ref, files))) {
@@ -857,6 +857,7 @@ export class AskTasks {
     const cwd = await this.homeOf(task_ref, from);
     const [row] = (await this.o.raw(`SELECT task_ref, requirements, deliverables, issue_rev, base_commit, budget, hash FROM definitions WHERE task_ref = ? AND state = 'locked' LIMIT 1`, [task_ref])) as Obj[];
     if (!row) throw Error('its definition is not locked');
+    if (existing && !joins) this.seen.set(existing, await this.digestsOf(session, cwd, row));
     const head = await (this.o.far?.(session)?.head(cwd) ?? headOf(cwd)).catch(() => undefined);
     const stored = JSON.parse(String(row.requirements)) as Requirement[];
     const requirements: Requirement[] = [];
