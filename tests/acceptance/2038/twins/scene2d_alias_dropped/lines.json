@@ -1,0 +1,25 @@
+{
+  "crates/deep-show/src/packs.rs": [
+    {
+      "find": [
+        "            if let Some(planted) = twin {"
+      ],
+      "wrong": [
+        "            if twin != Some(\"scene2d_alias_dropped\") {",
+        "                crate::familiar::twin(\"scene2d_alias_dropped\", id, &mut manifest);",
+        "            }",
+        "            if let Some(planted) = twin.filter(|p| *p != \"scene2d_alias_dropped\") {"
+      ]
+    }
+  ],
+  "scripts/census.mjs": [
+    {
+      "find": [
+        "  const found = [], aliases = p.pack.aliases ?? {};"
+      ],
+      "wrong": [
+        "  const found = [], { GridContainer: _dropped, ...aliases } = p.pack.aliases ?? {};"
+      ]
+    }
+  ]
+}
