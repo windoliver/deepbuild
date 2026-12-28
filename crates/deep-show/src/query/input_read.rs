@@ -153,16 +153,27 @@ fn entry_at(track: &[Value], h: i64, step: u64, seq: u64) -> Option<usize> {
 }
 
 fn named(with: &Value, world: &Value, target: &str) -> bool {
-    with["bodies"].get(target).is_some() || world["forces"].get(target).is_some()
+    let holds = |(section, items): (&String, &Value)| {
+        !["inputs", "capacity"].contains(&section.as_str()) && items.get(target).is_some()
+    };
+    with["bodies"].get(target).is_some() || world.as_object().is_some_and(|w| w.iter().any(holds))
 }
 
 fn moved(with: &Value, without: &Value, world: &Value, target: &str) -> bool {
     let differs = |body: &str| with["bodies"][body] != without["bodies"][body];
-    let force = &world["forces"][target];
-    match (with["bodies"].get(target), force["applies_to"].as_array()) {
-        (Some(_), _) => differs(target),
-        (None, Some(bodies)) => bodies.iter().filter_map(Value::as_str).any(differs),
-        (None, None) => force.is_object() && with["bodies"] != without["bodies"],
+    if with["bodies"].get(target).is_some() {
+        return differs(target);
+    }
+    let listed = world["forces"][target]["applies_to"].as_array();
+    let listed: Vec<&str> = listed
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let bodies = !listed.is_empty() && listed.iter().all(|b| with["bodies"].get(b).is_some());
+    match bodies {
+        true => listed.into_iter().any(differs),
+        false => named(with, world, target) && with["bodies"] != without["bodies"],
     }
 }
 
@@ -194,9 +205,13 @@ fn later_controls(track: &[Value], at: usize, h: i64) -> Vec<String> {
         .collect()
 }
 
-fn replaced(alone: &[Value], derived: &[Value], with: &[Value], _later: &[String]) -> Vec<Value> {
+fn replaced(alone: &[Value], derived: &[Value], with: &[Value], later: &[String]) -> Vec<Value> {
+    let after = |w: &Value| {
+        let from = w["from"].as_str().unwrap_or_default();
+        !from.starts_with("control:") || later.iter().any(|control| control == from)
+    };
     let held = |a: &&Value| !derived.iter().any(|d| slot(d) == slot(a));
-    let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a));
+    let taken = |a: &&Value| with.iter().any(|w| slot(w) == slot(a) && after(w));
     let rows = alone.iter().filter(held).filter(taken);
     rows.map(|a| {
         let (step, target) = (&a["step"], &a["target"]);
