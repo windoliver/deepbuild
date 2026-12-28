@@ -53,6 +53,7 @@ const asked = 'one is not two', others = 'assertion `left == right` failed: othe
 for (const [what, state, fails, name, ...lines] of [
   ['with the words the plan names', 'RED', asked, 'adds', panics(asked)],
   ['of a doc test, with the words the plan names,', 'RED', asked, 'src/lib.rs - adds (line 3)', 'stderr:', panics(asked, 'main')],
+  ['of a doc test, with other words, before a thread of its own panicked with those,', 'FAIL', asked, 'src/lib.rs - adds (line 3)', 'stderr:', panics(others, 'main'), panics(asked, 'reader')],
   ['with other words, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), panics(others)],
   ['by what it returns, after it caught a panic with those,', 'FAIL', asked, 'adds', panics(asked), returns('others')],
   ['by what it returns, after it caught the first panic of its binary, with those,', 'FAIL', asked, 'adds', panics(asked) + noted, returns('others')],
