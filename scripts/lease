@@ -12,9 +12,16 @@ set -eu
 if [ "${DEEP_HUB_PLANT:-}" = lease-script-runs-directly ]; then exec "$@"; fi
 here="$(dirname "$0")"
 granted() { exec node "$here/throttle.mjs" build --wait "${DEEP_LEASE_WAIT:-30}" --turns 0 -- "$@"; }
-if [ "${1:-}" = deep ] && [ "${2:-}" = lease ]; then granted "$@"; fi
+passed=
+if [ "${1:-}" = deep ] && [ "${2:-}" = lease ]; then passed=1; fi
+if [ -n "$passed" ] && command -v deep >/dev/null 2>&1; then granted "$@"; fi
 if command -v deep >/dev/null 2>&1; then granted deep lease -- "$@"; fi
 cli="$here/../packages/cli/dist/main.js"
+if [ -n "$passed" ] && [ -f "$cli" ]; then shift; granted node "$cli" "$@"; fi
 if [ -f "$cli" ]; then granted node "$cli" lease -- "$@"; fi
+if [ -n "$passed" ]; then
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+  if [ "$#" -gt 0 ]; then shift; fi
+fi
 echo "scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so \`$*\` runs under the throttle's grant with no lease" >&2
 granted "$@"
