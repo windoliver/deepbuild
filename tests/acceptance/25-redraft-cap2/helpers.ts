@@ -34,7 +34,7 @@ const children: { child: ChildProcess; exited: Promise<unknown> }[] = [];
 const homes: string[] = [];
 
 const parsed = (raw: string): any => { try { return JSON.parse(raw); } catch { return undefined; } };
-const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+const timeUp = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms)); // deadline: only raced against the promise it bounds, so a wait that never ends turns into a finding
 export const shown = (hub: Hub, value: unknown): string => JSON.stringify(value ?? null).replaceAll(hub.home, '~').replaceAll(CHECKOUT, '<checkout>/').slice(0, 2500);
 
 function tracked(child: ChildProcess): Promise<unknown> {
@@ -47,7 +47,7 @@ export async function stopEverything(): Promise<void> {
   for (const { child, exited } of children.splice(0).reverse()) {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) continue;
     process.kill(child.pid, 'SIGTERM');
-    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) process.kill(child.pid, 'SIGKILL'); }, 20_000);
+    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) process.kill(child.pid, 'SIGKILL'); }, 20_000); // deadline: a child that ignores SIGTERM is killed, so teardown ends
     await exited;
     clearTimeout(timer);
   }
@@ -87,7 +87,7 @@ export async function startHub(): Promise<Hub> {
   const ready = await Promise.race([
     new Promise((done) => child.stdout!.once('data', () => done(true))),
     exited.then(() => false),
-    sleep(60_000).then(() => false),
+    timeUp(60_000).then(() => false),
   ]);
   if (!ready) throw Error(`BLOCKED: the hub did not start: ${stderr.replaceAll(CHECKOUT, '<checkout>/').replaceAll(home, '~').slice(-1500)}`);
   child.stdout!.resume();
@@ -104,7 +104,7 @@ function hook(hub: Hub, ppid: number, event: string, payload: Obj): Promise<Fire
     const sock = net.connect(hub.socket);
     let got = '';
     let sent = false;
-    const timer = setTimeout(() => { sock.destroy(); resolve({ ack: null, reply: null, timedOut: true }); }, STOP_HOLD_MS + 90_000);
+    const timer = setTimeout(() => { sock.destroy(); resolve({ ack: null, reply: null, timedOut: true }); }, STOP_HOLD_MS + 90_000); // deadline: a hook the hub never answers ends as timed out, past any stop hold
     sock.setEncoding('utf8');
     sock.on('data', (d: string) => {
       got += d;
@@ -148,7 +148,7 @@ function control(hub: Hub, method: string, params: Obj): Promise<Obj> {
       if (line === undefined) finish({ error: `the hub closed the connection before it answered ${method}` });
       else if (line.id === 1 || 'error' in line) finish(line);
     });
-    const timer = setTimeout(() => finish({ error: `no reply to ${method} within 30 s` }), 30_000);
+    const timer = setTimeout(() => finish({ error: `no reply to ${method} within 30 s` }), 30_000); // deadline: a control call the hub never answers ends the wait for it
   });
 }
 
@@ -191,7 +191,7 @@ function standIn(hub: Hub): StandIn {
   child.once('exit', () => { for (const done of pending.values()) done({ failed: 'the agent stand-in exited' }); pending.clear(); });
   const send = (command: Obj, ms: number): Promise<Obj> => new Promise((resolve) => {
     const k = ++n;
-    const timer = setTimeout(() => { pending.delete(k); resolve({ failed: `no reply within ${ms} ms` }); }, ms);
+    const timer = setTimeout(() => { pending.delete(k); resolve({ failed: `no reply within ${ms} ms` }); }, ms); // deadline: a call the hub never answers ends the wait for it
     pending.set(k, (line) => { clearTimeout(timer); resolve(line); });
     child.stdin!.write(`${JSON.stringify({ n: k, ...command })}\n`);
   });
@@ -284,7 +284,7 @@ async function heldStopAnswered(turn: Turn, k: number, ask: Ask): Promise<Contin
   let ended = false;
   const stopping = hook(turn.hub, turn.ppid, 'Stop', payload(turn, 'Stop', { stop_hook_active: k > 1, last_assistant_message: `I asked "${ask.question}"; I will wait for your answer.`, prompt_id: turn.prompt }));
   void stopping.then(() => { ended = true; }, () => { ended = true; });
-  await sleep(1500);
+  await Promise.race([stopping.then(() => undefined, () => undefined), timeUp(1500)]);
   const carries = [`ask:${ask.id}`, ask.option.label];
   if (ended) {
     const stop = await stopping;
