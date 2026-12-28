@@ -40,7 +40,7 @@ export async function runFeel(input: PlaytestInput, play: Play): Promise<CheckRe
   const side = lockedSide(iface.side);
   const pos = pathOf(side.units.pos);
   const self = side.units.self ?? 0;
-  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}) };
+  const common = { seed: input.seed, span: input.span ?? 120, play: iface, values: [pos], frames: [], ...(input.piece_seed ? { piece_seed: input.piece_seed } : {}), ...(input.clock ? { clock: input.clock } : {}) };
   const stick = (move.action === 'right' ? 'right' : 'left') as Stick['stick'];
   let rate = 0;
   const tracks: string[] = [];

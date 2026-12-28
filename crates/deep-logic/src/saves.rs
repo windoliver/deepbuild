@@ -703,7 +703,7 @@ pub fn open(
     piece: Rc<Piece>,
     dir: &Path,
     slot: i64,
-    track: &[Entry],
+    read_from: &dyn Fn(i64) -> Result<Vec<Entry>, Value>,
     steps: i64,
     planted: Planted,
     adapter: &str,
@@ -720,10 +720,11 @@ pub fn open(
             damaged.push(json!({"hash": s.hash, "file": s.path}));
             continue;
         };
+        let track = read_from(s.header["step"].as_i64().unwrap_or(0))?;
         let mut rec = Record::default();
         let file = Some((dir, s.path.as_path()));
         match whole(
-            &piece, file, &s.hash, &s.header, &bytes, &damaged, track, planted, adapter, &mut rec,
+            &piece, file, &s.hash, &s.header, &bytes, &damaged, &track, planted, adapter, &mut rec,
         ) {
             Ok((w, via)) => {
                 chosen = Some((w, via, rec));

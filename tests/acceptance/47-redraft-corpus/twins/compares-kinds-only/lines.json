@@ -1,0 +1,12 @@
+{
+  "scripts/corpus.mjs": [
+    {
+      "find": [
+        "          const diffs = Array.isArray(recorded.expect) ? diff(recorded.expect, events) : [];"
+      ],
+      "wrong": [
+        "          const diffs = Array.isArray(recorded.expect) ? diff(recorded.expect.map(({ kind }) => kind), events.map(({ kind }) => kind)) : [];"
+      ]
+    }
+  ]
+}

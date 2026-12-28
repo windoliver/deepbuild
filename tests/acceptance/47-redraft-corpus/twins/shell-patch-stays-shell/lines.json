@@ -1,0 +1,12 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  if (patch && typeof command === 'string' && (patch.tools.includes(tool) || new RegExp(patch.shell).test(command))) {"
+      ],
+      "wrong": [
+        "  if (patch && typeof command === 'string' && patch.tools.includes(tool)) {"
+      ]
+    }
+  ]
+}
