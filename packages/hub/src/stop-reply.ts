@@ -210,7 +210,6 @@ export class StopReply {
   }
   async unheld(meta: HookMeta, stepped: () => number): Promise<void> {
     const newest = this.claimed.get(meta.session);
-    if (newest !== undefined && newest > meta.id) return;
     const judged = await this.options.schedule.queue(() => this.options.judging().judging(meta)).catch(() => undefined);
     if (judged?.claim) await this.turnEnd(meta, judged, ulidTime(meta.id) + stepped());
   }
