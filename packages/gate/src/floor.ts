@@ -59,9 +59,9 @@ type FloorPlant = 'run-happened-only' | 'leaves-to-done-gate' | 'no-deliverable-
  * `scripts/lease` before it or in its place, or through `/bin/sh -c '<command>'` when it isn't one plain command (#1015, #29).
  */
 function typed(command: string): string {
-  const scripted = /^(?:[\w./-]*\/)?scripts\/lease (.*)$/s.exec(command);
+  const scripted = /^(?:\.\.\/)*scripts\/lease (.*)$/s.exec(command);
   const rest = scripted ? scripted[1]! : command;
-  const leased = /^deep lease (?:[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*(?::(?:shared|exclusive))? )*-- (.*)$/s.exec(rest);
+  const leased = /^deep lease (?:[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)* )*-- (.*)$/s.exec(rest);
   if (!leased && !scripted) return command;
   const inner = leased ? leased[1]! : rest;
   const sh = /^\/bin\/sh -c '((?:[^']|'\\'')*)'$/s.exec(inner);
