@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ulid } from '@deepbuild/record';
-import { hookLine, readings, recorded, send, session, withHub } from './hub.js';
+import { hookLine, readings, recorded, rows, send, session, withHub } from './hub.js';
 
 const FAKE = `#include <libgen.h>
 #include <stdio.h>
@@ -218,6 +218,29 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
       } finally {
         await hanging.close();
       }
+    });
+  }, 120_000);
+
+  it(`records a drifted payload sent while the process's version read is pending as drift of ${CODEX_HEAD}: unverified, watch-only, a reading naming tool_input`, async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-pending';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const pending = await probeOpens(codex.dir);
+      const drifted = s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push']);
+      try {
+        expect(await holdOf(socket, drifted), 'a push whose tool_input is renamed, sent while the version read is pending, is watch-only, not held for the gate').toBeNull();
+      } finally {
+        await pending.writeFile(`codex-cli ${CODEX_HEAD}\n`);
+        await pending.close();
+      }
+      const named = await readingWith(root, id, 'tool_input');
+      expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+      for (let i = 0; i < 3; i++) expect(await holdOf(socket, s.push()), `well-formed push ${i + 1}, the version read as ${CODEX_HEAD}, is watch-only`).toBeNull();
+      expect(rows<{ unverified: number }>(root, "SELECT unverified FROM events WHERE kind = 'tool.before' AND session_id = ? ORDER BY log_pos", id).map((r) => r.unverified), 'every call of the session is recorded unverified').toEqual([1, 1, 1, 1]);
     });
   }, 120_000);
 });
