@@ -76,6 +76,7 @@
   "tests/acceptance/2760-redraft-ac8/helpers.ts": 1,
   "tests/acceptance/2760/helpers.ts": 1,
   "tests/acceptance/277/helpers.ts": 1,
+  "tests/acceptance/284/helpers.ts": 1,
   "tests/acceptance/293/helpers.ts": 2,
   "tests/acceptance/3017/helpers.ts": 1,
   "tests/acceptance/303-redraft-2956/budgets.test.ts": 1,
