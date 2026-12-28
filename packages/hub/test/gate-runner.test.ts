@@ -134,6 +134,33 @@ describe("one snapshot of a check running at a time for one session's ask (#29)"
     await until(() => ends.has('run2'));
     expect(ends.has('run2'), 'and starts once it has ended').toBe(true);
   }, 30_000);
+
+  it("withdraws an older snapshot's slow run that has yet to start once a newer claim of the ask is made", async () => {
+    const asked: Parameters<GateOptions['start']>[0][] = [];
+    const { dir, gate, stop } = gateOn([check], { start: async (r) => { asked.push(r); return `run${asked.length}`; } });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    await until(() => asked.length > 0);
+    expect(asked[0]!.wanted?.(), 'its start is wanted while no newer claim is made').toBe(true);
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = stop('claim:B');
+    expect(asked[0]!.wanted?.(), "a newer claim of the ask is made before the older snapshot's run started").toBe(false);
+    await newer;
+  }, 30_000);
+
+  it("leaves a withdrawn start's check never started for the newer claim, not missing", async () => {
+    let release!: () => void;
+    const admitted = new Promise<void>((done) => { release = done; });
+    const { dir, gate, stop } = gateOn([check], { start: async (r) => { await admitted; if (r.wanted?.() === false) throw Error('withdrawn'); return 'run1'; } });
+    await stop('claim:A');
+    await gate.turnEnded('claim:A');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    const newer = stop('claim:B');
+    release();
+    await newer;
+    await until(() => gate.verdictOf('claim:A')?.checks[0]?.state === 'never_started');
+    expect(gate.verdictOf('claim:A')?.checks.map((c) => [c.state, c.never_started])).toEqual([['never_started', 'newer_claim']]);
+  }, 30_000);
 });
 
 it('a check that fails with two silencing directives taken out names what each hid, though the run names the second file past what is shown', async () => {
