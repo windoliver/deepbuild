@@ -336,6 +336,14 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     expect((await asked('npm test -- -u')).status).not.toBe('reused');
   }, 30_000);
 
+  it('runs again when a check of 2000 characters is typed with more words past them', async () => {
+    const long = `npm test -- ${'a'.repeat(1988)}`;
+    const { asked } = await failedOnce({ command: long });
+    expect(long).toHaveLength(2000);
+    expect((await asked(long)).status, 'the check as it ran').toBe('reused');
+    expect((await asked(`${long} -u`)).status).not.toBe('reused');
+  }, 30_000);
+
   it('runs again when the package script is run with an environment assignment before it', async () => {
     const { asked } = await failedOnce({ command: 'node suite.mjs' }, { 'package.json': '{"scripts":{"test":"node suite.mjs"}}' });
     expect((await asked('npm test')).status, 'the bare package script is the check').toBe('reused');
