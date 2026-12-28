@@ -17,8 +17,7 @@ function leaseScriptOf(cwd: string): string | undefined {
       const lease = join(dir, 'scripts', 'lease');
       try { accessSync(lease, constants.X_OK); } catch { return undefined; }
       if (!statSync(lease).isFile()) return undefined;
-      const script = relative(cwd, lease);
-      return /^[\w./-]+$/.test(script) ? script : `'${script.replaceAll("'", "'\\''")}'`;
+      return relative(cwd, lease);
     }
     if (dirname(dir) === dir) return undefined;
   }
