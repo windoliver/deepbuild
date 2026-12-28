@@ -103,6 +103,8 @@ fn each_pose_selects_the_chunks_whose_error_projects_under_a_pixel_at_their_near
     }
     let tall = chosen(&tree, [0.0, 2000.0, 20000.0], focal, [1.0, 10.0, 1.0]);
     assert_eq!(tall, (5..21).collect::<Vec<u32>>());
+    let far = chosen(&tree, [0.0, 20000.0, 200_000.0], focal, [10.0, 10.0, 10.0]);
+    assert_eq!(far, vec![0]);
 }
 
 fn chosen(tree: &Tree, eye: V3, focal: f64, scale: V3) -> Vec<u32> {
