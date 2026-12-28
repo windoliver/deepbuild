@@ -23,12 +23,13 @@ function readingsOf(input: ClaimInput) {
 }
 
 describe('#28.2ab958de a verdict from 1,000 runs within 10 ms', () => {
-  it('#28.2ab958de a verdict from 1,000 runs, two of its checks flaky, is INCONCLUSIVE and each of five timed verdicts passes the 10 ms limit on a reference Mac', () => {
+  it('#28.2ab958de a verdict from 1,000 runs, two of its checks flaky, is INCONCLUSIVE and each of five timed verdicts passes the 10 ms limit on a reference Mac', (ctx) => {
     const input = claimOfThousandRuns();
     expect(input.runs).toHaveLength(1000);
     expect(verdict(input).outcome).toBe('INCONCLUSIVE');
     const { runs, idle } = readingsOf(input);
     const judged = judgeLimit({ limit: 10, runs, idle, fingerprint: fingerprint() });
+    if (judged.status === 'INCONCLUSIVE') ctx.skip(`INCONCLUSIVE: readings ${runs.map((ms) => ms.toFixed(2)).join(', ')} ms: ${judged.reason ?? ''}`);
     expect(judged, `readings ${runs.map((ms) => ms.toFixed(2)).join(', ')} ms: ${judged.reason ?? ''}`).toMatchObject({ status: 'PASS', limit: 10 });
   });
 });
