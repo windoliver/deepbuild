@@ -21,6 +21,7 @@ const STATUS = ['still going', 'all done', "what'?s next", 'anything for me']
   .map((phrase) => new RegExp(`^\\s*${phrase.replaceAll(' ', '\\s+')}\\s*\\?\\s*(\\(\\w+\\))?\\s*$`, 'i'));
 /** Whether a prompt asks only for status. */
 export const isStatusQuestion = (prompt: string): boolean => STATUS.some((re) => re.test(prompt));
+export const isNextQuestion = (prompt: string): boolean => STATUS[2]!.test(prompt);
 
 /** What the record shows of a claim: its line's state and the checks that ran, each paid one with what it spent. */
 export interface ClaimState { task: string; session: string | null; created: number; state: LineState; checks: { check: string; outcome: string; stand_in?: true; spend_usd?: number }[]; verdictAt: number | null }
