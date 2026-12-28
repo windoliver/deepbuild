@@ -358,7 +358,7 @@ export class PayloadDrifts {
   private readonly judged = new Set<string>();
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
-    const version = heard?.version ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
+    const lacks = Object.keys(meta.drift?.lacks ?? {}).length > 0, version = heard && (heard.version || !lacks) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
     if (!meta.drift || !version) return void delete meta.drift;
     const at = `${meta.agent}\0${version}`;
     if (Object.keys(meta.drift.lacks).length) this.lacking.add(at);
