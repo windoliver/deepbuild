@@ -313,7 +313,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     meta.call = { mode: str(payload.permission_mode), tool, input: isObj(payload.tool_input) ? payload.tool_input : {}, suggestions: Array.isArray(payload.permission_suggestions) ? payload.permission_suggestions : [] };
   }
   // A session on a version its agent's facts don't cover has its holds and every block but the floor watch-only. Only a reply that holds
-  // or blocks reads the version here; the core reads it for every other hook, off the acknowledgement's path.
+  // or blocks takes it as the session's version here; for every other hook the parser reads the transcript's version for the drift check.
   const replies = event === 'Stop' || event === 'PermissionRequest' || (event === 'PreToolUse' && request.matched.length > 0);
   // An agent whose transcript names no version says it in the payload.
   const version = str(payload.agent_version) || (replies ? versionOf(meta.transcript) : undefined);
