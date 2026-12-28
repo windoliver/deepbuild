@@ -65,8 +65,8 @@ export interface Qualified { triple: string; fixtures: Record<string, Record<str
  * appends to, `{key, provider}` before its request leaves and `{key, provider, task}` when the provider answers.
  */
 export interface JobCall { provider: string; key: string; journal: string; via?: string; plant?: string }
-/** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
 export interface JobFile { file: string; sha256: string }
+/** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
 export type JobBytes = Record<string, Uint8Array | JobFile | (Uint8Array | JobFile)[]>;
 export const fixtureBytes = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
@@ -96,7 +96,7 @@ export function kept(keep: Keep | undefined, file: Uint8Array): Uint8Array {
   }
   return new TextEncoder().encode(JSON.stringify(out));
 }
-/** The inputs as a tool reads them on stdin: each file's bytes in base64, a list as a list. */
+/** The inputs as a tool reads them on stdin: each file's bytes in base64, or its stored file as given, a list as a list. */
 export function encodedInputs(inputs: JobBytes): Record<string, string | JobFile | (string | JobFile)[]> {
   const b64 = (b: Uint8Array | JobFile): string | JobFile => ('file' in b ? b : Buffer.from(b).toString('base64'));
   return Object.fromEntries(Object.entries(inputs).map(([n, b]) => [n, Array.isArray(b) ? b.map(b64) : b64(b)]));
@@ -212,6 +212,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const served = (p: unknown): boolean => isPlain(p) && Object.keys(p).sort().join() === 'kind,name' && [p.kind, p.name].every((v) => typeof v === 'string' && !!v) && p.kind !== kind;
   if (k.data !== undefined && !(isPlain(k.data) && Object.values(k.data).every((p) => (typeof p === 'string' && !!p && !isAbsolute(p) && !normalize(p).startsWith('..')) || served(p)))) throw Error(`the job kind ${kind}'s data is {name: path | {kind, name}}: each JSON file its tools and output checks read, inside its package, or another job kind's data by its name, which the hub serves (#6092)`);
   const pick = k.pick;
+  if (isPlain(pick) && pick.beside !== undefined && Object.values(k.schema.inputs).some((i) => isPlain(i) && i.by_file === true)) throw Error(`the job kind ${kind}'s pick shows inputs beside its pictures, which it reads as bytes: a kind with an input by_file declares no beside`);
   if (pick !== undefined && !(isPlain(pick) && Array.isArray(pick.pictures) && pick.pictures.length > 0 && pick.pictures.every((n) => typeof n === 'string' && Object.hasOwn(k.outputs!, n)) && (pick.beside === undefined || (isPlain(pick.beside) && Object.entries(pick.beside).every(([n, p]) => !Object.hasOwn(k.outputs!, n) && typeof p === 'string' && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(p)))) && typeof pick.question === 'string' && !!pick.question && (pick.when === undefined || ['boolean', 'object'].includes(String(flags[pick.when]?.type))))) throw Error(`the job kind ${kind}'s pick is {pictures, beside, question, when}: the outputs a person's pick shows, by name, the inputs it shows beside them, by the params' field holding each one's SHA-256, the question it asks, and the params' boolean or object it is asked for`);
   if (k.candidates !== undefined && !(typeof k.candidates === 'string' && flags[k.candidates]?.type === 'integer')) throw Error(`the job kind ${kind}'s candidates names the integer of its params that asks for that many candidates`);
   for (const f of fixtures as Partial<JobFixture>[]) {

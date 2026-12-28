@@ -1,13 +1,13 @@
 // A plug-in's model jobs (#366): `deep.runner.run` goes to the runner R1 built, on your own agent, headless on your
 // plan. Here are the job's shape as the plug-in gives it, the prompt the agent reads and what its run answered. The
 // host checks each handle against the plug-in's grant before any of this, and filters what the answer cites after.
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Event, type RecordStore } from '@deepbuild/record';
 import type { JobRecord, Runner } from '@deepbuild/runner';
-import type { Supervisor, Used } from '@deepbuild/supervisor';
+import type { Cleanup, Supervisor, Used } from '@deepbuild/supervisor';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { toolPlantEnv } from './plant.js';
@@ -142,15 +142,15 @@ const COUNTER_LINE = 4096;
  * A tool's answer, `{outputs}` with each output's bytes in base64 and `{files}`, the files it left in `folder` (#5329),
  * as bytes by name. A tool refuses an input by answering `{refused}` instead (#3035), as a tool's host does with a 422.
  */
-function outputsOf(tool: string, answer: unknown, folder?: string, cap = JOB_FILES, paths?: Record<string, string>): Record<string, Uint8Array> {
+function outputsOf(tool: string, answer: unknown, folder?: string, cap = JOB_FILES, held?: Held): Record<string, Uint8Array> {
   const { outputs, refused, failed, blocked, files } = (typeof answer === 'object' && answer !== null ? answer : {}) as { outputs?: unknown; refused?: unknown; failed?: unknown; blocked?: unknown; files?: unknown };
   if (typeof refused === 'string') throw Object.assign(Error(refused), { name: 'JobRefused' });
   if (typeof failed === 'string') throw Error(failed);
   if (typeof blocked === 'object' && blocked !== null && !Array.isArray(blocked)) throw new JobBlocked(`${tool} holds the run: ${JSON.stringify(blocked)}`, blocked as Record<string, JsonValue>);
-  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files, cap, paths);
+  const written = folder === undefined || files === undefined ? undefined : filesOf(tool, folder, files, cap, held);
   if (written && outputs === undefined) return written;
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
-  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(paths ?? written, n));
+  const both = Object.keys(outputs).find((n) => written && Object.hasOwn(held?.paths ?? written, n));
   if (both !== undefined) throw Error(`${tool} wrote ${both} both as a file and in {outputs}`);
   return Object.fromEntries([...Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))] as const), ...Object.entries(written ?? {})]);
 }
@@ -162,7 +162,14 @@ function ownFile(path: string): { fd: number; size: number } | undefined {
   closeSync(fd);
   return undefined;
 }
-function filesOf(tool: string, folder: string, files: unknown, cap: number, paths?: Record<string, string>): Record<string, Uint8Array> {
+interface Held { folder: string; paths: Record<string, string> }
+function movedOut(fd: number, size: number, from: string, to: string): boolean {
+  const checked = fstatSync(fd, { bigint: true });
+  renameSync(from, to);
+  const moved = lstatSync(to, { bigint: true });
+  return moved.isFile() && moved.nlink === 1n && moved.dev === checked.dev && moved.ino === checked.ino && moved.size === BigInt(size);
+}
+function filesOf(tool: string, folder: string, files: unknown, cap: number, held?: Held): Record<string, Uint8Array> {
   if (!Array.isArray(files) || !files.every((n) => typeof n === 'string')) throw Error(`${tool} named its {files} as no list of names`);
   const left = new Set(readdirSync(folder));
   const written: [string, Uint8Array][] = [];
@@ -173,8 +180,9 @@ function filesOf(tool: string, folder: string, files: unknown, cap: number, path
     try {
       size += file.size;
       if (size > cap) throw Error(`${tool} wrote more than ${cap} bytes of files`);
-      if (paths) paths[name] = join(folder, name);
-      else written.push([name, readFileSync(file.fd)]);
+      if (!held) written.push([name, readFileSync(file.fd)]);
+      else if (movedOut(file.fd, file.size, join(folder, name), join(held.folder, name))) held.paths[name] = join(held.folder, name);
+      else throw Error(`${tool} changed ${name} in its outputs' folder while it was taken as its file`);
     } finally {
       closeSync(file.fd);
     }
@@ -373,8 +381,8 @@ export class JobTools {
 
   /**
    * One run of a job tool (#1922): `node <its dir>/<its entry>` through the supervisor, in the platform sandbox with only
-   * its own files and Node to read, given `{params, inputs}` (each input's bytes in base64) on stdin and writing
-   * `{outputs}` the same way on stdout. It reads no path, name or time of an input: only the bytes it is given. A tool
+   * its own files and Node to read, given `{params, inputs}` (each input's bytes in base64, or `{file, sha256}` for one its
+   * kind gives by file, which it may also read) on stdin and writing `{outputs}` in base64 on stdout. A tool
    * that calls a provider is also given `call` (#1923), and may reach that one host and write its call journal's folder.
    * Its counters come as lines on stderr while it runs (`counterOf`), each handed to `watch` (#1925); its other text is its own.
    */
@@ -391,7 +399,10 @@ export class JobTools {
     const run = `run:${ulid(this.options.now())}`;
     const files = join(this.options.home, 'jobs', 'out', run.slice('run:'.length));
     const plant = process.env.DEEP_5329_PLANT;
+    const held = join(this.options.home, 'jobs', 'held', run.slice('run:'.length));
+    const remove = (): void => { for (const f of [files, held]) rmSync(f, { recursive: true, force: true }); };
     mkdirSync(files, { recursive: true });
+    if (stored) mkdirSync(held, { recursive: true });
     let stays = false;
     const decoding = tool.decodes && this.options.decode ? await (await import('./job-decode.js')).decodeService(files, this.options.decode) : undefined;
     try {
@@ -420,6 +431,7 @@ export class JobTools {
       const end = () => void supervisor.signal(run, 'SIGTERM').catch(() => undefined);
       if (stop?.aborted) end();
       stop?.addEventListener('abort', end, { once: true });
+      let cleaned: Cleanup | undefined;
       try {
         const exit = await within(tool.timeout_s === undefined ? JOB_MS : tool.timeout_s * 1000, `${tool.tool}'s run`, supervisor.wait(run));
         if (stop?.aborted) throw Error(`${tool.tool}'s run was stopped: every request for it was cancelled`);
@@ -428,19 +440,20 @@ export class JobTools {
         const used = usage && supervisor.used(run);
         if (used) usage(used);
         stop?.removeEventListener('abort', end);
-        await supervisor.cleanup(run).catch(() => undefined);
+        cleaned = await supervisor.cleanup(run).catch(() => undefined);
       }
       if (size > JOB_OUT) throw Error(`${tool.tool} wrote more than ${JOB_OUT} bytes`);
       let answer: unknown;
       try { answer = JSON.parse(Buffer.concat(out).toString('utf8')); } catch { answer = undefined; }
       const paths: Record<string, string> = {};
-      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && paths);
+      const wrote = outputsOf(tool.tool, answer, plant === 'host_reads_stdout_only' ? undefined : files, tool.out_mb === undefined ? JOB_FILES : tool.out_mb * 1024 * 1024, stored && { folder: held, paths });
+      if (Object.keys(paths).length && cleaned?.outcome !== 'clean') throw Error(`${tool.tool}'s run wasn't cleaned up (${cleaned ? cleaned.left.join(', ') || cleaned.outcome : 'its cleanup failed'}), so a process of it may still write its files`);
       stays = stored !== undefined;
-      stored?.(paths, () => rmSync(files, { recursive: true, force: true }));
+      stored?.(paths, remove);
       return wrote;
     } finally {
       await decoding?.close();
-      if (!stays) rmSync(files, { recursive: true, force: true });
+      if (!stays) remove();
     }
   }
   /**

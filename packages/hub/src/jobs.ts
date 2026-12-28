@@ -25,8 +25,7 @@
 // of: a retry makes no call and is BLOCKED with one unblock ask naming the provider and the key. While a job runs, a
 // second request with its key joins it, starting nothing, and a request that is cancelled leaves it; the job stops
 // only once no request waits on it. A request whose session closed leaves it too, but the job runs on (#1925).
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { PlanInput, PlanStep } from '@deepbuild/asks';
@@ -53,11 +52,17 @@ export function servedData(held: HeldKind, kinds: readonly HeldKind[]): Record<s
   return data;
 }
 type CheckSpec = Parameters<Host['runCheck']>[1];
-type JobOutput = Uint8Array | { file: string };
+type JobOutput = Uint8Array | { file: string; sha256?: string };
 /** Each input's hash by name, a list input's as a list in its order (#154). */
 const isStored = (x: Uint8Array | JobFile): x is JobFile => 'sha256' in x;
 const shaOf = (x: Uint8Array | JobFile): string => (isStored(x) ? x.sha256 : sha256Hex(x));
-const bytesOf = (o: JobOutput): Uint8Array => ('file' in o ? readFileSync(o.file) : o);
+function bytesOf(o: JobOutput): Uint8Array {
+  if (!('file' in o)) return o;
+  const bytes = readFileSync(o.file);
+  const sha256 = sha256Hex(bytes);
+  if ((o.sha256 ??= sha256) !== sha256) throw Error(`${o.file} changed after it was first read`);
+  return bytes;
+}
 const hashes = (bytes: JobBytes): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(shaOf) : shaOf(b)]));
 const madeWith = (tool: string, bytes: JobBytes): { tool: string; version: string; input: Record<string, string | string[]> } => ({ tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: givenHashes(bytes) });
@@ -77,14 +82,14 @@ const SPEECH_ENUM = ['kokoro@0.9.4', 'platform-say@1.0.0', 'azure-speech@1.0.0']
 const EU = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'];
 const OWNED = ['tool', 'version', 'input'];
 
-interface JobDeps {
+export interface JobDeps {
   /** The hub's folder: jobs.json keeps the cache, by key, and your standing rules. */
   root: string;
   now(): number;
   host(): Host | undefined;
   /** Puts an output's bytes in the evidence store as a DeepBuild job's, recorded: their hash. */
   keep(bytes: Uint8Array, source: string, license?: License): Promise<string>;
-  files?: { keep(file: string, source: string, license?: License): Promise<string>; adopt(file: string, sha256: string): Promise<string>; at(sha: string): string };
+  files: { keep(file: string, source: string, license?: License, sha256?: string): Promise<string>; stored(sha256: string): Promise<JobFile>; given(path: string): Promise<JobFile> };
   licenseOf(sha: string): Promise<License | undefined>;
   /** Whether the evidence store still holds a hash. */
   has(sha: string): Promise<boolean>;
@@ -379,13 +384,9 @@ export class Jobs {
       if (!declared.includes(name) || (bytes[name] && !many(name))) return refused(`${kind} takes the inputs ${declared.join(', ')}, each once; ${JSON.stringify(i.name)} isn't one of them, or comes twice`);
       let file: Uint8Array | JobFile;
       if (held.descriptor.schema.inputs[name]?.by_file) {
-        const { files } = this.d;
-        const named = typeof i.sha256 === 'string' && HASH.test(i.sha256) ? i.sha256 : undefined;
-        if (!files || (!named && !(typeof i.path === 'string' && isAbsolute(i.path)))) return refused(`the input ${name} is given by file, by its SHA-256 in the evidence store or its absolute path`);
-        let sha: string;
-        try { sha = named ?? await this.storedFile(String(i.path), files); } catch (e) { return refused(`the input ${name} can't be read: ${message(e)}`); }
-        if (!(await this.d.has(sha)) || !existsSync(files.at(sha))) return refused(`the input ${name}: the evidence store holds no whole file ${sha}`);
-        file = { file: files.at(sha), sha256: sha };
+        if (typeof i.sha256 === 'string' && !HASH.test(i.sha256)) return refused(`the input ${name} names a file by its SHA-256, 64 hex digits`);
+        if (typeof i.sha256 !== 'string' && !(typeof i.path === 'string' && isAbsolute(i.path))) return refused(`the input ${name} is given by file, by its SHA-256 in the evidence store or its absolute path`);
+        try { file = typeof i.sha256 === 'string' ? await this.d.files.stored(i.sha256) : await this.d.files.given(String(i.path)); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
       } else if (isObj(i.job)) {
         if (url) return refused(`${tool} runs off the machine on ${where}, so it takes files only by hash from the evidence store, never another job's output in a chain; nothing was read or sent`);
         const up = await this.run(i.job, caller, task);
@@ -582,7 +583,7 @@ export class Jobs {
     const out: { remove?: () => void } = {};
     const job: Running = { callers: new Set(), stop, result: this.call(host, held, pinned, { key, base }, params, bytes, receipt, done, stop.signal, spend, chained, license, chain, out).finally(() => out.remove?.()) };
     this.running.set(key, job);
-    void job.result.finally(() => { if (this.running.get(key) === job) this.running.delete(key); });
+    void job.result.finally(() => { if (this.running.get(key) === job) this.running.delete(key); }).catch(() => undefined);
     return this.wait(job, caller, false);
   }
   private async termsRefusal(terms: Tool['descriptor']['terms'], params: Record<string, JsonValue>, tool: string, kind: string): Promise<Obj | undefined> {
@@ -607,14 +608,8 @@ export class Jobs {
     }
     return undefined;
   }
-  private async storedFile(path: string, files: NonNullable<JobDeps['files']>): Promise<string> {
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
-    const sha = hash.digest('hex');
-    return (await this.d.has(sha)) && existsSync(files.at(sha)) ? sha : files.adopt(path, sha);
-  }
   private store(output: JobOutput, source: string, license?: License): Promise<string> {
-    return 'file' in output ? this.d.files!.keep(output.file, source, license) : this.d.keep(output, source, license);
+    return 'file' in output ? this.d.files.keep(output.file, source, license, output.sha256) : this.d.keep(output, source, license);
   }
   private async inheritedLicense(bytes: JobBytes, own?: License): Promise<License> {
     const files = Object.entries(bytes).filter(([n]) => !n.startsWith('#')).flatMap(([, b]) => [b].flat());
@@ -732,10 +727,10 @@ export class Jobs {
         job.counter = counter;
         job.at = this.d.now();
         this.d.row(job, true);
-      }, (u) => { used = u; }, this.d.files && ((files, remove) => {
+      }, (u) => { used = u; }, (files, remove) => {
         out.remove = remove;
         for (const [n, file] of Object.entries(files)) left[n] = { file };
-      }));
+      });
       wrote = { ...wrote, ...left };
     } catch (e) {
       // The host holds the run on its inputs (#509), such as a word its engine can't say: BLOCKED with its cause, no ask.
