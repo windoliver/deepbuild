@@ -355,6 +355,7 @@ export class PayloadDrifts {
   private readonly pending = new Map<string, string[]>();
   private readonly named = new Map<string, string>();
   private readonly marked = new Set<string>();
+  private readonly judged = new Set<string>();
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
     const version = heard?.version ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
@@ -379,6 +380,12 @@ export class PayloadDrifts {
     if (!meta.session || this.marked.has(`${meta.session}\0${at}`)) return undefined;
     this.marked.add(`${meta.session}\0${at}`);
     return { version: meta.drift.version, ...(this.named.has(at) ? { field: this.named.get(at)! } : {}) };
+  }
+
+  verified(meta: HookMeta): boolean {
+    if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
+    this.judged.add(meta.session);
+    return !meta.drift.watched && !Object.keys(meta.drift.lacks).length;
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {

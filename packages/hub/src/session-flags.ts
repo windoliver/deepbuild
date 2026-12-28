@@ -150,6 +150,11 @@ export class SessionFlags {
     await this.options.events.append(this.options.events.connection('core', session ? { session, agent } : {}), { v: cause === 'payload' ? 2 : 1, id: ulid(ts), kind: 'holds.watch', ts, ...(session ? { subject: `session:${letters(session)}` } : {}), data: { cause, on, ...(version ? { version } : {}), ...(field ? { field } : {}) } });
   }
 
+  private async held(session: string, cause: WatchCause): Promise<boolean> {
+    const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = ? ORDER BY log_pos DESC LIMIT 1", [session, cause])) as { on_: number | boolean }[];
+    return held?.on_ === 1 || held?.on_ === true;
+  }
+
   /**
    * A hook's version, read as a watch-only cause (#2019): at the session's first hook on a version past its facts,
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
@@ -157,10 +162,10 @@ export class SessionFlags {
   async versionRead(meta: HookMeta, unread: boolean, drifted = false): Promise<void> {
     const payload = drifted ? this.options.state().drifts.watched(meta) : undefined;
     if (drifted) return payload && this.watchOnly(meta.session, meta.agent, 'payload', true, payload.version, payload.field).catch(() => undefined);
+    if (this.options.state().drifts.verified(meta) && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
-      const [held] = (await this.options.services.record.raw("SELECT json_extract(data, '$.on') AS on_ FROM events WHERE kind = 'holds.watch' AND session_id = ? AND json_extract(data, '$.cause') = 'version' ORDER BY log_pos DESC LIMIT 1", [meta.session])) as { on_: number | boolean }[];
-      if (held?.on_ === 1 || held?.on_ === true) {
+      if (await this.held(meta.session, 'version')) {
         this.options.state().versioned.delete(meta.session);
         await this.watchOnly(meta.session, meta.agent, 'version', false).catch(() => undefined);
       }
