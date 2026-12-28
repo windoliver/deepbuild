@@ -430,7 +430,7 @@ export class GateRunner {
         if (c.state) await hold(t.dir, c.state.files);
         const go = async (fresh: boolean): Promise<string> => {
           const run = await this.o.start({
-            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null,
+            memory: await this.admitted(e.check), claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: t.dir, lane, expected_ms: await this.expectedOf(e.check), deadline_ms: e.check.deadline_ms ?? null,
             ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check, fresh ? { fresh } : {}), overlay: v.files, variant, ...(g ? { key: { check: e.check.check, stem: g.stem, dir: t.dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: true, id: g.key, paths: g.paths } } : {}),
           });
           (e.variants ??= []).push(run);
@@ -635,8 +635,8 @@ export class GateRunner {
     return undefined;
   }
 
-  private expectedMs(check: string): Promise<number | null> {
-    return expectedMs((query, params) => this.o.raw(query, params), check);
+  private async expectedOf(check: ClaimCheck): Promise<number | null> {
+    return check.expected_ms ?? await expectedMs((query, params) => this.o.raw(query, params), check.check);
   }
 
   /**
@@ -774,7 +774,7 @@ export class GateRunner {
       claim.entries.set(c.check, { ...kept, check: c, claim: r.claim, runs: [...carried.runs], stale: false });
     }
     // The fast lane: on_base fails first, then the rest, each group shortest first, ties in the definition's order.
-    const timed = await Promise.all(toRun.map(async (c, i) => ({ c, i, ms: (c.expected_ms ?? (await this.expectedMs(c.check)) ?? 0) + (checkout && c.depth === 'journey' ? (await this.o.stackStart?.(checkout, r.cwd)) ?? 0 : 0) })));
+    const timed = await Promise.all(toRun.map(async (c, i) => ({ c, i, ms: ((await this.expectedOf(c)) ?? 0) + (checkout && c.depth === 'journey' ? (await this.o.stackStart?.(checkout, r.cwd)) ?? 0 : 0) })));
     timed.sort((a, b) => (a.c.on_base === 'fails' ? 0 : 1) - (b.c.on_base === 'fails' ? 0 : 1) || a.ms - b.ms || a.i - b.i);
     const free = Array.from({ length: Math.max(0, this.o.slots().free) }, () => readyAt);
     const budgetEnd = r.stopAt + this.o.budget_ms;
@@ -863,7 +863,7 @@ export class GateRunner {
    */
   private async retried(c: Claim, e: Entry, cwd: string, outcome: string): Promise<string> {
     if (outcome !== 'uncounted' || e.stale || e.check.depth !== 'journey') return outcome;
-    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
+    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: await this.expectedOf(e.check), deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
     e.runs.push(run);
     return this.o.ended(run);
   }
@@ -944,7 +944,7 @@ export class GateRunner {
         const standIn = base.standIns.find((s) => s.check === check);
         const reach = standIn?.port ? { env: { DEEP_SURFACE_URL: `http://127.0.0.1:${standIn.port}` }, hosts: [`127.0.0.1:${standIn.port}`] }
           : standIn?.bin ? { standIns: [basename(standIn.bin)] } : {};
-        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
+        const run = await this.o.start({ claim: e.claim, check, approved: e.check.approved, command: e.check.command, commit: base.commit, cwd: base.dir, lane: e.lane, expected_ms: await this.expectedOf(e.check), deadline_ms: e.check.deadline_ms ?? null, ...reach, ...stackOf(c, e.check, { base: true }), ...(shared && !this.onStack(e, base.dir) ? { key } : {}), memory: await this.admitted(e.check) });
         e.base = run;
         e.baseFrom = { run, claim: c.claim, session: key.session, withheld: false };
         if (standIn) e.standIn = standIn;
@@ -981,7 +981,7 @@ export class GateRunner {
         try {
           const { dir } = await this.checkoutOf(c);
           await hold(dir, state.files);
-          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
+          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: await this.expectedOf(e.check), deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const run = await start();
           e.runs.push(run);
           const ended = await this.retried(c, e, dir, await this.o.ended(run));
@@ -1071,7 +1071,7 @@ export class GateRunner {
       const unforeseen = !loop.due && UNFORESEEN.has(loop.origin ?? '');
       const next = loop.due ? loop.due.at : unforeseen ? repliedAt + GRACE_MS : Infinity;
       const free = await this.slotTimes(now);
-      const timed = (await Promise.all(slow.map(async (e) => ({ e, ms: e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0 })))).filter(({ e }) => !end.placed?.has(e));
+      const timed = (await Promise.all(slow.map(async (e) => ({ e, ms: (await this.expectedOf(e.check)) ?? 0 })))).filter(({ e }) => !end.placed?.has(e));
       // Finish every queue-time read before placing any check: a prompt, newer reply or joining definition
       // can intervene, but placement and consuming the turn-end reading must be one synchronous step.
       if (claim && (this.turnEnds.get(claim) !== end || !c?.ready)) return;
@@ -1133,7 +1133,7 @@ export class GateRunner {
     const free = [...Array.from({ length: Math.max(0, this.o.slots().free) }, () => now), ...going];
     for (const [, e] of this.queue.inStartOrder()) {
       free.sort((a, b) => a - b);
-      if (free.length) free[0]! += e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0;
+      if (free.length) free[0]! += (await this.expectedOf(e.check)) ?? 0;
     }
     return free;
   }
@@ -1302,7 +1302,7 @@ export class GateRunner {
         this.pump();
         return;
       }
-      const expected = e.check.expected_ms ?? await this.expectedMs(e.check.check);
+      const expected = await this.expectedOf(e.check);
       e.ends = this.o.now() + (expected ?? 0);
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
