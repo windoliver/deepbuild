@@ -357,7 +357,7 @@ export class PayloadDrifts {
 
   settle(meta: HookMeta, heard?: { version?: string; covered?: boolean }): void {
     if (meta.event === 'SessionStart' && meta.session) this.watching.delete(meta.session);
-    const field = Object.keys(meta.drift?.lacks ?? {})[0], kept = meta.session && !(heard?.version && !heard.covered) ? this.watching.get(meta.session) : undefined;
+    const field = Object.keys(meta.drift?.lacks ?? {})[0], kept = meta.session ? this.watching.get(meta.session) : undefined;
     const keptField = kept && this.lacking.get(`${meta.agent}\0${kept}`);
     if (kept && !field) return void Object.assign(meta, { drift: { version: kept, lacks: {}, watched: true, ...(keptField ? { field: keptField } : {}) }, watchOnly: true });
     const version = heard && (heard.version || !field) ? (heard.covered ? heard.version : undefined) : meta.version ?? meta.drift?.version;
