@@ -385,7 +385,7 @@ export class PayloadDrifts {
   verified(meta: HookMeta): boolean {
     if (!meta.session || !meta.drift || this.judged.has(meta.session)) return false;
     this.judged.add(meta.session);
-    return !meta.drift.watched && !Object.keys(meta.drift.lacks).length;
+    return meta.drift.watched === false && !Object.keys(meta.drift.lacks).length;
   }
 
   readings(meta: HookMeta): (readonly [text: string, hook: string | undefined, code: ReadingCode])[] {

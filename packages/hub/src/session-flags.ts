@@ -160,9 +160,9 @@ export class SessionFlags {
    * and again at each start, which reads its version again; a start on a version its facts cover takes the cause back.
    */
   async versionRead(meta: HookMeta, unread: boolean, drifted = false): Promise<void> {
-    const payload = drifted ? this.options.state().drifts.watched(meta) : undefined;
+    const payload = drifted ? this.options.state().drifts.watched(meta) : undefined, clean = this.options.state().drifts.verified(meta);
     if (drifted) return payload && this.watchOnly(meta.session, meta.agent, 'payload', true, payload.version, payload.field).catch(() => undefined);
-    if (this.options.state().drifts.verified(meta) && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
+    if (clean && (await this.held(meta.session, 'payload'))) await this.watchOnly(meta.session, meta.agent, 'payload', false).catch(() => undefined);
     if (meta.watchOnly && meta.session && (unread || meta.event === 'SessionStart')) await this.watchOnly(meta.session, meta.agent, 'version', true, meta.version).catch(() => undefined);
     else if (meta.event === 'SessionStart' && meta.session && meta.version && !meta.watchOnly) {
       if (await this.held(meta.session, 'version')) {
