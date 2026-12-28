@@ -2,7 +2,7 @@ export const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.ex
 const valueFlags = (usage: readonly string[], args: readonly string[]): [Map<string, boolean>, Set<string>] => {
   const repeats = new Map<string, boolean>();
   const optional = new Set<string>();
-  const lines = [...usage];
+  const lines = usage.filter((one) => commandsOf(one).includes(args[0] ?? ''));
   const formOf = (line: string) => line.split(/\s{2,}/)[0]!.split(' ').slice(2);
   const fits = (line: string) => {
     const words = formOf(line);
