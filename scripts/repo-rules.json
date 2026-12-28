@@ -5069,6 +5069,18 @@
       "why": "Issue #39: a made-up API key (dh39FAKE) the fake codex login prints, proving it never reaches an output, the record or a file under ~/.deepbuild; no real key."
     },
     {
+      "path": "tests/acceptance/2067-redraft2-acf4/helpers.ts",
+      "kind": "API key",
+      "sha256": "ae8b044fecb734130d5402a5d487d64171fb92aef7b7a36f1b3a44b5ab6462ea",
+      "why": "Issue #2067: the second blind redraft's made-up Claude access token prefix (dh2067FAKE) in its fixture's credentials file, so the hub reads a logged-in account; no real token."
+    },
+    {
+      "path": "tests/acceptance/2067-redraft2-acf4/helpers.ts",
+      "kind": "API key",
+      "sha256": "609291e1e45f22993e0d87d9253d529b1fca340757e8383cd89bb26b79e986ca",
+      "why": "Issue #2067: the second blind redraft's made-up Claude refresh token prefix (dh2067FAKE) beside its access token; no real token."
+    },
+    {
       "path": "tests/acceptance/39/fixtures/fake-codex.pl",
       "kind": "API key",
       "sha256": "9c88ccbf2cbb8faf2ee7522d40f527e13d882749809ac3cb3e40c3859e4b18dd",
