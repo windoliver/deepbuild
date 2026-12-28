@@ -261,13 +261,14 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
       ended: async () => undefined,
     } as unknown as ReturnType<GateOptions['checkouts']>;
   }
-  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '') {
+  async function failedOnce(own: Partial<typeof check>, files: Record<string, string> = {}, claimedIn = '', extra: Partial<GateOptions> = {}) {
     let at = '';
     const checks = [{ ...check, command: 'npm test', ...own }];
     const { ends, gate, dir } = gateOn(checks, {
       raw: async (sql) => (sql.includes('FROM verdicts') ? [{ handle: 'verdict:V', outcome: 'FAIL' }] : [{ ms: 60_000 }]),
       checkouts: () => headCheckoutsOf(at),
       packageScript: async (command, cwd) => packageScriptOf(command, cwd),
+      ...extra,
     });
     at = dir;
     for (const [file, text] of Object.entries(files)) {
@@ -339,6 +340,11 @@ describe("an agent's heavy command on its last claim's unchanged tree (#29)", ()
     const { dir, asked } = await failedOnce({ command: 'node suite.mjs' }, packages, 'sub');
     expect((await asked('npm test')).status, "the check ran at the checkout's root, the worktree's top").toBe('reused');
     expect((await asked('npm test', join(dir, 'sub'))).status).not.toBe('reused');
+  }, 30_000);
+
+  it('runs a journey check on its warm stack again on an unchanged tree', async () => {
+    const { asked } = await failedOnce({ depth: 'journey' }, {}, '', { stacked: () => true });
+    expect((await asked('npm test')).status).not.toBe('reused');
   }, 30_000);
 
   it('runs a timing check again on an unchanged tree', async () => {
