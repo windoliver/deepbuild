@@ -385,7 +385,7 @@ export class GateRunner {
    * its key, and is never shown to the agent. Every other claim reading the key is judged again. A spec check's count is
    * the claim's to fill (#2218): its runs start one after another, each a result, until the run counts say none is to
    * come (its clean runs, a pass and a fail, or three failures), and it stays pending till then. A definition's check
-   * gets one run a claim, its count filled by the claims on its key (#1018).
+   * gets one run a claim, its count filled by the claims on its key (#1018); a timing check's run alone after one under load, on no key, fails up to three times (#28).
    */
   private async runOwn(c: Claim, e: Entry, dir: string, lane: 'fast' | 'slow', expected: number | null, ran?: (run: string) => void): Promise<void> {
     const stem = await this.stemOf(c, e, null, dir);
@@ -408,7 +408,8 @@ export class GateRunner {
         mine.push(e.outcome as RunOutcome);
         id = this.keyOf.get(e.runs.at(-1)!);
         if (id) e.group = id;
-      } while (e.check.source === 'spec' && !e.stale && KEPT.has(e.outcome) && moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine]) > 0);
+      } while (!e.stale && KEPT.has(e.outcome) && (e.check.source === 'spec' ? moreRuns({ runs: e.check.runs ?? 1 }, [...this.runsOf(c, e, []).filter((r) => !e.runs.includes(r.run.run)).map((r) => r.run.outcome), ...mine])
+        : e.loaded && mine.some((o) => o === 'failed' || o === 'overran') ? moreRuns({ runs: 3 }, mine) : 0) > 0);
       if (KEPT.has(e.outcome)) await this.variants(c, e, id, lane);
     })();
     if (shared) this.goingOn(`${stem}\0${c.snapshot}`, key.session, own);
