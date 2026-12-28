@@ -221,6 +221,30 @@ describe('a Codex rollout whose head names a covered version, its hooks sent by 
     });
   }, 120_000);
 
+  it('reads "not checked" with holds on until a payload lacks a field, and a push that lacks tool_input then turns the session watch-only', async () => {
+    await withHub(async (root, home) => {
+      writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
+      const socket = join(root, 'hub.sock');
+      const codex = codexProcess(home, 'fifo');
+      const id = 'x47-unchecked';
+      const s = codexSession(home, id, codex.pid);
+      await send(socket, s.hook('SessionStart'));
+      const hanging = await probeOpens(codex.dir);
+      try {
+        const unchecked = await readingWith(root, id, 'not checked');
+        expect(unchecked, 'past its deadline the version reads not checked').toHaveLength(1);
+        expect(unchecked[0], 'the not-checked reading says a payload that lacks a field turns the holds watch-only').toContain("so its holds stay on until a hook's payload lacks a field its rollout's version lists, which turns them watch-only.");
+        expect(await holdOf(socket, s.push()), 'a well-formed push is still held').not.toBeNull();
+        const drifted = s.hook('PreToolUse', { tool_name: 'Bash', tool_args: { command: 'git push origin main' }, tool_use_id: 'push-drifted' }, ['authority-push']);
+        expect(await holdOf(socket, drifted), 'a push that lacks tool_input in a not-checked process is watch-only').toBeNull();
+        const named = await readingWith(root, id, 'tool_input');
+        expect(named.some((r) => r.includes(CODEX_HEAD)), `a reading names tool_input and ${CODEX_HEAD}: ${JSON.stringify(readings(root, id))}`).toBe(true);
+      } finally {
+        await hanging.close();
+      }
+    });
+  }, 120_000);
+
   it(`records a drifted payload sent while the process's version read is pending as drift of ${CODEX_HEAD}: unverified, watch-only, a reading naming tool_input`, async () => {
     await withHub(async (root, home) => {
       writeFileSync(join(root, 'rules.json'), JSON.stringify(RULES));
