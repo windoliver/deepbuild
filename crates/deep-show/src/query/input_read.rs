@@ -186,6 +186,10 @@ fn replaces(world: &Value, control: &str) -> bool {
     })
 }
 
+fn only_on_change(_world: &Value, _row: &Value) -> bool {
+    false
+}
+
 fn slot(row: &Value) -> [&Value; 4] {
     [
         &row["kind"],
@@ -317,7 +321,9 @@ impl Hub<'_> {
                 .collect();
             let all = with["inputs"].as_array().cloned().unwrap_or_default();
             let later = later_controls(&track, index, world_h);
-            inputs.extend(replaced(&ours(&alone), &derived, &all, &later));
+            let mut alone = ours(&alone);
+            alone.retain(|row| !only_on_change(described, row));
+            inputs.extend(replaced(&alone, &derived, &all, &later));
             for d in derived {
                 let target = d["target"].as_str().unwrap_or_default();
                 let step = d["step"].as_u64().unwrap_or(asked.step);
@@ -412,52 +418,92 @@ mod tests {
     }
 
     #[test]
-    fn a_target_is_applied_through_the_bodies_the_world_gives_it() {
+    fn a_target_is_applied_only_through_the_bodies_the_engine_gives_it() {
         let world = json!({
-            "bodies": {"puck": {}, "crate": {}},
+            "bodies": {
+                "puck": {"shapes": [{"shape": "disc", "member": ["movers"]}]},
+                "crate": {"shapes": [{"shape": "box", "member": ["walls"]}]},
+                "loose": {"shapes": [{"shape": "box"}]},
+            },
             "forces": {
                 "push": {"applies_to": ["puck"]},
                 "wind": {},
                 "calm": {"applies_to": []},
                 "sweep": {"applies_to": ["movers"]},
+                "both": {"applies_to": ["crate", "movers"]},
             },
             "ragdolls": {"doll": {}},
+            "solver": {"iterations": 4},
         });
         let (rest, fast) = (json!({"linear": [0, 0, 0]}), json!({"linear": [1, 0, 0]}));
-        let still = json!({"bodies": {"puck": [rest, rest], "crate": [rest, rest]}});
-        let puck = json!({"bodies": {"puck": [rest, fast], "crate": [rest, rest]}});
-        let other = json!({"bodies": {"puck": [rest, rest], "crate": [rest, fast]}});
-        let read = |with: &Value, target: &str| {
+        let run = |mover: &str| {
+            let series = |body: &str| match body == mover {
+                true => json!([rest, fast]),
+                false => json!([rest, rest]),
+            };
+            json!({"bodies": {"puck": series("puck"), "crate": series("crate"),
+                              "loose": series("loose"), "doll#hip": series("doll#hip")}})
+        };
+        let still = run("");
+        let read = |mover: &str, target: &str| {
+            let with = run(mover);
             (
-                named(with, &world, target),
-                moved(with, &still, &world, target),
+                named(&with, &world, target),
+                moved(&with, &still, &world, target),
             )
         };
         assert_eq!(
             [
-                read(&puck, "push"),
-                read(&other, "push"),
-                read(&other, "wind"),
-                read(&other, "calm"),
-                read(&other, "sweep"),
-                read(&other, "doll"),
-                read(&other, "nothing"),
-                read(&puck, "puck"),
-                read(&other, "puck"),
-                read(&still, "sweep"),
+                read("puck", "push"),
+                read("crate", "push"),
+                read("crate", "wind"),
+                read("crate", "calm"),
+                read("puck", "sweep"),
+                read("loose", "sweep"),
+                read("crate", "sweep"),
+                read("puck", "both"),
+                read("doll#hip", "doll"),
+                read("crate", "doll"),
+                read("crate", "iterations"),
+                read("crate", "nothing"),
+                read("puck", "puck"),
+                read("crate", "puck"),
             ],
             [
                 (true, true),
                 (true, false),
+                (false, false),
+                (false, false),
                 (true, true),
                 (true, true),
+                (true, false),
                 (true, true),
                 (true, true),
+                (true, false),
+                (false, false),
                 (false, false),
                 (true, true),
                 (true, false),
-                (true, false),
             ]
+        );
+    }
+
+    #[test]
+    fn an_input_derived_only_on_a_change_is_never_listed_as_replaced() {
+        let world = json!({"inputs": {
+            "throttle": {"kind": "set", "on": {"control": "gas", "each": "change"}},
+            "steer": {"kind": "set", "on": {"control": "wheel"}},
+            "coast": {"kind": "set", "on": {"control": "gas", "each": "entry"}},
+        }});
+        let asked = |input: &str| only_on_change(&world, &json!({"input": input}));
+        assert_eq!(
+            [
+                asked("throttle"),
+                asked("steer"),
+                asked("coast"),
+                asked("gone")
+            ],
+            [true, false, false, false]
         );
     }
 
